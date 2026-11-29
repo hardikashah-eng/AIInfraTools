@@ -35,9 +35,9 @@ variable "expose" {
 }
 
 variable "image_tag" {
-  description = "Image tag: main, sha-…, or a release."
+  description = "Image tag. Empty: the chart's release; or main, sha-…."
   type        = string
-  default     = "main"
+  default     = ""
 }
 
 variable "store_size" {

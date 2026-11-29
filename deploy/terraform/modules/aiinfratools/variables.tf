@@ -21,9 +21,9 @@ variable "namespace" {
 }
 
 variable "image_tag" {
-  description = "Tag of the ghcr.io/hardikashah-eng/aiinfratools-* images: main, sha-…, or a release such as 0.3.1."
+  description = "Tag of the ghcr.io/hardikashah-eng/aiinfratools-* images. Empty: the chart's release; or main, sha-…."
   type        = string
-  default     = "main"
+  default     = ""
 }
 
 variable "expose" {

@@ -11,7 +11,7 @@ site: ""
 
 image:
   registry: ghcr.io/hardikashah-eng
-  tag: main            # images are pushed for every commit to main (main, sha-…) and for releases (0.3.1, …)
+  tag: ""             # empty: this chart's release (appVersion). Also pushed: main and sha-… for every commit to main
   pullPolicy: IfNotPresent
 imagePullSecrets: []   # e.g. [{ name: ghcr }] for a private mirror
 

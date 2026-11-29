@@ -7,7 +7,7 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 
 {{- define "ait.image" -}}
 {{- $root := index . 0 -}}{{- $name := index . 1 -}}
-{{- printf "%s/%s:%s" $root.Values.image.registry $name ($root.Values.image.tag | toString) -}}
+{{- printf "%s/%s:%s" $root.Values.image.registry $name ($root.Values.image.tag | default $root.Chart.AppVersion | toString) -}}
 {{- end }}
 
 {{- define "ait.site" -}}

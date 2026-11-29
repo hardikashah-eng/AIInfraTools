@@ -15,3 +15,14 @@ test('the package version has a CHANGELOG section, and its notes link out correc
   assert.match(fake, /\]\(https:\/\/github\.com\/hardikashah-eng\/AIInfraTools\/blob\/main\/docs\/X\.md\)/); assert.doesNotMatch(fake, /old/);
   assert.throws(() => notes('9.9.9'), /no "## 9.9.9" section/);
 });
+
+test('the Helm chart is versioned with the package and installs that release\'s images by default', () => {
+  const v = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const chart = fs.readFileSync(new URL('../deploy/helm/aiinfratools/Chart.yaml', import.meta.url), 'utf8');
+  assert.match(chart, new RegExp(`^appVersion: "${v.replace(/\./g, '\\.')}"$`, 'm'));
+  assert.match(chart, new RegExp(`^version: ${v.replace(/\./g, '\\.')}$`, 'm'));
+  const values = fs.readFileSync(new URL('../deploy/helm/aiinfratools/values.yaml', import.meta.url), 'utf8');
+  assert.match(values, /^ {2}tag: ""/m, 'image.tag empty → the chart\'s appVersion');
+  for (const p of ['fleetops', 'fleetscope', 'gpu-health', 'gpu-ledger', 'harness-ledger', 'hybrid-tracing', 'inference-sizer'])
+    assert.equal(JSON.parse(fs.readFileSync(new URL(`../${p}/package.json`, import.meta.url), 'utf8')).version, v, p);
+});

@@ -46,7 +46,7 @@ When it finishes, it prints how to open Grafana and the pages, and where the tok
 | `--expose internal` | load balancers on the private network (GKE, EKS and AKS annotations set for you): for a hub that other sites reach over VPN or interconnect |
 | `--expose public` | internet-facing load balancers. fleetops needs a token and Grafana a password, but put TLS in front (an Ingress, below) |
 | `--site NAME` | this cluster's name on its records (default: the cloud and region, or the kubectl context) |
-| `--image-tag TAG` | `main` (default), `sha-…`, or a release |
+| `--image-tag TAG` | the images of the chart's release (default), `main` for the latest commit, or `sha-…` |
 | `--values FILE` | any other chart value ([values.yaml](../deploy/helm/aiinfratools/values.yaml)): storage class, store size, an Ingress, node selectors |
 | `--dry-run` | print what would run; change nothing |
 
@@ -116,7 +116,7 @@ For infrastructure as code. Each folder is a root module: a cluster plus the cha
 | [azure](../deploy/terraform/azure) | resource group and AKS (one node, free tier) | `terraform apply -var subscription_id=$(az account show --query id -o tsv)` |
 | [existing-cluster](../deploy/terraform/existing-cluster) | nothing: installs into a cluster you have (neocloud, on-prem, any cloud) | `terraform apply -var context=CTX` |
 
-Each root takes `expose`, `site`, `image_tag`, `hub_url` and `hub_token`, so a hybrid fleet is one apply per site.
+Each root takes `expose`, `site`, `image_tag` (empty: the chart's release), `hub_url` and `hub_token`, so a hybrid fleet is one apply per site.
 `terraform destroy` removes the release, its volume and the cluster. The `.gitignore` there keeps state and
 `*.tfvars` out of git; use a remote backend for anything shared.
 
@@ -124,7 +124,7 @@ Each root takes `expose`, `site`, `image_tag`, `hub_url` and `hub_token`, so a h
 
 `ghcr.io/hardikashah-eng/aiinfratools-fleetops` and `…-web`, for linux/amd64 and linux/arm64. The
 [images workflow](../.github/workflows/images.yml) pushes them on every commit to main (`main`, `sha-…`) and for every
-release (`0.3.1`, `latest`). Grafana and the collector use their upstream images (`grafana/grafana`, `prom/prometheus`).
+release (`0.4.0`, `latest`). The chart installs the images of its own release unless `image.tag` says otherwise. Grafana and the collector use their upstream images (`grafana/grafana`, `prom/prometheus`).
 
 - **Air-gapped or sovereign.** Mirror the four images and set `image.registry`, `grafana.image` and `collector.image`.
   Set `grafana.plugins: ""` and bake the Infinity plugin into your Grafana image. `fleetops.egressAllow` already
