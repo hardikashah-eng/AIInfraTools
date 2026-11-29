@@ -27,7 +27,7 @@ test('site names: the chart, the scripts and fleetops ingest accept the same one
 
 test('the chart: every template file is referenced data, and hub and site defaults are what the docs say', () => {
   const values = read(`${CHART}/values.yaml`);
-  for (const k of ['platform: generic', 'tag: main', 'type: ClusterIP', 'size: 50Gi', 'keep: true']) assert.ok(values.includes(k), k);
+  for (const k of ['platform: generic', 'tag: ""', 'type: ClusterIP', 'size: 50Gi', 'keep: true']) assert.ok(values.includes(k), k);
   for (const f of fs.readdirSync(path.join(ROOT, CHART, 'files/grafana'))) assert.ok(read(`${CHART}/templates/grafana.yaml`).includes(`files/grafana/${f}`), f);
   // every .Values path the templates use exists in values.yaml (top-level and second-level keys)
   const used = new Set([...fs.readdirSync(path.join(ROOT, CHART, 'templates')).map(f => read(`${CHART}/templates/${f}`)).join('\n').matchAll(/\.Values\.([A-Za-z]+)(?:\.([A-Za-z]+))?/g)].map(m => m.slice(1).filter(Boolean).join('.')));

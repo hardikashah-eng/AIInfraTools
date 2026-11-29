@@ -3,9 +3,23 @@
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, a minor version may
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
-## Unreleased
+## 0.4.0 (2026-11-29)
 
-### Deploy anywhere: clouds, neoclouds, on-prem and hybrid
+The services now deploy anywhere with one command, and the catalog is current. `deploy/cloud/up.sh` puts fleetops,
+Grafana and the FleetScope and Inference Sizer pages on Google Cloud, AWS, Azure, a neocloud's Kubernetes, on-prem or a
+single GPU server, and hybrid fleets send every site's GPU metrics to one hub. The sizer and FleetScope know the 2026
+open-weight models and the attention they use, and Vera Rubin, MI455X and RTX PRO 6000. No `--json` output changed.
+
+- **Deploy anywhere:** one Helm chart, `up.sh gcp | aws | azure | k8s | vm` and `down.sh`, Terraform for each cloud and
+  for existing clusters, container images for x86 and Arm (#83). See [docs/DEPLOY.md](docs/DEPLOY.md).
+- **Hybrid fleets:** a site joins a hub with `--site NAME --hub URL`; fleetops records which site each record came from.
+- **Models and hardware:** Kimi K3, DeepSeek V4, GLM-5.x, Qwen3.5 and 3.8, MiniMax M3, Gemma 4 and more; linear,
+  compressed and sparse attention in the sizer; a weekly task proposes catalog updates (#80).
+- **AgentX validation** reads InferenceX's real model prefixes and GPU names (#81).
+- **Not yet run on a real cloud:** CI installs a hub and a second site on a local kind cluster; the first GKE, EKS and AKS
+  runs will be recorded in [docs/RESULTS.md](docs/RESULTS.md).
+
+### New: deploy anywhere — clouds, neoclouds, on-prem and hybrid
 
 - **One Helm chart** (`deploy/helm/aiinfratools`) for the service stack: fleetops, Grafana with the dashboard
   provisioned, the FleetScope and Inference Sizer pages, and a collector (Prometheus in agent mode) that finds the GPU
@@ -24,7 +38,7 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - CI lints and renders the chart for every platform, validates the Terraform, and installs a hub and a second site on
   kind to check that records arrive tagged by site. See [docs/DEPLOY.md](docs/DEPLOY.md).
 
-### Models and hardware, current as of November 2026
+### New: models and hardware, current as of November 2026
 
 - **Models:** Kimi K3 / K3.1 Pro, Kimi K2.6, DeepSeek-V4-Pro and V4-Flash, GLM-5.1 and GLM-5.3, Mistral Large 4,
   Qwen3.5-397B and Qwen3.8 27B, MiniMax M3 and M2.7, Muse Spark Open and Gemma 4 31B join the Inference Sizer's catalog.
@@ -40,6 +54,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - **Kept current weekly:** `inference-sizer/docs/CATALOG.md` says where figures come from and how to add a model or a
   chip, and lists what isn't in yet and why (Trainium3, TPU 8, DeepSeek V4.1 Flash). A weekly scheduled task follows it
   and opens a pull request.
+
+### Fixed
+
+- **Live test kit (`fleetops/deploy/shadow-live`):** the engines get 40 minutes to start instead of Kubernetes'
+  10-minute default, which a first start on fresh GPU nodes (pulling the vLLM image, fetching the model) can pass. A
+  failed run writes `out/diag.txt` (pods, events, GPUs per node, engine logs) before cleaning up (#82).
 
 ## 0.3.0 (2026-11-26)
 

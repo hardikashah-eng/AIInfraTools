@@ -14,7 +14,7 @@
 # Options: --cluster NAME (aiinfratools)  --namespace NS (aiinfratools)  --site NAME (from the cloud and region)
 #          --expose private|internal|public  (private: port-forward only; internal: a load balancer on the private
 #          network, for sites reaching the hub over VPN/interconnect; public: an internet-facing load balancer)
-#          --use-existing (never create a cluster; fail if it is missing)  --image-tag TAG (main)
+#          --use-existing (never create a cluster; fail if it is missing)  --image-tag TAG (the chart's release)
 #          --values FILE (more Helm values)  --dry-run (print what would run, change nothing)
 # Remove with deploy/cloud/down.sh (same target and options).
 set -euo pipefail
@@ -24,7 +24,7 @@ usage() { sed -n '2,21p' "$0"; exit "${1:-0}"; }
 [ $# -ge 1 ] || usage 2
 TARGET="$1"; shift
 case "$TARGET" in gcp|aws|azure|k8s|vm) ;; -h|--help) usage;; *) echo "unknown target $TARGET" >&2; usage 2;; esac
-CLUSTER=aiinfratools; NS=aiinfratools; SITE=""; HUB=""; HUB_TOKEN=""; EXPOSE=private; EXISTING=0; TAG=main; VALUES=()
+CLUSTER=aiinfratools; NS=aiinfratools; SITE=""; HUB=""; HUB_TOKEN=""; EXPOSE=private; EXISTING=0; TAG=""; VALUES=()
 PROJECT=""; REGION=""; LOCATION=eastus; RG=aiinfratools-rg
 while [ $# -gt 0 ]; do case "$1" in
   --cluster) CLUSTER="$2"; shift 2;; --namespace) NS="$2"; shift 2;; --site) SITE="$2"; shift 2;;
@@ -37,7 +37,7 @@ case "$EXPOSE" in private|internal|public) ;; *) die "--expose private, internal
 [ -z "$HUB" ] || [[ "$HUB" =~ ^https?://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "--hub is the hub's fleetops URL, e.g. https://fleetops.example.com"
 [ -z "$HUB" ] || [ -n "$HUB_TOKEN" ] || [ -n "${AIINFRATOOLS_HUB_TOKEN:-}" ] || die "--hub needs --hub-token (the hub's collector token) or AIINFRATOOLS_HUB_TOKEN"
 HUB_TOKEN="${HUB_TOKEN:-${AIINFRATOOLS_HUB_TOKEN:-}}"
-[[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "--image-tag has unexpected characters"
+[ -z "$TAG" ] || [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "--image-tag has unexpected characters"
 mkdir -p "$STATE_DIR"
 
 # ---------- vm: Docker on this machine ----------
@@ -123,7 +123,8 @@ esac
 SITE=$(site_name "$SITE")
 [ "$DRY" = 1 ] || kubectl version --request-timeout=15s >/dev/null 2>&1 || die "kubectl can't reach the cluster"
 
-SET=(--set "platform=$PLATFORM" --set "site=$SITE" --set "image.tag=$TAG")
+SET=(--set "platform=$PLATFORM" --set "site=$SITE")
+[ -z "$TAG" ] || SET+=(--set "image.tag=$TAG")
 case "$EXPOSE" in
   internal) SET+=(--set expose.type=LoadBalancer --set expose.internal=true);;
   public) SET+=(--set expose.type=LoadBalancer --set expose.internal=false)
