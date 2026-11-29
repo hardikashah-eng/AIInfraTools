@@ -9,7 +9,12 @@ here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../../.." && pwd)"; out
 F=(node "$repo/fleetops/tools/fleetops.mjs"); A=(node "$repo/fleetscope/tools/agentic.mjs")
 live=""; keep=""; for a in "$@"; do case "$a" in --yes) live="--live";; --keep) keep=1;; *) echo "unknown argument $a" >&2; exit 2;; esac; done
 mkdir -p "$out"; NS=(-n shadow-live); PIDS=()
-cleanup() { for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; if [ -z "$keep" ] && [ -n "$live" ]; then kubectl delete -f "$here/kit.yaml" --ignore-not-found --wait=false; fi; }
+diag() {  # what a failed step needs to be read: pods, recent events, nodes and the engines' last log lines
+  { kubectl "${NS[@]}" get pods -o wide; echo; kubectl "${NS[@]}" get events --sort-by=.lastTimestamp | tail -40; echo
+    kubectl get nodes -l nvidia.com/gpu.product=NVIDIA-L4 -o custom-columns=NODE:.metadata.name,GPUS:.status.allocatable.nvidia\.com/gpu; echo
+    for d in chat-v1 chat-v2; do echo "-- $d"; kubectl "${NS[@]}" describe deploy "$d" | tail -15; kubectl "${NS[@]}" logs "deploy/$d" --tail=40 2>&1 || true; done
+  } > "$out/diag.txt" 2>&1 || true; echo "diagnostics written to $out/diag.txt" >&2; }
+cleanup() { rc=$?; [ "$rc" -eq 0 ] || diag; for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done; if [ -z "$keep" ] && [ -n "$live" ]; then kubectl delete -f "$here/kit.yaml" --ignore-not-found --wait=false; fi; }
 trap cleanup EXIT
 
 n=$(kubectl get nodes -l nvidia.com/gpu.product=NVIDIA-L4 -o name | wc -l)
