@@ -1,0 +1,134 @@
+# The deploy targets (docs/DEPLOY.md): the Helm chart linted and rendered for every platform and both modes; the
+# Terraform for Google, AWS, Azure and existing clusters formatted and validated; the scripts shellchecked; and a real
+# hybrid install on kind: a hub with up.sh k8s, a second site sending to it, records arriving tagged by site, down.sh.
+name: deploy
+on:
+  pull_request:
+    paths: ['deploy/**', 'fleetops/**', 'gpu-health/src/**', 'fleetscope/**', 'inference-sizer/**', 'site/**', 'scripts/build-site.mjs', '.github/workflows/deploy.yml']
+permissions:
+  contents: read
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - uses: azure/setup-helm@v4
+        with: { version: v3.16.4 }
+      - name: Chart files match their sources
+        run: node deploy/helm/sync-files.mjs --check
+      - name: Lint and render every platform and mode
+        run: |
+          set -e
+          C=deploy/helm/aiinfratools
+          for p in generic gke eks aks; do
+            for e in ClusterIP LoadBalancer; do
+              helm lint "$C" --strict --set platform=$p --set expose.type=$e
+              helm template t "$C" --set platform=$p --set expose.type=$e > "/tmp/hub-$p-$e.yaml"
+            done
+          done
+          SITE=(--set fleetops.enabled=false --set grafana.enabled=false --set web.enabled=false --set collector.hub.url=https://hub.example.com --set collector.hub.token=fo_x --set site=onprem-sd)
+          helm lint "$C" --strict "${SITE[@]}"
+          helm template t "$C" "${SITE[@]}" > /tmp/site.yaml
+          helm template t "$C" --set ingress.enabled=true --set ingress.hosts.fleetops=fo.example.com --set ingress.tls.secretName=tls > /tmp/ingress.yaml
+          # refusals: site mode without a hub, a bad site name, an unknown platform (`! cmd` doesn't trip set -e)
+          refuse() { if "$@" >/dev/null 2>&1; then echo "should have been refused: $*"; exit 1; fi; }
+          refuse helm template t "$C" --set fleetops.enabled=false --set grafana.enabled=false
+          refuse helm template t "$C" --set site='bad site'
+          refuse helm template t "$C" --set platform=gcp
+          grep -q 'provisioner: ebs.csi.eks.amazonaws.com' /tmp/hub-eks-ClusterIP.yaml
+          grep -q 'networking.gke.io/load-balancer-type: Internal' /tmp/hub-gke-LoadBalancer.yaml
+          grep -q 'azure-load-balancer-internal' /tmp/hub-aks-LoadBalancer.yaml
+          test "$(grep -c '^kind: Deployment' /tmp/site.yaml)" = 1   # site mode: only the collector
+          grep -q 'X-Fleetops-Site: "onprem-sd"' /tmp/site.yaml
+      - name: Node tests for the deploy files
+        run: node --test tests/deploy.test.mjs
+
+  terraform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: 1.9.8 }
+      - run: terraform fmt -check -recursive -diff deploy/terraform
+      - name: Validate each root
+        run: |
+          set -e
+          for d in gcp aws azure existing-cluster; do
+            echo "== $d"; terraform -chdir=deploy/terraform/$d init -backend=false -input=false >/dev/null
+            terraform -chdir=deploy/terraform/$d validate
+          done
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: shellcheck -x deploy/cloud/*.sh
+      - name: Usage and refusals
+        run: |
+          set -e
+          refuse() { if "$@" >/dev/null 2>&1; then echo "should have been refused: $*"; exit 1; fi; }
+          deploy/cloud/up.sh --help | grep -q 'up.sh gcp'
+          refuse deploy/cloud/up.sh nowhere
+          refuse deploy/cloud/up.sh k8s --cluster Bad_Name
+          refuse deploy/cloud/up.sh k8s --hub https://hub.example.com   # a hub needs a token
+          refuse deploy/cloud/up.sh k8s --expose everywhere
+
+  kind-hybrid:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+        with: { version: v3.16.4 }
+      - uses: helm/kind-action@v1
+        with: { cluster_name: ait }
+      - name: Build the images and load them into kind
+        run: |
+          set -e
+          for i in fleetops:fleetops/Dockerfile web:deploy/web/Dockerfile; do
+            img=ghcr.io/hardikashah-eng/aiinfratools-${i%%:*}:ci
+            docker build -q -f "${i#*:}" -t "$img" . && kind load docker-image "$img" --name ait
+          done
+      - name: Hub (up.sh k8s) and a fake GPU exporter
+        run: |
+          set -e
+          printf 'collector: { scrapeInterval: 5s }\nfleetops: { persistence: { size: 1Gi } }\n' > /tmp/ci-values.yaml
+          deploy/cloud/up.sh k8s --site kind-hub --image-tag ci --values /tmp/ci-values.yaml
+          kubectl apply -f deploy/ci/fake-gpu-exporter.yaml
+          kubectl wait --for=condition=Ready pod/fake-dcgm --timeout=120s
+      - name: A second site sending to the hub
+        run: |
+          set -e
+          TOKEN=$(kubectl -n aiinfratools get secret fleetops-tokens -o jsonpath='{.data.collector}' | base64 -d)
+          AIINFRATOOLS_HUB_TOKEN="$TOKEN" deploy/cloud/up.sh k8s --namespace site1 --site kind-site --hub http://fleetops.aiinfratools.svc:9400 --image-tag ci --values /tmp/ci-values.yaml
+          test "$(kubectl -n site1 get deploy -o name)" = "deployment.apps/collector"
+      - name: Records arrive at the hub tagged by site; Grafana and the pages answer
+        run: |
+          set -e
+          kubectl -n aiinfratools port-forward svc/fleetops 9400:9400 >/dev/null 2>&1 &
+          kubectl -n aiinfratools port-forward svc/grafana 3000:3000 >/dev/null 2>&1 &
+          kubectl -n aiinfratools port-forward svc/web 8080:80 >/dev/null 2>&1 &
+          sleep 5
+          READ=$(kubectl -n aiinfratools get secret fleetops-tokens -o jsonpath='{.data.admin}' | base64 -d)
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:9400/api/summary)" = 401
+          n() { curl -fsS -H "Authorization: Bearer $READ" "localhost:9400/api/query?kind=device&limit=100000&where=site=$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).length))'; }
+          for i in $(seq 1 36); do
+            hub=$(n kind-hub); site=$(n kind-site); echo "device records: kind-hub $hub, kind-site $site"
+            [ "$hub" -gt 0 ] && [ "$site" -gt 0 ] && break; sleep 5
+          done
+          if [ "$hub" -eq 0 ] || [ "$site" -eq 0 ]; then echo "no records from one of the sites"; exit 1; fi
+          curl -fsS localhost:3000/api/health
+          curl -fsS localhost:8080/fleetscope/ | grep -qi '<html'
+          curl -fsS localhost:8080/sizer/ | grep -qi '<html'
+      - name: down.sh removes both
+        run: |
+          set -e
+          deploy/cloud/down.sh k8s --namespace site1
+          deploy/cloud/down.sh k8s
+          if kubectl get pvc -A | grep -q fleetops-data; then echo "the store's volume is still there"; exit 1; fi
+      - name: On failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide; kubectl get events -A --sort-by=.lastTimestamp | tail -40
+          for ns in aiinfratools site1; do for d in fleetops collector grafana web; do echo "--- $ns/$d"; kubectl -n $ns logs deploy/$d --tail=50 2>/dev/null; done; done

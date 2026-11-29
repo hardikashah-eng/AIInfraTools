@@ -1,0 +1,75 @@
+# AIInfraTools service stack. Defaults: hub mode (everything), private (ClusterIP), small (50Gi store).
+# See docs/DEPLOY.md for every target (GKE, EKS, AKS, neoclouds, on-prem, hybrid).
+
+# generic | gke | eks | aks. Picks internal load-balancer annotations, and on eks an EKS Auto Mode gp3 StorageClass
+# when fleetops.persistence.storageClass is empty. Neocloud and on-prem clusters: generic.
+platform: generic
+
+# This cluster's site name (letters, digits, . _ -). Records the collector sends carry it, so a hub can tell an
+# on-prem site from a neocloud one. Empty: "local".
+site: ""
+
+image:
+  registry: ghcr.io/hardikashah-eng
+  tag: main            # images are pushed for every commit to main (main, sha-…) and for releases (0.3.1, …)
+  pullPolicy: IfNotPresent
+imagePullSecrets: []   # e.g. [{ name: ghcr }] for a private mirror
+
+fleetops:
+  enabled: true
+  image: aiinfratools-fleetops
+  resources: { requests: { cpu: 500m, memory: 2Gi }, limits: { memory: 8Gi } }
+  persistence:
+    size: 50Gi          # ~1.1 GB per day at 10,000 GPUs every 10 s raw; 500Gi for a large fleet
+    storageClass: ""    # empty: the cluster default (eks: the gp3 class this chart creates)
+    keep: true          # keep the volume on `helm uninstall` (delete the PVC yourself to drop the data)
+  egressAllow: "*.svc.cluster.local"   # hosts fleetops may call; keep it in-cluster for on-prem and sovereign setups
+  retention: { enabled: true, schedule: "17 3 * * *", rawDays: 7 }
+  nodeSelector: {}
+  tolerations: []
+
+# Bearer tokens. By default the chart makes three (admin, collector: ingest, grafana: read) once and keeps them across
+# upgrades, in Secret fleetops-tokens (keys admin, collector, grafana, and tokens.jsonl with only their SHA-256).
+# existingSecret: use your own Secret with the same keys instead (e.g. made with fleetops/install/install-k8s.sh).
+tokens:
+  existingSecret: ""
+
+grafana:
+  enabled: true
+  image: grafana/grafana:11.3.0
+  plugins: yesoreyeram-infinity-datasource   # downloaded at start; air-gapped: bake it into a mirrored image, set ""
+  resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
+
+web:
+  enabled: true      # the landing page, FleetScope (/fleetscope/) and the Inference Sizer (/sizer/): static pages
+  image: aiinfratools-web
+  resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 256Mi } }
+
+# Sends GPU exporter metrics (NVIDIA DCGM, AMD device metrics, GKE's managed DCGM) found on this cluster to a fleetops
+# hub with Prometheus remote_write, tagged with `site`. In hub mode it sends to the fleetops above.
+collector:
+  enabled: true
+  image: prom/prometheus:v3.5.0
+  scrapeInterval: 30s
+  scrapeAnnotated: true     # also pods annotated prometheus.io/scrape: "true" (only GPU exporter series are kept by fleetops)
+  hub:
+    url: ""                 # site mode: the hub's fleetops URL, e.g. https://fleetops.example.com. Hub mode: http://fleetops:9400
+    token: ""               # site mode: the hub's collector token (or tokenSecret)
+    tokenSecret: { name: "", key: collector }
+    caSecret: { name: "", key: ca.crt }   # a private CA for the hub's TLS
+  resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
+
+# How the services are reached. ClusterIP (default): kubectl port-forward. LoadBalancer: a cloud or MetalLB address;
+# internal: true keeps it on the private network (GKE, EKS, AKS annotations by platform), which is what a hub
+# reached by on-prem sites over VPN or interconnect wants.
+expose:
+  type: ClusterIP
+  internal: true
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  tls: { secretName: "" }
+  hosts: { fleetops: "", grafana: "", web: "" }   # each one set gets a rule

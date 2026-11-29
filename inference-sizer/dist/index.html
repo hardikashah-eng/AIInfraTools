@@ -341,7 +341,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
   // ---------- cloud instance types ----------
   // AWS: docs.aws.amazon.com/AWSEC2/latest/UserGuide/accelerated-computing-instances.html and aws.amazon.com/ec2/instance-types/p6/
   const INSTANCES = {};
-  const add = (cloud, chip, list) => { for (const [type, gpus] of list) INSTANCES[type] = { cloud, chip, gpus }; };
+  const add = (cloud, chip, list) => { for (const [type, gpus] of list) INSTANCES[type.toLowerCase()] = { cloud, chip, gpus }; };
   const sizes = (fam, one, more) => one.map(s => [`${fam}.${s}`, 1]).concat(more.map(([s, n]) => [`${fam}.${s}`, n]));
   add('aws', 'A100-40GB', [['p4d.24xlarge', 8]]);
   add('aws', 'A100', [['p4de.24xlarge', 8]]);
@@ -367,6 +367,14 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
   add('gcp', 'TPU-v5p', [['ct5p-hightpu-4t', 4]]);
   add('gcp', 'TPU7x', [['tpu7x-standard-4t', 4]]);
   add('gcp', 'TPU-v5e', [['ct5lp-hightpu-1t', 1], ['ct5lp-hightpu-4t', 4], ['ct5lp-hightpu-8t', 8]]);
+  // Azure: learn.microsoft.com/azure/virtual-machines/sizes/gpu-accelerated (ND H100/H200/MI300X v5, ND GB200 v6, ND A100 v4);
+  // AKS puts the size in node.kubernetes.io/instance-type with this capitalisation (matched case-insensitively)
+  add('azure', 'H100', [['Standard_ND96isr_H100_v5', 8]]);
+  add('azure', 'H200', [['Standard_ND96isr_H200_v5', 8]]);
+  add('azure', 'MI300X', [['Standard_ND96isr_MI300X_v5', 8]]);
+  add('azure', 'GB200-NVL72', [['Standard_ND128isr_NDR_GB200_v6', 4]]); // 18 VMs per NVL72 rack
+  add('azure', 'A100-40GB', [['Standard_ND96asr_v4', 8]]);
+  add('azure', 'A100', [['Standard_ND96amsr_A100_v4', 8]]);
   const instanceOf = type => INSTANCES[String(type || '').toLowerCase()] || null;
   // TPU slice topology for a chip count: 2D (v5e, v6e) or 3D torus (v4, v5p, 7x), as GKE's node selector wants it
   const TOPO2 = { 1: '1x1', 4: '2x2', 8: '2x4', 16: '4x4', 32: '4x8', 64: '8x8', 128: '8x16', 256: '16x16' };

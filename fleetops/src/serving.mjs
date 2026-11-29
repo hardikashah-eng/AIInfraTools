@@ -219,6 +219,16 @@ export function toYaml(o, ind = 0) {
 // runner(argv, { input }) → { code, out, err }: kubectl, real or not (tests)
 export const kubectl = (argv, { input } = {}) => { const r = spawnSync('kubectl', argv, { input, encoding: 'utf8', maxBuffer: 64 << 20 }); return { code: r.error ? 127 : r.status, out: r.stdout || '', err: r.stderr || (r.error ? r.error.message : '') }; };
 
+// The GPU model on a node, whichever cloud labelled it: GPU Feature Discovery's labels (any cluster with the NVIDIA or
+// AMD operator), GKE's accelerator label, else the instance type (EKS, AKS, GKE, neocloud VMs named like a cloud's).
+const PRODUCT_LABELS = [...new Set(Object.values(REG.VENDORS).flatMap(v => v.productLabels))];
+export function gpuProductOf(labels) {
+  const l = PRODUCT_LABELS.map(k => labels[k]).find(Boolean);
+  if (l) return l;
+  const inst = REG.instanceOf(labels['node.kubernetes.io/instance-type'] || labels['beta.kubernetes.io/instance-type']);
+  return inst ? inst.chip : '';
+}
+
 // What the cluster has: GPUs per node of the resource, CRDs, the secret.
 export function preflight(d, { runner = kubectl, helm = helmRun } = {}) {
   const checks = [], ok = (name, pass, detail) => checks.push({ name, pass, detail });
@@ -228,7 +238,7 @@ export function preflight(d, { runner = kubectl, helm = helmRun } = {}) {
   const nodes = runner(['get', 'nodes', '-o', 'json']);
   if (nodes.code === 0) {
     const items = JSON.parse(nodes.out).items || [];
-    const per = items.map(n => ({ name: n.metadata.name, gpus: +((n.status.allocatable || {})[d.needs.gpuResource] || 0), product: (n.metadata.labels || {})['nvidia.com/gpu.product'] || (n.metadata.labels || {})['amd.com/gpu.product-name'] || '', ready: (n.status.conditions || []).some(c => c.type === 'Ready' && c.status === 'True'), cordoned: !!(n.spec || {}).unschedulable }));
+    const per = items.map(n => ({ name: n.metadata.name, gpus: +((n.status.allocatable || {})[d.needs.gpuResource] || 0), product: gpuProductOf(n.metadata.labels || {}), ready: (n.status.conditions || []).some(c => c.type === 'Ready' && c.status === 'True'), cordoned: !!(n.spec || {}).unschedulable }));
     const usable = per.filter(n => n.ready && !n.cordoned && n.gpus >= (d.needs.pods ? Math.min(...d.needs.pods) : d.needs.perPod));
     let fitPods, podsNeeded;
     if (d.needs.pods) {

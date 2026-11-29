@@ -1,0 +1,163 @@
+# Deploy the service stack anywhere
+
+One Helm chart ([deploy/helm/aiinfratools](../deploy/helm/aiinfratools)) runs the AIInfraTools services on any
+Kubernetes cluster. One script picks the target and does the rest. No GPUs are needed for the services themselves.
+
+| What | Where it runs |
+| --- | --- |
+| **fleetops**: the store, the ingest endpoints (Prometheus remote_write, OTLP) and the read API | one pod, a persistent volume (50Gi by default) |
+| **Grafana**, with the fleetops data source and dashboard provisioned | one pod |
+| **The pages**: the landing page, FleetScope (`/fleetscope/`), the Inference Sizer (`/sizer/`) | one pod (nginx, static files) |
+| **A collector**: Prometheus in agent mode that finds the GPU exporters on the cluster (NVIDIA dcgm-exporter, GKE's managed DCGM, AMD's device metrics exporter) and sends their series to fleetops | one pod |
+
+The CLIs and the MCP server stay on your laptop (`npx aiinfra-tools …`); they don't need a deployment.
+
+## One command
+
+| Target | Command | What it makes |
+| --- | --- | --- |
+| Google Cloud | `deploy/cloud/up.sh gcp` | a GKE Autopilot cluster (`aiinfratools`, us-central1) if missing, then the chart |
+| AWS | `deploy/cloud/up.sh aws` | an EKS Auto Mode cluster with eksctl (us-east-1) if missing, then the chart |
+| Azure | `deploy/cloud/up.sh azure` | a resource group and a one-node AKS cluster (free tier, eastus) if missing, then the chart |
+| A neocloud's Kubernetes (CoreWeave, Nebius, Lambda, Crusoe, …), on-prem, k3s, any cluster | `deploy/cloud/up.sh k8s` | the chart, in the cluster `kubectl` points at |
+| A single machine (a bare GPU server or VM) | `deploy/cloud/up.sh vm` | fleetops and Grafana with Docker Compose |
+
+Run it from the cloud's browser shell, which already has the CLI signed in. Google Cloud Shell and Azure Cloud Shell
+also have `kubectl` and `helm`. In AWS CloudShell, `up.sh` installs `helm` and `eksctl` into `~/.local/bin` and checks
+their checksums.
+
+[![Open in Cloud Shell](https://gstatic.com/cloudssh/images/open-btn.svg)](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Fhardikashah-eng%2FAIInfraTools&cloudshell_tutorial=deploy%2Fcloud%2FTUTORIAL-gcp.md&shellonly=true)
+&nbsp; Google: clones the repository into Cloud Shell and opens a short walkthrough.
+
+[![Launch Azure Cloud Shell](https://learn.microsoft.com/azure/cloud-shell/media/embed-cloud-shell/launch-cloud-shell-1.png)](https://shell.azure.com/bash)
+&nbsp; Azure, and [AWS CloudShell](https://console.aws.amazon.com/cloudshell/home): these shells open empty. Paste:
+
+```bash
+git clone https://github.com/hardikashah-eng/AIInfraTools && cd AIInfraTools && deploy/cloud/up.sh azure   # or aws
+```
+
+When it finishes, it prints how to open Grafana and the pages, and where the tokens are. Common options:
+
+| Option | Meaning |
+| --- | --- |
+| `--cluster NAME`, `--region R` (`--location L`, `--resource-group G` on Azure), `--project P` | where; defaults above |
+| `--use-existing` | install into a cluster that exists; never create one |
+| `--expose private` (default) | nothing outside the cluster: `kubectl port-forward` |
+| `--expose internal` | load balancers on the private network (GKE, EKS and AKS annotations set for you): for a hub that other sites reach over VPN or interconnect |
+| `--expose public` | internet-facing load balancers. fleetops needs a token and Grafana a password, but put TLS in front (an Ingress, below) |
+| `--site NAME` | this cluster's name on its records (default: the cloud and region, or the kubectl context) |
+| `--image-tag TAG` | `main` (default), `sha-…`, or a release |
+| `--values FILE` | any other chart value ([values.yaml](../deploy/helm/aiinfratools/values.yaml)): storage class, store size, an Ingress, node selectors |
+| `--dry-run` | print what would run; change nothing |
+
+`deploy/cloud/down.sh <target>` removes it. It deletes the store's volume first, so the cloud disk doesn't outlive the
+cluster and keep billing (`--keep-data` keeps it), then deletes the cluster if `up.sh` made it (`--keep-cluster`
+keeps it). On `k8s` it only uninstalls; on `vm` it stops the containers and keeps their volumes.
+
+### Neoclouds and on-prem
+
+Get the cluster's kubeconfig from the provider's console or your admin, check that `kubectl get nodes` works, then
+`deploy/cloud/up.sh k8s`. Two things vary from cluster to cluster:
+
+- **Storage.** The store uses the cluster's default StorageClass. If there is none, or you want another one, pass a
+  values file with `fleetops: { persistence: { storageClass: <name> } }`.
+- **Load balancers.** Without a cloud load balancer (on-prem without MetalLB, say), keep `--expose private` or use an
+  Ingress. `ingress.hosts.fleetops`, `.grafana` and `.web` each get a rule, and `ingress.tls.secretName` adds TLS.
+
+For a GPU server with no Kubernetes (a Lambda or Hyperstack instance, a box in a lab), `up.sh vm` runs fleetops and
+Grafana in Docker, or only the collector when it joins a hub (below).
+
+## Hybrid: one hub, many sites
+
+```
+   on-prem (k8s)            neocloud (k8s)           GPU server (vm)
+   collector ──┐            collector ──┐            collector ──┐
+   site=onprem-sd           site=coreweave-east      site=lab-1
+               └──── HTTPS remote_write, bearer token, X-Fleetops-Site ────┐
+                                                                            ▼
+                     hub (any target): fleetops + Grafana + pages + its own collector
+```
+
+Each site sends its GPU exporter series to one hub. A site only needs **outbound** HTTPS to the hub; nothing connects
+into a site. Each request carries the header `X-Fleetops-Site: <site>`, and fleetops stamps it on the records, so
+FleetScope, the root-cause tools and Grafana can tell sites apart. If the hub is unreachable, a site's collector keeps what it
+couldn't send in its write-ahead log (up to 2Gi on Kubernetes) and resends it when the hub is back; a long outage
+loses the oldest data.
+
+1. **The hub**: any target, reachable from the sites. `deploy/cloud/up.sh gcp --expose internal` (sites on a VPN or
+   interconnect), or an Ingress with TLS for sites that come over the internet. `up.sh` prints the hub URL when it
+   has a load balancer.
+2. **The collector token** (ingest only; it can't read):
+   `kubectl -n aiinfratools get secret fleetops-tokens -o jsonpath='{.data.collector}' | base64 -d`
+3. **Each site:**
+
+   ```bash
+   export AIINFRATOOLS_HUB_TOKEN=fo_…        # keeps the token out of your shell history
+   deploy/cloud/up.sh k8s --site onprem-sd --hub https://fleetops.example.com       # a Kubernetes site
+   deploy/cloud/up.sh vm  --site lab-1     --hub https://fleetops.example.com       # a single server
+   ```
+
+   On Kubernetes, a site runs only the collector (Prometheus in agent mode, a ServiceAccount allowed to list pods and
+   nodes). On a VM, it runs one Docker container that scrapes `127.0.0.1:9400` (dcgm-exporter) and `:5000` (AMD).
+
+For a hub with a private CA, set `collector.hub.caSecret.name` to a Secret holding `ca.crt`. A collector sending to
+something other than this chart's fleetops can send the same header itself: Prometheus `remote_write.headers`, or the
+OpenTelemetry collector's `headers`.
+
+## Terraform
+
+For infrastructure as code. Each folder is a root module: a cluster plus the chart, through a shared module
+([modules/aiinfratools](../deploy/terraform/modules/aiinfratools)).
+
+| Folder | Makes | Apply |
+| --- | --- | --- |
+| [gcp](../deploy/terraform/gcp) | GKE Autopilot cluster | `terraform apply -var project=P` |
+| [aws](../deploy/terraform/aws) | VPC (one NAT gateway) and EKS Auto Mode cluster | `terraform apply` |
+| [azure](../deploy/terraform/azure) | resource group and AKS (one node, free tier) | `terraform apply -var subscription_id=$(az account show --query id -o tsv)` |
+| [existing-cluster](../deploy/terraform/existing-cluster) | nothing: installs into a cluster you have (neocloud, on-prem, any cloud) | `terraform apply -var context=CTX` |
+
+Each root takes `expose`, `site`, `image_tag`, `hub_url` and `hub_token`, so a hybrid fleet is one apply per site.
+`terraform destroy` removes the release, its volume and the cluster. The `.gitignore` there keeps state and
+`*.tfvars` out of git; use a remote backend for anything shared.
+
+## Images
+
+`ghcr.io/hardikashah-eng/aiinfratools-fleetops` and `…-web`, for linux/amd64 and linux/arm64. The
+[images workflow](../.github/workflows/images.yml) pushes them on every commit to main (`main`, `sha-…`) and for every
+release (`0.3.1`, `latest`). Grafana and the collector use their upstream images (`grafana/grafana`, `prom/prometheus`).
+
+- **Air-gapped or sovereign.** Mirror the four images and set `image.registry`, `grafana.image` and `collector.image`.
+  Set `grafana.plugins: ""` and bake the Infinity plugin into your Grafana image. `fleetops.egressAllow` already
+  keeps fleetops itself in-cluster.
+- **Private registry.** Set `imagePullSecrets`.
+
+## Security
+
+- **Private by default.** ClusterIP services; reaching them needs your kubectl credentials.
+- **Tokens.** The chart makes three tokens once and keeps them across upgrades, in the Secret `fleetops-tokens`:
+  - `admin`;
+  - `collector`, which can only ingest;
+  - `grafana`, which can only read.
+
+  fleetops mounts only their SHA-256 hashes. To keep the tokens themselves out of the cluster, make them with
+  `fleetops/install/install-k8s.sh --dry-run` and pass `tokens.existingSecret`.
+- **Grafana.** Its admin password is random, in the Secret `grafana-admin`.
+- **Pods.** Every pod runs as non-root with a read-only root filesystem and no capabilities. The collector's
+  ClusterRole can only get, list and watch pods and nodes.
+
+## What CI checks
+
+The [deploy workflow](../.github/workflows/deploy.yml) runs on every PR that touches these files:
+
+- the chart, linted and rendered for every platform, both exposure types, site mode and an Ingress;
+- every Terraform root, formatted and validated;
+- the scripts, shellchecked;
+- a hybrid install on kind:
+  - a hub installed with `up.sh k8s`;
+  - a second site sending to it;
+  - records from a stand-in GPU exporter arriving at the hub, tagged with each site;
+  - Grafana and the pages answering;
+  - `down.sh` removing both.
+
+Creating real GKE, EKS and AKS clusters is not part of CI, because it costs money and needs cloud credentials. The
+first run on each cloud should be recorded in [RESULTS.md](RESULTS.md).

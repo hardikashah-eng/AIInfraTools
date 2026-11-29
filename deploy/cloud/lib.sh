@@ -1,0 +1,42 @@
+# Shared by up.sh and down.sh. Sourced, not run.
+# shellcheck shell=bash
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC2034  # used by up.sh
+CHART="$ROOT/deploy/helm/aiinfratools"
+STATE_DIR="${AIINFRATOOLS_STATE:-$HOME/.aiinfratools}"
+DRY=0
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+say() { printf '\033[1m==>\033[0m %s\n' "$*"; }
+# run CMD…: print it, and run it unless --dry-run
+run() { printf '  $ %s\n' "$*"; [ "$DRY" = 1 ] || "$@"; }
+need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required${2:+: $2}"; }
+dns_label() { [[ "$1" =~ ^[a-z0-9]([-a-z0-9]{0,38}[a-z0-9])?$ ]] || die "$2 must be lowercase letters, digits and - (up to 40)"; }
+site_name() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-' | sed 's/^[^a-z0-9]*//' | cut -c1-63; }
+state_file() { printf '%s/%s-%s' "$STATE_DIR" "$1" "$2"; }
+arch() { case "$(uname -m)" in x86_64|amd64) echo amd64;; aarch64|arm64) echo arm64;; *) die "unsupported CPU $(uname -m)";; esac; }
+
+# helm, installed for this user when missing (Cloud Shell on Google and Azure has it; AWS CloudShell does not)
+ensure_helm() {
+  command -v helm >/dev/null 2>&1 && return
+  [ "$DRY" = 1 ] && { say "would install helm to ~/.local/bin"; return; }
+  local v=v3.16.4 a os t; a=$(arch); os=$(uname -s | tr '[:upper:]' '[:lower:]'); t=$(mktemp -d)
+  say "installing helm $v to ~/.local/bin (checksum verified)"
+  curl -fsSL "https://get.helm.sh/helm-$v-$os-$a.tar.gz" -o "$t/h.tgz"
+  curl -fsSL "https://get.helm.sh/helm-$v-$os-$a.tar.gz.sha256sum" -o "$t/h.sha"
+  (cd "$t" && [ "$(cut -d' ' -f1 h.sha)" = "$( (sha256sum h.tgz 2>/dev/null || shasum -a 256 h.tgz) | cut -d' ' -f1)" ]) || die "helm checksum mismatch"
+  tar -xzf "$t/h.tgz" -C "$t" && mkdir -p "$HOME/.local/bin" && install -m 0755 "$t/$os-$a/helm" "$HOME/.local/bin/helm"
+  rm -rf "$t"; export PATH="$HOME/.local/bin:$PATH"
+}
+
+# eksctl, installed for this user when missing (AWS CloudShell does not include it)
+ensure_eksctl() {
+  command -v eksctl >/dev/null 2>&1 && return
+  [ "$DRY" = 1 ] && { say "would install eksctl to ~/.local/bin"; return; }
+  local a t f; a=$(arch); t=$(mktemp -d); f="eksctl_$(uname -s)_$a.tar.gz"
+  say "installing eksctl to ~/.local/bin (checksum verified)"
+  curl -fsSL "https://github.com/eksctl-io/eksctl/releases/latest/download/$f" -o "$t/$f"
+  curl -fsSL "https://github.com/eksctl-io/eksctl/releases/latest/download/eksctl_checksums.txt" -o "$t/sums"
+  (cd "$t" && grep " $f\$" sums | (sha256sum -c - 2>/dev/null || shasum -a 256 -c -)) >/dev/null || die "eksctl checksum mismatch"
+  tar -xzf "$t/$f" -C "$t" && mkdir -p "$HOME/.local/bin" && install -m 0755 "$t/eksctl" "$HOME/.local/bin/eksctl"
+  rm -rf "$t"; export PATH="$HOME/.local/bin:$PATH"
+}

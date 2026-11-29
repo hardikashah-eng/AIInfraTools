@@ -1,0 +1,30 @@
+{{- $ns := .Release.Namespace -}}
+AIInfraTools is installed in namespace {{ $ns }} ({{ if .Values.fleetops.enabled }}hub{{ else }}site "{{ include "ait.site" . }}" → {{ .Values.collector.hub.url }}{{ end }}).
+{{- if .Values.fleetops.enabled }}
+
+Tokens (admin, collector for other sites, grafana):
+  kubectl -n {{ $ns }} get secret {{ include "ait.tokenSecret" . }} -o jsonpath='{.data.admin}' | base64 -d; echo
+{{- end }}
+{{- if eq .Values.expose.type "ClusterIP" }}
+
+Open from this machine:
+{{- if .Values.grafana.enabled }}
+  kubectl -n {{ $ns }} port-forward svc/grafana 3000:3000   → http://localhost:3000  (admin; password below)
+  kubectl -n {{ $ns }} get secret grafana-admin -o jsonpath='{.data.password}' | base64 -d; echo
+{{- end }}
+{{- if .Values.web.enabled }}
+  kubectl -n {{ $ns }} port-forward svc/web 8080:80         → http://localhost:8080  (FleetScope, Inference Sizer)
+{{- end }}
+{{- if .Values.fleetops.enabled }}
+  kubectl -n {{ $ns }} port-forward svc/fleetops 9400:9400  → http://localhost:9400/healthz
+{{- end }}
+{{- else }}
+
+Addresses (a minute after install):
+  kubectl -n {{ $ns }} get svc
+{{- end }}
+{{- if .Values.fleetops.enabled }}
+
+Another site (on-prem, a neocloud, another cloud) joins this hub with:
+  deploy/cloud/up.sh k8s --site <name> --hub <this hub's fleetops URL> --hub-token <collector token>
+{{- end }}

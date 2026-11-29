@@ -1,0 +1,136 @@
+{{- if .Values.collector.enabled }}
+{{- $hub := .Values.collector.hub.url | default "http://fleetops:9400" | trimSuffix "/" }}
+{{- $tokSecret := .Values.collector.hub.tokenSecret.name }}
+{{- $tokKey := .Values.collector.hub.tokenSecret.key }}
+{{- if not $tokSecret }}
+{{- if .Values.collector.hub.token }}{{ $tokSecret = "collector-hub-token" }}{{ $tokKey = "token" }}{{ else }}{{ $tokSecret = include "ait.tokenSecret" . }}{{ $tokKey = "collector" }}{{ end }}
+{{- end }}
+{{- if .Values.collector.hub.token }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: collector-hub-token
+  labels: {{- include "ait.labels" . | nindent 4 }}
+type: Opaque
+stringData: { token: {{ .Values.collector.hub.token | quote }} }
+---
+{{- end }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: collector
+  labels: {{- include "ait.labels" . | nindent 4 }}
+---
+# Read-only discovery of pods (to find the GPU exporters on every node).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Namespace }}-aiinfratools-collector
+  labels: {{- include "ait.labels" . | nindent 4 }}
+rules: [{ apiGroups: [""], resources: [pods, nodes], verbs: [get, list, watch] }]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-aiinfratools-collector
+  labels: {{- include "ait.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ .Release.Namespace }}-aiinfratools-collector }
+subjects: [{ kind: ServiceAccount, name: collector, namespace: {{ .Release.Namespace }} }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: collector
+  labels: {{- include "ait.labels" . | nindent 4 }}
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: {{ .Values.collector.scrapeInterval }}
+    scrape_configs:
+      # GPU exporters wherever they run: the NVIDIA GPU Operator's dcgm-exporter, a standalone dcgm-exporter, GKE's
+      # managed DCGM exporter, AMD's device metrics exporter.
+      - job_name: gpu-exporters
+        kubernetes_sd_configs: [{ role: pod }]
+        fallback_scrape_protocol: PrometheusText0.0.4   # exporters that send no (or a wrong) Content-Type
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_label_app_kubernetes_io_name]
+            regex: '.*(dcgm-exporter|device-metrics-exporter|metrics-exporter).*'
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_container_port_number]
+            regex: '9400|5000'
+            action: keep
+          # the node name, which fleetops joins on (an exporter's own Hostname label becomes exported_Hostname)
+          - { source_labels: [__meta_kubernetes_pod_node_name], target_label: Hostname, action: replace }
+          - { source_labels: [__meta_kubernetes_namespace], target_label: namespace }
+          - { source_labels: [__meta_kubernetes_pod_name], target_label: pod }
+      {{- if .Values.collector.scrapeAnnotated }}
+      - job_name: annotated-pods
+        kubernetes_sd_configs: [{ role: pod }]
+        fallback_scrape_protocol: PrometheusText0.0.4
+        relabel_configs:
+          - { source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape], regex: "true", action: keep }
+          - { source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_label_app_kubernetes_io_name], regex: '.*(dcgm-exporter|device-metrics-exporter|metrics-exporter).*', action: drop }
+          - { source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path], regex: '(.+)', target_label: __metrics_path__ }
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            regex: '([^:]+)(?::\d+)?;(\d+)'
+            replacement: '$1:$2'
+            target_label: __address__
+          - { source_labels: [__meta_kubernetes_pod_node_name], target_label: Hostname, action: replace }
+      {{- end }}
+    remote_write:
+      - url: {{ printf "%s/api/v1/write" $hub | quote }}
+        authorization: { credentials_file: /etc/collector/token }
+        headers: { X-Fleetops-Site: {{ include "ait.site" . | quote }} }
+        {{- if .Values.collector.hub.caSecret.name }}
+        tls_config: { ca_file: /etc/collector/ca/ca.crt }
+        {{- end }}
+        # only GPU exporter (NVIDIA, AMD, SambaNova) and NCCL series: fleetops maps those and drops the rest
+        write_relabel_configs:
+          - { source_labels: [__name__], regex: '(DCGM_FI_.*|gpu_.*|sambanova_.*|nccl_.*)', action: keep }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collector
+  labels: {{- include "ait.labels" . | nindent 4 }}
+    app: collector
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: collector } }
+  template:
+    metadata:
+      labels: {{- include "ait.labels" . | nindent 8 }}
+        app: collector
+      annotations:
+        checksum/config: {{ .Values.collector | toJson | sha256sum | trunc 12 }}
+    spec:
+      serviceAccountName: collector
+      securityContext: {{- include "ait.podSecurity" . | nindent 8 }}
+        runAsUser: 65534
+        fsGroup: 65534
+      containers:
+        - name: prometheus
+          image: {{ .Values.collector.image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [--agent, --config.file=/etc/collector/prometheus.yml, --storage.agent.path=/data, --web.listen-address=:9090]
+          ports: [{ name: http, containerPort: 9090 }]
+          readinessProbe: { httpGet: { path: /-/ready, port: http }, periodSeconds: 10 }
+          resources: {{- toYaml .Values.collector.resources | nindent 12 }}
+          securityContext: {{- include "ait.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/collector/prometheus.yml, subPath: prometheus.yml }
+            - { name: token, mountPath: /etc/collector/token, subPath: token }
+            {{- if .Values.collector.hub.caSecret.name }}
+            - { name: ca, mountPath: /etc/collector/ca }
+            {{- end }}
+            - { name: data, mountPath: /data }
+      volumes:
+        - { name: config, configMap: { name: collector } }
+        - name: token
+          secret: { secretName: {{ $tokSecret }}, items: [{ key: {{ $tokKey }}, path: token }] }
+        {{- if .Values.collector.hub.caSecret.name }}
+        - name: ca
+          secret: { secretName: {{ .Values.collector.hub.caSecret.name }}, items: [{ key: {{ .Values.collector.hub.caSecret.key }}, path: ca.crt }] }
+        {{- end }}
+        - { name: data, emptyDir: { sizeLimit: 2Gi } }   # the agent's write-ahead log: survives hub outages up to its size
+{{- end }}

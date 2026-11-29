@@ -37,6 +37,19 @@ npx aiinfra-tools sizer --model llama33-70b --gpu H100    # or: npm i -g aiinfra
 Every command takes `--json`; the output of the ones agents rely on is described by [JSON Schemas](schemas/README.md). Or open the repository in a Codespace ([.devcontainer](.devcontainer/devcontainer.json)): `aiinfra` is ready on the path. The package also installs each tool's own command (`fleetops`, `gpu-health`, `gpu-ledger`, `harness-ledger`, `inference-sizer`,
 `fleetscope`, `fix-skew`). Or clone the repository and run any tool from its folder.
 
+## Deploy the services
+
+fleetops, Grafana and the FleetScope and Inference Sizer pages, on Google Cloud, AWS, Azure, a neocloud's Kubernetes,
+on-prem or a single GPU server, in one command; hybrid fleets send every site's GPU metrics to one hub. Terraform too.
+See [docs/DEPLOY.md](docs/DEPLOY.md).
+
+```bash
+deploy/cloud/up.sh gcp | aws | azure | k8s | vm                                   # a hub
+deploy/cloud/up.sh k8s --site onprem-sd --hub https://fleetops.example.com          # a site joining it
+```
+
+[![Open in Cloud Shell](https://gstatic.com/cloudssh/images/open-btn.svg)](https://shell.cloud.google.com/cloudshell/editor?cloudshell_git_repo=https%3A%2F%2Fgithub.com%2Fhardikashah-eng%2FAIInfraTools&cloudshell_tutorial=deploy%2Fcloud%2FTUTORIAL-gcp.md&shellonly=true)
+
 ## The loop in one command
 
 `aiinfra demo` runs Observe → Diagnose → Simulate → Approve → Optimize → Verify on one real week of the Microsoft

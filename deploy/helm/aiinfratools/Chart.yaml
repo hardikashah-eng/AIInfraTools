@@ -1,0 +1,12 @@
+apiVersion: v2
+name: aiinfratools
+description: >-
+  The AIInfraTools service stack on any Kubernetes cluster (GKE, EKS, AKS, neocloud, on-prem): the fleetops store and
+  API, Grafana with the fleetops dashboard, the FleetScope and Inference Sizer pages, and a collector that sends GPU
+  exporter metrics to a fleetops hub. Hub mode runs everything; site mode (hybrid fleets) runs only the collector.
+type: application
+version: 0.1.0
+appVersion: "0.3.0"
+home: https://github.com/hardikashah-eng/AIInfraTools
+sources: [https://github.com/hardikashah-eng/AIInfraTools]
+keywords: [gpu, inference, observability, capacity-planning]

@@ -1,0 +1,23 @@
+# CI only: a stand-in for dcgm-exporter (labelled and ported like the GPU Operator's), so the collectors have GPU
+# series to send in a kind cluster with no GPUs.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: fake-dcgm, namespace: default }
+data:
+  metrics: |
+    # TYPE DCGM_FI_DEV_GPU_TEMP gauge
+    DCGM_FI_DEV_GPU_TEMP{gpu="0",UUID="GPU-ci-0",modelName="NVIDIA H100 80GB HBM3"} 51
+    # TYPE DCGM_FI_DEV_GPU_UTIL gauge
+    DCGM_FI_DEV_GPU_UTIL{gpu="0",UUID="GPU-ci-0",modelName="NVIDIA H100 80GB HBM3"} 87
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: fake-dcgm, namespace: default, labels: { app: nvidia-dcgm-exporter } }
+spec:
+  containers:
+    - name: httpd
+      image: busybox:1.36
+      command: [sh, -c, "mkdir -p /www && cp /m/metrics /www/metrics && exec httpd -f -p 9400 -h /www"]
+      ports: [{ name: metrics, containerPort: 9400 }]
+      volumeMounts: [{ name: m, mountPath: /m }]
+  volumes: [{ name: m, configMap: { name: fake-dcgm } }]

@@ -1,0 +1,34 @@
+{{- if .Values.ingress.enabled }}
+{{- $svc := dict "fleetops" 9400 "grafana" 3000 "web" 80 }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: aiinfratools
+  labels: {{- include "ait.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.secretName }}
+  tls:
+    - secretName: {{ .Values.ingress.tls.secretName }}
+      hosts:
+        {{- range $name, $host := .Values.ingress.hosts }}{{ if $host }}
+        - {{ $host }}
+        {{- end }}{{ end }}
+  {{- end }}
+  rules:
+    {{- range $name, $host := .Values.ingress.hosts }}
+    {{- if and $host (get $.Values $name).enabled }}
+    - host: {{ $host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: {{ $name }}, port: { number: {{ get $svc $name }} } } }
+    {{- end }}
+    {{- end }}
+{{- end }}
