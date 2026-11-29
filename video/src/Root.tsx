@@ -8,14 +8,14 @@ import '@fontsource/jetbrains-mono/700.css';
 import React from 'react';
 import { Composition, Series, continueRender, delayRender } from 'remotion';
 import { FormatCtx } from './components';
-import { Account, Agents, Deploy, Diagnose, Fleet, Hook, Loop, Outro, Sizer, TitleCard, Verify } from './scenes';
+import { Account, Agents, Deploy, Diagnose, Fleet, Hook, Loop, Outro, Sizer, TitleCard, Unique, Verify } from './scenes';
 import { FPS, H, W } from './theme';
 // @ts-expect-error plain JS module shared with the render script
 import { SCENES as SCENE_LIST } from './scenes-index.mjs';
 
 // `Promo` plays the scenes in a row; each also renders on its own (S01-Hook, …) so scripts/render-scenes.mjs can
 // encode one file per scene and join them without re-encoding. Order and lengths: scenes-index.mjs.
-const COMPONENTS: Record<string, React.FC> = { Hook, Title: TitleCard, Loop, Sizer, FleetScope: Fleet, Verify, Diagnose, Account, Deploy, Agents, Outro };
+const COMPONENTS: Record<string, React.FC> = { Unique, Hook, Title: TitleCard, Loop, Sizer, FleetScope: Fleet, Verify, Diagnose, Account, Deploy, Agents, Outro };
 export const SCENES = (SCENE_LIST as { id: string; frames: number; li: number }[]).map(s => ({ ...s, component: COMPONENTS[s.id] }));
 export const TOTAL = SCENES.reduce((n, s) => n + s.frames, 0);
 export const TOTAL_LI = SCENES.reduce((n, s) => n + s.li, 0);
