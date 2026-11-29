@@ -7,6 +7,9 @@
 //   POST /v1/traces      OTLP traces (JSON) → span
 //   GET  /metrics        fleetops' own metrics (Prometheus text);  GET /healthz
 //
+// Hybrid fleets: a collector at another site sends `X-Fleetops-Site: <name>` (Prometheus remote_write `headers:`,
+// the OpenTelemetry collector's `headers:`), and that request's records carry that site instead of --site.
+//
 // OTLP/HTTP in protobuf (the collector default) or JSON, gzip or not. OTLP/gRPC (port 4317) is not served: use the
 // collector's otlphttp exporter.
 import http from 'node:http';
@@ -20,6 +23,7 @@ import { handleApi } from './api.mjs';
 
 const VENDOR_RE = Object.entries(VENDORS).filter(([, p]) => p.detect).map(([k, p]) => [k, new RegExp(p.detect)]);
 const vendorOf = name => (VENDOR_RE.find(([, re]) => re.test(name)) || [])[0];
+export const SITE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const esc = v => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
 
 // Series (labels + samples) → device records: one exporter "scrape" per vendor and timestamp, through gpu-health's
@@ -205,6 +209,9 @@ export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = 
       }
       if (req.method !== 'POST') return send(res, 404, 'not found\n');
       if (!can(who, 'ingest')) return send(res, 403, 'needs the ingest role\n');
+      const hdrSite = req.headers['x-fleetops-site'];
+      if (hdrSite !== undefined && !SITE_RE.test(String(hdrSite))) return send(res, 400, 'x-fleetops-site: letters, digits, . _ - (up to 64)\n');
+      const reqSite = hdrSite !== undefined ? String(hdrSite) : site;
       let body = await read(req);
       const enc = String(req.headers['content-encoding'] || '').toLowerCase(); // collectors gzip by default
       if (enc === 'gzip') body = zlib.gunzipSync(body); else if (enc === 'deflate') body = zlib.inflateSync(body); else if (enc && enc !== 'identity' && enc !== 'snappy') return send(res, 415, `content-encoding ${enc} not supported\n`);
@@ -212,12 +219,12 @@ export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = 
       if (req.url === '/api/v1/write') {
         const series = decodeWriteRequest(snappyDecompress(body)), coll = seriesToCollectives(series);
         if (coll.length && !pipe.offer('collective', coll)) return send(res, 429, 'queue full, retry\n');
-        const r = seriesToDevices(series.filter(x => !/^nccl_/.test(x.labels.__name__ || '')), { site }); pipe.m.unmapped += r.unmapped; kind = 'device'; recs = r.devices;
+        const r = seriesToDevices(series.filter(x => !/^nccl_/.test(x.labels.__name__ || '')), { site: reqSite }); pipe.m.unmapped += r.unmapped; kind = 'device'; recs = r.devices;
       } else if (/^\/v1\/(metrics|logs|traces)$/.test(req.url)) {
         const ct = req.headers['content-type'] || '', kindOf = req.url.slice(4);
         if (!/json|protobuf/.test(ct)) return send(res, 415, 'OTLP must be application/json or application/x-protobuf\n');
         const proto = /protobuf/.test(ct), j = proto ? decodeOtlp(kindOf, body) : JSON.parse(body.toString('utf8'));
-        if (req.url === '/v1/metrics') { const r = seriesToDevices(otlpMetricsToSeries(j), { site }); pipe.m.unmapped += r.unmapped; kind = 'device'; recs = r.devices; }
+        if (req.url === '/v1/metrics') { const r = seriesToDevices(otlpMetricsToSeries(j), { site: reqSite }); pipe.m.unmapped += r.unmapped; kind = 'device'; recs = r.devices; }
         else if (req.url === '/v1/logs') { const r = otlpLogsToRecords(j); pipe.m.unmapped += r.unmatched; kind = 'log'; recs = r.logs; }
         else { kind = 'span'; recs = otlpTracesToSpans(j); }
       } else return send(res, 404, 'not found\n');
