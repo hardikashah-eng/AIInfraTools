@@ -237,6 +237,7 @@ test('the L4 live-run kit: versions, labels, GPUs, load and script are consisten
     assert.deepEqual(d.spec.selector.matchLabels, { 'app.kubernetes.io/name': n });
     assert.equal(c.resources.limits['nvidia.com/gpu'], 1); assert.equal(t.spec.nodeSelector['nvidia.com/gpu.product'], 'NVIDIA-L4');
     assert.equal(c.ports[0].name, 'http'); assert.equal(c.args[c.args.indexOf('--served-model-name') + 1], 'chat');
+    assert.ok(d.spec.progressDeadlineSeconds >= 2400, 'image pull, model fetch and engine start can pass the 10-minute default; run.sh waits up to 40m');
   }
   assert.equal(dep('chat-v1').spec.replicas + dep('chat-v2').spec.replicas, 3, 'three L4 GPUs');
   const diff = dep('chat-v2').spec.template.spec.containers[0].args.filter(a => !dep('chat-v1').spec.template.spec.containers[0].args.includes(a));
@@ -250,6 +251,7 @@ test('the L4 live-run kit: versions, labels, GPUs, load and script are consisten
   assert.equal(job.spec.template.spec.containers[0].image, dep('chat-v1').spec.template.spec.containers[0].image, 'the image the nodes already pulled');
   // the script: valid bash, sends nothing unless --yes, and only uses fleetops flags that exist
   const sh = fs.readFileSync(path.join(LIVE, 'run.sh'), 'utf8'); execFileSync('bash', ['-n', path.join(LIVE, 'run.sh')]);
+  assert.match(sh, /\[ "\$rc" -eq 0 \] \|\| diag/, 'a failed run writes out/diag.txt before the namespace goes');
   assert.match(sh, /--yes\) live="--live"/); assert.ok(!/ --live\b/.test(sh.replace(/live="--live"/, '')), 'no hard-coded --live');
   const help = execFileSync(process.execPath, [CLI, 'help'], { encoding: 'utf8' });
   for (const flag of new Set(sh.match(/(?<=\s)--[a-z][a-z-]+(?=[\s"])/g))) {

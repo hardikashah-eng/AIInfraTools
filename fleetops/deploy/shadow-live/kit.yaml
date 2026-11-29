@@ -14,6 +14,7 @@ kind: Deployment
 metadata: { name: chat-v1, namespace: shadow-live }
 spec:
   replicas: 2
+  progressDeadlineSeconds: 2400  # pulling the vLLM image, fetching the model and starting the engine can pass the 10-minute default
   selector: { matchLabels: { app.kubernetes.io/name: chat-v1 } }
   template:
     metadata: { labels: { app: chat, app.kubernetes.io/name: chat-v1 } }
@@ -34,6 +35,7 @@ kind: Deployment
 metadata: { name: chat-v2, namespace: shadow-live }
 spec:
   replicas: 1
+  progressDeadlineSeconds: 2400  # pulling the vLLM image, fetching the model and starting the engine can pass the 10-minute default
   selector: { matchLabels: { app.kubernetes.io/name: chat-v2 } }
   template:
     metadata: { labels: { app: chat, app.kubernetes.io/name: chat-v2 } }
