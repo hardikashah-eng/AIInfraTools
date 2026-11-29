@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "studio": "remotion studio src/index.ts",
-    "render": "remotion render src/index.ts Promo out/aiinfratools-promo.mp4",
-    "render:scenes": "node scripts/render-scenes.mjs",
-    "still": "remotion still src/index.ts Promo out/still.png"
+    "render": "node scripts/render-scenes.mjs --github",
+    "render:linkedin": "node scripts/render-scenes.mjs --format linkedin",
+    "stills": "node scripts/render-scenes.mjs --stills",
+    "stills:linkedin": "node scripts/render-scenes.mjs --format linkedin --stills"
   },
   "dependencies": {
     "@fontsource/inter": "5.2.8",

@@ -1,18 +1,23 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { C, FONT, MONO } from './theme';
 
 const ease = Easing.bezier(0.22, 1, 0.36, 1);
+
+/** Landscape (1920×1080, YouTube, the README) or portrait (1080×1350, LinkedIn's 4:5 feed). Scenes lay out by it. */
+export const FormatCtx = createContext<'landscape' | 'portrait'>('landscape');
+export const usePortrait = () => useContext(FormatCtx) === 'portrait';
 
 /** 0→1 over [start, start+dur] frames, eased. */
 export const prog = (frame: number, start: number, dur = 18) =>
   interpolate(frame, [start, start + dur], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: ease });
 
 /** Every scene: the canvas, a fade in from and out to the canvas colour (so scenes join cleanly when concatenated). */
-export const Scene: React.FC<{ children: React.ReactNode; fade?: number }> = ({ children, fade = 10 }) => {
+export const Scene: React.FC<{ children: React.ReactNode; fade?: number; fadeIn?: boolean }> = ({ children, fade = 10, fadeIn = true }) => {
   const f = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
-  const o = Math.min(prog(f, 0, fade), 1 - prog(f, durationInFrames - fade, fade));
+  // the first scene starts fully drawn (fadeIn false): frame 0 is the thumbnail feeds show before playback
+  const o = Math.min(fadeIn ? prog(f, 0, fade) : 1, 1 - prog(f, durationInFrames - fade, fade));
   return (
     <AbsoluteFill style={{ background: C.bg, fontFamily: FONT, color: C.ink }}>
       <Backdrop />
@@ -37,7 +42,7 @@ const Backdrop: React.FC = () => (
 
 /** Text that rises and fades in. */
 export const Rise: React.FC<{ at: number; children: React.ReactNode; dy?: number; style?: React.CSSProperties }> = ({ at, children, dy = 24, style }) => {
-  const p = prog(useCurrentFrame(), at);
+  const p = at <= 0 ? 1 : prog(useCurrentFrame(), at);
   return <div style={{ opacity: p, transform: `translateY(${(1 - p) * dy}px)`, ...style }}>{children}</div>;
 };
 
@@ -147,5 +152,5 @@ export const Chip: React.FC<{ at: number; color: string; children: React.ReactNo
 
 /** Small print, for where a number comes from. */
 export const Source: React.FC<{ children: React.ReactNode; at?: number }> = ({ children, at = 30 }) => (
-  <div style={{ position: 'absolute', left: 120, bottom: 54, fontSize: 20, color: C.muted, opacity: prog(useCurrentFrame(), at) }}>{children}</div>
+  <div style={{ position: 'absolute', left: usePortrait() ? 70 : 120, bottom: usePortrait() ? 44 : 54, fontSize: 20, color: C.muted, opacity: prog(useCurrentFrame(), at) }}>{children}</div>
 );
