@@ -16,6 +16,55 @@ const Split: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   return <div style={{ display: 'flex', flexDirection: P ? 'column' : 'row', gap: P ? 36 : 60, alignItems: P ? 'stretch' : 'center' }}>{children}</div>;
 };
 
+// 0. What's different, on screen from the first frame (the thumbnail feeds show): seven jobs that usually take seven
+// products, in one toolkit. Each tile names the part of the repository that does it.
+const UNIQUE: { title: string; line: string; tool: string; color: string }[] = [
+  { title: 'Agentic optimization', line: 'agent sessions, prompt-cache reuse, cost per resolved task', tool: 'harness-ledger · agentic', color: C.account },
+  { title: 'GPU optimization', line: 'right-size, find idle and lost GPU-hours, plan savings', tool: 'sizer · gpu-health · gpu-ledger', color: C.plan },
+  { title: 'Live twin', line: 'forecasts traffic and names the next breach before it happens', tool: 'fleetscope live-twin', color: C.plan },
+  { title: 'Hybrid cloud', line: 'on-prem, neocloud and any cloud, one hub', tool: 'fleetscope · deploy', color: C.neo },
+  { title: 'Unified tracing', line: 'one timeline across sites, clocks aligned', tool: 'hybrid-tracing', color: C.verify },
+  { title: 'Safe infra changes', line: 'replay real traffic on before and after; canaries wait for a person', tool: 'fleetops shadow · canary', color: C.verify },
+  { title: 'Outage drills', line: 'simulate a pool, a site or a link going down', tool: 'fleetscope stress · game days', color: C.bad },
+  { title: 'All in one loop', line: 'plan → verify → account, every fix measured', tool: 'npx aiinfra-tools', color: C.good },
+];
+export const Unique: React.FC = () => {
+  const P = usePortrait();
+  const f = useCurrentFrame();
+  const cols = P ? 2 : 4, gap = P ? 16 : 22, width = P ? 940 : 1680;
+  const tileW = (width - gap * (cols - 1)) / cols;
+  return (
+    <Scene fadeIn={false}>
+      <Pad>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 22 }}>
+          <div style={{ fontSize: P ? 44 : 46, fontWeight: 800, letterSpacing: -1 }}>AIInfra<span style={{ color: C.plan }}>Tools</span></div>
+          <div style={{ fontSize: P ? 22 : 24, color: C.muted, fontFamily: MONO }}>open source · v0.4.0</div>
+        </div>
+        <div style={{ fontSize: P ? 54 : 64, fontWeight: 700, lineHeight: 1.12, letterSpacing: -1.5, marginTop: P ? 16 : 18, maxWidth: width }}>
+          Agent and GPU optimization, a live twin, hybrid cloud and tracing. <span style={{ color: C.plan, whiteSpace: 'nowrap' }}>One toolkit.</span>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap, marginTop: P ? 36 : 48, width }}>
+          {UNIQUE.map((u, i) => {
+            // each tile lights up in turn after the first second; all are drawn from frame 0
+            const lit = interpolate(f - 30 - i * 9, [0, 8, 26], [0, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+            const last = i === UNIQUE.length - 1;
+            return (
+              <div key={u.title} style={{ width: tileW, boxSizing: 'border-box', background: last ? `${C.good}14` : C.panel, border: `${last ? 2 : 1}px solid ${last ? C.good : C.line}`, borderRadius: 16, padding: P ? '18px 20px' : '22px 24px', boxShadow: `0 0 ${30 * lit}px ${u.color}66`, transform: `translateY(${-4 * lit}px)` }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                  <div style={{ width: 12, height: 12, borderRadius: 3, background: u.color }} />
+                  <div style={{ fontSize: P ? 27 : 29, fontWeight: 700 }}>{u.title}</div>
+                </div>
+                <div style={{ fontSize: P ? 20 : 21, color: C.ink2, lineHeight: 1.35, marginTop: 10, minHeight: P ? 54 : 57 }}>{u.line}</div>
+                <div style={{ fontFamily: MONO, fontSize: P ? 16 : 17, color: u.color, marginTop: 10, opacity: 0.9 }}>{u.tool}</div>
+              </div>
+            );
+          })}
+        </div>
+      </Pad>
+    </Scene>
+  );
+};
+
 // 1. Agent traffic, on screen from the first frame (the thumbnail). 96%: harness-ledger on TraceLab, 8,058 real
 // coding-agent sessions (harness-ledger/docs/VALIDATION-TRACELAB.md). The session drawing is a schematic.
 const AgentSession: React.FC<{ width: number }> = ({ width }) => {
@@ -54,7 +103,7 @@ export const Hook: React.FC = () => {
     </div>
   );
   return (
-    <Scene fadeIn={false}>
+    <Scene>
       <Pad>
         <Kicker color={C.account} at={0}>Agentic traffic</Kicker>
         <Title at={0} size={P ? 72 : 84}>Your AI agents aren't chat traffic.</Title>
@@ -223,7 +272,7 @@ export const Fleet: React.FC = () => {
     <div style={{ display: 'flex', flexDirection: P ? 'row' : 'column', flexWrap: 'wrap', gap: 14, marginTop: P ? 0 : 36, alignItems: 'flex-start' }}>
       <Chip at={70} color={C.bad} size={P ? 24 : 26}>On-prem H100: KV cache full at 06:02</Chip>
       <Chip at={88} color={C.neo} size={P ? 24 : 26}>Neocloud H200: 90 s cold start</Chip>
-      {!P && <Chip at={106} color={C.ink2}>What if… · Plan · Calibrate</Chip>}
+      <Chip at={106} color={C.ink2} size={P ? 24 : 26}>Outage drill: on-prem pool down</Chip>
     </div>
   );
   const text = (
