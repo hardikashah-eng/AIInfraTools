@@ -29,5 +29,13 @@ deploy/shadow-live/run.sh --yes    # send the traffic; the namespace is deleted 
 Results land in `deploy/shadow-live/out/`: `paired-verdict.txt`, `canary-verdict.txt`, `judge.json`, and
 `canary-series.json` (the Prometheus series, to rerun with `fleetops shadow prom --file`).
 
+If a step fails, `out/diag.txt` holds the pods, recent events, GPU counts per node and the engines' last log lines.
+The first start is slow: each node pulls the vLLM image (several GB) and the model before the engine starts, so the
+engine Deployments allow 40 minutes to become ready rather than Kubernetes' 10-minute default.
+
+On GKE, the L4 nodes carry `cloud.google.com/gke-accelerator=nvidia-l4` but not the label above; add it with
+`kubectl label nodes -l cloud.google.com/gke-accelerator=nvidia-l4 nvidia.com/gpu.product=NVIDIA-L4`. Create the GPU node
+pool with `--accelerator type=nvidia-l4,count=1,gpu-driver-version=latest` so the driver is installed for you.
+
 For an engine upgrade instead of a known change, set `chat-v2`'s image to the new vLLM version and drop
 `--no-enable-prefix-caching`; there the verdict is what you want to learn.
