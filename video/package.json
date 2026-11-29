@@ -1,0 +1,26 @@
+{
+  "name": "aiinfratools-video",
+  "private": true,
+  "description": "The AIInfraTools promo video, made with Remotion. npm install && npm run studio | npm run render",
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Promo out/aiinfratools-promo.mp4",
+    "render:scenes": "node scripts/render-scenes.mjs",
+    "still": "remotion still src/index.ts Promo out/still.png"
+  },
+  "dependencies": {
+    "@fontsource/inter": "5.2.8",
+    "@fontsource/jetbrains-mono": "5.2.8",
+    "@remotion/bundler": "4.0.547",
+    "@remotion/cli": "4.0.547",
+    "@remotion/renderer": "4.0.547",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "remotion": "4.0.547"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.2",
+    "typescript": "5.9.3"
+  }
+}
