@@ -1,0 +1,90 @@
+{{- if .Values.grafana.enabled }}
+{{- $old := (lookup "v1" "Secret" .Release.Namespace "grafana-admin") | default dict }}
+{{- $pw := (get ((get $old "data") | default dict) "password" | b64dec) | default (randAlphaNum 24) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-admin
+  labels: {{- include "ait.labels" . | nindent 4 }}
+type: Opaque
+stringData: { user: admin, password: {{ $pw | quote }} }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisioning
+  labels: {{- include "ait.labels" . | nindent 4 }}
+data:
+  datasource.yaml: |-
+{{ .Files.Get "files/grafana/datasource.yaml" | indent 4 }}
+  dashboards.yaml: |-
+{{ .Files.Get "files/grafana/dashboards.yaml" | indent 4 }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  labels: {{- include "ait.labels" . | nindent 4 }}
+data:
+  fleetops.json: |-
+{{ .Files.Get "files/grafana/fleetops.json" | indent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  labels: {{- include "ait.labels" . | nindent 4 }}
+    app: grafana
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: grafana } }
+  template:
+    metadata:
+      labels: {{- include "ait.labels" . | nindent 8 }}
+        app: grafana
+    spec:
+      securityContext: {{- include "ait.podSecurity" . | nindent 8 }}
+        runAsUser: 472
+        fsGroup: 472
+      containers:
+        - name: grafana
+          image: {{ .Values.grafana.image }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - { name: GF_INSTALL_PLUGINS, value: {{ .Values.grafana.plugins | quote }} }
+            - { name: GF_SECURITY_ADMIN_USER, valueFrom: { secretKeyRef: { name: grafana-admin, key: user } } }
+            - { name: GF_SECURITY_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: grafana-admin, key: password } } }
+            - { name: FLEETOPS_READ_TOKEN, valueFrom: { secretKeyRef: { name: {{ include "ait.tokenSecret" . }}, key: grafana } } }
+            - { name: GF_ANALYTICS_REPORTING_ENABLED, value: "false" }
+            - { name: GF_ANALYTICS_CHECK_FOR_UPDATES, value: "false" }
+          ports: [{ name: http, containerPort: 3000 }]
+          readinessProbe: { httpGet: { path: /api/health, port: http }, periodSeconds: 10 }
+          resources: {{- toYaml .Values.grafana.resources | nindent 12 }}
+          securityContext: {{- include "ait.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/grafana }
+            - { name: tmp, mountPath: /tmp }
+            - { name: logs, mountPath: /var/log/grafana }
+            - { name: provisioning, mountPath: /etc/grafana/provisioning/datasources/fleetops.yaml, subPath: datasource.yaml }
+            - { name: provisioning, mountPath: /etc/grafana/provisioning/dashboards/fleetops.yaml, subPath: dashboards.yaml }
+            - { name: dashboards, mountPath: /var/lib/grafana/dashboards }
+      volumes:
+        - { name: data, emptyDir: {} }          # dashboards and the data source are provisioned; nothing else to keep
+        - { name: tmp, emptyDir: {} }
+        - { name: logs, emptyDir: {} }
+        - { name: provisioning, configMap: { name: grafana-provisioning } }
+        - { name: dashboards, configMap: { name: grafana-dashboards } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  labels: {{- include "ait.labels" . | nindent 4 }}
+  {{- with include "ait.serviceAnnotations" . }}
+  annotations: {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.expose.type }}
+  selector: { app: grafana }
+  ports: [{ name: http, port: 3000, targetPort: http }]
+{{- end }}

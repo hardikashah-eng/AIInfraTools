@@ -1,0 +1,44 @@
+{{- if .Values.web.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels: {{- include "ait.labels" . | nindent 4 }}
+    app: web
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: web } }
+  template:
+    metadata:
+      labels: {{- include "ait.labels" . | nindent 8 }}
+        app: web
+    spec:
+      securityContext: {{- include "ait.podSecurity" . | nindent 8 }}
+        runAsUser: 101
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: web
+          image: {{ include "ait.image" (list . .Values.web.image) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports: [{ name: http, containerPort: 8080 }]
+          readinessProbe: { httpGet: { path: /, port: http }, periodSeconds: 10 }
+          resources: {{- toYaml .Values.web.resources | nindent 12 }}
+          securityContext: {{- include "ait.containerSecurity" . | nindent 12 }}
+          volumeMounts: [{ name: tmp, mountPath: /tmp }, { name: cache, mountPath: /var/cache/nginx }]
+      volumes: [{ name: tmp, emptyDir: {} }, { name: cache, emptyDir: {} }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  labels: {{- include "ait.labels" . | nindent 4 }}
+  {{- with include "ait.serviceAnnotations" . }}
+  annotations: {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.expose.type }}
+  selector: { app: web }
+  ports: [{ name: http, port: 80, targetPort: http }]
+{{- end }}

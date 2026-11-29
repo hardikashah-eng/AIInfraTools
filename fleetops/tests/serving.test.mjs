@@ -243,3 +243,14 @@ test('disaggregated deploy: preflight checks the CRDs and helm; apply installs t
     assert.match(r2.error, new RegExp(`${want - 1} of ${want} pods ready`));
   } finally { api.close(); }
 });
+
+test('the GPU model on a node comes from GFD, GKE or the instance type on any cloud', async () => {
+  const { gpuProductOf } = await import('../src/serving.mjs');
+  assert.equal(gpuProductOf({ 'nvidia.com/gpu.product': 'NVIDIA-H100-80GB-HBM3' }), 'NVIDIA-H100-80GB-HBM3');
+  assert.equal(gpuProductOf({ 'amd.com/gpu.product-name': 'AMD_Instinct_MI300X' }), 'AMD_Instinct_MI300X');
+  assert.equal(gpuProductOf({ 'cloud.google.com/gke-accelerator': 'nvidia-l4' }), 'nvidia-l4');
+  assert.equal(gpuProductOf({ 'node.kubernetes.io/instance-type': 'p5.48xlarge' }), 'H100', 'EKS without GFD');
+  assert.equal(gpuProductOf({ 'node.kubernetes.io/instance-type': 'Standard_ND96isr_H200_v5' }), 'H200', 'AKS');
+  assert.equal(gpuProductOf({ 'node.kubernetes.io/instance-type': 'Standard_ND96isr_MI300X_v5' }), 'MI300X');
+  assert.equal(gpuProductOf({ 'node.kubernetes.io/instance-type': 'e2-standard-4' }), '');
+});

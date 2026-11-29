@@ -1,0 +1,125 @@
+{{- if .Values.fleetops.enabled }}
+{{- if and (eq .Values.platform "eks") (not .Values.fleetops.persistence.storageClass) }}
+# EKS Auto Mode's block storage has no default StorageClass: gp3, encrypted, bound where the pod lands.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: aiinfratools-gp3
+  labels: {{- include "ait.labels" . | nindent 4 }}
+provisioner: ebs.csi.eks.amazonaws.com
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+parameters: { type: gp3, encrypted: "true" }
+---
+{{- end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: fleetops-data
+  labels: {{- include "ait.labels" . | nindent 4 }}
+  {{- if .Values.fleetops.persistence.keep }}
+  annotations: { helm.sh/resource-policy: keep }
+  {{- end }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with include "ait.storageClass" . }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: { requests: { storage: {{ .Values.fleetops.persistence.size }} } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fleetops
+  labels: {{- include "ait.labels" . | nindent 4 }}
+    app: fleetops
+spec:
+  replicas: 1                     # one writer per store
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: fleetops } }
+  template:
+    metadata:
+      labels: {{- include "ait.labels" . | nindent 8 }}
+        app: fleetops
+    spec:
+      securityContext: {{- include "ait.podSecurity" . | nindent 8 }}
+        runAsUser: 1000
+        fsGroup: 1000
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.fleetops.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.fleetops.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: fleetops
+          image: {{ include "ait.image" (list . .Values.fleetops.image) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [serve, --agent, --host, 0.0.0.0, --port, "9400", --store, /data, --backend, parquet, --tokens, /etc/fleetops/tokens.jsonl, --site, {{ include "ait.site" . | quote }}]
+          env:
+            - { name: FLEETOPS_EGRESS_ALLOW, value: {{ .Values.fleetops.egressAllow | quote }} }
+          ports: [{ name: http, containerPort: 9400 }]
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 30, failureThreshold: 5 }
+          resources: {{- toYaml .Values.fleetops.resources | nindent 12 }}
+          securityContext: {{- include "ait.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tokens, mountPath: /etc/fleetops, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: data, persistentVolumeClaim: { claimName: fleetops-data } }
+        - name: tokens
+          secret: { secretName: {{ include "ait.tokenSecret" . }}, defaultMode: 0400, items: [{ key: tokens.jsonl, path: tokens.jsonl }] }
+        - { name: tmp, emptyDir: { sizeLimit: 2Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fleetops
+  labels: {{- include "ait.labels" . | nindent 4 }}
+  {{- with include "ait.serviceAnnotations" . }}
+  annotations: {{- . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.expose.type }}
+  selector: { app: fleetops }
+  ports: [{ name: http, port: 9400, targetPort: http }]
+{{- if .Values.fleetops.retention.enabled }}
+---
+# Nightly rollups and retention, on the store's node (the volume is ReadWriteOnce).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: fleetops-retention
+  labels: {{- include "ait.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.fleetops.retention.schedule | quote }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          securityContext: {{- include "ait.podSecurity" . | nindent 12 }}
+            runAsUser: 1000
+            fsGroup: 1000
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          affinity: { podAffinity: { requiredDuringSchedulingIgnoredDuringExecution: [{ labelSelector: { matchLabels: { app: fleetops } }, topologyKey: kubernetes.io/hostname }] } }
+          containers:
+            - name: retention
+              image: {{ include "ait.image" (list . .Values.fleetops.image) }}
+              command: [sh, -c, "node tools/fleetops.mjs data rollup --store /data && node tools/fleetops.mjs data compact --raw-days {{ int .Values.fleetops.retention.rawDays }} --apply --store /data"]
+              resources: { requests: { cpu: 250m, memory: 1Gi }, limits: { memory: 4Gi } }
+              securityContext: {{- include "ait.containerSecurity" . | nindent 16 }}
+              volumeMounts: [{ name: data, mountPath: /data }, { name: tmp, mountPath: /tmp }]
+          volumes:
+            - { name: data, persistentVolumeClaim: { claimName: fleetops-data } }
+            - { name: tmp, emptyDir: {} }
+{{- end }}
+{{- end }}

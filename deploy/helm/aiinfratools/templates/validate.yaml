@@ -1,0 +1,6 @@
+{{- if not (has .Values.platform (list "generic" "gke" "eks" "aks")) }}{{ fail "platform: generic, gke, eks or aks" }}{{ end }}
+{{- if not (has .Values.expose.type (list "ClusterIP" "LoadBalancer" "NodePort")) }}{{ fail "expose.type: ClusterIP, LoadBalancer or NodePort" }}{{ end }}
+{{- if and .Values.collector.enabled (not .Values.fleetops.enabled) (not .Values.collector.hub.url) }}{{ fail "site mode (fleetops.enabled=false) needs collector.hub.url: the hub's fleetops URL" }}{{ end }}
+{{- if and .Values.collector.enabled (not .Values.fleetops.enabled) (not .Values.collector.hub.token) (not .Values.collector.hub.tokenSecret.name) }}{{ fail "site mode needs collector.hub.token or collector.hub.tokenSecret.name: the hub's collector token" }}{{ end }}
+{{- if and .Values.grafana.enabled (not .Values.fleetops.enabled) }}{{ fail "grafana reads the fleetops in this release: enable fleetops, or point your hub's Grafana at the hub" }}{{ end }}
+{{- $_ := include "ait.site" . }}

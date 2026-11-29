@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# AIInfraTools service stack in one command, on any cloud or cluster (docs/DEPLOY.md).
+#
+#   deploy/cloud/up.sh gcp     GKE Autopilot cluster (made if missing), then the chart       [--project P] [--region R]
+#   deploy/cloud/up.sh aws     EKS Auto Mode cluster with eksctl (made if missing)            [--region R]
+#   deploy/cloud/up.sh azure   AKS cluster, one node (made if missing)                        [--location L] [--resource-group G]
+#   deploy/cloud/up.sh k8s     the cluster kubectl points at: a neocloud's managed Kubernetes, on-prem, k3s, any
+#   deploy/cloud/up.sh vm      this machine with Docker (a bare GPU server or VM)
+#
+# Hybrid: one hub (any target above), then each other site runs only a collector that sends its GPU metrics there:
+#   deploy/cloud/up.sh k8s --site onprem-sd --hub https://fleetops.example.com --hub-token fo_…
+#   deploy/cloud/up.sh vm  --site lambda-1  --hub https://fleetops.example.com --hub-token fo_…
+#
+# Options: --cluster NAME (aiinfratools)  --namespace NS (aiinfratools)  --site NAME (from the cloud and region)
+#          --expose private|internal|public  (private: port-forward only; internal: a load balancer on the private
+#          network, for sites reaching the hub over VPN/interconnect; public: an internet-facing load balancer)
+#          --use-existing (never create a cluster; fail if it is missing)  --image-tag TAG (main)
+#          --values FILE (more Helm values)  --dry-run (print what would run, change nothing)
+# Remove with deploy/cloud/down.sh (same target and options).
+set -euo pipefail
+. "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+usage() { sed -n '2,21p' "$0"; exit "${1:-0}"; }
+[ $# -ge 1 ] || usage 2
+TARGET="$1"; shift
+case "$TARGET" in gcp|aws|azure|k8s|vm) ;; -h|--help) usage;; *) echo "unknown target $TARGET" >&2; usage 2;; esac
+CLUSTER=aiinfratools; NS=aiinfratools; SITE=""; HUB=""; HUB_TOKEN=""; EXPOSE=private; EXISTING=0; TAG=main; VALUES=()
+PROJECT=""; REGION=""; LOCATION=eastus; RG=aiinfratools-rg
+while [ $# -gt 0 ]; do case "$1" in
+  --cluster) CLUSTER="$2"; shift 2;; --namespace) NS="$2"; shift 2;; --site) SITE="$2"; shift 2;;
+  --hub) HUB="$2"; shift 2;; --hub-token) HUB_TOKEN="$2"; shift 2;; --expose) EXPOSE="$2"; shift 2;;
+  --use-existing) EXISTING=1; shift;; --image-tag) TAG="$2"; shift 2;; --values) VALUES+=(-f "$2"); shift 2;;
+  --project) PROJECT="$2"; shift 2;; --region) REGION="$2"; shift 2;; --location) LOCATION="$2"; shift 2;;
+  --resource-group) RG="$2"; shift 2;; --dry-run) DRY=1; shift;; -h|--help) usage;; *) die "unknown option $1";; esac; done
+dns_label "$CLUSTER" --cluster; dns_label "$NS" --namespace
+case "$EXPOSE" in private|internal|public) ;; *) die "--expose private, internal or public";; esac
+[ -z "$HUB" ] || [[ "$HUB" =~ ^https?://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "--hub is the hub's fleetops URL, e.g. https://fleetops.example.com"
+[ -z "$HUB" ] || [ -n "$HUB_TOKEN" ] || [ -n "${AIINFRATOOLS_HUB_TOKEN:-}" ] || die "--hub needs --hub-token (the hub's collector token) or AIINFRATOOLS_HUB_TOKEN"
+HUB_TOKEN="${HUB_TOKEN:-${AIINFRATOOLS_HUB_TOKEN:-}}"
+[[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "--image-tag has unexpected characters"
+mkdir -p "$STATE_DIR"
+
+# ---------- vm: Docker on this machine ----------
+if [ "$TARGET" = vm ]; then
+  need docker "https://docs.docker.com/get-docker/"
+  SITE=$(site_name "${SITE:-$(hostname -s 2>/dev/null || hostname)}")
+  if [ -z "$HUB" ]; then
+    say "hub on this machine: fleetops + Grafana with Docker Compose"
+    run "$ROOT/fleetops/install/install-docker.sh"
+    exit 0
+  fi
+  # site: a Prometheus agent that scrapes this machine's GPU exporter (dcgm-exporter :9400 or AMD's :5000) and
+  # remote-writes to the hub, tagged with the site
+  conf="$STATE_DIR/collector-$SITE"; say "collector for site $SITE → $HUB"
+  if [ "$DRY" = 0 ]; then
+    ( umask 077; mkdir -p "$conf"; printf '%s' "$HUB_TOKEN" > "$conf/token"
+      cat > "$conf/prometheus.yml" <<YML
+global: { scrape_interval: 30s }
+scrape_configs:
+  - job_name: gpu-exporters
+    static_configs: [{ targets: ['127.0.0.1:9400', '127.0.0.1:5000'], labels: { Hostname: '$(hostname -s 2>/dev/null || hostname)' } }]
+remote_write:
+  - url: '${HUB%/}/api/v1/write'
+    authorization: { credentials_file: /etc/collector/token }
+    headers: { X-Fleetops-Site: '$SITE' }
+    write_relabel_configs: [{ source_labels: [__name__], regex: '(DCGM_FI_.*|gpu_.*|sambanova_.*|nccl_.*)', action: keep }]
+YML
+    ); chmod 0644 "$conf/prometheus.yml" "$conf/token"
+  fi
+  run docker rm -f aiinfratools-collector >/dev/null 2>&1 || true
+  run docker run -d --name aiinfratools-collector --restart unless-stopped --network host --read-only \
+    -v "$conf:/etc/collector:ro" -v aiinfratools-collector:/data prom/prometheus:v3.5.0 \
+    --agent --config.file=/etc/collector/prometheus.yml --storage.agent.path=/data --web.listen-address=127.0.0.1:9091
+  say "collector running (docker logs aiinfratools-collector). Needs a GPU exporter on this machine: NVIDIA dcgm-exporter on :9400 or AMD's on :5000."
+  exit 0
+fi
+
+# ---------- Kubernetes targets ----------
+need kubectl; ensure_helm
+PLATFORM=generic
+case "$TARGET" in
+  gcp)
+    need gcloud "open Google Cloud Shell, or install the gcloud CLI"
+    PROJECT="${PROJECT:-$(gcloud config get-value project 2>/dev/null)}"; [ -n "$PROJECT" ] || die "no project: --project P or gcloud config set project P"
+    REGION="${REGION:-us-central1}"; PLATFORM=gke; SITE="${SITE:-gcp-$REGION}"
+    if ! gcloud container clusters describe "$CLUSTER" --region "$REGION" --project "$PROJECT" >/dev/null 2>&1; then
+      [ "$EXISTING" = 0 ] || die "cluster $CLUSTER not found in $REGION"
+      say "creating GKE Autopilot cluster $CLUSTER in $REGION (about 10 minutes; you pay only for the pods)"
+      run gcloud services enable container.googleapis.com --project "$PROJECT"
+      run gcloud container clusters create-auto "$CLUSTER" --region "$REGION" --project "$PROJECT"
+      [ "$DRY" = 1 ] || echo "gcp $CLUSTER $REGION $PROJECT" > "$(state_file gcp "$CLUSTER")"
+    fi
+    run gcloud container clusters get-credentials "$CLUSTER" --region "$REGION" --project "$PROJECT";;
+  aws)
+    need aws "open AWS CloudShell, or install the AWS CLI"; ensure_eksctl
+    REGION="${REGION:-$(aws configure get region 2>/dev/null || true)}"; REGION="${REGION:-us-east-1}"; PLATFORM=eks; SITE="${SITE:-aws-$REGION}"
+    if ! aws eks describe-cluster --name "$CLUSTER" --region "$REGION" >/dev/null 2>&1; then
+      [ "$EXISTING" = 0 ] || die "cluster $CLUSTER not found in $REGION"
+      say "creating EKS Auto Mode cluster $CLUSTER in $REGION (about 15 minutes; nodes come and go with the pods)"
+      run eksctl create cluster --name "$CLUSTER" --region "$REGION" --enable-auto-mode
+      [ "$DRY" = 1 ] || echo "aws $CLUSTER $REGION" > "$(state_file aws "$CLUSTER")"
+    fi
+    run aws eks update-kubeconfig --name "$CLUSTER" --region "$REGION";;
+  azure)
+    need az "open Azure Cloud Shell, or install the Azure CLI"; PLATFORM=aks; SITE="${SITE:-azure-$LOCATION}"
+    if ! az aks show -g "$RG" -n "$CLUSTER" >/dev/null 2>&1; then
+      [ "$EXISTING" = 0 ] || die "cluster $CLUSTER not found in resource group $RG"
+      say "creating AKS cluster $CLUSTER in $LOCATION (one Standard_D4s_v5 node, free tier; about 10 minutes)"
+      created_rg=0; az group show -n "$RG" >/dev/null 2>&1 || { run az group create -n "$RG" -l "$LOCATION" >/dev/null; created_rg=1; }
+      run az aks create -g "$RG" -n "$CLUSTER" -l "$LOCATION" --tier free --node-count 1 --node-vm-size Standard_D4s_v5 --generate-ssh-keys
+      [ "$DRY" = 1 ] || echo "azure $CLUSTER $RG $created_rg" > "$(state_file azure "$CLUSTER")"
+    fi
+    run az aks get-credentials -g "$RG" -n "$CLUSTER" --overwrite-existing;;
+  k8s)
+    ctx=$(kubectl config current-context 2>/dev/null) || die "kubectl has no current context: get your cluster's kubeconfig from the provider (CoreWeave, Nebius, Lambda, Crusoe, …) or your on-prem admin"
+    SITE="${SITE:-$ctx}"
+    # recognise a managed cloud cluster anyway, for its load-balancer annotations and storage
+    pid=$(kubectl get nodes -o jsonpath='{.items[0].spec.providerID}' 2>/dev/null || true)
+    case "$pid" in gce://*) PLATFORM=gke;; azure://*) PLATFORM=aks;; esac
+    say "installing into the current context: $ctx";;
+esac
+SITE=$(site_name "$SITE")
+[ "$DRY" = 1 ] || kubectl version --request-timeout=15s >/dev/null 2>&1 || die "kubectl can't reach the cluster"
+
+SET=(--set "platform=$PLATFORM" --set "site=$SITE" --set "image.tag=$TAG")
+case "$EXPOSE" in
+  internal) SET+=(--set expose.type=LoadBalancer --set expose.internal=true);;
+  public) SET+=(--set expose.type=LoadBalancer --set expose.internal=false)
+          say "public: fleetops, Grafana and the pages get internet-facing addresses. fleetops needs a token; Grafana a password.";;
+esac
+if [ -n "$HUB" ]; then
+  say "site $SITE: collector only, sending to $HUB"
+  SET+=(--set fleetops.enabled=false --set grafana.enabled=false --set web.enabled=false --set "collector.hub.url=$HUB")
+  # the token goes in a values file, not the command line (process lists, shell history)
+  tv=$(mktemp); trap 'rm -f "$tv"' EXIT; ( umask 077; printf 'collector:\n  hub:\n    token: "%s"\n' "$HUB_TOKEN" > "$tv" ); VALUES+=(-f "$tv")
+else
+  say "hub $SITE: fleetops, Grafana, the pages and a collector"
+fi
+run helm upgrade --install aiinfratools "$CHART" --namespace "$NS" --create-namespace "${SET[@]}" "${VALUES[@]}" --wait --timeout 15m
+[ "$DRY" = 1 ] && exit 0
+echo; helm status aiinfratools -n "$NS" --show-resources=false | sed -n '/NOTES:/,$p'
+if [ -z "$HUB" ] && [ "$EXPOSE" != private ]; then
+  ip=""; for _ in $(seq 1 30); do ip=$(kubectl -n "$NS" get svc fleetops -o jsonpath='{.status.loadBalancer.ingress[0].ip}{.status.loadBalancer.ingress[0].hostname}' 2>/dev/null); [ -n "$ip" ] && break; sleep 10; done
+  [ -n "$ip" ] && say "hub URL for other sites: http://$ip:9400  (put TLS in front for anything beyond a private network: see docs/DEPLOY.md)"
+fi

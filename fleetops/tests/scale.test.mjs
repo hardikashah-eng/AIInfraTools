@@ -167,3 +167,18 @@ test('parquet: answers like the JSON-lines store, prunes by SQL, dedupes, drops 
     q.close();
   } finally { p.close(); }
 });
+
+test('server: X-Fleetops-Site tags a hybrid site\'s records; a malformed site is refused', async () => {
+  const s = new DataStore(tmp()), p = new G.Pipeline(s, { batch: 1000 }), srv = G.server(p, { site: 'hub' });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${srv.address().port}`, t = Date.now() / 1000;
+  const rw = (host, g) => P.snappyCompressLiteral(P.encodeWriteRequest([{ labels: { __name__: 'DCGM_FI_DEV_GPU_TEMP', Hostname: host, gpu: String(g) }, samples: [{ v: 50, t }] }]));
+  try {
+    assert.equal((await fetch(`${url}/api/v1/write`, { method: 'POST', body: rw('a', 0), headers: { 'x-fleetops-site': 'onprem-sd' } })).status, 204);
+    assert.equal((await fetch(`${url}/api/v1/write`, { method: 'POST', body: rw('b', 0) })).status, 204);
+    assert.equal((await fetch(`${url}/api/v1/write`, { method: 'POST', body: rw('c', 0), headers: { 'x-fleetops-site': 'bad site/x' } })).status, 400);
+    p.flush();
+    const bySite = Object.fromEntries(s.query('device').map(d => [d.node, d.site]));
+    assert.deepEqual(bySite, { a: 'onprem-sd', b: 'hub' });
+  } finally { srv.close(); }
+});

@@ -5,6 +5,25 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### Deploy anywhere: clouds, neoclouds, on-prem and hybrid
+
+- **One Helm chart** (`deploy/helm/aiinfratools`) for the service stack: fleetops, Grafana with the dashboard
+  provisioned, the FleetScope and Inference Sizer pages, and a collector (Prometheus in agent mode) that finds the GPU
+  exporters on the cluster and sends their series to fleetops. Hub mode runs everything; site mode runs only the
+  collector.
+- **One command per target:** `deploy/cloud/up.sh gcp | aws | azure | k8s | vm` makes a GKE Autopilot, EKS Auto Mode or
+  AKS cluster when missing, or uses the cluster kubectl points at (neocloud, on-prem), or Docker on one machine.
+  `down.sh` removes it, the store's disk first so no cloud disk keeps billing. Google Cloud Shell has a button and a
+  walkthrough.
+- **Hybrid fleets:** sites join a hub with `up.sh k8s|vm --site NAME --hub URL`; fleetops ingest takes a per-request
+  site from the `X-Fleetops-Site` header, so records say where they came from.
+- **Terraform** for Google, AWS, Azure and existing clusters, through one shared module.
+- **Images** for linux/amd64 and arm64 on GitHub's container registry, pushed from main and releases.
+- **GPU model on any cloud:** fleetops' preflight reads it from GPU Feature Discovery, GKE's label or the instance type,
+  and the instance table now has Azure's ND H100/H200/MI300X v5, ND GB200 v6 and ND A100 v4 sizes.
+- CI lints and renders the chart for every platform, validates the Terraform, and installs a hub and a second site on
+  kind to check that records arrive tagged by site. See [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ### Models and hardware, current as of November 2026
 
 - **Models:** Kimi K3 / K3.1 Pro, Kimi K2.6, DeepSeek-V4-Pro and V4-Flash, GLM-5.1 and GLM-5.3, Mistral Large 4,
