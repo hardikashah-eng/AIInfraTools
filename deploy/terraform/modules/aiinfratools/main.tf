@@ -37,11 +37,9 @@ resource "helm_release" "aiinfratools" {
   timeout          = 900
   values           = concat([yamlencode(local.values)], var.extra_values)
 
-  dynamic "set_sensitive" {
-    for_each = var.hub_token == "" ? [] : [var.hub_token]
-    content {
-      name  = "collector.hub.token"
-      value = set_sensitive.value
-    }
+  # always set (empty in hub mode, where the chart ignores it): a sensitive value can't decide a dynamic block
+  set_sensitive {
+    name  = "collector.hub.token"
+    value = var.hub_token
   }
 }

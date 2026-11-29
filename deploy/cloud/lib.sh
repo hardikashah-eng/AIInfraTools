@@ -1,6 +1,7 @@
 # Shared by up.sh and down.sh. Sourced, not run.
 # shellcheck shell=bash
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck disable=SC2034  # used by up.sh
 CHART="$ROOT/deploy/helm/aiinfratools"
 STATE_DIR="${AIINFRATOOLS_STATE:-$HOME/.aiinfratools}"
 DRY=0

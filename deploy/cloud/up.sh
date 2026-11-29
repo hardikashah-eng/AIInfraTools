@@ -18,6 +18,7 @@
 #          --values FILE (more Helm values)  --dry-run (print what would run, change nothing)
 # Remove with deploy/cloud/down.sh (same target and options).
 set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 usage() { sed -n '2,21p' "$0"; exit "${1:-0}"; }
 [ $# -ge 1 ] || usage 2
@@ -57,6 +58,7 @@ if [ "$TARGET" = vm ]; then
 global: { scrape_interval: 30s }
 scrape_configs:
   - job_name: gpu-exporters
+    fallback_scrape_protocol: PrometheusText0.0.4
     static_configs: [{ targets: ['127.0.0.1:9400', '127.0.0.1:5000'], labels: { Hostname: '$(hostname -s 2>/dev/null || hostname)' } }]
 remote_write:
   - url: '${HUB%/}/api/v1/write'

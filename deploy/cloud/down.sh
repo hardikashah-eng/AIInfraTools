@@ -11,6 +11,7 @@
 #                           first, so the cloud disk doesn't outlive the cluster and keep billing)
 #          --dry-run
 set -euo pipefail
+# shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 usage() { sed -n '2,13p' "$0"; exit "${1:-0}"; }
 [ $# -ge 1 ] || usage 2
