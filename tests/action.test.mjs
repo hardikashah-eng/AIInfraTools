@@ -25,13 +25,14 @@ test('shell words: quotes group, backslashes escape, nothing expands', () => {
 test('action.yml: the run step as the runner runs it', { skip: spawnSync('bash', ['-c', 'mapfile -t x < /dev/null']).status !== 0 && 'needs bash 4' }, () => {
   const yml = fs.readFileSync(path.join(ROOT, 'action.yml'), 'utf8');
   for (const k of ['command:', 'args:', 'summary:', 'fail-on-gate:', 'exit-code:', 'using: composite']) assert.ok(yml.includes(k), k);
-  const blk = yml.slice(yml.indexOf('      run: |\n        set -uo pipefail'), yml.indexOf('    - if:'));
+  const blk = yml.slice(yml.indexOf('      run: |\n        set +e -uo pipefail'), yml.indexOf('    - if:'));
   const script = blk.split('\n').slice(1).map(l => l.slice(8)).join('\n');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'action-')), step = path.join(dir, 'step.sh');
   fs.writeFileSync(step, script);
   const run = (command, args) => {
     for (const f of ['summary', 'out']) fs.writeFileSync(path.join(dir, f), '');
-    const p = spawnSync('bash', [step], { encoding: 'utf8', timeout: 300000, env: { ...process.env, GITHUB_ACTION_PATH: ROOT, RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), GITHUB_OUTPUT: path.join(dir, 'out'), AIINFRA_COMMAND: command, AIINFRA_ARGS: args, AIINFRA_SUMMARY: 'true' } });
+    const p = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', step], { // as the runner starts it
+      encoding: 'utf8', timeout: 300000, env: { ...process.env, GITHUB_ACTION_PATH: ROOT, RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), GITHUB_OUTPUT: path.join(dir, 'out'), AIINFRA_COMMAND: command, AIINFRA_ARGS: args, AIINFRA_SUMMARY: 'true' } });
     return { p, out: fs.readFileSync(path.join(dir, 'out'), 'utf8'), summary: fs.readFileSync(path.join(dir, 'summary'), 'utf8') };
   };
   let r = run('assess', '--demo --goals cost');
