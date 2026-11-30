@@ -120,6 +120,29 @@ On TraceLab's workload, with SWE-bench success rates ([VALIDATION-ECONOMICS.md](
 - **Pooled teams:** at $3 a GPU-hour on B200 it wins from about 8–16× that volume.
 - **Context:** half the calls exceed those models' 128k context.
 
+## Assess, doctor, optimize
+
+```
+harness-ledger assess traces/ [--requests gateway.jsonl] [--engine-metrics http://vllm:8000]   # all three below, one report
+harness-ledger profile traces/ --critical 'harness:payments-*'   # classes, token ratios, what bounds each
+harness-ledger doctor traces/ --requests gateway.jsonl          # why the prefix cache misses, and what to change
+harness-ledger advise traces/ --goal ttft [--model deepseek-v3 --gpu H200 --gpus 64] [--apply IDS] [--fail-if 'ttft>+5%']
+```
+
+- **The profile** puts each session in one of five classes: critical, realtime, agentic, reasoning or batch. For each
+  class it reports input:output tokens, the share read from cache, fresh tokens per output token, context and output
+  percentiles and pauses past the cache lifetime, and from those, whether prefill, decode or the KV cache bounds it.
+- **The doctor** compares the hit rate now with what the same calls could reach. With request bodies, it names the
+  first point where each request stops matching the previous one and why (a timestamp in the system prompt, reordered
+  tools, JSON key order and so on), keeping only hashes and positions. With the engine's metrics, it gives the
+  server-side hit rate against what the traces could reuse.
+- **The optimizer** prices every change across the stack that moves the goal. On an API, each change is measured on
+  the recorded calls changed as the change would change them. Self-hosted, it also uses the Inference Sizer's operating
+  point. It gives the best combination, the best at no extra cost and the best with no quality risk, then a dry run of
+  the ones you pick.
+
+See [docs/OPTIMIZE.md](../docs/OPTIMIZE.md).
+
 ## On real data
 
 - **Real coding-agent use** ([VALIDATION-TRACELAB.md](VALIDATION-TRACELAB.md)). On TraceLab (8,058 Claude Code

@@ -7,8 +7,9 @@ GPUs, an engine version or its configuration, networking, topology, or the servi
 fleetops shadow plan    --baseline-config h100.json --candidate-config b200.json --trace sessions.jsonl --rps 4 --out plan.json
 fleetops shadow replay  --trace sessions.jsonl --baseline http://vllm-old:8000 --candidate http://vllm-new:8000 --model M --live
 fleetops shadow answers --baseline http://vllm-old:8000 --candidate http://vllm-new:8000 --model M --live --out answers.json
+fleetops shadow quality --tasks tasks.jsonl --baseline http://vllm-old:8000 --candidate http://vllm-new:8000 --model M --live
 fleetops shadow compare --baseline variant=baseline,source=shadow-replay --candidate variant=candidate,source=shadow-replay \
-                        --plan plan.json --answers answers.json --baseline-gpus 8 --baseline-rate 2.5 --candidate-gpus 8 --candidate-rate 5
+                        --plan plan.json --answers answers.json --quality .fleetops/shadow/quality.json --baseline-gpus 8 --baseline-rate 2.5 --candidate-gpus 8 --candidate-rate 5
 fleetops shadow baseline save --name chat --select pool=chat --from 2026-11-01 --to 2026-11-08
 fleetops shadow watch --name chat --select pool=chat --from 2026-11-24
 fleetops shadow demo                                     # a candidate that looks faster and isn't
@@ -226,7 +227,29 @@ It reports:
 
 Fewer than 98% identical, or a mean log-prob drift over 0.05, is "different", and the decision is roll back however fast
 the candidate is. Some changes are expected to alter outputs, such as a new quantization. For those, set
-`--gates gates.json` with `{ "answers": { "match": 0.9 } }` and check quality separately.
+`--gates gates.json` with `{ "answers": { "match": 0.9 } }` and check quality with the quality gate.
+
+## Quality gate
+
+Identical tokens are the wrong bar for a change that is meant to alter outputs (FP8 or FP4 weights, an FP8 KV cache, a
+new model, a capped tool output or a compacted context upstream). What matters is whether the candidate still solves the
+tasks. `shadow quality` replays real evaluation tasks on both endpoints at temperature 0 and checks each answer:
+
+```jsonl
+{"id": "refund-policy", "prompt": "Can I return an opened item after 40 days?", "check": {"type": "contains", "value": "30 days"}}
+{"id": "sum", "messages": [{"role": "user", "content": "What is 17 * 23?"}], "check": {"type": "number", "value": 391}}
+{"id": "json", "prompt": "Return the order as JSON with id and status.", "check": {"type": "json", "value": {"status": "shipped"}}}
+```
+
+Checks: `contains`, `not-contains`, `regex`, `exact`, `number` (within `tol`), `json` (parses; with `value`, those keys
+match). The comparison is paired by task: only the tasks one arm solved and the other didn't carry information. The gate
+is a non-inferiority test on the difference in success rate: the candidate passes when the lower 95% bound of
+(candidate − baseline) is above −`--max-drop` points (2 by default). A clear drop is **worse** and `compare --quality`
+rolls back; an unsettled result with fewer than `--min-tasks` (20) or a wide interval is **inconclusive**, and the
+decision is to extend the test, with an estimate of how many more tasks would settle it. Endpoint errors count as
+failures. Nothing is sent without `--live`, and only task ids, pass/fail and counts are written (no prompts or answers).
+
+`harness-ledger advise` marks the changes that carry quality risk; its dry run names this gate as the next step for them.
 
 ## Safety
 
