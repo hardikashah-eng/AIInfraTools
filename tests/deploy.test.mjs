@@ -97,6 +97,25 @@ test('up.sh vm: the hub on one machine serves the pages and starts its own colle
   assert.match(inst, /die "the pages didn't come up/);
 });
 
+test('collectors send only what fleetops reads, the same on a VM and in the chart, and never who asked', () => {
+  const up = read('deploy/cloud/up.sh'), chart = read(`${CHART}/templates/collector.yaml`);
+  const keep = t => (t.match(/source_labels: \[__name__\], regex: '([^']+)', action: keep/) || [])[1];
+  const drop = t => (t.match(/regex: '([^']+)', action: labeldrop/) || [])[1];
+  assert.ok(keep(up) && keep(up) === keep(chart), 'one keep list for both collectors');
+  assert.ok(drop(up) && drop(up) === drop(chart), 'one labeldrop list for both collectors');
+  const K = new RegExp(`^${keep(up)}$`), D = new RegExp(`^${drop(up)}$`);
+  // every series the stand-in exporters serve is kept; none of LiteLLM's per-user or per-key labels survive
+  const text = fs.readFileSync(path.join(ROOT, 'deploy/ci/fake-exporters/dcgm/metrics'), 'utf8') + fs.readFileSync(path.join(ROOT, 'deploy/ci/fake-exporters/amd/metrics'), 'utf8');
+  for (const n of [...text.matchAll(/^(\w+)\{/gm)].map(m => m[1])) assert.match(n, K, n);
+  for (const n of ['vllm:request_success_total', 'vllm:time_to_first_token_seconds_bucket', 'vllm:request_time_per_output_token_seconds_bucket', 'vllm:kv_cache_usage_perc',
+    'litellm_proxy_total_requests_metric_total', 'litellm_input_cached_tokens_metric_total', 'litellm_llm_api_time_to_first_token_metric_bucket', 'aiinfra_prefix_breaks_total']) assert.match(n, K, n);
+  for (const n of ['vllm:cache_config_info', 'litellm_remaining_api_key_budget_metric', 'go_goroutines', 'process_cpu_seconds_total']) assert.doesNotMatch(n, K, `${n} isn't read: not sent`);
+  for (const l of ['user', 'hashed_api_key', 'api_key_alias', 'team', 'end_user', 'user_email']) assert.match(l, D, l);
+  for (const l of ['model_name', 'requested_model', 'model', 'le', 'gpu', 'Hostname', 'UUID', 'gpu_id', 'instance', 'cause']) assert.doesNotMatch(l, D, `${l} is needed`);
+  assert.match(chart, /job_name: serving[\s\S]*vllm\|litellm\|prefill\|decode[\s\S]*8000\|4000/, 'the chart finds vLLM, llm-d and LiteLLM pods');
+  assert.match(up, /targets_job vllm "\$VLLM_AT"[\s\S]*targets_job litellm "\$LITELLM_AT"/, 'the VM collector scrapes vLLM and LiteLLM');
+});
+
 test('Terraform: each root passes only variables the shared module declares, and points at the chart', () => {
   const modVars = new Set([...read('deploy/terraform/modules/aiinfratools/variables.tf').matchAll(/^variable "([a-z_]+)"/gm)].map(m => m[1]));
   for (const r of ['gcp', 'aws', 'azure', 'existing-cluster']) {

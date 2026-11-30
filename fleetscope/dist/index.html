@@ -3379,7 +3379,11 @@ button, select, input { font: inherit; color: inherit; }
       return [...by].map(([le, count]) => ({ le, count }));
     };
     const ttft = histQuantiles(hist('vllm:time_to_first_token_seconds'), [0.5, 0.9, 0.99]);
-    const tpot = histQuantiles(hist('vllm:time_per_output_token_seconds'), [0.5, 0.9, 0.99]);
+    // TPOT: vLLM's v0 name, then v1's per-request TPOT, then its inter-token latency (v1 dropped the v0 histogram)
+    const tpotOf = n => histQuantiles(hist(n), [0.5, 0.9, 0.99]);
+    let tpot = tpotOf('vllm:time_per_output_token_seconds');
+    if (!tpot.count) tpot = tpotOf('vllm:request_time_per_output_token_seconds');
+    if (!tpot.count) tpot = tpotOf('vllm:inter_token_latency_seconds');
     const reqs = delta('vllm:request_success_total') || delta('vllm:e2e_request_latency_seconds_count') || ttft.count;
     const prompt = delta('vllm:prompt_tokens_total'), gen = delta('vllm:generation_tokens_total');
     const windowS = opt.windowS || 3600;

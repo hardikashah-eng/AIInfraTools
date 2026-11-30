@@ -21,11 +21,11 @@
    {
     "name": "pool",
     "type": "textbox",
-    "label": "pool",
-    "query": "chat-70b",
+    "label": "pool (empty: all)",
+    "query": "",
     "current": {
-     "text": "chat-70b",
-     "value": "chat-70b"
+     "text": "",
+     "value": ""
     }
    }
   ]
@@ -34,7 +34,7 @@
   {
    "id": 1,
    "type": "timeseries",
-   "title": "TTFT p99 \u2014 $pool",
+   "title": "TTFT p99 (vLLM) — $pool",
    "gridPos": {
     "x": 0,
     "y": 0,
@@ -119,7 +119,7 @@
   {
    "id": 3,
    "type": "timeseries",
-   "title": "Hottest GPU (max \u00b0C)",
+   "title": "Hottest GPU (max °C)",
    "gridPos": {
     "x": 0,
     "y": 8,
@@ -328,6 +328,231 @@
        "selector": "id",
        "text": "id",
        "type": "string"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "TPOT p99 (vLLM) — $pool",
+   "gridPos": {
+    "x": 0,
+    "y": 33,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "yesoreyeram-infinity-datasource",
+      "uid": "fleetops"
+     },
+     "refId": "A",
+     "type": "json",
+     "source": "url",
+     "parser": "backend",
+     "format": "timeseries",
+     "url": "/api/series?kind=serving&field=tpotP99&pool=$pool&agg=max&step=300&from=${__from:date:seconds}&to=${__to:date:seconds}",
+     "url_options": {
+      "method": "GET"
+     },
+     "columns": [
+      {
+       "selector": "time",
+       "text": "time",
+       "type": "timestamp"
+      },
+      {
+       "selector": "value",
+       "text": "tpot p99",
+       "type": "number"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "Requests/s per pool (vLLM) — $pool",
+   "gridPos": {
+    "x": 12,
+    "y": 33,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "yesoreyeram-infinity-datasource",
+      "uid": "fleetops"
+     },
+     "refId": "A",
+     "type": "json",
+     "source": "url",
+     "parser": "backend",
+     "format": "timeseries",
+     "url": "/api/series?kind=serving&field=rate&pool=$pool&agg=avg&step=300&from=${__from:date:seconds}&to=${__to:date:seconds}",
+     "url_options": {
+      "method": "GET"
+     },
+     "columns": [
+      {
+       "selector": "time",
+       "text": "time",
+       "type": "timestamp"
+      },
+      {
+       "selector": "value",
+       "text": "requests/s",
+       "type": "number"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "Gateway TTFT p99 (LiteLLM)",
+   "gridPos": {
+    "x": 0,
+    "y": 41,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "yesoreyeram-infinity-datasource",
+      "uid": "fleetops"
+     },
+     "refId": "A",
+     "type": "json",
+     "source": "url",
+     "parser": "backend",
+     "format": "timeseries",
+     "url": "/api/series?kind=gateway&field=ttftP99&agg=max&step=300&from=${__from:date:seconds}&to=${__to:date:seconds}",
+     "url_options": {
+      "method": "GET"
+     },
+     "columns": [
+      {
+       "selector": "time",
+       "text": "time",
+       "type": "timestamp"
+      },
+      {
+       "selector": "value",
+       "text": "ttft p99",
+       "type": "number"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Gateway prompt-cache share (LiteLLM)",
+   "gridPos": {
+    "x": 12,
+    "y": 41,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "yesoreyeram-infinity-datasource",
+      "uid": "fleetops"
+     },
+     "refId": "A",
+     "type": "json",
+     "source": "url",
+     "parser": "backend",
+     "format": "timeseries",
+     "url": "/api/series?kind=gateway&field=cachedShare&agg=avg&step=300&from=${__from:date:seconds}&to=${__to:date:seconds}",
+     "url_options": {
+      "method": "GET"
+     },
+     "columns": [
+      {
+       "selector": "time",
+       "text": "time",
+       "type": "timestamp"
+      },
+      {
+       "selector": "value",
+       "text": "cached share",
+       "type": "number"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "type": "timeseries",
+   "title": "Prefix breaks per 5 min (AIInfraTools LiteLLM plugin)",
+   "gridPos": {
+    "x": 0,
+    "y": 49,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    }
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "yesoreyeram-infinity-datasource",
+      "uid": "fleetops"
+     },
+     "refId": "A",
+     "type": "json",
+     "source": "url",
+     "parser": "backend",
+     "format": "timeseries",
+     "url": "/api/series?kind=gateway&field=prefixBreaks&agg=sum&step=300&from=${__from:date:seconds}&to=${__to:date:seconds}",
+     "url_options": {
+      "method": "GET"
+     },
+     "columns": [
+      {
+       "selector": "time",
+       "text": "time",
+       "type": "timestamp"
+      },
+      {
+       "selector": "value",
+       "text": "prefix breaks",
+       "type": "number"
       }
      ]
     }
