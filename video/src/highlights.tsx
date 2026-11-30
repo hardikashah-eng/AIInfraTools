@@ -127,7 +127,7 @@ const Suggestion: React.FC<{ at: number; title: string; effect: string; risk: st
   );
 };
 
-// 10–18 · Suggest. Figures: `aiinfra suggest --demo --no-state` (v0.5.1; the same in 0.5.0).
+// 10–18 · Suggest. Figures: `aiinfra suggest --demo --no-state` (v0.5.1).
 export const HSuggest: React.FC = () => {
   const P = usePortrait();
   const w = P ? 940 : 1680;

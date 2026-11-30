@@ -5,32 +5,86 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
-- **Video: what's new in 0.5.1.** A 56-second cut that opens with the payoff and says AIInfraTools builds on the tools
-  you already run (the formats it reads, the tools it hands off to). A cut (landscape and LinkedIn 4:5) about assess, suggest, where suggestions
-  show up, dry runs and gates, the Sizer and FleetScope cards, and deploying anywhere. Render it with
-  `node scripts/render-scenes.mjs --video highlights` in `video/`.
-- **Getting started: deploying.** The guide gains a section on deploying the service stack. It covers Google Cloud,
-  AWS and Azure (from their browser shells), a neocloud or on-prem Kubernetes cluster, one GPU server, your laptop
-  (Docker, or kind/k3d), and a hybrid hub with many sites, plus how to open it and take it down.
-- **`up.sh vm` on a GPU server:** fleetops listens on 9400, which is also dcgm-exporter's default port. When 9400 is
-  taken, fleetops now moves to the next free port (9410, …) and says so. Before, the install failed with a port
-  conflict. `--port P` picks the port yourself.
-- **Getting started guide** (docs/GETTING-STARTED.md): ten minutes from nothing to the first suggestion on your own
-  agent logs, with commands for macOS, Linux, Windows Command Prompt and PowerShell, and fixes for what can look off.
-- **Prices kept current:** harness-ledger's default prices now come from LiteLLM's model price list, stored in
+## 0.5.1 (2026-11-30)
+
+Stays current on its own, and is easier to start with. Model prices and the Inference Sizer's model catalog are
+checked every week. The AWS deploy paths are now tested against AWS Emulator in CI. A getting-started guide covers the
+first suggestion and deploying anywhere. Fixes: Gemma 4's KV cache was undercounted, DeepSeek V4's sparse top-k was
+wrong, and `up.sh vm` clashed with dcgm-exporter's port. One `--json` change: `harness-ledger.economics` per-resolved
+figures can be `null`. One prediction changed: Gemma 4's time per output token is longer (12.5 → 15.6 ms on H100 at the
+default load), because its sliding-window layers keep 4× the KV that was counted. GPU counts at the defaults are the
+same.
+
+### New: kept current every week
+
+- **Prices** (#92): harness-ledger's default prices come from LiteLLM's model price list, stored in
   `harness-ledger/src/prices.json`. They cover 81 Anthropic, OpenAI and Gemini models, up from 7, including the newer
   Claude and GPT models that were unpriced before. A weekly workflow (`.github/workflows/refresh.yml`) refreshes them:
-  when a price changes or a model appears, it runs the tests and opens one pull request
-  (`scripts/refresh-prices.mjs`).
-- **Model catalog check:** the same workflow compares the Inference Sizer's models with their Hugging Face
-  `config.json`. It lists new open-weight models from the organizations the catalog follows, and opens one "model
-  catalog" issue when there is something to do (`scripts/check-catalog.mjs`).
-- **`--json` change (`harness-ledger.economics`):** `fixes.rows[].perResolved` and `costPerResolvedAfter` can now be
-  `null`. That happens when calls are priced but have no outcomes to divide by; with more models priced, such rows
-  appear where none did before. `harness-ledger.advise` and `harness-ledger.assess` list their `costUnit` (`USD`, or
-  `units` with relative prices).
-- `aiinfra sizer --help` prints the usage instead of sizing the default model. Dry runs no longer print rows that have
-  no data (TTFT for calls without timings).
+  when a price changes or a model appears, it runs the tests and opens one pull request (`scripts/refresh-prices.mjs`).
+- **Model catalog check** (#92, #97): the same workflow compares the Inference Sizer's models with their Hugging Face
+  `config.json`. It compares layers, hidden size, heads, KV heads (and full-attention KV heads), attention kind,
+  experts, top-k and sparse top-k. It lists new open-weight models from the organizations the catalog follows, and
+  opens one "model catalog" issue when there is something to do (`scripts/check-catalog.mjs`). An entry's
+  `alsoRepos` names repos with the same layout (Kimi K3.1 Pro, MiniMax M3.1 Flash). A repo looked at and left out goes
+  in `REVIEWED`, with the reason, and the issue lists it as reviewed rather than new. A gated repo says it needs an
+  `HF_TOKEN` from an account that accepted the license.
+- **AWS paths against AWS Emulator** (#99): `.github/workflows/aws-emulator.yml` installs AWS Emulator on the runner,
+  with no AWS account. `tests/aws-emulator/run.sh` then checks:
+  - the Capacity Blocks command `fleetops procure aws-blocks` prints (H100, H200, B200);
+  - `deploy/cloud/up.sh aws` and `down.sh aws` with an EKS cluster made in the emulator;
+  - `deploy/terraform/aws`: plan, and apply of its VPC and EKS modules.
+
+  It runs on pull requests that touch these paths, weekly, and on demand. An operation the emulator doesn't
+  implement is reported as an emulator gap.
+
+### New: getting started
+
+- **Getting started guide** (#92, [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md)): ten minutes from nothing to the
+  first suggestion on your own agent logs. It has commands for macOS, Linux, Windows Command Prompt and PowerShell, and
+  fixes for what can look off.
+- **Deploying** (#93): the guide covers:
+  - Google Cloud, AWS and Azure, from their browser shells;
+  - a neocloud or on-prem Kubernetes cluster;
+  - one GPU server;
+  - your laptop (Docker, or kind/k3d);
+  - a hybrid hub with many sites;
+  - how to open it and take it down.
+- **Video** (#94, #98): "What's new in 0.5.1", 56 seconds, landscape and LinkedIn 4:5. It opens with the payoff, says
+  AIInfraTools builds on the tools you already run, and covers:
+  - assess and suggest;
+  - where suggestions show up;
+  - dry runs and gates;
+  - the Sizer and FleetScope cards;
+  - the weekly checks;
+  - deploying anywhere.
+
+  Render it with `node scripts/render-scenes.mjs --video highlights` in `video/`.
+
+### Fixed
+
+- **Gemma 4 KV cache** (#97): its sliding-window layers have 16 KV heads of 256, and its full-attention layers have 4
+  heads of 512 with keys and values in one tensor. The catalog used the full-attention shape for every layer, so
+  sliding-window KV was undercounted 4×. Three new model fields describe the full-attention layers: `globalKvHeads`,
+  `globalHeadDim` and `kvShared`. The Sizer's KV math and the FleetScope export use them, and `fromHFConfig` reads
+  them from a config.
+- **DeepSeek V4** (#97): `fromHFConfig` reads its compressed attention. That is one shared KV head plus
+  `compress_ratios`, sized like MLA. Before, the importer read it as GQA. The catalog's sparse top-k is now 1024
+  (Pro) and 512 (Flash), not 2048.
+- **MiniMax** block-sparse attention (`sparse_topk_blocks` × `sparse_block_size`) is read as `sparseTopK` (#97).
+- **`up.sh vm` on a GPU server** (#93): fleetops listens on 9400, which is also dcgm-exporter's default port. When
+  9400 is taken, fleetops now moves to the next free port (9410, …) and says so. Before, the install failed with a
+  port conflict. `--port P` picks the port yourself.
+- **NVSentinel v1.34.0** (#97): the format check's baseline. The adapter reads the same fields, and doesn't read
+  `HealthEvent.id`, which v1.34.0 documents as not unique.
+- **CLI** (#92): `aiinfra sizer --help` prints the usage instead of sizing the default model. Dry runs no longer print
+  rows that have no data (TTFT for calls without timings).
+
+### Changed
+
+- **`--json` (`harness-ledger.economics`)** (#92): `fixes.rows[].perResolved` and `costPerResolvedAfter` can now be
+  `null`. That happens when calls are priced but have no outcomes to divide by. With more models priced, such rows
+  appear where none did before. `harness-ledger.advise` and `harness-ledger.assess` list their `costUnit`: `USD`, or
+  `units` with relative prices.
 
 ## 0.5.0 (2026-11-29)
 
