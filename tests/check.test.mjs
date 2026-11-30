@@ -34,10 +34,13 @@ async function world({ grafana = '11.6.16', pluginDep = '>=11.6.11-0 <12 || >=12
     if (u.pathname === '/api/search') return json(res, 200, [{ title: 'fleetops' }]);
     res.writeHead(404); res.end();
   });
-  const web = await serve((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<html><body>page</body></html>'); });
+  // pages as large as the real ones (the Sizer is ~180 KB, FleetScope ~650 KB): a check that stops reading at the
+  // first match must not turn a page that loads into a FAIL (curl | grep -q under pipefail did, in CI)
+  const big = '<!doctype html><html><body>' + 'x'.repeat(700000) + '</body></html>';
+  const web = await serve((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(big); });
   // the exporter must be on :9400 or :5000 (where the collector looks); skip when this machine already uses both
   let exp = null;
-  if (exporter) for (const p of [9400, 5000]) { try { exp = await new Promise((res, rej) => { const s = http.createServer((q, r) => r.end('# TYPE DCGM_FI_DEV_GPU_TEMP gauge\nDCGM_FI_DEV_GPU_TEMP{gpu="0"} 50\n')); s.once('error', rej); s.listen(p, '127.0.0.1', () => res(s)); }); break; } catch { /* in use */ } }
+  if (exporter) for (const p of [9400, 5000]) { try { exp = await new Promise((res, rej) => { const s = http.createServer((q, r) => r.end('# TYPE DCGM_FI_DEV_GPU_TEMP gauge\n' + 'DCGM_FI_DEV_GPU_TEMP{gpu="0"} 50\n'.repeat(20000))); s.once('error', rej); s.listen(p, '127.0.0.1', () => res(s)); }); break; } catch { /* in use */ } }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-')), env = path.join(dir, '.env');
   fs.writeFileSync(env, `FLEETOPS_PORT=${fo.address().port}\nGRAFANA_PORT=${gf.address().port}\nWEB_PORT=${web.address().port}\nFLEETOPS_READ_TOKEN=fo_read\nGRAFANA_ADMIN_PASSWORD=pw\n`);
   fs.writeFileSync(path.join(dir, 'docker'), `#!/bin/sh\ncase "$1" in inspect) echo '${collector}';; logs) echo '${collectorLog}';; esac\n`, { mode: 0o755 });

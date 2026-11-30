@@ -46,7 +46,7 @@ else row FAIL grafana "nothing answers on :$GPORT/api/health (docker compose …
 
 # ---- pages
 for p in / /sizer/ /fleetscope/; do
-  if curl -fsS -m 10 "http://127.0.0.1:$WPORT$p" 2>/dev/null | grep -qi '<html'; then row PASS pages "http://localhost:$WPORT$p"; else row FAIL pages "http://localhost:$WPORT$p doesn't answer with a page"; fi
+  if curl -fsS -m 10 "http://127.0.0.1:$WPORT$p" 2>/dev/null | grep -i '<html' >/dev/null; then row PASS pages "http://localhost:$WPORT$p"; else row FAIL pages "http://localhost:$WPORT$p doesn't answer with a page"; fi
 done
 
 # ---- collector
@@ -61,7 +61,7 @@ else
 fi
 
 # ---- gpu exporter
-EXP=""; for p in 9400 5000; do curl -fsS -m 5 "http://127.0.0.1:$p/metrics" 2>/dev/null | grep -qE '^(DCGM_FI_|amd_|gpu_)' && { EXP=$p; break; }; done
+EXP=""; for p in 9400 5000; do curl -fsS -m 5 "http://127.0.0.1:$p/metrics" 2>/dev/null | grep -E '^(DCGM_FI_|amd_|gpu_)' >/dev/null && { EXP=$p; break; }; done
 if [ -n "$EXP" ]; then row PASS "gpu exporter" "GPU series on :$EXP"; else row WARN "gpu exporter" "none on :9400 or :5000, so there is no GPU data to send (see up.sh's hint)"; fi
 
 # ---- data flowing

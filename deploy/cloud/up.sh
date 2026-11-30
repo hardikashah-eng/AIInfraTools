@@ -73,7 +73,7 @@ YML
 # say when nothing answers where the collector looks for GPU series, and how to start NVIDIA's exporter
 exporter_hint() {
   local p
-  for p in 9400 5000; do curl -fsS -m 3 "http://127.0.0.1:$p/metrics" 2>/dev/null | grep -qE '^(DCGM_FI_|amd_|gpu_)' && return 0; done
+  for p in 9400 5000; do curl -fsS -m 3 "http://127.0.0.1:$p/metrics" 2>/dev/null | grep -E '^(DCGM_FI_|amd_|gpu_)' >/dev/null && return 0; done
   say "no GPU exporter answers on 127.0.0.1:9400 or :5000, so there are no GPU series to send yet."
   command -v nvidia-smi >/dev/null 2>&1 && printf '    NVIDIA: docker run -d --name dcgm-exporter --restart unless-stopped --gpus all --cap-add SYS_ADMIN -p 9400:9400 nvcr.io/nvidia/k8s/dcgm-exporter:4.2.3-4.1.3-ubuntu22.04\n'
   return 0
