@@ -5,7 +5,7 @@
 #   deploy/cloud/up.sh aws     EKS Auto Mode cluster with eksctl (made if missing)            [--region R]
 #   deploy/cloud/up.sh azure   AKS cluster, one node (made if missing)                        [--location L] [--resource-group G]
 #   deploy/cloud/up.sh k8s     the cluster kubectl points at: a neocloud's managed Kubernetes, on-prem, k3s, any
-#   deploy/cloud/up.sh vm      this machine with Docker (a bare GPU server or VM)
+#   deploy/cloud/up.sh vm      this machine with Docker (a bare GPU server or VM)            [--port P (9400)]
 #
 # Hybrid: one hub (any target above), then each other site runs only a collector that sends its GPU metrics there:
 #   deploy/cloud/up.sh k8s --site onprem-sd --hub https://fleetops.example.com --hub-token fo_…
@@ -25,13 +25,13 @@ usage() { sed -n '2,21p' "$0"; exit "${1:-0}"; }
 TARGET="$1"; shift
 case "$TARGET" in gcp|aws|azure|k8s|vm) ;; -h|--help) usage;; *) echo "unknown target $TARGET" >&2; usage 2;; esac
 CLUSTER=aiinfratools; NS=aiinfratools; SITE=""; HUB=""; HUB_TOKEN=""; EXPOSE=private; EXISTING=0; TAG=""; VALUES=()
-PROJECT=""; REGION=""; LOCATION=eastus; RG=aiinfratools-rg
+PROJECT=""; REGION=""; LOCATION=eastus; RG=aiinfratools-rg; PORT=""
 while [ $# -gt 0 ]; do case "$1" in
   --cluster) CLUSTER="$2"; shift 2;; --namespace) NS="$2"; shift 2;; --site) SITE="$2"; shift 2;;
   --hub) HUB="$2"; shift 2;; --hub-token) HUB_TOKEN="$2"; shift 2;; --expose) EXPOSE="$2"; shift 2;;
   --use-existing) EXISTING=1; shift;; --image-tag) TAG="$2"; shift 2;; --values) VALUES+=(-f "$2"); shift 2;;
   --project) PROJECT="$2"; shift 2;; --region) REGION="$2"; shift 2;; --location) LOCATION="$2"; shift 2;;
-  --resource-group) RG="$2"; shift 2;; --dry-run) DRY=1; shift;; -h|--help) usage;; *) die "unknown option $1";; esac; done
+  --resource-group) RG="$2"; shift 2;; --port) PORT="$2"; shift 2;; --dry-run) DRY=1; shift;; -h|--help) usage;; *) die "unknown option $1";; esac; done
 dns_label "$CLUSTER" --cluster; dns_label "$NS" --namespace
 case "$EXPOSE" in private|internal|public) ;; *) die "--expose private, internal or public";; esac
 [ -z "$HUB" ] || [[ "$HUB" =~ ^https?://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "--hub is the hub's fleetops URL, e.g. https://fleetops.example.com"
@@ -45,8 +45,17 @@ if [ "$TARGET" = vm ]; then
   need docker "https://docs.docker.com/get-docker/"
   SITE=$(site_name "${SITE:-$(hostname -s 2>/dev/null || hostname)}")
   if [ -z "$HUB" ]; then
+    # a GPU server usually runs dcgm-exporter on :9400, fleetops' default port: take the next free one, and say so
+    in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+    if [ -n "$PORT" ]; then
+      [[ "$PORT" =~ ^[0-9]+$ ]] || die "--port is a port number"
+      ! in_use "$PORT" || die "port $PORT is in use on this machine: pick another with --port"
+    else
+      PORT=9400; while in_use "$PORT"; do PORT=$((PORT + 10)); done
+      [ "$PORT" = 9400 ] || say "port 9400 is in use (dcgm-exporter's default): fleetops listens on $PORT"
+    fi
     say "hub on this machine: fleetops + Grafana with Docker Compose"
-    run "$ROOT/fleetops/install/install-docker.sh"
+    run "$ROOT/fleetops/install/install-docker.sh" --port "$PORT"
     exit 0
   fi
   # site: a Prometheus agent that scrapes this machine's GPU exporter (dcgm-exporter :9400 or AMD's :5000) and

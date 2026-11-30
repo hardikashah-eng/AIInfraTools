@@ -1,13 +1,16 @@
 # Getting started
 
-Ten minutes from nothing to the first change worth making on your own agent logs. All you need is Node.js 22 or later
+Ten minutes from nothing to the first change worth making on your own agent logs, and from there to the
+service stack on your clouds, neoclouds and on-prem clusters. All you need is Node.js 22 or later
 (`node --version`). Nothing to install: `npx` fetches the tools the first time.
 
 Pick the path that fits what you came for:
 
 - **I run agents** (Claude Code, Codex, an agent in production): steps 1–4.
 - **I size or run GPU fleets:** step 5.
-- **I want an agent to use the tools:** step 6.
+- **I want dashboards and live GPU data from my clusters** (a cloud, a neocloud, on-prem, a lab server, or all of them
+  at once): step 6.
+- **I want an agent to use the tools:** step 7.
 
 ## 1. See it work (1 minute)
 
@@ -139,7 +142,110 @@ Both run in the browser too:
 - the [Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) shows "What would change this" beside its answer;
 - [FleetScope](https://hardikashah-eng.github.io/AIInfraTools/fleetscope/) replays traffic on a hybrid fleet and offers one-click what-ifs from its first bottleneck.
 
-## 6. Let an agent use them
+## 6. Deploy the service stack: cloud, neocloud, on-prem, hybrid or your laptop
+
+Everything above runs from your laptop with nothing deployed. Deploy the service stack when you want it running all the
+time: GPU metrics collected from your clusters, a Grafana dashboard, the pages on your own network, and a store that
+`suggest --store`, FleetScope and the root-cause tools read. It is one Helm chart (or Docker Compose on a single
+machine). It needs no GPUs of its own, and one script picks the target:
+
+| Where | Run | What you get |
+| --- | --- | --- |
+| **Google Cloud** | `deploy/cloud/up.sh gcp` | a GKE Autopilot cluster (made if missing), then the stack |
+| **AWS** | `deploy/cloud/up.sh aws` | an EKS Auto Mode cluster (made if missing), then the stack |
+| **Azure** | `deploy/cloud/up.sh azure` | a one-node AKS cluster (made if missing), then the stack |
+| **A neocloud** (CoreWeave, Nebius, Lambda, Crusoe…) **or on-prem Kubernetes** (k3s, OpenShift, any cluster) | `deploy/cloud/up.sh k8s` | the stack, in the cluster `kubectl` points at |
+| **One GPU server or VM**, no Kubernetes | `deploy/cloud/up.sh vm` | fleetops and Grafana with Docker Compose |
+| **Your laptop**, to try it | `deploy/cloud/up.sh vm` (Docker), or `up.sh k8s` on kind, k3d or Docker Desktop's Kubernetes | the same stack, locally |
+| **Hybrid**: several of the above | a hub, then `--site … --hub …` on each other site | one view of every site (below) |
+
+### Quickest: a cloud's browser shell
+
+The cloud's own shell is already signed in, so there's nothing to install:
+
+- **Google Cloud:** use the **Open in Cloud Shell** button in [DEPLOY.md](DEPLOY.md#one-command). It clones the
+  repository and walks you through the deploy.
+- **Azure** ([Cloud Shell](https://shell.azure.com/bash)) or **AWS**
+  ([CloudShell](https://console.aws.amazon.com/cloudshell/home)): paste
+
+  ```bash
+  git clone https://github.com/hardikashah-eng/AIInfraTools && cd AIInfraTools && deploy/cloud/up.sh azure   # or aws
+  ```
+
+Add `--dry-run` first to see every command it would run without changing anything.
+
+### A neocloud or on-prem cluster
+
+```bash
+kubectl get nodes                      # with the kubeconfig from the provider's console or your admin
+git clone https://github.com/hardikashah-eng/AIInfraTools && cd AIInfraTools
+deploy/cloud/up.sh k8s --site onprem-sd
+```
+
+Two things differ from cluster to cluster:
+
+- **Storage.** The store uses the cluster's default StorageClass. Name another with a values file and `--values`.
+- **Load balancers.** Without a load balancer (on-prem without MetalLB, for example), keep the default
+  `--expose private` and use `kubectl port-forward`, or add an Ingress.
+
+[DEPLOY.md](DEPLOY.md#neoclouds-and-on-prem) has both.
+
+### One GPU server, or your laptop
+
+```bash
+git clone https://github.com/hardikashah-eng/AIInfraTools && cd AIInfraTools
+deploy/cloud/up.sh vm
+```
+
+This needs Docker, and prints fleetops' and Grafana's URLs (`http://localhost:3000` for Grafana) with the admin
+password. On a GPU server running dcgm-exporter on port 9400, fleetops takes the next free port and says which.
+
+To try the Kubernetes path locally, you need `kubectl` and `helm`. Create a cluster with `kind create cluster` (or
+k3d, or turn on Docker Desktop's Kubernetes), then run `deploy/cloud/up.sh k8s`. This is how CI tests the chart.
+
+### Hybrid: one hub, many sites
+
+Pick one place as the **hub**. It holds the store, Grafana and the pages. Every other site runs only a small
+collector that sends its GPU metrics to the hub over **outbound** HTTPS, so nothing has to connect into a site. Each
+record is tagged with its site, so Grafana, FleetScope and the root-cause tools can tell sites apart.
+
+```bash
+# 1. the hub: any target; internal = a load balancer on the private network (sites on a VPN or interconnect)
+deploy/cloud/up.sh gcp --expose internal          # prints the hub URL
+
+# 2. the collector token (it can send data, not read it)
+kubectl -n aiinfratools get secret fleetops-tokens -o jsonpath='{.data.collector}' | base64 -d
+
+# 3. each other site
+export AIINFRATOOLS_HUB_TOKEN=fo_…                                                # keeps it out of shell history
+deploy/cloud/up.sh k8s --site onprem-sd       --hub https://fleetops.example.com  # an on-prem or neocloud cluster
+deploy/cloud/up.sh k8s --site coreweave-east  --hub https://fleetops.example.com
+deploy/cloud/up.sh vm  --site lab-1           --hub https://fleetops.example.com  # a single GPU server
+```
+
+For sites that reach the hub over the internet, put TLS in front of it (an Ingress). If the hub is unreachable, a
+site keeps what it couldn't send and resends it when the hub is back.
+
+### Open it, and take it down
+
+When `up.sh` finishes, it prints how to open everything:
+
+- **Grafana:** `kubectl -n aiinfratools port-forward svc/grafana 3000:3000`, then <http://localhost:3000>.
+  The command for the admin password is printed with it.
+- **The pages:** `kubectl -n aiinfratools port-forward svc/web 8080:80`, then <http://localhost:8080>.
+
+`deploy/cloud/down.sh <target>` removes it. It deletes the store's disk first, so nothing keeps billing, then the
+cluster if `up.sh` made it. `--keep-data` keeps the disk; `--keep-cluster` keeps the cluster.
+
+Notes:
+
+- **Windows:** run `up.sh` from a cloud shell, WSL or Git Bash; it is a bash script.
+- **Infrastructure as code:** use the Terraform roots for GCP, AWS, Azure or an existing cluster
+  ([DEPLOY.md](DEPLOY.md#terraform)). A hybrid fleet is one `terraform apply` per site.
+- **Air-gapped and sovereign installs:** mirror the four images and point the chart at your registry
+  ([DEPLOY.md](DEPLOY.md#images)).
+
+## 7. Let an agent use them
 
 ```
 claude mcp add aiinfra -- npx -y aiinfra-tools mcp
@@ -163,6 +269,6 @@ commands a person runs.
 
 - [OPTIMIZE.md](OPTIMIZE.md): the cross-layer optimizer, dry runs and CI gates.
 - [SUGGEST.md](SUGGEST.md): suggestions in Claude Code, PRs, the gateway, Grafana, chat and Langfuse.
-- [DEPLOY.md](DEPLOY.md): run the service stack on GKE, EKS, AKS, a neocloud or on-prem.
+- [DEPLOY.md](DEPLOY.md): every deployment option, the chart's values, security and what CI checks.
 - [harness-ledger](../harness-ledger/README.md), [Inference Sizer](../inference-sizer/README.md),
   [FleetScope](../fleetscope/README.md) and [fleetops](../fleetops/README.md): each tool in depth.
