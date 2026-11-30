@@ -8,7 +8,8 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - **The collector streams vLLM and LiteLLM too, not only GPU exporters:**
   - **vLLM:** on a VM it scrapes `:8000`; in Kubernetes it finds vLLM, llm-d and KServe pods by their labels. fleetops
     turns the counters into `serving` records, one per pool per minute or longer, with the same parser as a `/metrics`
-    file import.
+    file import. Each record includes vLLM's own prefix-cache share (`vllm:prompt_tokens_cached_total`), streamed or
+    imported.
   - **LiteLLM:** it scrapes `:4000`, which becomes `gateway` records, a new kind, with the prefix breaks counted by
     AIInfraTools' LiteLLM plugin.
   - **Privacy:** only the series fleetops reads are sent, and LiteLLM's per-user, per-key and per-team labels are

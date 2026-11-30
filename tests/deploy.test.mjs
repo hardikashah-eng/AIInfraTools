@@ -107,7 +107,7 @@ test('collectors send only what fleetops reads, the same on a VM and in the char
   // every series the stand-in exporters serve is kept; none of LiteLLM's per-user or per-key labels survive
   const text = fs.readFileSync(path.join(ROOT, 'deploy/ci/fake-exporters/dcgm/metrics'), 'utf8') + fs.readFileSync(path.join(ROOT, 'deploy/ci/fake-exporters/amd/metrics'), 'utf8');
   for (const n of [...text.matchAll(/^(\w+)\{/gm)].map(m => m[1])) assert.match(n, K, n);
-  for (const n of ['vllm:request_success_total', 'vllm:time_to_first_token_seconds_bucket', 'vllm:request_time_per_output_token_seconds_bucket', 'vllm:kv_cache_usage_perc',
+  for (const n of ['vllm:request_success_total', 'vllm:time_to_first_token_seconds_bucket', 'vllm:request_time_per_output_token_seconds_bucket', 'vllm:kv_cache_usage_perc', 'vllm:prompt_tokens_cached_total',
     'litellm_proxy_total_requests_metric_total', 'litellm_input_cached_tokens_metric_total', 'litellm_llm_api_time_to_first_token_metric_bucket', 'aiinfra_prefix_breaks_total']) assert.match(n, K, n);
   for (const n of ['vllm:cache_config_info', 'litellm_remaining_api_key_budget_metric', 'go_goroutines', 'process_cpu_seconds_total']) assert.doesNotMatch(n, K, `${n} isn't read: not sent`);
   for (const l of ['user', 'hashed_api_key', 'api_key_alias', 'team', 'end_user', 'user_email']) assert.match(l, D, l);

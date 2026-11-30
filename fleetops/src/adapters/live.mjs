@@ -18,7 +18,7 @@ export const cloudMonitoring = (json, opts = {}) => samplesFromCloudMonitoring(j
 export function vllmSnapshot(text, { before, windowS, t, pool, model, gpu } = {}) {
   const m = Cal.fromVllmMetrics(text, { before, windowS, model });
   return { t: t ?? Math.floor(Date.now() / 1000), pool, model, gpu, windowS: m.windowS, rate: m.rate, islMean: m.islMean, oslMean: m.oslMean,
-    ttftP50: m.ttftP50, ttftP99: m.ttftP99, tpotP50: m.tpotP50, tpotP99: m.tpotP99, kvUsage: m.kvUsage, running: m.running, source: 'vllm-metrics' };
+    ttftP50: m.ttftP50, ttftP99: m.ttftP99, tpotP50: m.tpotP50, tpotP99: m.tpotP99, kvUsage: m.kvUsage, running: m.running, cachedShare: m.cachedShare, source: 'vllm-metrics' };
 }
 
 // A Prometheus query_range answer (JSON) for one serving metric → serving records, one per point.

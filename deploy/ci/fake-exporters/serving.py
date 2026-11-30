@@ -17,7 +17,7 @@ def cum(n, fracs):
 def vllm():
     n = int(4 * (time.time() - T0)); m = 'model_name="llama31-8b"'
     out = [f'vllm:request_success_total{{{m},finished_reason="stop"}} {n}',
-           f'vllm:prompt_tokens_total{{{m}}} {n * 2000}', f'vllm:generation_tokens_total{{{m}}} {n * 200}',
+           f'vllm:prompt_tokens_total{{{m}}} {n * 2000}', f'vllm:prompt_tokens_cached_total{{{m}}} {n * 1200}', f'vllm:generation_tokens_total{{{m}}} {n * 200}',
            f'vllm:num_requests_running{{{m}}} 12', f'vllm:num_requests_waiting{{{m}}} 0', f'vllm:kv_cache_usage_perc{{{m}}} 0.4']
     for le, c in cum(n, [('0.05', .1), ('0.1', .5), ('0.25', .9), ('0.5', .97), ('1.0', .99), ('+Inf', 1)]):
         out.append(f'vllm:time_to_first_token_seconds_bucket{{{m},le="{le}"}} {c}')
