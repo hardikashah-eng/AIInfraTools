@@ -57,7 +57,7 @@ export function seriesToServing(series, { site, state = new Map(), windowS = 60 
       const base = { t, site, pool: poolOf(L), model: L.model_name, node: L.Hostname || L.instance, windowS: t - prev.t, source: 'remote-write:vllm' };
       try {
         const m = Cal.fromVllmMetrics(text, { before: prev.text, windowS: t - prev.t });
-        out.push(clean(Object.assign(base, { rate: m.rate, islMean: m.islMean, oslMean: m.oslMean, ttftP50: m.ttftP50, ttftP99: m.ttftP99, tpotP50: m.tpotP50, tpotP99: m.tpotP99, kvUsage: m.kvUsage, running: m.running })));
+        out.push(clean(Object.assign(base, { rate: m.rate, islMean: m.islMean, oslMean: m.oslMean, ttftP50: m.ttftP50, ttftP99: m.ttftP99, tpotP50: m.tpotP50, tpotP99: m.tpotP99, kvUsage: m.kvUsage, running: m.running, cachedShare: m.cachedShare })));
       } catch {
         // no request finished in the window: the pool was idle, which is worth a record too
         const now = Cal.parseProm(text), sum = n => now.filter(s => s.name === n).reduce((a, s) => a + s.value, 0);

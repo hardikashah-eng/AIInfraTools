@@ -20,7 +20,7 @@ const cum = (n, fr) => fr.map(([le, f]) => [le, Math.round(n * f)]);
 const series = (text, t, extra = {}) => Cal.parseProm(text).map(s => ({ labels: Object.assign({ __name__: s.name }, s.labels, extra), samples: [{ v: s.value, t }] }));
 
 function vllmText(n, { running = 12 } = {}) {
-  const m = 'model_name="llama31-8b"', out = [`vllm:request_success_total{${m},finished_reason="stop"} ${n}`, `vllm:prompt_tokens_total{${m}} ${n * 2000}`,
+  const m = 'model_name="llama31-8b"', out = [`vllm:request_success_total{${m},finished_reason="stop"} ${n}`, `vllm:prompt_tokens_total{${m}} ${n * 2000}`, `vllm:prompt_tokens_cached_total{${m}} ${n * 1200}`,
     `vllm:generation_tokens_total{${m}} ${n * 200}`, `vllm:num_requests_running{${m}} ${running}`, `vllm:num_requests_waiting{${m}} 0`, `vllm:kv_cache_usage_perc{${m}} 0.4`];
   for (const [le, c] of cum(n, [['0.05', 0.1], ['0.1', 0.5], ['0.25', 0.9], ['0.5', 0.97], ['1.0', 0.99], ['+Inf', 1]])) out.push(`vllm:time_to_first_token_seconds_bucket{${m},le="${le}"} ${c}`);
   for (const [le, c] of cum(n, [['0.01', 0.2], ['0.02', 0.8], ['0.05', 0.98], ['0.1', 1], ['+Inf', 1]])) out.push(`vllm:request_time_per_output_token_seconds_bucket{${m},le="${le}"} ${c}`);
@@ -51,6 +51,7 @@ test('vLLM (v1 metric names) → one serving record per window, from counter and
   assert.ok(Math.abs(r.ttftP50 - 0.1) < 1e-9, `TTFT p50 at the 50% bucket edge: ${r.ttftP50}`);
   assert.ok(r.tpotP50 > 0.01 && r.tpotP50 < 0.02, `TPOT from vLLM v1's request_time_per_output_token_seconds: ${r.tpotP50}`);
   assert.equal(r.kvUsage, 0.4); assert.equal(r.running, 12); assert.equal(r.source, 'remote-write:vllm');
+  assert.equal(r.cachedShare, 0.6, "vLLM's own prefix-cache hits: 1,200 of 2,000 prompt tokens");
   // the server restarted (counters went down): no record, and the next window measures from the restart
   assert.deepEqual(seriesToServing(series(vllmText(40), T0 + 200, at), { site: 'lambda-1', state }), []);
   const [r2] = seriesToServing(series(vllmText(440), T0 + 300, at), { site: 'lambda-1', state });
