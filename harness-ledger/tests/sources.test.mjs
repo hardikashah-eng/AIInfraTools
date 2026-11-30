@@ -108,3 +108,15 @@ test('CLI: assess on trajectories (the doctor reads their request bodies), moonc
   assert.match(M.doctor.server.engine, /simulated: 4 replicas/); assert.ok(M.doctor.server.gap > 0.2);
   assert.ok(M.optimize.ttft.levers.some(l => l.id === 'prefix-routing'));
 });
+
+test('paths starting with ~ mean the home folder on every OS (Windows shells leave ~ to the program)', async () => {
+  const { expandHome } = await import('../tools/harness-ledger.mjs');
+  assert.equal(expandHome('~'), os.homedir());
+  assert.equal(expandHome('~/.claude/projects'), path.join(os.homedir(), '.claude', 'projects'));
+  assert.equal(expandHome('~\\.claude\\projects'), path.join(os.homedir(), '.claude\\projects'));
+  assert.equal(expandHome('a/~/b'), 'a/~/b'); assert.equal(expandHome('~user/x'), '~user/x'); assert.equal(expandHome(undefined), undefined);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'home-')); fs.mkdirSync(path.join(home, 'traces'));
+  fs.copyFileSync(path.join(DIR, 'trajectories-openai.jsonl'), path.join(home, 'traces', 't.jsonl'));
+  const p = spawnSync(process.execPath, [CLI, 'suggest', '~/traces', '--no-state', '--json'], { encoding: 'utf8', env: { ...process.env, HOME: home, USERPROFILE: home } });
+  assert.equal(p.status, 0, p.stderr); assert.equal(JSON.parse(p.stdout).kind, 'harness-ledger.suggest');
+});

@@ -125,6 +125,8 @@ Suggest options (with the assess options above):
   --live                actually send to Slack, Lark and Langfuse (without it they are dry runs that say what they would send)
 `;
 
+// ~ and ~/… mean the home folder on every OS (Windows' Command Prompt and PowerShell don't expand it themselves)
+export const expandHome = p => (typeof p === 'string' && (p === '~' || /^~[\\/]/.test(p)) ? path.join(os.homedir(), p.slice(2)) : p);
 function args(argv) {
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -309,7 +311,8 @@ async function suggestCmd(paths, o) {
 }
 
 export async function main(argv) {
-  const o = args(argv), [cmd, ...paths] = o._;
+  const o = args(argv), [cmd, ...rawPaths] = o._, paths = rawPaths.map(expandHome);
+  for (const k of ['requests', 'state', 'store', 'jsonl', 'out', 'outcomes', 'prices', 'engine', 'replicas', 'class-map', 'calibration', 'claude', 'codex', 'html', 'calls-out']) if (typeof o[k] === 'string') o[k] = expandHome(o[k]);
   if (!cmd || o.help || cmd === 'help') { process.stdout.write(HELP); return 0; }
   if (cmd === 'formats') { process.stdout.write(HELP.slice(HELP.indexOf('Inputs'), HELP.indexOf('Report options'))); return 0; }
   if (cmd === 'demo') {

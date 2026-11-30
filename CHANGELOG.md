@@ -42,6 +42,7 @@ changed.
   - Mooncake-format serving traces: hit rate by cache size, and random against prefix-aware routing.
   - `harness-ledger mooncake --requests` writes your own traffic as a Mooncake trace with no text, for AIPerf.
 - **MCP:** `list_suggestions` (read-only). The server now has 23 tools.
+- **Paths:** harness-ledger expands a leading `~` to the home folder itself, so `~/.claude/projects` works in Windows' Command Prompt and PowerShell too.
 - **Workload profile:** "fresh tokens per output token" now counts cache writes as prefilled, so some classes'
   prefill/decode bound changes on data with large cache writes.
 
