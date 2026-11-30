@@ -70,6 +70,23 @@ test('up.sh vm on a GPU server: fleetops moves off a port dcgm-exporter already 
   } finally { srv.close(); }
 });
 
+test('up.sh vm --hub: the collector runs as this user, so it can read its private config folder and write its data', async () => {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-bin-')), log = path.join(bin, 'docker.log');
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\necho "$@" >> '${log}'\nexit 0\n`, { mode: 0o755 });
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-')), env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, AIINFRATOOLS_STATE: state };
+  const r = spawnSync(path.join(ROOT, 'deploy/cloud/up.sh'), ['vm', '--site', 'lambda-1', '--hub', 'http://127.0.0.1:9420', '--hub-token', 'fo_test'], { env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const conf = path.join(state, 'collector-lambda-1');
+  assert.equal(fs.statSync(conf).mode & 0o777, 0o700, 'the folder with the token stays private');
+  assert.ok(fs.statSync(path.join(conf, 'data')).isDirectory());
+  assert.equal(fs.readFileSync(path.join(conf, 'token'), 'utf8'), 'fo_test');
+  assert.match(fs.readFileSync(path.join(conf, 'prometheus.yml'), 'utf8'), /url: 'http:\/\/127\.0\.0\.1:9420\/api\/v1\/write'/);
+  const run = fs.readFileSync(log, 'utf8').split('\n').find(l => l.startsWith('run '));
+  assert.ok(run, 'docker run was called');
+  assert.match(run, new RegExp(`--user ${process.getuid()}:${process.getgid()}`), 'runs as this user, not the image\'s nobody (2026-11-30: permission denied on prometheus.yml)');
+  assert.ok(run.includes(`-v ${conf}/data:/data`) && !/aiinfratools-collector:\/data/.test(run), 'data in the private folder, not a root-owned named volume');
+});
+
 test('Terraform: each root passes only variables the shared module declares, and points at the chart', () => {
   const modVars = new Set([...read('deploy/terraform/modules/aiinfratools/variables.tf').matchAll(/^variable "([a-z_]+)"/gm)].map(m => m[1]));
   for (const r of ['gcp', 'aws', 'azure', 'existing-cluster']) {

@@ -5,6 +5,11 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **`up.sh vm --hub` (the collector on a GPU server):** Prometheus couldn't read its config
+  (`open /etc/collector/prometheus.yml: permission denied`). The config folder is private to your user (0700), and the
+  container ran as the image's own user. It now runs as your user, with its data in that same folder instead of a
+  root-owned Docker volume. Found on a Lambda A100 VM.
+
 - **Catalog refresh (2026-11-30):** Kimi K3.1 Pro gets its own entry (`kimi-k31-pro`): its full-attention layers are
   now sparse (DSA, top-2048), so it no longer shares Kimi K3's. New models: Qwen3.8 2.4T-A95B, Tencent Hy4 and Hy3,
   Inkling and Inkling 2 Small, Ripple-65B Preview. The Hugging Face importer reads Inkling's sliding-window fields. AgentX
