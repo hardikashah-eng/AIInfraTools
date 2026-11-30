@@ -1,13 +1,13 @@
-// "What's new in 0.5": a 50-second cut about suggestions and where they show up.
+// "What's new in 0.5.1": a 56-second cut about suggestions and where they show up.
 //   00–04 Hook · 04–11 What it is, built on your stack · 11–17 Assess · 17–24.5 Suggest · 24.5–31.5 Where you work
-//   31.5–38.5 Dry run and gates · 38.5–44.5 In the pages · 44.5–50.5 Deploy anywhere, call to action
-// Every figure comes from running the tools in this repository at v0.5.0. The workload figures are the synthetic demo
+//   31.5–38.5 Dry run and gates · 38.5–44.5 In the pages · 44.5–50.5 Stays current · 50.5–56.5 Deploy anywhere, call to action
+// Every figure comes from running the tools in this repository at v0.5.1. The workload figures are the synthetic demo
 // (`aiinfra assess --demo`, `aiinfra suggest --demo`), and a line on screen says so. The status line comes from the
 // Claude Code demo transcript, the prompt-lint line from a sample template, and the screenshots from the tools' own
 // pages (scripts/screenshots.py). Each scene lays out for landscape (1920×1080) or portrait (1080×1350).
 import React from 'react';
 import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion';
-import { Browser, Chip, Kicker, prog, Rise, Scene, Source, Terminal, Title, usePortrait } from './components';
+import { Browser, Chip, Count, Kicker, prog, Rise, Scene, Source, Terminal, Title, usePortrait } from './components';
 import { C, MONO } from './theme';
 
 const Pad: React.FC<{ children: React.ReactNode; style?: React.CSSProperties }> = ({ children, style }) => {
@@ -39,7 +39,7 @@ export const HHook: React.FC = () => {
   return (
     <Scene fadeIn={false}>
       <Pad>
-        <Kicker color={C.account} at={0}>AIInfraTools 0.5</Kicker>
+        <Kicker color={C.account} at={0}>AIInfraTools 0.5.1</Kicker>
         <Title at={0} size={P ? 76 : 92}>Your AI agents are costing more than they should.</Title>
         <Rise at={0}>
           <div style={{ display: 'flex', flexDirection: P ? 'column' : 'row', gap: P ? 8 : 34, marginTop: P ? 40 : 46, fontSize: P ? 50 : 56, fontWeight: 800, letterSpacing: -1 }}>
@@ -127,7 +127,7 @@ const Suggestion: React.FC<{ at: number; title: string; effect: string; risk: st
   );
 };
 
-// 10–18 · Suggest. Figures: `aiinfra suggest --demo --no-state` (v0.5.0).
+// 10–18 · Suggest. Figures: `aiinfra suggest --demo --no-state` (v0.5.1; the same in 0.5.0).
 export const HSuggest: React.FC = () => {
   const P = usePortrait();
   const w = P ? 940 : 1680;
@@ -262,6 +262,45 @@ export const HPages: React.FC = () => {
   );
 };
 
+// 44.5–50.5 · Stays current: what keeps the figures true after release. The weekly workflows refresh.yml (prices from
+// LiteLLM's list into harness-ledger/src/prices.json, 7 → 81 models; the catalog against Hugging Face config.json, 25
+// models), formats.yml (the upstream formats the tools read) and aws-emulator.yml (the AWS paths against AWS Emulator).
+export const HCurrent: React.FC = () => {
+  const P = usePortrait();
+  const cards: [string, string, string][] = [
+    ['Prices', 'A pull request when a price changes or a new model appears', C.account],
+    ['Model catalog', '25 models checked against their Hugging Face config.json; an issue lists drift and new releases', C.plan],
+    ['Formats', 'vLLM, OpenTelemetry, OpenCost, NVSentinel, KServe… an issue when an upstream format moves', C.verify],
+    ['AWS', 'Deploy paths and Capacity Block lookups run against AWS Emulator, no account needed', C.neo],
+  ];
+  return (
+    <Scene>
+      <Pad>
+        <Kicker color={C.good}>Stays current</Kicker>
+        <Title size={P ? 58 : 64}>Checked every week, so the numbers stay true.</Title>
+        <div style={{ display: 'flex', flexDirection: P ? 'column' : 'row', gap: P ? 24 : 44, marginTop: P ? 34 : 44, alignItems: P ? 'stretch' : 'center' }}>
+          <Rise at={14}>
+            <div style={{ width: P ? 'auto' : 400 }}>
+              <div style={{ fontSize: P ? 96 : 120, fontWeight: 800, color: C.good, letterSpacing: -3, lineHeight: 1 }}>7 → <Count to={81} at={20} dur={36} /></div>
+              <div style={{ fontSize: P ? 28 : 30, color: C.ink2, marginTop: 10 }}>models priced, from LiteLLM's price list</div>
+            </div>
+          </Rise>
+          <div style={{ display: 'grid', gridTemplateColumns: P ? '1fr' : 'repeat(2, 1fr)', gap: 18, flex: 1 }}>
+            {cards.map(([h, b, c], i) => (
+              <Rise key={h} at={40 + i * 12}>
+                <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderLeft: `6px solid ${c}`, borderRadius: 14, padding: P ? '16px 20px' : '20px 24px', height: '100%' }}>
+                  <div style={{ fontSize: P ? 26 : 28, fontWeight: 700 }}>Weekly: {h}</div>
+                  <div style={{ fontSize: P ? 21 : 23, color: C.ink2, marginTop: 6, lineHeight: 1.35 }}>{b}</div>
+                </div>
+              </Rise>
+            ))}
+          </div>
+        </div>
+      </Pad>
+    </Scene>
+  );
+};
+
 // 39–45 · Deploy anywhere, and the call to action.
 export const HCTA: React.FC = () => {
   const P = usePortrait();
@@ -283,7 +322,7 @@ export const HCTA: React.FC = () => {
             github.com/{P ? <br /> : null}<span style={{ color: C.plan }}>hardikashah-eng/AIInfraTools</span>
           </div>
         </Rise>
-        <Rise at={92}><div style={{ fontSize: 26, color: C.muted, marginTop: 18 }}>Apache-2.0 · v0.5.0 · Getting started in ten minutes: docs/GETTING-STARTED.md</div></Rise>
+        <Rise at={92}><div style={{ fontSize: 26, color: C.muted, marginTop: 18 }}>Apache-2.0 · v0.5.1 · Getting started in ten minutes: docs/GETTING-STARTED.md</div></Rise>
       </AbsoluteFill>
     </Scene>
   );

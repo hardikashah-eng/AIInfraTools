@@ -5,7 +5,7 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
-- **Video: what's new in 0.5.** A 50-second cut that opens with the payoff and says AIInfraTools builds on the tools
+- **Video: what's new in 0.5.1.** A 56-second cut that opens with the payoff and says AIInfraTools builds on the tools
   you already run (the formats it reads, the tools it hands off to). A cut (landscape and LinkedIn 4:5) about assess, suggest, where suggestions
   show up, dry runs and gates, the Sizer and FleetScope cards, and deploying anywhere. Render it with
   `node scripts/render-scenes.mjs --video highlights` in `video/`.
