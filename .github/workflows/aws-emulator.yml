@@ -1,0 +1,38 @@
+# AIInfraTools' AWS paths against AWS Emulator (github.com/aws/aws-emulator): the AWS APIs served locally on the
+# runner, with no AWS account, no credentials and nothing billed. tests/aws-emulator/run.sh says what it checks.
+# An operation the emulator doesn't implement yet is reported as an "emulator gap" and doesn't fail the job.
+name: aws-emulator
+on:
+  pull_request:
+    paths: ['deploy/cloud/**', 'deploy/terraform/**', 'fleetops/src/procure.mjs', 'fleetops/tools/cmd/data.mjs', 'tests/aws-emulator/**', '.github/workflows/aws-emulator.yml']
+  schedule: [{ cron: '17 16 * * 1' }]   # Mondays: the emulator ships often
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  aws:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Install AWS Emulator
+        run: |
+          curl -fsSLo aws-emulator.deb https://downloads.aws.com/aws-emulator/packages/aws-emulator/LTS/latest/aws-emulator_amd64.deb
+          sudo apt-get install -y ./aws-emulator.deb
+          aws-emulator -v
+          aws --version
+      - name: Start it
+        run: |
+          (aws-emulator > "$RUNNER_TEMP/emulator.log" 2>&1 &)
+          for i in $(seq 60); do curl -fsS --cacert ~/.aws/emulator/9297/ca.pem https://127.0.0.1:9297/__admin/health && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/emulator.log"; exit 1
+      - name: AIInfraTools against it
+        run: tests/aws-emulator/run.sh --terraform
+      - name: Emulator log
+        if: always()
+        run: tail -n 200 "$RUNNER_TEMP/emulator.log" || true
