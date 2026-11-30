@@ -21,7 +21,9 @@ export const FIELDS = ['layers', 'hidden', 'qHeads', 'kvHeads', 'globalKvHeads',
 // Remove an entry when the reason no longer holds.
 export const REVIEWED = {
   'MiniMaxAI/MiniMax-H3-Image-PE': 'an image model, not served as an LLM',
-  'deepseek-ai/DeepSeek-V4.1-Flash-1017': '763B, active parameters not published, and its KV compression (compress_ratios 0, 1, 2) is not a shape the sizer models yet; see inference-sizer/docs/CATALOG.md',
+  'deepseek-ai/DeepSeek-V4.1-Flash-1017': 'a causal encoder-decoder with a separate 196B Engram memory, KV compressed on 4 layers and shared by the rest, and different active parameters for prefill (8B) and decode (16B): not a shape the sizer models yet; see inference-sizer/docs/CATALOG.md',
+  'thinkingmachines/Inkling-2-Mini': 'a looped model (24 stored layers run as 48): the sizer has no field for layers that share weights, and the KV kept per loop pass is not published',
+  'ricursiveAI/Ripple-65B-Preview-DFlash2': "a 5-layer speculative-decoding draft for Ripple-65B Preview, not a model of its own",
 };
 // quantized, converted and adapter repos re-publish a model: not new models
 const DERIVED = /(gguf|awq|gptq|mlx|exl2|bnb|int4|int8|-fp8|-fp4|nvfp4|mxfp4|-4bit|-8bit|lora|adapter|onnx|eagle|-mtp|draft)/i;
@@ -55,7 +57,7 @@ export async function checkCatalog({ fetchImpl = fetch, days = 45, minLikes = 25
       results.push({ id: m.id, repo, status: gated ? 'gated' : 'unreachable', detail: gated ? `${e.message}: needs HF_TOKEN from an account that accepted the license` : e.message });
     }
   }
-  // a catalog entry can stand for more repos with the same architecture (Kimi K3.1 Pro is Kimi K3's layout)
+  // a catalog entry can stand for more repos with the same architecture (MiniMax M3.1 Flash is MiniMax M3's layout)
   const known = new Set(models.flatMap(m => [repoOf(m.source) || '', ...(m.alsoRepos || [])]).map(r => r.toLowerCase()));
   const reviewed = Object.fromEntries(Object.entries(REVIEWED).map(([k, v]) => [k.toLowerCase(), v])), skipped = [];
   const orgs = [...new Set(models.map(m => (repoOf(m.source) || '').split('/')[0]).filter(Boolean))].sort();

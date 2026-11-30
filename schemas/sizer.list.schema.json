@@ -97,10 +97,22 @@
      "active": {
       "type": "number"
      },
+     "alsoRepos": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
      "attn": {
       "type": "string"
      },
      "experts": {
+      "type": "number"
+     },
+     "globalHeadDim": {
+      "type": "number"
+     },
+     "globalKvHeads": {
       "type": "number"
      },
      "headDim": {
@@ -115,7 +127,19 @@
      "kvHeads": {
       "type": "number"
      },
+     "kvKeep": {
+      "type": "number"
+     },
+     "kvShared": {
+      "type": "number"
+     },
      "layers": {
+      "type": "number"
+     },
+     "linFrac": {
+      "type": "number"
+     },
+     "linStateMB": {
       "type": "number"
      },
      "maxCtx": {
@@ -141,6 +165,9 @@
      },
      "source": {
       "type": "string"
+     },
+     "sparseTopK": {
+      "type": "number"
      },
      "swaFrac": {
       "type": "number"

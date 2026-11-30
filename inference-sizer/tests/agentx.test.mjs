@@ -37,7 +37,7 @@ test('AgentX prefixes as InferenceX names them map to catalog entries, the longe
   const base = results('gb300')[0];
   const id = prefix => { const x = normalize(Object.assign({}, base, { infmax_model_prefix: prefix, model: prefix })); return x.model || x.skip; };
   assert.deepEqual(['dsv4', 'kimik3', 'kimik3.1', 'glm5.2', 'glm5.3', 'minimaxm3', 'minimaxm31flash', 'musespark', 'qwen3.5', 'gptoss', 'dsr1'].map(id),
-    ['deepseek-v4-pro', 'kimi-k3', 'kimi-k3', 'glm-5.3', 'glm-5.3', 'minimax-m3', 'minimax-m3', 'muse-spark-open', 'qwen35-397b', 'gpt-oss-120b', 'deepseek-v3']);
+    ['deepseek-v4-pro', 'kimi-k3', 'kimi-k31-pro', 'glm-5.3', 'glm-5.3', 'minimax-m3', 'minimax-m3', 'muse-spark-open', 'qwen35-397b', 'gpt-oss-120b', 'deepseek-v3']);
   for (const p of ['dsv41flash', 'glm5.3flash', 'qwen3.8next', 'h3']) assert.equal(id(p), `model ${p}`, `${p}: skipped, not read as a shorter prefix`);
   assert.equal(normalize(Object.assign({}, base, { hw: 'vr200-nv72' })).gpu, 'VR200-NVL72');
   assert.equal(normalize(Object.assign({}, base, { hw: 'b200-nscale' })).gpu, 'B200', 'a cloud suffix on the GPU name');
