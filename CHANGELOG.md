@@ -5,6 +5,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Video: what's new in 0.5.** A 45-second cut (landscape and LinkedIn 4:5) about assess, suggest, where suggestions
+  show up, dry runs and gates, the Sizer and FleetScope cards, and deploying anywhere. Render it with
+  `node scripts/render-scenes.mjs --video highlights` in `video/`.
 - **Getting started: deploying.** The guide gains a section on deploying the service stack. It covers Google Cloud,
   AWS and Azure (from their browser shells), a neocloud or on-prem Kubernetes cluster, one GPU server, your laptop
   (Docker, or kind/k3d), and a hybrid hub with many sites, plus how to open it and take it down.

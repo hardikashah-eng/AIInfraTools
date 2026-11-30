@@ -9,6 +9,9 @@ import React from 'react';
 import { Composition, Series, continueRender, delayRender } from 'remotion';
 import { FormatCtx } from './components';
 import { AgentNative, CTA, Hook, Intro, Optimize, Plan, Verify } from './scenes';
+import { HAdvise, HAssess, HCTA, HHook, HPages, HSuggest, HWhere } from './highlights';
+// @ts-expect-error plain JS module shared with the render script
+import { SCENES as HIGHLIGHT_LIST } from './highlights-index.mjs';
 import { FPS, H, W } from './theme';
 // @ts-expect-error plain JS module shared with the render script
 import { SCENES as SCENE_LIST } from './scenes-index.mjs';
@@ -19,6 +22,9 @@ const COMPONENTS: Record<string, React.FC> = { Hook, Intro, Plan, Verify, Optimi
 export const SCENES = (SCENE_LIST as { id: string; frames: number; li: number }[]).map(s => ({ ...s, component: COMPONENTS[s.id] }));
 export const TOTAL = SCENES.reduce((n, s) => n + s.frames, 0);
 export const TOTAL_LI = SCENES.reduce((n, s) => n + s.li, 0);
+// "What's new in 0.5": its own scenes (src/highlights.tsx), compositions Highlights / HighlightsLinkedIn, H01-… / HL01-…
+const H_COMPONENTS: Record<string, React.FC> = { HHook, HAssess, HSuggest, HWhere, HAdvise, HPages, HCTA };
+export const HIGHLIGHTS = (HIGHLIGHT_LIST as { id: string; frames: number; li: number }[]).map(s => ({ ...s, component: H_COMPONENTS[s.id] }));
 
 // Wait for the fonts before the first frame is captured.
 const fontsReady = typeof document !== 'undefined' ? delayRender('fonts') : 0;
@@ -50,8 +56,33 @@ const PromoLinkedIn: React.FC = () => (
   </Portrait>
 );
 
+const Reel: React.FC<{ list: typeof SCENES; portrait?: boolean }> = ({ list, portrait }) => {
+  const body = (
+    <Series>
+      {list.map(s => (
+        <Series.Sequence key={s.id} durationInFrames={portrait ? s.li : s.frames}>
+          <s.component />
+        </Series.Sequence>
+      ))}
+    </Series>
+  );
+  return portrait ? <Portrait>{body}</Portrait> : body;
+};
+const Highlights: React.FC = () => <Reel list={HIGHLIGHTS} />;
+const HighlightsLinkedIn: React.FC = () => <Reel list={HIGHLIGHTS} portrait />;
+
 export const Root: React.FC = () => (
   <>
+    <Composition id="Highlights" component={Highlights} durationInFrames={HIGHLIGHTS.reduce((n, s) => n + s.frames, 0)} fps={FPS} width={W} height={H} />
+    <Composition id="HighlightsLinkedIn" component={HighlightsLinkedIn} durationInFrames={HIGHLIGHTS.reduce((n, s) => n + s.li, 0)} fps={FPS} width={1080} height={1350} />
+    {HIGHLIGHTS.map((s, i) => (
+      <Composition key={s.id} id={`H${String(i + 1).padStart(2, '0')}-${s.id}`} component={s.component} durationInFrames={s.frames} fps={FPS} width={W} height={H} />
+    ))}
+    {HIGHLIGHTS.map((s, i) => {
+      const C2 = s.component;
+      const P: React.FC = () => <Portrait><C2 /></Portrait>;
+      return <Composition key={`HL${s.id}`} id={`HL${String(i + 1).padStart(2, '0')}-${s.id}`} component={P} durationInFrames={s.li} fps={FPS} width={1080} height={1350} />;
+    })}
     <Composition id="Promo" component={Promo} durationInFrames={TOTAL} fps={FPS} width={W} height={H} />
     <Composition id="PromoLinkedIn" component={PromoLinkedIn} durationInFrames={TOTAL_LI} fps={FPS} width={1080} height={1350} />
     {SCENES.map((s, i) => (

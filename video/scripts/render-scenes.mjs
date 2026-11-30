@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Renders the promo one scene at a time (one H.264 file per scene, same size, rate and encoder settings), then joins
 // them without re-encoding, and adds the music:
-//   node scripts/render-scenes.mjs [--format landscape|linkedin] [--only Sizer,Verify] [--stills] [--no-music]
-//                                  [--music FILE] [--github] [--browser PATH]
+//   node scripts/render-scenes.mjs [--video promo|highlights] [--format landscape|linkedin] [--only Sizer,Verify]
+//                                  [--stills] [--no-music] [--music FILE] [--github] [--browser PATH]
 //   landscape: out/scenes/S01-Hook.mp4 … → out/aiinfratools-promo.mp4 (1920×1080)
 //   linkedin:  out/scenes/L01-Hook.mp4 … → out/aiinfratools-promo-linkedin.mp4 (1080×1350, 4:5)
+//   --video highlights: "What's new in 0.5" (src/highlights.tsx): H01-… / HL01-… → out/aiinfratools-0.5[-linkedin].mp4
 // Music: scripts/make-music.py's track made to the video's length (or --music FILE, e.g. a track you licensed), levelled
 // to −16 LUFS, AAC 48 kHz; the picture is copied, not re-encoded. --github also writes a copy under 10 MB (GitHub's
 // limit for a video in a README on a free plan). --stills renders the busiest frame of each scene to out/stills/.
@@ -22,13 +23,16 @@ const only = arg('--only', '').split(',').filter(Boolean);
 const browserExecutable = arg('--browser', process.env.REMOTION_BROWSER || null);
 const FORMAT = arg('--format', 'landscape');
 if (!['landscape', 'linkedin'].includes(FORMAT)) { console.error('--format landscape or linkedin'); process.exit(2); }
-const PREFIX = FORMAT === 'linkedin' ? 'L' : 'S', LEN = s => (FORMAT === 'linkedin' ? s.li : s.frames);
-const NAME = FORMAT === 'linkedin' ? 'aiinfratools-promo-linkedin' : 'aiinfratools-promo';
+const VIDEO = arg('--video', 'promo');
+if (!['promo', 'highlights'].includes(VIDEO)) { console.error('--video promo or highlights'); process.exit(2); }
+const HL = VIDEO === 'highlights';
+const PREFIX = (HL ? 'H' : '') + (FORMAT === 'linkedin' ? 'L' : HL ? '' : 'S'), LEN = s => (FORMAT === 'linkedin' ? s.li : s.frames);
+const NAME = (HL ? 'aiinfratools-0.5' : 'aiinfratools-promo') + (FORMAT === 'linkedin' ? '-linkedin' : '');
 const ff = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: 'inherit' });
 const OUT = path.join(ROOT, 'out');
 
 const serveUrl = await bundle({ entryPoint: path.join(ROOT, 'src/index.ts') });
-const { SCENES } = await import('../src/scenes-index.mjs');
+const { SCENES } = await import(HL ? '../src/highlights-index.mjs' : '../src/scenes-index.mjs');
 
 if (process.argv.includes('--stills')) {
   fs.mkdirSync(path.join(OUT, 'stills'), { recursive: true });
@@ -57,7 +61,7 @@ for (const [i, s] of SCENES.entries()) {
 }
 const missing = files.filter(f => !fs.existsSync(f));
 if (missing.length) { console.error(`not rendered yet: ${missing.map(f => path.basename(f)).join(', ')}`); process.exit(1); }
-const list = path.join(OUT, 'scenes', `list-${FORMAT}.txt`);
+const list = path.join(OUT, 'scenes', `list-${VIDEO}-${FORMAT}.txt`);
 fs.writeFileSync(list, files.map(f => `file '${f.replace(/'/g, "'\\''")}'`).join('\n') + '\n');
 const silent = path.join(OUT, `${NAME}.silent.mp4`), out = path.join(OUT, `${NAME}.mp4`), part = out.replace(/\.mp4$/, '.part.mp4');
 ff('-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', silent);
