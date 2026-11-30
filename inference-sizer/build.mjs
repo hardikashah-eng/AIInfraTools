@@ -11,6 +11,7 @@ const inlined = {
   '/*ACCELERATORS*/': read('src/accelerators.js'),
   '/*CATALOG*/': read('src/catalog.js'),
   '/*MODEL*/': read('src/model.js'),
+  '/*SUGGEST*/': read('src/suggest.js'),
   '/*FLEETSCOPE*/': read('src/fleetscope.js'),
   '/*UI*/': read('src/ui.js'),
   '/*FIT*/': read('src/fit.js'),

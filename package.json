@@ -60,6 +60,8 @@
     "!**/node_modules/**",
     "!fleetops/fleet-data/**",
     "!**/*.test.mjs",
+    "!**/test_*.py",
+    "!**/__pycache__/**",
     "!**/docs/img/**",
     "!**/*.png",
     "!**/*.gif",

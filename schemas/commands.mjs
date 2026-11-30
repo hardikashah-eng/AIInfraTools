@@ -41,6 +41,8 @@ export const COMMANDS = [
     more: [['advise', '--demo', '--goal', 'cost', '--apply', 'prompt-layout,cache-lifetime', '--fail-if', 'ttft>+5%', '--json'], ['advise', '--demo', '--self-host', '--goal', 'tpot', '--apply', 'spec-decode', '--json'], ['advise', '--demo', '--self-host', '--goal', 'gpus', '--gpu-rate', '2.5', '--json']] },
   { id: 'harness-ledger.assess', usage: 'assess PATH… [--goals ttft,cost] [--requests F] [--engine-metrics F|URL] [--model M --gpu G]', tool: 'harness-ledger',
     args: () => ['assess', '--demo', '--json'], more: [['assess', '--demo', '--self-host', '--goals', 'ttft,tpot,cost', '--json']] },
+  { id: 'harness-ledger.suggest', usage: 'suggest PATH… --no-state [--goals ttft,cost] [--model M --gpu G]', tool: 'harness-ledger',
+    args: () => ['suggest', '--demo', '--no-state', '--json'], more: [['suggest', '--demo', '--self-host', '--no-state', '--goals', 'ttft,tpot', '--json']] },
   { id: 'aiinfra.report', usage: 'report --store DIR --model M --gpu G [--harness PATH]', tool: 'report', args: () => ['--demo', '--json'],
     more: [['--store', path.join(ROOT, 'no-such-store'), '--json'], ['--store', path.join(ROOT, 'no-such-store'), '--model', 'llama33-70b', '--gpu', 'H100', '--harness', 'demo', '--json']] },
   { id: 'harness-ledger.economics', usage: 'economics PATH… [--outcomes F] [--self-host-model M --gpu G]', tool: 'harness-ledger',

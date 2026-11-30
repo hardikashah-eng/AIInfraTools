@@ -1,2 +1,6 @@
 /dist/
 fleet-data/
+
+# Python bytecode (the LiteLLM integration's tests)
+__pycache__/
+*.pyc

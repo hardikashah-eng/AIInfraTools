@@ -39,6 +39,7 @@ From a clone instead of npm: `"command": "node", "args": ["/path/to/AIInfraTools
 | `agent_economics` | cost per resolved agent task, fixes ranked by what they save per resolved task, self-hosting vs the API (break-even GPU-hour price; or OpenCost's measured cost) | `harness-ledger.economics` |
 | `workload_assess` | one report on an agent workload: classes (critical, realtime, agentic, reasoning, batch) with input:output token ratios and what bounds each, the prefix-cache doctor, and the optimizer per goal | `harness-ledger.assess` |
 | `optimize_metric` | every change across the stack that moves TTFT, TPOT, cost or GPUs, the best combinations, and a dry run of chosen changes (`simulate`; nothing is changed) | `harness-ledger.advise` |
+| `list_suggestions` | the changes worth making to an agent workload, ranked: effect, risk, counted or modelled, the sessions most affected, the dry-run command (reads only; no suggestion state) | `harness-ledger.suggest` |
 | `shadow_verdict` | an infra change judged against the baseline at matched load: from store records, or a canary's vLLM metrics in Prometheus; records the verdict, and with a plan refits the sizer's calibration | `fleetops.shadow.compare` / `fleetops.shadow.prom` |
 | `canary_status` | where an llm-d canary stands: share, status, a step waiting for approval (advancing and approving stay with a person) | `fleetops.shadow.canary` |
 | `rca_detect` · `rca_diagnose` | incidents in a window; ranked root causes with evidence | `fleetops.rca.diagnose` |

@@ -141,3 +141,18 @@ test('the API serves recommendations to infra tokens only', () => {
   assert.equal(r.status, 200); assert.ok(JSON.parse(r.body).recommendations.length >= 3);
   assert.equal(handleApi(s, { tenant: { pools: ['x'] } }, 'GET', '/api/tune').status, 403);
 });
+
+test('the API serves the latest suggestion per id (aiinfra suggest --store), open ones for the Grafana panel', () => {
+  const s = new MemStore();
+  s.append('suggestion', [
+    { t: T0, id: 'a', change: 'prompt-layout', status: 'open', effect: -0.21, title: 'stable prefix' },
+    { t: T0, id: 'b', change: 'spec-decode', status: 'open', effect: -0.58 },
+    { t: T0 + 60, id: 'a', change: 'prompt-layout', status: 'dismissed', effect: -0.21 },
+    { t: T0, id: 'c', change: 'priority', status: 'open' },
+  ]);
+  const open = JSON.parse(handleApi(s, { tenant: '*' }, 'GET', '/api/suggestions?status=open').body);
+  assert.deepEqual(open.map(x => x.id), ['b', 'c']); assert.equal(open[0].effectPct, '-58.0%'); assert.equal(open[1].effectPct, '');
+  const all = JSON.parse(handleApi(s, { tenant: '*' }, 'GET', `/api/suggestions?from=${T0}`).body);
+  assert.equal(all.find(x => x.id === 'a').status, 'dismissed');
+  assert.deepEqual(s.append('suggestion', [{ t: T0, id: 'x', change: 'y' }]).errors.length, 1, 'status is required');
+});

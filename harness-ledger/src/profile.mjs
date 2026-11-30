@@ -14,7 +14,7 @@
 // per output token (what prefill does for each token decode makes), context and output percentiles, calls per session,
 // the pauses between calls (and how many outlast the cache), the busiest minute, and what share of the context's growth
 // is tool results. From those, the class's likely bottleneck (prefill, decode or the KV cache) and advice for it.
-import { sessionsOf, fresh } from './record.mjs';
+import { sessionsOf } from './record.mjs';
 
 export const CLASSES = ['critical', 'realtime', 'agentic', 'reasoning', 'batch'];
 const JOB = /batch|eval|offline|nightly|bulk|etl|backfill|cron/i;
@@ -86,7 +86,8 @@ function stats(sessions, ttlS) {
   // what the context grew by: the first prompt and every later increase (compaction resets it)
   const growth = sum(sessions, s => s.calls.reduce((g, c, i) => g + (i ? Math.max(0, c.input - s.calls[i - 1].input) : c.input), 0));
   const resultSizes = calls.flatMap(c => c.toolCalls.map(t => t.resultTokens).filter(x => x > 0));
-  const fr = sum(calls, fresh), reported = calls.filter(c => c.cacheRead != null).length;
+  // prefilled: everything not read from the cache (cache writes are prefilled too)
+  const fr = sum(calls, c => Math.max(0, (c.input || 0) - (c.cacheRead || 0))), reported = calls.filter(c => c.cacheRead != null).length;
   return {
     sessions: sessions.length, calls: calls.length, input, output, reasoning: sum(calls, c => c.reasoning), cacheRead, cacheWrite, fresh: fr,
     inOut: output ? input / output : null, cachedShare: input && reported ? cacheRead / input : null, cacheReported: calls.length ? reported / calls.length : 0,

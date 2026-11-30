@@ -7,6 +7,7 @@
 //   GET /api/diagnose?symptom=S&from=T&to=T[&pool=P&job=J&nodes=a,b]
 //   GET /api/goodput?from=T&to=T[&job=J&format=html|md]    training goodput (unscoped or infra tokens)
 //   GET /api/tune?from=T&to=T[&format=md]                    tuning recommendations (unscoped or infra tokens)
+//   GET /api/suggestions[?status=open&from=T]                 aiinfra suggest's suggestions, the latest record per id
 // Grafana: the Infinity data source (JSON, backend parser) reads /api/series and /api/incidents directly; see
 // deploy/grafana-dashboard.json.
 import { whereFrom } from './store.mjs';
@@ -46,6 +47,13 @@ export function handleApi(store, who, method, rawUrl) {
     if (!q.kind) return { status: 400, type: 'text/plain', body: 'kind is required\n' };
     const from = time(q.from), to = time(q.to), limit = Math.min(num(q.limit, 1000), 100000);
     const recs = scoped(q.kind, store.query(q.kind, { from, to, where: whereFrom(u.searchParams.getAll('where')) }), to).slice(0, limit);
+    return json(recs, recs.length);
+  }
+  if (p === '/api/suggestions') {
+    const latest = new Map();
+    for (const r of scoped('suggestion', store.query('suggestion', { from: time(q.from), to: time(q.to) }), time(q.to))) { const cur = latest.get(r.id); if (!cur || r.t >= cur.t) latest.set(r.id, r); }
+    const recs = [...latest.values()].filter(r => !q.status || r.status === q.status).sort((a, b) => Math.abs(b.effect || 0) - Math.abs(a.effect || 0))
+      .map(r => Object.assign({}, r, { effectPct: r.effect != null ? `${r.effect > 0 ? '+' : ''}${(100 * r.effect).toFixed(1)}%` : '', time: new Date(r.t * 1000).toISOString() }));
     return json(recs, recs.length);
   }
   if (p === '/api/series') {

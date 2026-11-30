@@ -228,6 +228,9 @@ button, select, input { font: inherit; color: inherit; }
 .mtx th:first-child, .mtx td:first-child { text-align: left; }
 .mtx input[type=number] { width: 52px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); }
 .kpi.wide { grid-column: span 2; cursor: pointer; }
+.kpi.try { cursor: default; } .kpi.try .tries { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.kpi.try .tryb, .kpi.try .tryt { font: 12px var(--font-ui); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
+.kpi.try .tryb { cursor: pointer; } .kpi.try .tryb:hover { border-color: currentColor; }
 .kpi.wide .v { font-size: 13.5px; font-family: var(--font-ui); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .legendHud { position: absolute; left: 10px; bottom: 8px; display: flex; gap: 10px; font-size: 11px; color: var(--muted); background: color-mix(in srgb, var(--panel) 80%, transparent); padding: 3px 8px; border-radius: 6px; }
 .legendHud i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
@@ -392,6 +395,9 @@ button, select, input { font: inherit; color: inherit; }
 </script>
 <script>
 /*SIZERMODEL*/
+</script>
+<script>
+/*SIZERSUGGEST*/
 </script>
 <script>
 /*ENGINE*/
@@ -1684,9 +1690,19 @@ function renderKpis() {
     t1('Days / 100B tokens', t.daysPer100B.toFixed(1), 'train', t.daysPer100B, bt.daysPer100B, true, v => v.toFixed(1));
     t1('Training $ / hour', fUsd(t.costPerHr), 'train', t.costPerHr, bt.costPerHr, true, fUsd);
   }
+  // what to try next: one-click what-ifs for the Ask box, from the first bottleneck and the cache (SizerSuggest.forFleet)
+  if (s.requests && window.SizerSuggest) {
+    const tries = SizerSuggest.forFleet(s);
+    if (tries.length) tiles.push('<div class="kpi wide try"><div class="k">What to try</div><div class="tries">' + tries.map(x => x.ask
+      ? '<button type="button" class="tryb" data-ask="' + esc(x.ask) + '" title="' + esc(x.why) + ' \u2014 runs: ' + esc(x.ask) + '">' + esc(x.title) + '</button>'
+      : '<span class="tryt" title="' + esc(x.why) + '">' + esc(x.title) + '</span>').join('') + '</div></div>');
+  }
   $('#kpis').innerHTML = tiles.join('');
 }
-$('#kpis').addEventListener('click', e => { const k = e.target.closest('[data-seek]'); if (k) seek(+k.dataset.seek); });
+$('#kpis').addEventListener('click', e => {
+  const a = e.target.closest('[data-ask]'); if (a) { $('#askBox').value = a.dataset.ask; $('#askForm').requestSubmit(); return; }
+  const k = e.target.closest('[data-seek]'); if (k) seek(+k.dataset.seek);
+});
 
 // ---------- charts ----------
 const CH = { w: 420, h: 150, l: 38, r: 8, t: 8, b: 18 };

@@ -197,12 +197,26 @@ replays real tasks with pass checks on both endpoints and pairs the results by t
 lower 95% bound of the drop in success rate is within `--max-drop` points. `shadow compare --quality` folds the result
 into the promote, roll back or extend decision. See [SHADOW.md](../fleetops/docs/SHADOW.md#quality-gate).
 
+## Raised where people look
+
+`aiinfra suggest` turns this menu into suggestions, each raised once. They go to:
+
+- Claude Code;
+- pull requests;
+- the LiteLLM gateway;
+- Grafana;
+- Slack and Lark/Feishu;
+- Langfuse.
+
+See [SUGGEST.md](SUGGEST.md).
+
 ## For agents
 
 The MCP server has two read-only tools for this:
 
 - `workload_assess`;
-- `optimize_metric`, whose `simulate` runs the dry run and changes nothing.
+- `optimize_metric`, whose `simulate` runs the dry run and changes nothing;
+- `list_suggestions`, the ranked changes worth making.
 
 Their `--json` output is described by `schemas/harness-ledger.assess.schema.json` and
 `schemas/harness-ledger.advise.schema.json`.

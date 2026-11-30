@@ -1,0 +1,326 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/harness-ledger.suggest.schema.json",
+ "title": "aiinfra harness-ledger suggest PATH… --no-state [--goals ttft,cost] [--model M --gpu G] --json",
+ "type": "object",
+ "properties": {
+  "cycle": {
+   "type": "number"
+  },
+  "fresh": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "again": {
+      "type": "boolean"
+     },
+     "best": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "change": {
+        "type": "number"
+       },
+       "goal": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "change",
+       "goal"
+      ]
+     },
+     "change": {
+      "type": "string"
+     },
+     "command": {
+      "type": "string"
+     },
+     "confidence": {
+      "type": "string"
+     },
+     "effects": {
+      "type": "object",
+      "properties": {
+       "cost": {
+        "type": "number"
+       },
+       "tpot": {
+        "type": "number"
+       },
+       "ttft": {
+        "type": "number"
+       }
+      }
+     },
+     "how": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "dynamo": {
+        "type": "string"
+       },
+       "harness": {
+        "type": "string"
+       },
+       "k8s": {
+        "type": "string"
+       },
+       "llm-d": {
+        "type": "string"
+       },
+       "sglang": {
+        "type": "string"
+       },
+       "vllm": {
+        "type": "string"
+       }
+      }
+     },
+     "id": {
+      "type": "string"
+     },
+     "layer": {
+      "type": "string"
+     },
+     "risk": {
+      "type": "string"
+     },
+     "saves": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "scope": {
+      "type": "string"
+     },
+     "sessions": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "harness": {
+         "type": "string"
+        },
+        "session": {
+         "type": "string"
+        },
+        "tokens": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "harness",
+        "session",
+        "tokens"
+       ]
+      }
+     },
+     "status": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "verify": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "again",
+     "best",
+     "change",
+     "command",
+     "confidence",
+     "effects",
+     "how",
+     "id",
+     "layer",
+     "risk",
+     "saves",
+     "scope",
+     "sessions",
+     "status",
+     "title",
+     "verify",
+     "why"
+    ]
+   }
+  },
+  "kind": {
+   "type": "string"
+  },
+  "open": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "best": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "change": {
+        "type": "number"
+       },
+       "goal": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "change",
+       "goal"
+      ]
+     },
+     "change": {
+      "type": "string"
+     },
+     "command": {
+      "type": "string"
+     },
+     "confidence": {
+      "type": "string"
+     },
+     "effects": {
+      "type": "object",
+      "properties": {
+       "cost": {
+        "type": "number"
+       },
+       "tpot": {
+        "type": "number"
+       },
+       "ttft": {
+        "type": "number"
+       }
+      }
+     },
+     "how": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "dynamo": {
+        "type": "string"
+       },
+       "harness": {
+        "type": "string"
+       },
+       "k8s": {
+        "type": "string"
+       },
+       "llm-d": {
+        "type": "string"
+       },
+       "sglang": {
+        "type": "string"
+       },
+       "vllm": {
+        "type": "string"
+       }
+      }
+     },
+     "id": {
+      "type": "string"
+     },
+     "layer": {
+      "type": "string"
+     },
+     "risk": {
+      "type": "string"
+     },
+     "saves": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "scope": {
+      "type": "string"
+     },
+     "sessions": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "harness": {
+         "type": "string"
+        },
+        "session": {
+         "type": "string"
+        },
+        "tokens": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "harness",
+        "session",
+        "tokens"
+       ]
+      }
+     },
+     "status": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     },
+     "verify": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "best",
+     "change",
+     "command",
+     "confidence",
+     "effects",
+     "how",
+     "id",
+     "layer",
+     "risk",
+     "saves",
+     "scope",
+     "sessions",
+     "status",
+     "title",
+     "verify",
+     "why"
+    ]
+   }
+  },
+  "silenced": {
+   "type": "array"
+  },
+  "sinks": {
+   "type": "array"
+  },
+  "state": {
+   "type": "null"
+  }
+ },
+ "required": [
+  "cycle",
+  "fresh",
+  "kind",
+  "open",
+  "silenced",
+  "sinks",
+  "state"
+ ]
+}

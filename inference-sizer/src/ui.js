@@ -1,7 +1,7 @@
-/* Inference Sizer page: inputs, catalog management, results. Uses window.SizerCatalog, SizerModel, SizerFleetScope. */
+/* Inference Sizer page: inputs, catalog management, results. Uses window.SizerCatalog, SizerModel, SizerSuggest, SizerFleetScope. */
 (function () {
 'use strict';
-const C = window.SizerCatalog, M = window.SizerModel, X = window.SizerFleetScope;
+const C = window.SizerCatalog, M = window.SizerModel, X = window.SizerFleetScope, SG = window.SizerSuggest;
 const STORE = 'inference-sizer:state:v1', CAT = 'inference-sizer:catalog:v1';
 const EDITED = '__edited';
 const $ = (sel, el) => (el || document).querySelector(sel);
@@ -503,6 +503,16 @@ function candidatesHTML(r) {
   return `<section class="card"><h2>Every layout considered</h2><p class="sub">GPUs per model instance, and how many GPUs each pool needs with that instance size. The cheapest feasible layout per pool is used; highlighted rows are the recommendation.</p>
   <div class="tablewrap"><table><thead><tr><th>GPUs / instance</th><th>Decode layout</th><th class="n">Max streams</th><th class="n">Decode GPUs</th><th>Prefill layout</th><th class="n">Prefill GPUs</th><th class="n">Aggregated GPUs</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
+// what would change the answer: the same request re-planned with one change at a time (suggest.js)
+function suggestHTML(s, r) {
+  if (!SG) return '';
+  const xs = SG.forSizer(s, r, M);
+  const id = v => (v && v !== EDITED ? v : null), cmd = `aiinfra assess traces/ --model ${id(s.model) || "MODEL"} --gpu ${id(s.gpu) || "GPU"}`;
+  if (!xs.length) return `<section class="card" id="suggestions"><h2>What would change this</h2><p class="sub">No single change to precision, speculative decoding, prefix caching or context length needs fewer GPUs here. To check against your real traffic: <code>${esc(cmd)}</code></p></section>`;
+  return `<section class="card" id="suggestions"><h2>What would change this</h2><p class="sub">The same request re-planned with one change each, fewest GPUs first. Estimates: measure your workload with <code>${esc(cmd)}</code>, then verify a change with a shadow test.</p><ul class="sugg">`
+    + xs.map(x => `<li data-sugg="${esc(x.id)}"><span class="t">${esc(x.title)}${x.risk && x.risk !== 'none' ? `<span class="risk">check answers</span>` : ''}</span><span class="n">${fInt(x.before)} → <b>${fInt(x.after)}</b> GPUs${x.costAfter != null && x.costBefore != null ? `<br><span class="d">${fUSD(x.costBefore)} → ${fUSD(x.costAfter)} /mo</span>` : ''}</span><span class="d">${esc(x.how || '')}${x.note ? ' · ' + esc(x.note) : ''}</span></li>`).join('')
+    + '</ul></section>';
+}
 function methodHTML() {
   return `<section class="card method"><h2>How the estimate works</h2>
   <ol>
@@ -550,7 +560,7 @@ function update() {
   const el = $('#results');
   if (!r.chosen) { el.innerHTML = verdictHTML(r, warns) + methodHTML(); return; }
   const lbl = (r.chosen.mode === 'disagg' ? r.dis.D : r.agg.best).label;
-  el.innerHTML = verdictHTML(r, warns)
+  el.innerHTML = verdictHTML(r, warns) + suggestHTML(s, r)
     + `<section class="card"><h2>GPU topology</h2><p class="sub">How the ${r.chosen.provGPUs} GPUs split into model instances and sit on ${r.chosen.nodeGPUs}-GPU ${unitName(r.chosen.nodeGPUs)}s.</p>${topologyHTML(r)}</section>`
     + sloHTML(r)
     + `<div class="two"><section class="card"><h2>Decode step time vs batch</h2><p class="sub">One ${esc(lbl)} instance. Where the curve crosses the target sets streams per instance.</p>${stepChart(r)}</section>
