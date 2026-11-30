@@ -1,0 +1,2 @@
+# CI only: stand-ins for dcgm-exporter (:9400) and AMD's device metrics exporter (:5000) on a runner with no GPUs,
+# served by busybox httpd at /metrics. The kind job uses ../fake-gpu-exporter.yaml.

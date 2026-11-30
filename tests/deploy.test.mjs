@@ -87,6 +87,16 @@ test('up.sh vm --hub: the collector runs as this user, so it can read its privat
   assert.ok(run.includes(`-v ${conf}/data:/data`) && !/aiinfratools-collector:\/data/.test(run), 'data in the private folder, not a root-owned named volume');
 });
 
+test('up.sh vm: the hub on one machine serves the pages and starts its own collector; a rerun keeps its port', () => {
+  const compose = read('fleetops/deploy/docker-compose.yml');
+  assert.match(compose, /\n {2}web:[\s\S]*dockerfile: deploy\/web\/Dockerfile[\s\S]*WEB_PORT:-8080/, 'the pages, as the chart serves them');
+  const up = read('deploy/cloud/up.sh');
+  assert.match(up, /install-docker\.sh" --port "\$PORT"\n\s+TOK=.*collector=[\s\S]*start_collector "http:\/\/127\.0\.0\.1:\$PORT"/, 'the hub sends its own GPUs to itself');
+  assert.match(up, /fleetops is already on \$PORT here: keeping it/);
+  const inst = read('fleetops/install/install-docker.sh');
+  assert.match(inst, /die "the pages didn't come up/);
+});
+
 test('Terraform: each root passes only variables the shared module declares, and points at the chart', () => {
   const modVars = new Set([...read('deploy/terraform/modules/aiinfratools/variables.tf').matchAll(/^variable "([a-z_]+)"/gm)].map(m => m[1]));
   for (const r of ['gcp', 'aws', 'azure', 'existing-cluster']) {
@@ -102,7 +112,7 @@ test('Terraform: each root passes only variables the shared module declares, and
 
 test('docs/DEPLOY.md covers every target, hybrid and teardown', () => {
   const d = read('docs/DEPLOY.md');
-  for (const s of ['up.sh gcp', 'up.sh aws', 'up.sh azure', 'up.sh k8s', 'up.sh vm', '--hub', 'down.sh', 'terraform', 'X-Fleetops-Site']) assert.ok(d.includes(s), s);
+  for (const s of ['up.sh gcp', 'up.sh aws', 'up.sh azure', 'up.sh k8s', 'up.sh vm', '--hub', 'down.sh', 'terraform', 'X-Fleetops-Site', 'check.sh vm']) assert.ok(d.includes(s), s);
 });
 
 test('Grafana and its Infinity plugin are pinned together, at versions that work with each other (compose and chart)', () => {

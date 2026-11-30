@@ -64,10 +64,26 @@ Get the cluster's kubeconfig from the provider's console or your admin, check th
 - **Load balancers.** Without a cloud load balancer (on-prem without MetalLB, say), keep `--expose private` or use an
   Ingress. `ingress.hosts.fleetops`, `.grafana` and `.web` each get a rule, and `ingress.tls.secretName` adds TLS.
 
-For a GPU server with no Kubernetes (a Lambda or Hyperstack instance, a box in a lab), `up.sh vm` runs fleetops and
-Grafana in Docker, or only the collector when it joins a hub (below). fleetops listens on 9400, which is also
-dcgm-exporter's default port. When 9400 is taken, `up.sh vm` moves fleetops to the next free port (9410, …) and says
-so; `--port P` picks one yourself.
+For a GPU server with no Kubernetes (a Lambda or Hyperstack instance, a box in a lab), `up.sh vm` runs, in Docker:
+- fleetops, Grafana and the pages (`:8080`: the Inference Sizer at `/sizer/`, FleetScope at `/fleetscope/`);
+- a collector for this machine's GPUs, sending to that fleetops.
+
+When it joins a hub (below), it runs only the collector. fleetops listens on 9400, which is also dcgm-exporter's
+default port. When 9400 is taken, `up.sh vm` moves fleetops to the next free port (9410, …) and says so. Run it again
+and it keeps that port; `--port P` picks one yourself.
+
+The collector reads a GPU exporter on the machine: NVIDIA's dcgm-exporter on `:9400` or AMD's device metrics exporter
+on `:5000`. `up.sh vm` doesn't install one. When none answers, it prints the command that starts dcgm-exporter.
+
+To check the install end to end, run `deploy/cloud/check.sh vm`. It confirms that:
+- fleetops answers and refuses requests without a token;
+- every Grafana plugin supports the running Grafana, its data source is healthy, and its dashboard is there;
+- the pages load;
+- the collector runs without errors;
+- the GPU exporter answers;
+- GPU records from this machine reached fleetops in the last 5 minutes.
+
+CI runs the same install and check on every change to the deploy files.
 
 ## Hybrid: one hub, many sites
 

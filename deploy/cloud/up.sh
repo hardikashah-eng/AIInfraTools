@@ -41,49 +41,71 @@ HUB_TOKEN="${HUB_TOKEN:-${AIINFRATOOLS_HUB_TOKEN:-}}"
 mkdir -p "$STATE_DIR"
 
 # ---------- vm: Docker on this machine ----------
-if [ "$TARGET" = vm ]; then
-  need docker "https://docs.docker.com/get-docker/"
-  SITE=$(site_name "${SITE:-$(hostname -s 2>/dev/null || hostname)}")
-  if [ -z "$HUB" ]; then
-    # a GPU server usually runs dcgm-exporter on :9400, fleetops' default port: take the next free one, and say so
-    in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
-    if [ -n "$PORT" ]; then
-      [[ "$PORT" =~ ^[0-9]+$ ]] || die "--port is a port number"
-      ! in_use "$PORT" || die "port $PORT is in use on this machine: pick another with --port"
-    else
-      PORT=9400; while in_use "$PORT"; do PORT=$((PORT + 10)); done
-      [ "$PORT" = 9400 ] || say "port 9400 is in use (dcgm-exporter's default): fleetops listens on $PORT"
-    fi
-    say "hub on this machine: fleetops + Grafana with Docker Compose"
-    run "$ROOT/fleetops/install/install-docker.sh" --port "$PORT"
-    exit 0
-  fi
-  # site: a Prometheus agent that scrapes this machine's GPU exporter (dcgm-exporter :9400 or AMD's :5000) and
-  # remote-writes to the hub, tagged with the site
-  conf="$STATE_DIR/collector-$SITE"; say "collector for site $SITE → $HUB"
+# start_collector HUB TOKEN: a Prometheus agent that scrapes this machine's GPU exporter (dcgm-exporter :9400 or AMD's
+# :5000) and remote-writes to the hub, tagged with the site. Its folder is private (0700, it holds the token), so
+# Prometheus runs as this user to read it and keeps its WAL in conf/data: as the image's own user (nobody) it could
+# open neither the config nor a fresh named volume.
+start_collector() {
+  local hub="$1" token="$2" conf="$STATE_DIR/collector-$SITE"
+  say "collector for site $SITE → $hub"
   if [ "$DRY" = 0 ]; then
-    ( umask 077; mkdir -p "$conf"; printf '%s' "$HUB_TOKEN" > "$conf/token"
+    ( umask 077; mkdir -p "$conf"; printf '%s' "$token" > "$conf/token"
       cat > "$conf/prometheus.yml" <<YML
-global: { scrape_interval: 30s }
+global: { scrape_interval: ${COLLECT_EVERY:-30s} }
 scrape_configs:
   - job_name: gpu-exporters
     fallback_scrape_protocol: PrometheusText0.0.4
     static_configs: [{ targets: ['127.0.0.1:9400', '127.0.0.1:5000'], labels: { Hostname: '$(hostname -s 2>/dev/null || hostname)' } }]
 remote_write:
-  - url: '${HUB%/}/api/v1/write'
+  - url: '${hub%/}/api/v1/write'
     authorization: { credentials_file: /etc/collector/token }
     headers: { X-Fleetops-Site: '$SITE' }
     write_relabel_configs: [{ source_labels: [__name__], regex: '(DCGM_FI_.*|gpu_.*|sambanova_.*|nccl_.*)', action: keep }]
 YML
-    mkdir -p "$conf/data" )
+      mkdir -p "$conf/data" )
   fi
-  # the folder is private (0700): Prometheus runs as this user to read it, and keeps its WAL in conf/data. Run as the
-  # image's own user (nobody), it could open neither the config nor a fresh named volume.
   run docker rm -f aiinfratools-collector >/dev/null 2>&1 || true
   run docker run -d --name aiinfratools-collector --restart unless-stopped --network host --read-only \
     --user "$(id -u):$(id -g)" -v "$conf:/etc/collector:ro" -v "$conf/data:/data" prom/prometheus:v3.5.0 \
     --agent --config.file=/etc/collector/prometheus.yml --storage.agent.path=/data --web.listen-address=127.0.0.1:9091
-  say "collector running (docker logs aiinfratools-collector). Needs a GPU exporter on this machine: NVIDIA dcgm-exporter on :9400 or AMD's on :5000."
+  exporter_hint
+}
+# say when nothing answers where the collector looks for GPU series, and how to start NVIDIA's exporter
+exporter_hint() {
+  local p
+  for p in 9400 5000; do curl -fsS -m 3 "http://127.0.0.1:$p/metrics" 2>/dev/null | grep -qE '^(DCGM_FI_|amd_|gpu_)' && return 0; done
+  say "no GPU exporter answers on 127.0.0.1:9400 or :5000, so there are no GPU series to send yet."
+  command -v nvidia-smi >/dev/null 2>&1 && printf '    NVIDIA: docker run -d --name dcgm-exporter --restart unless-stopped --gpus all --cap-add SYS_ADMIN -p 9400:9400 nvcr.io/nvidia/k8s/dcgm-exporter:4.2.3-4.1.3-ubuntu22.04\n'
+  return 0
+}
+in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+
+if [ "$TARGET" = vm ]; then
+  need docker "https://docs.docker.com/get-docker/"
+  SITE=$(site_name "${SITE:-$(hostname -s 2>/dev/null || hostname)}")
+  if [ -z "$HUB" ]; then
+    # a GPU server usually runs dcgm-exporter on :9400, fleetops' default port: take the next free one, and say so.
+    # Run again on a machine that already has the hub, it keeps the hub's port (its own fleetops holds it).
+    ENVF="$ROOT/fleetops/deploy/compose/.env"; HAD=$(sed -n 's/^FLEETOPS_PORT=//p' "$ENVF" 2>/dev/null || true)
+    if [ -n "$PORT" ]; then
+      [[ "$PORT" =~ ^[0-9]+$ ]] || die "--port is a port number"
+      [ "$PORT" = "$HAD" ] || ! in_use "$PORT" || die "port $PORT is in use on this machine: pick another with --port"
+    elif [ -n "$HAD" ] && curl -fsS -m 3 "http://127.0.0.1:$HAD/healthz" >/dev/null 2>&1; then
+      PORT=$HAD; say "fleetops is already on $PORT here: keeping it"
+    else
+      PORT=9400; while in_use "$PORT"; do PORT=$((PORT + 10)); done
+      [ "$PORT" = 9400 ] || say "port 9400 is in use (dcgm-exporter's default): fleetops listens on $PORT"
+    fi
+    say "hub on this machine: fleetops, Grafana and the pages with Docker Compose, and a collector for this machine's GPUs"
+    run "$ROOT/fleetops/install/install-docker.sh" --port "$PORT"
+    TOK=$(sed -n 's/^collector=//p' "$ROOT/fleetops/deploy/compose/tokens.txt" 2>/dev/null || true)
+    if [ -n "$TOK" ] || [ "$DRY" = 1 ]; then start_collector "http://127.0.0.1:$PORT" "${TOK:-fo_dry_run}"
+    else say "no collector started: fleetops/deploy/compose/tokens.txt has no collector token (deleted after copying?). Start one with --site $SITE --hub http://127.0.0.1:$PORT --hub-token <collector token>"; fi
+    say "check it: deploy/cloud/check.sh vm"
+    exit 0
+  fi
+  start_collector "$HUB" "$HUB_TOKEN"
+  say "collector running (docker logs aiinfratools-collector)"
   exit 0
 fi
 

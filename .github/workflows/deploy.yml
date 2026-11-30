@@ -1,6 +1,7 @@
 # The deploy targets (docs/DEPLOY.md): the Helm chart linted and rendered for every platform and both modes; the
 # Terraform for Google, AWS, Azure and existing clusters formatted and validated; the scripts shellchecked; and a real
-# hybrid install on kind: a hub with up.sh k8s, a second site sending to it, records arriving tagged by site, down.sh.
+# hybrid install on kind: a hub with up.sh k8s, a second site sending to it, records arriving tagged by site, down.sh;
+# and the single-machine install (up.sh vm) with Docker Compose, checked end to end by deploy/cloud/check.sh.
 name: deploy
 on:
   pull_request:
@@ -119,6 +120,10 @@ jobs:
           done
           if [ "$hub" -eq 0 ] || [ "$site" -eq 0 ]; then echo "no records from one of the sites"; exit 1; fi
           curl -fsS localhost:3000/api/health
+          # health answers even when a plugin can't load in the browser: check plugins against this Grafana, the data
+          # source's own health (it reaches fleetops with its token) and the dashboard
+          GPW=$(kubectl -n aiinfratools get secret grafana-admin -o jsonpath='{.data.password}' | base64 -d)
+          node deploy/cloud/grafana-check.mjs --url http://localhost:3000 --user admin --password "$GPW" --datasource fleetops --dashboard fleetops
           curl -fsS localhost:8080/fleetscope/ | grep -qi '<html'
           curl -fsS localhost:8080/sizer/ | grep -qi '<html'
       - name: down.sh removes both
@@ -132,3 +137,49 @@ jobs:
         run: |
           kubectl get pods -A -o wide; kubectl get events -A --sort-by=.lastTimestamp | tail -40
           for ns in aiinfratools site1; do for d in fleetops collector grafana web; do echo "--- $ns/$d"; kubectl -n $ns logs deploy/$d --tail=50 2>/dev/null; done; done
+
+  vm:
+    # one GPU server with no Kubernetes (a Lambda or Hyperstack instance): the hub, its pages and its own collector with
+    # Docker Compose, then deploy/cloud/check.sh: every service up and usable, and GPU records arriving from both
+    # vendors. Stand-in exporters on dcgm-exporter's port (9400) and AMD's (5000), so fleetops has to move to 9410.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - name: Stand-in GPU exporters (NVIDIA on 9400, AMD on 5000)
+        run: |
+          set -e
+          docker run -d --name fake-dcgm -p 9400:9400 -v "$PWD/deploy/ci/fake-exporters/dcgm:/www:ro" busybox:1.36 httpd -f -p 9400 -h /www
+          docker run -d --name fake-amd -p 5000:5000 -v "$PWD/deploy/ci/fake-exporters/amd:/www:ro" busybox:1.36 httpd -f -p 5000 -h /www
+          sleep 2; curl -fsS localhost:9400/metrics | grep -q DCGM_FI_DEV; curl -fsS localhost:5000/metrics | grep -q gpu_gfx_activity
+      - name: up.sh vm
+        env: { COLLECT_EVERY: 5s }
+        run: |
+          set -eo pipefail
+          deploy/cloud/up.sh vm --site ci-vm | tee up.log
+          grep -q 'fleetops listens on 9410' up.log
+      - name: check.sh (services up, data flowing from both vendors)
+        run: |
+          set -eo pipefail
+          deploy/cloud/check.sh vm --site ci-vm --wait 180 | tee check.log
+          grep -q 'vendors: amd,nvidia' check.log
+      - name: Running up.sh vm again keeps the hub where it is
+        env: { COLLECT_EVERY: 5s }
+        run: |
+          set -eo pipefail
+          deploy/cloud/up.sh vm --site ci-vm | tee up2.log
+          grep -q 'fleetops is already on 9410' up2.log
+          deploy/cloud/check.sh vm --site ci-vm --wait 120
+      - name: down.sh vm stops it
+        run: |
+          set -e
+          deploy/cloud/down.sh vm
+          if docker ps --format '{{.Names}}' | grep -qE '^(aiinfratools-collector|fleetops-)'; then docker ps; exit 1; fi
+      - name: On failure
+        if: failure()
+        run: |
+          docker ps -a
+          for c in $(docker ps -a --format '{{.Names}}'); do echo "--- $c"; docker logs --tail 80 "$c" 2>&1; done
+
