@@ -1,16 +1,12 @@
-// Scene order and length in frames at 30 fps: `frames` for the landscape cut (1920×1080, 69 s), `li` for the LinkedIn
-// cut (1080×1350, 61 s). `busiest` is the frame with the most on screen (for --stills).
-// Plain JavaScript so scripts/render-scenes.mjs can read it without a bundler; Root.tsx maps ids to components.
+// The 45-second storyboard: scene order and length in frames at 30 fps. `frames` is the landscape cut (1920×1080),
+// `li` the LinkedIn cut (1080×1350); both 45 s. `busiest` is the frame with the most on screen (for --stills).
+//   00–04 Hook · 04–10 Intro · 10–18 Plan · 18–26 Verify · 26–34 Optimize · 34–40 AgentNative · 40–45 CTA
 export const SCENES = [
-  { id: 'Unique', li: 195, frames: 195, busiest: 60 },
-  { id: 'Hook', li: 150, frames: 150, busiest: 140 },
-  { id: 'Loop', li: 150, frames: 180, busiest: 150 },
-  { id: 'Sizer', li: 180, frames: 210, busiest: 170 },
-  { id: 'FleetScope', li: 180, frames: 210, busiest: 170 },
-  { id: 'Verify', li: 195, frames: 210, busiest: 180 },
-  { id: 'Diagnose', li: 165, frames: 195, busiest: 170 },
-  { id: 'Account', li: 165, frames: 195, busiest: 170 },
-  { id: 'Deploy', li: 180, frames: 210, busiest: 190 },
-  { id: 'Agents', li: 120, frames: 150, busiest: 130 },
-  { id: 'Outro', li: 150, frames: 165, busiest: 130 },
+  { id: 'Hook', li: 120, frames: 120, busiest: 100 },
+  { id: 'Intro', li: 180, frames: 180, busiest: 150 },
+  { id: 'Plan', li: 240, frames: 240, busiest: 200 },
+  { id: 'Verify', li: 240, frames: 240, busiest: 200 },
+  { id: 'Optimize', li: 240, frames: 240, busiest: 200 },
+  { id: 'AgentNative', li: 180, frames: 180, busiest: 160 },
+  { id: 'CTA', li: 150, frames: 150, busiest: 120 },
 ];

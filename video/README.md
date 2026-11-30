@@ -4,15 +4,23 @@ Made with [Remotion](https://www.remotion.dev) (React), in two cuts from the sam
 
 | Cut | Size | Length | For |
 | --- | --- | --- | --- |
-| `out/aiinfratools-promo.mp4` | 1920×1080 | 69 s | YouTube, talks, the GitHub release |
-| `out/aiinfratools-promo-github.mp4` | 1920×1080, under 10 MB | 69 s | dropping into the README (GitHub's limit for a video there on a free plan) |
-| `out/aiinfratools-promo-linkedin.mp4` | 1080×1350 (4:5) | 61 s | LinkedIn's feed, which shows 4:5 largest on phones |
+| `out/aiinfratools-promo.mp4` | 1920×1080 | 45 s | YouTube, talks, the GitHub release |
+| `out/aiinfratools-promo-github.mp4` | 1920×1080, under 10 MB | 45 s | dropping into the README (GitHub's limit for a video there on a free plan) |
+| `out/aiinfratools-promo-linkedin.mp4` | 1080×1350 (4:5) | 45 s | LinkedIn's feed, which shows 4:5 largest on phones |
 
-It opens on what's different, fully drawn from the first frame (the thumbnail a feed shows before it plays): agent
-and GPU optimization, a live twin, hybrid cloud, tracing, safe infra changes and outage drills in one toolkit. Then
-agent traffic, the plan → verify → account loop, deploy anywhere (0.4.0) and the MCP server. Every figure on screen comes from
-running the tools in this repository or from TraceLab; each scene's comment in [src/scenes.tsx](src/scenes.tsx) names
-the source, and small lines on screen mark demo data and the schematic.
+It follows a 45-second storyboard, one scene per beat. The hook is fully drawn from the first frame (the thumbnail a
+feed shows before it plays). Every figure on screen comes from running the tools in this repository; each scene's
+comment in [src/scenes.tsx](src/scenes.tsx) names the source, and small lines on screen mark demo data and the schematic.
+
+| Time | Beat | On screen | Figures from |
+| --- | --- | --- | --- |
+| 00–04 | Hook | "Your AI agents aren't chat traffic. Why are we sizing GPU fleets as if they were?" over a schematic agent session | |
+| 04–10 | Introduce | one open-source toolkit connecting agent workloads, GPU infrastructure and economics | |
+| 10–18 | Plan | the Inference Sizer (DeepSeek-V4-Pro on B200: 24 GPUs on 5 nodes) and FleetScope replaying agent traffic on on-prem + neocloud | `inference-sizer/tools/size.mjs`, the pages |
+| 18–26 | Verify | predicted vs measured, a regression caught before rollout, canary steps waiting for a person | `aiinfra report --demo` |
+| 26–34 | Optimize | 20% of GPU-hours in failed or restarted attempts, $6,914/week from capping retries, $0.46 per resolved task | `aiinfra demo`, `aiinfra report --demo` |
+| 34–40 | Agent-native | seven tools, MCP (20 tools), seven Agent Skills, human approval | the repository |
+| 40–45 | Call to action | open source, `npx aiinfra-tools demo`, the repository | |
 
 ```bash
 cd video
@@ -29,22 +37,6 @@ where Remotion can't download its headless Chrome, pass `--browser /path/to/chro
 **Music.** [scripts/make-music.py](scripts/make-music.py) synthesizes a light track (pads, a plucked arpeggio, soft
 bass; 100 BPM) to the video's length, so there is nothing to license or credit. The render levels it to −16 LUFS and
 fades it out with the picture. To use a track of your own instead, pass `--music FILE`; `--no-music` leaves it silent.
-
-Seconds are for the landscape cut (LinkedIn's in brackets where shorter).
-
-| Scene | Seconds | What it shows | Figures from |
-| --- | --- | --- | --- |
-| Unique | 6.5 | seven capabilities in one toolkit, each naming the tool that does it | the repository |
-| Hook | 5 | agents aren't chat traffic: growing context, 96% re-read from cache; will a change slow them or cost tasks? | TraceLab via `harness-ledger/docs/VALIDATION-TRACELAB.md` |
-| Loop | 6 | which tool does what | |
-| Sizer | 7 | DeepSeek-V4-Pro on B200: 24 GPUs, 5 nodes; Kimi K3 on one Vera Rubin rack | `inference-sizer/tools/size.mjs` |
-| FleetScope | 7 (6) | hybrid on-prem + neocloud replay, the first bottleneck, an outage drill | the page, "Hybrid chat burst" |
-| Verify | 7 (6.5) | agent sessions replayed on before and after; predicted vs measured, roll back; canary steps wait for a person | `aiinfra report --demo` |
-| Diagnose | 6.5 | a real week of the Philly cluster: 9 incidents, a $6,914/week plan | `aiinfra demo` |
-| Account | 6.5 | useful/idle/lost; the biggest saving; cost per resolved task | `gpu-ledger demo`, `aiinfra report --demo` |
-| Deploy | 7 | `up.sh`, every target, hub and sites | 0.4.0 |
-| Agents | 5 | `claude mcp add aiinfra …` | |
-| Outro | 5.5 | `npx aiinfra-tools demo`, the repository | |
 
 Scene order and lengths are in [src/scenes-index.mjs](src/scenes-index.mjs); colours and fonts in
 [src/theme.ts](src/theme.ts). The screenshots in `public/` come from the tools' built pages
