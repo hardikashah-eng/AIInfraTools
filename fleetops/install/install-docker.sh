@@ -28,11 +28,12 @@ say "building and starting (first run downloads node:22-slim and grafana; a few 
 "${DC[@]}" up -d --build
 for i in $(seq 1 60); do curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1:$GPORT/api/health" >/dev/null 2>&1 && break; sleep 3; done
 curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null || die "fleetops didn't come up: ${DC[*]} logs fleetops"
+curl -fsS "http://127.0.0.1:$GPORT/api/health" >/dev/null || die "Grafana didn't come up: ${DC[*]} logs grafana --tail 40"
 cat <<EOT
 
 fleetops: http://localhost:$PORT      Grafana: http://localhost:$GPORT  (admin / $GPW; dashboard "fleetops")
   Send data:  Prometheus remote_write → http://<this-host>:$PORT/api/v1/write with the collector token ($C/tokens.txt)
               OpenTelemetry collector otlphttp exporter → http://<this-host>:$PORT (Authorization: Bearer <collector token>)
-  CLI:        docker compose -f $FO/deploy/docker-compose.yml exec fleetops node tools/fleetops.mjs incidents list --store /data
+  CLI:        ${DC[*]} exec fleetops node tools/fleetops.mjs incidents list --store /data
   Stop:       $0 --down
 EOT

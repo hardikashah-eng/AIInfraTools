@@ -22,7 +22,7 @@ services:
     image: grafana/grafana:11.6.16
     ports: ["${GRAFANA_PORT:-3000}:3000"]
     environment:
-      GF_INSTALL_PLUGINS: yesoreyeram-infinity-datasource 4.1.9   # pinned: Infinity 4.x needs Grafana >= 11.6.11 (react/jsx-runtime)
+      GF_INSTALL_PLUGINS: yesoreyeram-infinity-datasource 4.1.8   # pinned: Infinity 4.x needs Grafana >= 11.6.11 (react/jsx-runtime)
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run install-docker.sh first}
       FLEETOPS_READ_TOKEN: ${FLEETOPS_READ_TOKEN:?run install-docker.sh first}
     volumes:
