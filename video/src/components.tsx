@@ -85,12 +85,12 @@ export const Stat: React.FC<{ at: number; value: React.ReactNode; label: string;
 );
 
 /** A screenshot of one of the tools in a browser window, with a slow push in. */
-export const Browser: React.FC<{ src: string; url: string; at?: number; width: number; zoomFrom?: number; zoomTo?: number; origin?: string }> = ({ src, url, at = 0, width, zoomFrom = 1, zoomTo = 1.06, origin = '50% 30%' }) => {
+export const Browser: React.FC<{ src: string; url: string; at?: number; width: number; zoomFrom?: number; zoomTo?: number; origin?: string; aspect?: number }> = ({ src, url, at = 0, width, zoomFrom = 1, zoomTo = 1.06, origin = '50% 30%', aspect = 900 / 1600 }) => {
   const f = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   const p = prog(f, at, 20);
   const z = interpolate(f, [at, durationInFrames], [zoomFrom, zoomTo], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
-  const h = (width * 900) / 1600;
+  const h = width * aspect; // height / width of the screenshot
   return (
     <div style={{ opacity: p, transform: `translateY(${(1 - p) * 40}px)`, width, borderRadius: 16, overflow: 'hidden', border: `1px solid ${C.line}`, boxShadow: '0 30px 80px rgba(0,0,0,.5)', background: C.panel }}>
       <div style={{ height: 44, display: 'flex', alignItems: 'center', gap: 10, padding: '0 16px', background: C.panel2, borderBottom: `1px solid ${C.line}` }}>

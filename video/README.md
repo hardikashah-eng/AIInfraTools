@@ -30,6 +30,22 @@ node scripts/render-scenes.mjs --github          # landscape, with music, plus t
 node scripts/render-scenes.mjs --format linkedin # the 4:5 cut, with music
 ```
 
+### What's new in 0.5 (45 s)
+
+A second cut about suggestions and where they show up: assess, suggest, the places a suggestion appears (Claude Code,
+pull requests, LiteLLM, Grafana, Slack/Lark, Langfuse), dry runs and gates, the Sizer and FleetScope cards, and
+deploying anywhere. Scenes are in `src/highlights.tsx`, their order and lengths in `src/highlights-index.mjs`, and the
+compositions are `Highlights`, `HighlightsLinkedIn`, `H01-…` and `HL01-…`. The workload figures are the synthetic demo
+(`aiinfra assess --demo`, `aiinfra suggest --demo`) at v0.5.0, and the video says so on screen.
+
+```
+node scripts/render-scenes.mjs --video highlights --github           # out/aiinfratools-0.5.mp4 and -github.mp4
+node scripts/render-scenes.mjs --video highlights --format linkedin  # out/aiinfratools-0.5-linkedin.mp4
+node scripts/render-scenes.mjs --video highlights --stills           # each scene's busiest frame, to check layout
+```
+
+`scripts/screenshots.py` also takes the screenshots this cut uses (`sizer-suggest*.jpg`, `fleetscope-try*.jpg`).
+
 Each scene renders to its own file and the files are joined without re-encoding, so a change re-renders only that
 scene: `--only Verify`. `--stills` renders each scene's busiest frame to `out/stills/` for a quick look. On a machine
 where Remotion can't download its headless Chrome, pass `--browser /path/to/chrome` (or set `REMOTION_BROWSER`).
