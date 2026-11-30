@@ -399,7 +399,7 @@ export function adviseText(R) {
   }
   if (R.dryRun) {
     const D = R.dryRun; L.push('', `Dry run of ${D.applied.join(' + ')}:`);
-    for (const k of Object.keys(D.before)) L.push(`  ${k.padEnd(13)} ${fv(k, D.before[k]).padStart(10)} → ${fv(k, D.after[k]).padEnd(10)} ${fmtC(D.change[k])}`);
+    for (const k of Object.keys(D.before).filter(k => D.before[k] != null || D.after[k] != null)) L.push(`  ${k.padEnd(13)} ${fv(k, D.before[k]).padStart(10)} → ${fv(k, D.after[k]).padEnd(10)} ${fmtC(D.change[k])}`);
     L.push('', '  How to make each change:'); for (const c of D.changes) L.push(`    ${c.id}: ${Object.entries(c.how || {}).map(([k, v]) => `${k}: ${v}`).join('; ')}  → verify: ${c.verify}`);
     L.push(`  Then: ${D.next.join('; ')}`);
     if (R.gate) L.push('', R.gate.pass ? 'Gate: pass' : `Gate: FAIL (${R.gate.fails.map(f => f.condition).join(', ')})`);

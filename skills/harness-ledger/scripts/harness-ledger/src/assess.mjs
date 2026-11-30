@@ -59,7 +59,7 @@ export function adviseMarkdown(R) {
   const L = [`## ${R.goalLabel}: dry run`, ''];
   if (R.dryRun) {
     const D = R.dryRun; L.push(`Changes: ${D.applied.map(x => `\`${x}\``).join(' + ')}`, '', '| Metric | Before | After | Change |', '|---|---|---|---|');
-    for (const k of Object.keys(D.before)) L.push(`| ${k} | ${fmtK(k, D.before[k], R.costUnit)} | ${fmtK(k, D.after[k], R.costUnit)} | ${sgn(D.change[k])} |`);
+    for (const k of Object.keys(D.before).filter(k => D.before[k] != null || D.after[k] != null)) L.push(`| ${k} | ${fmtK(k, D.before[k], R.costUnit)} | ${fmtK(k, D.after[k], R.costUnit)} | ${sgn(D.change[k])} |`);
     if (R.gate) L.push('', R.gate.pass ? '**Gate: pass**' : `**Gate: FAIL** — ${R.gate.fails.map(f => `\`${f.condition}\``).join(', ')}`);
   } else L.push('No changes applied (--apply).');
   return L.join('\n') + '\n';

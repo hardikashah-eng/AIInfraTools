@@ -26,6 +26,10 @@ for (let i = 0; i < args.length; i++) {
   opt[a.slice(2)] = has ? n : true; if (has) i++;
 }
 const die = m => { if (opt.json) console.log(JSON.stringify({ error: m })); else console.error(m); process.exit(2); };
+if (opt.help || args.includes('-h')) { // the comment above is the help
+  console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 14).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+  process.exit(0);
+}
 
 let gpus = C.GPUS.slice(), models = C.MODELS.slice();
 if (opt.catalog) {
