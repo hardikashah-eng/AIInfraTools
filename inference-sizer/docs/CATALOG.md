@@ -38,14 +38,22 @@ Rules:
 | `linFrac`, `linStateMB` | Linear-attention layers (Kimi Delta Attention, Gated DeltaNet) | Share of such layers; state per layer per sequence = value heads × key dim × value dim × 4 bytes |
 | `kvKeep` | Compressed attention (DeepSeek V4's CSA/HCA) | Average share of tokens whose KV is kept (V4: 1/4 and 1/128 on alternating layers ≈ 0.129) |
 | `sparseTopK` | Sparse attention (DSA, GLM's IndexShare, MiniMax MSA, Mistral Large 4) | Tokens each query attends (the index top-k) |
+| `globalKvHeads`, `globalHeadDim`, `kvShared` | Full-attention layers with their own KV shape (Gemma 4) | KV heads and head dim on those layers (`num_global_key_value_heads`, `global_head_dim`); `kvShared` 1 when keys and values are one tensor there (`attention_k_eq_v`). `kvHeads` and `headDim` then describe the sliding-window layers |
 
 A linear-attention layer holds a fixed state per sequence rather than KV per token. Its compute per token doesn't grow
 with context. When a model mixes kinds that one entry can't hold exactly, size it on the kind that dominates at long
-context and say what was approximated. For example, Gemma 4's sliding-window layers have more KV heads than its global
-layers, but their KV is capped at the window, so the entry uses the global layers' heads.
+context and say what was approximated. Gemma 4 no longer needs that: its sliding-window layers (16 KV heads of 256) and
+its full-attention layers (4 shared K=V heads of 512) each get their own shape.
 
 `fromHFConfig` reads these from a config: `layer_types` with sliding or linear layers, `full_attention_interval`,
-`linear_num_value_heads` and the linear head dims, and `index_topk`.
+`linear_num_value_heads` and the linear head dims, `index_topk` (or MiniMax's `sparse_topk_blocks` ×
+`sparse_block_size`), Gemma 4's global KV fields, and DeepSeek V4's `compress_ratios` (one shared KV head sized like
+MLA; a layer with ratio 0 is counted as uncompressed).
+
+The weekly check (`scripts/check-catalog.mjs`) compares each entry with its repo's `config.json`. An entry's
+`alsoRepos` lists other repos with the same architecture (Kimi K3.1 Pro is Kimi K3's), so they aren't reported as new.
+A repo looked at and left out goes in `REVIEWED` in that script, with the reason. The issue then lists it under
+"Reviewed, not added" rather than as a new model.
 
 ## Checklist for an update
 
@@ -66,6 +74,7 @@ layers, but their KV is capped at the window, so the entry uses the global layer
 | --- | --- |
 | AWS Trainium3 | Needs a Neuron vendor adapter: Kubernetes resource, exporter, vLLM image and a gpu-health profile |
 | Google TPU 8i / 8t | FP8, BF16 and ICI figures are unpublished, as is the GKE accelerator name |
-| DeepSeek V4.1 Flash | Encoder-decoder with a separate Engram memory: not a shape the sizer models |
+| DeepSeek V4.1 Flash | Encoder-decoder with a separate Engram memory, KV compression with `compress_ratios` 0/1/2, and active parameters not published: not a shape the sizer models |
 | Qwen3.8 2.4T-A95B, LongCat-2.5, Hunyuan Hy3, Inkling | Config values not found in a citable source yet |
 | NVIDIA Rubin CPX | A prefill-only part: the sizer sizes one GPU type per deployment |
+| MiniMax H3 Image PE | An image model, not served as an LLM |

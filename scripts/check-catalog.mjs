@@ -4,7 +4,7 @@
 //      page uses, catalog.fromHFConfig) and the architecture compared: layers, hidden size, attention and KV heads,
 //      attention kind, experts and top-k. A difference is "drift" (the repo changed, or the catalog was wrong).
 //   2. New open-weight models from the organizations the catalog already follows, published in the last --days (45)
-//      with at least --min-likes (25): candidates to add. Adding one stays a person's call (docs/CATALOG.md).
+//      with at least --min-likes (25): candidates to add. Adding one stays a person's call (inference-sizer/docs/CATALOG.md).
 // Weekly in .github/workflows/refresh.yml, which opens or updates one "model catalog" issue when anything is found.
 //
 //   node scripts/check-catalog.mjs [--json] [--days 45] [--min-likes 25]    (HF_TOKEN: also check gated repos)
@@ -16,7 +16,13 @@ import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const C = require('../inference-sizer/src/catalog.js');
 const HF = 'https://huggingface.co';
-export const FIELDS = ['layers', 'hidden', 'qHeads', 'kvHeads', 'attn', 'experts', 'topk'];
+export const FIELDS = ['layers', 'hidden', 'qHeads', 'kvHeads', 'globalKvHeads', 'attn', 'experts', 'topk', 'sparseTopK'];
+// New repos looked at and left out on purpose, with why: listed under "Reviewed" in the issue instead of as new models.
+// Remove an entry when the reason no longer holds.
+export const REVIEWED = {
+  'MiniMaxAI/MiniMax-H3-Image-PE': 'an image model, not served as an LLM',
+  'deepseek-ai/DeepSeek-V4.1-Flash-1017': '763B, active parameters not published, and its KV compression (compress_ratios 0, 1, 2) is not a shape the sizer models yet; see inference-sizer/docs/CATALOG.md',
+};
 // quantized, converted and adapter repos re-publish a model: not new models
 const DERIVED = /(gguf|awq|gptq|mlx|exl2|bnb|int4|int8|-fp8|-fp4|nvfp4|mxfp4|-4bit|-8bit|lora|adapter|onnx|eagle|-mtp|draft)/i;
 export const repoOf = src => { const m = String(src || '').match(/^https:\/\/huggingface\.co\/([^/]+\/[^/?#]+)/); return m ? m[1] : null; };
@@ -25,6 +31,7 @@ export function compare(entry, cfg) {
   const got = C.fromHFConfig(cfg).model, diffs = [];
   for (const f of FIELDS) {
     if (entry[f] === undefined || got[f] === undefined || Number.isNaN(got[f])) continue;
+    if ((f === 'globalKvHeads' || f === 'sparseTopK') && !entry[f] && !got[f]) continue;
     if (String(entry[f]) !== String(got[f])) diffs.push({ field: f, catalog: entry[f], config: got[f] });
   }
   return diffs;
@@ -44,10 +51,13 @@ export async function checkCatalog({ fetchImpl = fetch, days = 45, minLikes = 25
       results.push({ id: m.id, repo, status: diffs.length ? 'drift' : 'ok', diffs, detail: diffs.map(d => `${d.field}: catalog ${d.catalog}, config ${d.config}`).join('; ') || 'matches config.json' });
     } catch (e) {
       // gated repos (Llama, Gemma) need a token to read: not drift, just unchecked
-      results.push({ id: m.id, repo, status: e.status === 401 || e.status === 403 ? 'gated' : 'unreachable', detail: e.message });
+      const gated = e.status === 401 || e.status === 403;
+      results.push({ id: m.id, repo, status: gated ? 'gated' : 'unreachable', detail: gated ? `${e.message}: needs HF_TOKEN from an account that accepted the license` : e.message });
     }
   }
-  const known = new Set(models.map(m => (repoOf(m.source) || '').toLowerCase()));
+  // a catalog entry can stand for more repos with the same architecture (Kimi K3.1 Pro is Kimi K3's layout)
+  const known = new Set(models.flatMap(m => [repoOf(m.source) || '', ...(m.alsoRepos || [])]).map(r => r.toLowerCase()));
+  const reviewed = Object.fromEntries(Object.entries(REVIEWED).map(([k, v]) => [k.toLowerCase(), v])), skipped = [];
   const orgs = [...new Set(models.map(m => (repoOf(m.source) || '').split('/')[0]).filter(Boolean))].sort();
   const since = now - days * 86400e3, candidates = [];
   for (const org of orgs) {
@@ -57,11 +67,12 @@ export async function checkCatalog({ fetchImpl = fetch, days = 45, minLikes = 25
       const id = x.id || x.modelId, created = Date.parse(x.createdAt || '');
       if (!id || known.has(id.toLowerCase()) || DERIVED.test(id) || !(created >= since) || (x.likes || 0) < minLikes) continue;
       if (x.pipeline_tag && !/text-generation|image-text-to-text|any-to-any/.test(x.pipeline_tag)) continue;
+      if (reviewed[id.toLowerCase()]) { skipped.push({ repo: id, why: reviewed[id.toLowerCase()], url: `${HF}/${id}` }); continue; }
       candidates.push({ repo: id, created: new Date(created).toISOString().slice(0, 10), likes: x.likes || 0, downloads: x.downloads || 0, url: `${HF}/${id}` });
     }
   }
   candidates.sort((a, b) => b.likes - a.likes);
-  return { kind: 'catalog-check', checked: results.length, drift: results.filter(r => r.status === 'drift').length, results, candidates, orgs, days, minLikes };
+  return { kind: 'catalog-check', checked: results.length, drift: results.filter(r => r.status === 'drift').length, results, candidates, skipped, orgs, days, minLikes };
 }
 
 export function catalogMarkdown(R) {
@@ -71,7 +82,8 @@ export function catalogMarkdown(R) {
   if (bad.length) { L.push('', '| Model | Repo | Status | Detail |', '| --- | --- | --- | --- |'); for (const r of bad) L.push(`| \`${r.id}\` | ${r.repo || '–'} | ${r.status} | ${String(r.detail).replace(/\|/g, '\\|')} |`); }
   L.push('', R.candidates.length ? `**New models** from ${R.orgs.length} organizations the catalog follows (last ${R.days} days, ${R.minLikes}+ likes), not in the catalog yet:` : `No new models from the ${R.orgs.length} organizations the catalog follows in the last ${R.days} days.`);
   for (const c of R.candidates) L.push(`- [${c.repo}](${c.url}) — ${c.created}, ${c.likes} likes, ${c.downloads.toLocaleString('en-US')} downloads`);
-  if (R.candidates.length) L.push('', 'To add one: import its config.json on the Sizer page (Models → Import), check it against docs/CATALOG.md, and add it to inference-sizer/src/catalog.js.');
+  if (R.candidates.length) L.push('', 'To add one: import its config.json on the Sizer page (Models → Import), check it against inference-sizer/docs/CATALOG.md, and add it to inference-sizer/src/catalog.js.');
+  if ((R.skipped || []).length) { L.push('', '**Reviewed, not added** (scripts/check-catalog.mjs REVIEWED):'); for (const k of R.skipped) L.push(`- [${k.repo}](${k.url}): ${k.why}`); }
   return L.join('\n') + '\n';
 }
 
