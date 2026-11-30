@@ -65,7 +65,9 @@ Get the cluster's kubeconfig from the provider's console or your admin, check th
   Ingress. `ingress.hosts.fleetops`, `.grafana` and `.web` each get a rule, and `ingress.tls.secretName` adds TLS.
 
 For a GPU server with no Kubernetes (a Lambda or Hyperstack instance, a box in a lab), `up.sh vm` runs fleetops and
-Grafana in Docker, or only the collector when it joins a hub (below).
+Grafana in Docker, or only the collector when it joins a hub (below). fleetops listens on 9400, which is also
+dcgm-exporter's default port. When 9400 is taken, `up.sh vm` moves fleetops to the next free port (9410, …) and says
+so; `--port P` picks one yourself.
 
 ## Hybrid: one hub, many sites
 

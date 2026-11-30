@@ -4,7 +4,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync, spawn } from 'node:child_process';
+import net from 'node:net';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { stale } from '../deploy/helm/sync-files.mjs';
 import { SITE_RE } from '../fleetops/src/ingest.mjs';
@@ -51,6 +53,21 @@ test('up.sh and down.sh: valid bash, every target documented, bad input refused 
   refuse(['k8s', '--hub', 'not a url', '--hub-token', 'x'], /--hub is the hub/);
   refuse(['k8s', '--expose', 'everywhere'], /--expose private, internal or public/);
   refuse(['k8s', '--image-tag', 'a;b'], /--image-tag/);
+});
+
+test('up.sh vm on a GPU server: fleetops moves off a port dcgm-exporter already uses, and an explicit busy --port is refused', async () => {
+  const srv = net.createServer(); const bound = await new Promise(r => { srv.once('error', () => r(false)); srv.listen(9400, '127.0.0.1', () => r(true)); });
+  try {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-bin-')); fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, AIINFRATOOLS_STATE: fs.mkdtempSync(path.join(os.tmpdir(), 'ait-')) };
+    const up = path.join(ROOT, 'deploy/cloud/up.sh'), run = args => new Promise(res => { const p = spawn(up, args, { env }); let o = '', e = ''; p.stdout.on('data', d => (o += d)); p.stderr.on('data', d => (e += d)); p.on('close', c => res({ status: c, out: o, err: e })); });
+    let r = await run(['vm', '--dry-run']);
+    assert.equal(r.status, 0, r.err);
+    if (bound) { assert.match(r.out, /port 9400 is in use .*fleetops listens on 9410/); assert.match(r.out, /install-docker\.sh --port 9410/); }
+    else assert.match(r.out, /install-docker\.sh --port \d+/);
+    r = await run(['vm', '--dry-run', '--port', 'abc']); assert.notEqual(r.status, 0); assert.match(r.err, /--port is a port number/);
+    if (bound) { r = await run(['vm', '--dry-run', '--port', '9400']); assert.notEqual(r.status, 0); assert.match(r.err, /port 9400 is in use/); }
+  } finally { srv.close(); }
 });
 
 test('Terraform: each root passes only variables the shared module declares, and points at the chart', () => {

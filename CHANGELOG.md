@@ -5,6 +5,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Getting started: deploying.** The guide gains a section on deploying the service stack. It covers Google Cloud,
+  AWS and Azure (from their browser shells), a neocloud or on-prem Kubernetes cluster, one GPU server, your laptop
+  (Docker, or kind/k3d), and a hybrid hub with many sites, plus how to open it and take it down.
+- **`up.sh vm` on a GPU server:** fleetops listens on 9400, which is also dcgm-exporter's default port. When 9400 is
+  taken, fleetops now moves to the next free port (9410, …) and says so. Before, the install failed with a port
+  conflict. `--port P` picks the port yourself.
 - **Getting started guide** (docs/GETTING-STARTED.md): ten minutes from nothing to the first suggestion on your own
   agent logs, with commands for macOS, Linux, Windows Command Prompt and PowerShell, and fixes for what can look off.
 - **Prices kept current:** harness-ledger's default prices now come from LiteLLM's model price list, stored in
