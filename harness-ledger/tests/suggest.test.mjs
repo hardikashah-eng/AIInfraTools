@@ -143,3 +143,17 @@ test('CLI: suggest (state, sinks as dry runs and live, store), list, accept, sno
   p = await runCli(['suggest', '--demo', '--state', path.join(dir, 'f.json'), '--slack', 'http://127.0.0.1:9/x', '--live']);
   assert.equal(p.status, 1); assert.match(p.stdout, /failed/);
 });
+
+test('models without an example price are priced relatively, and an empty answer says why', async () => {
+  const dir = tmp(), proj = path.join(dir, 'proj'); fs.mkdirSync(proj);
+  const { demoInputs } = await import('../src/demo.mjs');
+  fs.writeFileSync(path.join(proj, 's.jsonl'), demoInputs().files[0].text.replace(/claude-sonnet-4-5[-0-9]*/g, 'claude-new-model-9'));
+  let p = await runCli(['suggest', proj, '--no-state']);
+  assert.equal(p.status, 0, p.stderr); assert.match(p.stderr, /no example price for claude-new-model-9: costs are in relative units/);
+  assert.match(p.stdout, /cost per month -\d+% on your recorded calls {2}·/); assert.ok(!/saves about \$/.test(p.stdout), 'no dollars from relative prices');
+  p = await runCli(['suggest', proj, '--no-state', '--min-gain', '0.95']);
+  assert.match(p.stdout, /^no suggestions\n {2}nothing moves a goal by 95% or more \(--min-gain\); the largest: tool-output-cap cost -\d+%/);
+  assert.match(p.stdout, /carry no timings/); assert.match(p.stdout, /the full menu: aiinfra assess/);
+  p = await runCli(['assess', proj, '--goals', 'cost']); assert.match(p.stdout, /\d+(\.\d)? units → \d+(\.\d)? units/); assert.match(p.stdout, /Prices are relative/);
+  p = await runCli(['advise', proj, '--goal', 'cost', '--apply', 'prompt-layout', '--md']); assert.match(p.stdout, /\| cost \| \d+(\.\d)? units \|/);
+});
