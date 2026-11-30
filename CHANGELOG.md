@@ -3,12 +3,19 @@
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, a minor version may
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
-## Unreleased
+## 0.5.0 (2026-11-29)
 
-### Suggestions where people already look
+Optimize across the stack, and raise what is worth changing where people already work. `aiinfra assess`, `advise`
+(with a dry run and a CI gate), `quality`, `suggest` and `prompt-lint` are new commands. The repository is now a
+GitHub Action, and there are new integrations for Claude Code and the LiteLLM gateway. The Inference Sizer and
+FleetScope pages show suggestions beside the answer. New `--json` output: `harness-ledger.advise`,
+`harness-ledger.assess` and `harness-ledger.suggest`. No existing output changed. One prediction did change: the Sizer's
+operating point now counts prefix-cache hits, so predicted TTFT is shorter for workloads that reuse prompts.
+
+### New: suggestions where people already look
 
 Suggestions are now raised once each, in the tools people already use, and what people decide about them is
-remembered. Two public data formats are new inputs. New `--json` output: `harness-ledger.suggest`. No existing output
+remembered (#89). Two public data formats are new inputs. New `--json` output: `harness-ledger.suggest`. No existing output
 changed.
 
 - **`aiinfra suggest`** turns the optimizer's and the doctor's findings into suggestions.
@@ -42,13 +49,12 @@ changed.
   - Mooncake-format serving traces: hit rate by cache size, and random against prefix-aware routing.
   - `harness-ledger mooncake --requests` writes your own traffic as a Mooncake trace with no text, for AIPerf.
 - **MCP:** `list_suggestions` (read-only). The server now has 23 tools.
-- **Paths:** harness-ledger expands a leading `~` to the home folder itself, so `~/.claude/projects` works in Windows' Command Prompt and PowerShell too.
 - **Workload profile:** "fresh tokens per output token" now counts cache writes as prefilled, so some classes'
   prefill/decode bound changes on data with large cache writes.
 
-### Holistic optimization
+### New: optimize across the stack
 
-Ask for a metric and get every change across the stack that moves it. You can dry-run any combination of them, gate it
+Ask for a metric and get every change across the stack that moves it (#88). You can dry-run any combination of them, gate it
 in CI, and check that answers didn't get worse. New `--json` output: `harness-ledger.advise` and `harness-ledger.assess`.
 No existing output changed.
 
@@ -83,6 +89,15 @@ No existing output changed.
 - **Inference Sizer**: the operating point (used by `fleetops shadow plan` and the validations) now counts prefix-cache
   hits. Only the uncached part of a prompt is prefilled, as the sizing already assumed. Predictions for workloads with a
   cache hit rate give a shorter TTFT than before.
+
+### Fixed
+
+- **Paths on Windows:** harness-ledger expands a leading `~` to the home folder itself. Command Prompt and PowerShell
+  pass `~` through unexpanded, so before this `aiinfra suggest ~/.claude/projects` failed there with ENOENT. (#90)
+- **Models without an example price:** when most calls are on a model the example price table doesn't list, such as a
+  newer Claude model, costs are now in relative units, with a note saying so. Before, every change on those calls
+  saved $0, so `suggest` raised nothing. When nothing clears the bar, `suggest` now says why: the closest changes, the
+  `--min-gain` threshold, and missing timings. (#90)
 
 ## 0.4.0 (2026-11-29)
 
