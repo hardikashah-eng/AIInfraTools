@@ -67,9 +67,14 @@ test('prices CLI: writes only when a price or model changed, so a quiet week ope
 
 const fixture = n => JSON.parse(fs.readFileSync(path.join(ROOT, 'inference-sizer/tests/fixtures', `${n}.config.json`), 'utf8'));
 test('catalog: entries match their real config.json; a changed config is drift; gated and missing repos are said so', async () => {
-  for (const [f, id] of [['deepseek-v3', 'deepseek-v3'], ['gpt-oss-120b', 'gpt-oss-120b'], ['llama-3.1-8b', 'llama31-8b'], ['qwen3-235b-a22b', 'qwen3-235b']]) assert.deepEqual(compare(C.MODELS.find(m => m.id === id), fixture(f)), [], id);
+  for (const [f, id] of [['deepseek-v3', 'deepseek-v3'], ['gpt-oss-120b', 'gpt-oss-120b'], ['llama-3.1-8b', 'llama31-8b'], ['qwen3-235b-a22b', 'qwen3-235b'],
+    ['deepseek-v4-pro', 'deepseek-v4-pro'], ['deepseek-v4-flash', 'deepseek-v4-flash'], ['gemma-4-31b', 'gemma4-31b'], ['minimax-m3.1-flash', 'minimax-m3']]) assert.deepEqual(compare(C.MODELS.find(m => m.id === id), fixture(f)), [], id);
+  // #96: what the 2026-11-30 check flagged. DeepSeek V4's one shared KV head is compressed attention, sized like MLA (not
+  // drift); Gemma 4's full-attention layers have their own KV shape; a wrong sparse top-k is now caught
+  assert.deepEqual(compare({ ...C.MODELS.find(m => m.id === 'deepseek-v4-pro'), sparseTopK: 2048 }, fixture('deepseek-v4-pro')), [{ field: 'sparseTopK', catalog: 2048, config: 1024 }]);
+  assert.deepEqual(compare({ ...C.MODELS.find(m => m.id === 'gemma4-31b'), kvHeads: 4, globalKvHeads: undefined }, fixture('gemma-4-31b')), [{ field: 'kvHeads', catalog: 4, config: 16 }]);
   assert.equal(repoOf('https://huggingface.co/Qwen/Qwen3-32B'), 'Qwen/Qwen3-32B'); assert.equal(repoOf('https://example.com/x'), null);
-  const models = [C.MODELS.find(m => m.id === 'deepseek-v3'), C.MODELS.find(m => m.id === 'llama31-8b'), C.MODELS.find(m => m.id === 'gpt-oss-120b'), { id: 'local', source: 'internal' }, { id: 'odd', source: 'https://huggingface.co/x/odd' }];
+  const models = [C.MODELS.find(m => m.id === 'deepseek-v3'), C.MODELS.find(m => m.id === 'llama31-8b'), C.MODELS.find(m => m.id === 'gpt-oss-120b'), { id: 'local', source: 'internal' }, { id: 'odd', source: 'https://huggingface.co/x/odd', alsoRepos: ['deepseek-ai/Same-Layout'] }];
   const now = Date.parse('2026-11-29T00:00:00Z'), day = 86400e3;
   const list = { 'deepseek-ai': [
     { id: 'deepseek-ai/DeepSeek-V4', createdAt: new Date(now - 5 * day).toISOString(), likes: 900, downloads: 12000, pipeline_tag: 'text-generation' },
@@ -78,6 +83,8 @@ test('catalog: entries match their real config.json; a changed config is drift; 
     { id: 'deepseek-ai/Tiny-Thing', createdAt: new Date(now - 2 * day).toISOString(), likes: 3 },
     { id: 'deepseek-ai/Old-One', createdAt: new Date(now - 400 * day).toISOString(), likes: 5000 },
     { id: 'deepseek-ai/DeepSeek-OCR-3', createdAt: new Date(now - 1 * day).toISOString(), likes: 80, pipeline_tag: 'image-to-text' },
+    { id: 'deepseek-ai/Same-Layout', createdAt: new Date(now - 1 * day).toISOString(), likes: 80, pipeline_tag: 'text-generation' },
+    { id: 'deepseek-ai/DeepSeek-V4.1-Flash-1017', createdAt: new Date(now - 1 * day).toISOString(), likes: 6958, pipeline_tag: 'image-text-to-text' },
   ], 'meta-llama': [], openai: null, x: [] };
   const fetchImpl = async url => {
     const ok = j => ({ ok: true, status: 200, json: async () => j }), no = s => ({ ok: false, status: s });
@@ -90,13 +97,15 @@ test('catalog: entries match their real config.json; a changed config is drift; 
   const R = await checkCatalog({ fetchImpl, models, now });
   const by = Object.fromEntries(R.results.map(r => [r.id, r]));
   assert.equal(by['deepseek-v3'].status, 'drift'); assert.deepEqual(by['deepseek-v3'].diffs, [{ field: 'layers', catalog: 61, config: 62 }]);
-  assert.equal(by['llama31-8b'].status, 'gated');
+  assert.equal(by['llama31-8b'].status, 'gated'); assert.match(by['llama31-8b'].detail, /HTTP 401: needs HF_TOKEN from an account that accepted the license/);
   assert.equal(by['gpt-oss-120b'].status, 'unreachable'); assert.equal(by.local.status, 'no-source'); assert.equal(by.odd.status, 'unreadable');
-  assert.deepEqual(R.candidates.map(c => c.repo), ['deepseek-ai/DeepSeek-V4'], 'new, popular, not derived, not known, a text model');
+  assert.deepEqual(R.candidates.map(c => c.repo), ['deepseek-ai/DeepSeek-V4'], 'new, popular, not derived, not known (alsoRepos too), not reviewed, a text model');
+  assert.deepEqual(R.skipped.map(k => k.repo), ['deepseek-ai/DeepSeek-V4.1-Flash-1017']);
   assert.equal(R.drift, 1);
   const md = catalogMarkdown(R);
   assert.match(md, /Checked 5 catalog models .* 0 match, 1 differ, 4 could not be checked/); assert.match(md, /\| `deepseek-v3` \| deepseek-ai\/DeepSeek-V3 \| drift \| layers: catalog 61, config 62 \|/);
   assert.match(md, /\[deepseek-ai\/DeepSeek-V4\]\(https:\/\/huggingface\.co\/deepseek-ai\/DeepSeek-V4\) — 2026-11-24, 900 likes, 12,000 downloads/);
+  assert.match(md, /\*\*Reviewed, not added\*\*[\s\S]*DeepSeek-V4\.1-Flash-1017\]\([^)]+\): 763B, active parameters not published/);
   assert.match(catalogMarkdown({ ...R, candidates: [] }), /No new models from the/);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), f = path.join(dir, 'c.json'); fs.writeFileSync(f, JSON.stringify(R));
   const p = spawnSync(process.execPath, [path.join(ROOT, 'scripts/check-catalog.mjs'), '--from', f], { encoding: 'utf8' });

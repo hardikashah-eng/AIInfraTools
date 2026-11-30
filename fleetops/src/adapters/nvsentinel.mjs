@@ -9,7 +9,8 @@
 //   - datastore documents: { createdAt, healthEvent, healthEventStatus } (nodeQuarantined, faultRemediated, …)
 //   - HealthEventResource objects (healthevents.dgxc.nvidia.com): { spec: HealthEvent, status: HealthEventStatus }
 //   - bare HealthEvent objects (protobuf JSON: camelCase; enums as names or numbers; timestamps RFC 3339 or {seconds})
-// Fields as in NVSentinel v1.33.0's data-models/protobufs/health_event.proto and event-exporter.
+// Fields as in NVSentinel v1.34.0's data-models/protobufs/health_event.proto and event-exporter (v1.33.0 had the same
+// fields). HealthEvent.id is not read: it is set by producers and is not unique (v1.34.0's proto says so).
 import { xidClass, DEVICE_CLASSES } from './logs.mjs';
 
 const ACTIONS = { 0: 'NONE', 2: 'COMPONENT_RESET', 5: 'CONTACT_SUPPORT', 6: 'RUN_FIELDDIAG', 15: 'RESTART_VM', 24: 'RESTART_BM', 25: 'REPLACE_VM', 26: 'RUN_DCGMEUD', 27: 'CUSTOM', 99: 'UNKNOWN' };

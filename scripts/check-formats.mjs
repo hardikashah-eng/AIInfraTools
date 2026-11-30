@@ -111,7 +111,7 @@ const CHECKS = {
     if (!ce.includes('com.nvidia.nvsentinel.health.v1')) gone.push('CloudEvent type com.nvidia.nvsentinel.health.v1');
     if (!/"healthEvent":/.test(ce)) gone.push('CloudEvent data.healthEvent');
     const fields = (block('HealthEvent').match(/^\s+\S+\s+(\w+)\s*=\s*\d+;/gm) || []).length;
-    return gone.length ? { status: 'breaking', detail: `${tag}: no longer has ${gone.join(', ')}` } : tag !== 'v1.33.0' ? { status: 'newer', detail: `${tag} (adapter written against v1.33.0): every field the adapter reads is still there; HealthEvent has ${fields} fields` } : { status: 'ok', detail: `${tag}: every field the adapter reads is there` };
+    return gone.length ? { status: 'breaking', detail: `${tag}: no longer has ${gone.join(', ')}` } : tag !== 'v1.34.0' ? { status: 'newer', detail: `${tag} (adapter written against v1.34.0): every field the adapter reads is still there; HealthEvent has ${fields} fields` } : { status: 'ok', detail: `${tag}: every field the adapter reads is there` };
   },
   async opencost() {
     const exp = await raw('opencost/opencost', 'develop', 'pkg/inferencecost/exporter.go').catch(() => raw('opencost/opencost', 'main', 'pkg/inferencecost/exporter.go'));

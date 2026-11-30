@@ -84,3 +84,15 @@ test('every built-in model on B200 and H200 either finds a plan or explains why 
     assert.ok(r.dis.dec.every(x => x.why) && r.agg.rows.every(x => x.why), m.id + ' on ' + g);
   }
 });
+
+test('KV: Gemma 4 keeps 4 shared K=V heads of 512 on full-attention layers and 16 K and V heads of 256 on sliding ones', () => {
+  const C = require('../src/catalog.js');
+  const g = C.MODELS.find(m => m.id === 'gemma4-31b');
+  const md = M.derive(Object.assign({}, M.SETTINGS, C.MODEL_DEFAULTS, g, { kvprec: 'fp8', tfBf16: 1, hbmTBs: 1, scaleUpGBs: 1, nicGbps: 1, hbmGB: 1 }));
+  assert.equal(md.fullLayers, 10); assert.equal(md.swaLayers, 50);
+  const L = 32768;
+  assert.equal(M.kvBytes(md, L), 10 * L * (1 * 4 * 512) + 50 * 1024 * (2 * 16 * 256), 'fp8: one byte an element');
+  // a model without a separate full-attention shape is unchanged: K and V, kvHeads × headDim on every layer
+  const l = C.MODELS.find(m => m.id === 'llama33-70b'), ml = M.derive(Object.assign({}, M.SETTINGS, C.MODEL_DEFAULTS, l, { kvprec: 'fp8', tfBf16: 1, hbmTBs: 1, scaleUpGBs: 1, nicGbps: 1, hbmGB: 1 }));
+  assert.equal(M.kvBytes(ml, 1000), 80 * 1000 * 2 * 8 * 128);
+});
