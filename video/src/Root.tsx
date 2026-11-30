@@ -9,7 +9,7 @@ import React from 'react';
 import { Composition, Series, continueRender, delayRender } from 'remotion';
 import { FormatCtx } from './components';
 import { AgentNative, CTA, Hook, Intro, Optimize, Plan, Verify } from './scenes';
-import { HAdvise, HAssess, HCTA, HHook, HPages, HSuggest, HWhere } from './highlights';
+import { HAdvise, HAssess, HCTA, HHook, HIntro, HPages, HSuggest, HWhere } from './highlights';
 // @ts-expect-error plain JS module shared with the render script
 import { SCENES as HIGHLIGHT_LIST } from './highlights-index.mjs';
 import { FPS, H, W } from './theme';
@@ -23,7 +23,7 @@ export const SCENES = (SCENE_LIST as { id: string; frames: number; li: number }[
 export const TOTAL = SCENES.reduce((n, s) => n + s.frames, 0);
 export const TOTAL_LI = SCENES.reduce((n, s) => n + s.li, 0);
 // "What's new in 0.5": its own scenes (src/highlights.tsx), compositions Highlights / HighlightsLinkedIn, H01-… / HL01-…
-const H_COMPONENTS: Record<string, React.FC> = { HHook, HAssess, HSuggest, HWhere, HAdvise, HPages, HCTA };
+const H_COMPONENTS: Record<string, React.FC> = { HHook, HIntro, HAssess, HSuggest, HWhere, HAdvise, HPages, HCTA };
 export const HIGHLIGHTS = (HIGHLIGHT_LIST as { id: string; frames: number; li: number }[]).map(s => ({ ...s, component: H_COMPONENTS[s.id] }));
 
 // Wait for the fonts before the first frame is captured.

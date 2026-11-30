@@ -30,9 +30,10 @@ node scripts/render-scenes.mjs --github          # landscape, with music, plus t
 node scripts/render-scenes.mjs --format linkedin # the 4:5 cut, with music
 ```
 
-### What's new in 0.5 (45 s)
+### What's new in 0.5 (50 s)
 
-A second cut about suggestions and where they show up: assess, suggest, the places a suggestion appears (Claude Code,
+A second cut that opens with what it does for you (find the waste, identify the fix, validate the impact), says what
+AIInfraTools is and that it builds on the tools you already run (what it reads from and hands off to), then covers assess, suggest, the places a suggestion appears (Claude Code,
 pull requests, LiteLLM, Grafana, Slack/Lark, Langfuse), dry runs and gates, the Sizer and FleetScope cards, and
 deploying anywhere. Scenes are in `src/highlights.tsx`, their order and lengths in `src/highlights-index.mjs`, and the
 compositions are `Highlights`, `HighlightsLinkedIn`, `H01-…` and `HL01-…`. The workload figures are the synthetic demo
