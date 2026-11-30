@@ -7,7 +7,9 @@ and a person approves every change. Each tool is also an Agent Skill.
 **Try it in your browser:** [Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) ·
 [What fits on my GPUs](https://hardikashah-eng.github.io/AIInfraTools/sizer/#fit) ·
 [FleetScope](https://hardikashah-eng.github.io/AIInfraTools/fleetscope/) ·
-**Install:** `npx aiinfra-tools --help`
+**Install:** `npx aiinfra-tools --help` ·
+**New here?** [Getting started](docs/GETTING-STARTED.md): ten minutes from nothing to the first change worth making on
+your own agent logs.
 
 Each tool lives in its own folder with its own README. What has been checked against real data, and what it found:
 [docs/RESULTS.md](docs/RESULTS.md).

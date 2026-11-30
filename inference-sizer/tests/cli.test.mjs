@@ -72,3 +72,8 @@ test('spec sheets: validation errors per field, single entries, overrides of bui
   assert.equal(C.slug('  Hello, World!  '), 'hello-world'); assert.equal(C.slug(''), 'item');
   assert.equal(C.validateGPU({ label: 'My GPU!' }).value.id, 'my-gpu', 'no id: one from the label');
 });
+
+test('cli: --help prints the usage, not a plan', () => {
+  const r = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
+  assert.equal(r.status, 0); assert.match(r.stdout, /^Inference Sizer from the command line\./); assert.match(r.stdout, /--compare/); assert.doesNotMatch(r.stdout, /GPUs provisioned/);
+});

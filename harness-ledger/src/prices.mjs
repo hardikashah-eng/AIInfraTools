@@ -4,22 +4,12 @@
 // million tokens), tier?: 'large'|'medium'|'small', downshift?: "<cheaper model to try for small routing calls>" } } }
 // Keys match a model id exactly, or as a prefix ("claude-sonnet-4-5" matches "claude-sonnet-4-5-20250929").
 //
-// The defaults below are examples to make the report readable out of the box, not a price list to rely on. Prices
-// change and new models appear; pass --prices with yours. Calls whose model isn't priced are reported as unpriced,
-// and a cost the harness recorded itself (Claude Code's costUSD, OpenInference llm.cost.total, Langfuse cost) wins.
-export const DEFAULT_PRICES = {
-  asOf: '2026-11-25', currency: 'USD',
-  note: 'Examples only. OpenAI rows from developers.openai.com/api/docs/pricing; Anthropic rows from the Claude pricing page as of late 2025 (5-minute cache writes). Check both before relying on them.',
-  models: {
-    'claude-opus-4-5': { input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 25, tier: 'large', downshift: 'claude-sonnet-4-5' },
-    'claude-sonnet-4-5': { input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, tier: 'medium', downshift: 'claude-haiku-4-5' },
-    'claude-haiku-4-5': { input: 1, cacheRead: 0.1, cacheWrite: 1.25, output: 5, tier: 'small' },
-    'gpt-5-nano': { input: 0.05, cacheRead: 0.005, cacheWrite: 0.05, output: 0.4, tier: 'small' },
-    'gpt-5-mini': { input: 0.25, cacheRead: 0.025, cacheWrite: 0.25, output: 2, tier: 'medium', downshift: 'gpt-5-nano' },
-    'gpt-5.4': { input: 2.5, cacheRead: 0.25, cacheWrite: 2.5, output: 15, tier: 'large' },
-    'gpt-5': { input: 1.25, cacheRead: 0.125, cacheWrite: 1.25, output: 10, tier: 'large', downshift: 'gpt-5-mini' },
-  },
-};
+// The defaults are list prices from LiteLLM's model price list, kept current by a weekly job
+// (scripts/refresh-prices.mjs, .github/workflows/refresh.yml) and stored in prices.json. List prices aren't what
+// everyone pays; pass --prices with yours. Calls whose model isn't priced are reported as unpriced, and a cost the
+// harness recorded itself (Claude Code's costUSD, OpenInference llm.cost.total, Langfuse cost) wins.
+import fs from 'node:fs';
+export const DEFAULT_PRICES = JSON.parse(fs.readFileSync(new URL('./prices.json', import.meta.url), 'utf8'));
 
 // Relative units, when real prices aren't known or don't matter (comparing harnesses on the same footing): every model at
 // 1 per million fresh input tokens, cache reads 0.1, cache writes 1.25, output 5 — the usual shape of API price lists.
@@ -37,7 +27,7 @@ export function priceTable(prices = DEFAULT_PRICES) {
     const k = keys.find(x => m === x.toLowerCase()) || keys.find(x => m.startsWith(x.toLowerCase()) && /^[-@:_]/.test(m.slice(x.length)));
     return k ? { key: k, ...models[k] } : null;
   };
-  return { find, source: prices === DEFAULT_PRICES ? 'example prices (pass --prices)' : (prices.source || 'price file'), asOf: prices.asOf, currency: prices.currency || 'USD' };
+  return { find, source: prices === DEFAULT_PRICES ? `list prices as of ${DEFAULT_PRICES.asOf} (pass --prices for yours)` : (prices.source || 'price file'), asOf: prices.asOf, currency: prices.currency || 'USD' };
 }
 
 // $ per token for one call: { in, read, write, out, source } or null when unpriced.

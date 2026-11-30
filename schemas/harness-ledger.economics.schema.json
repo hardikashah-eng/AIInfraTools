@@ -79,7 +79,10 @@
         "type": "string"
        },
        "costPerResolvedAfter": {
-        "type": "number"
+        "type": [
+         "null",
+         "number"
+        ]
        },
        "cumulative": {
         "type": "number"
@@ -94,7 +97,10 @@
         "type": "string"
        },
        "perResolved": {
-        "type": "number"
+        "type": [
+         "null",
+         "number"
+        ]
        },
        "saves": {
         "type": "number"
