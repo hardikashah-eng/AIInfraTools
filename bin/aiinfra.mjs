@@ -25,6 +25,12 @@ export const TOOLS = {
 };
 TOOLS.report = { file: 'bin/report.mjs', what: 'plan → verify → account on one page: sizer prediction, last shadow verdict, calibration, agent economics' };
 TOOLS.demo = { file: 'fleetops/tools/loop-demo.mjs', what: 'the whole loop on a real week of a GPU cluster: observe → diagnose → simulate → approve → optimize → verify' };
+// commands that are one tool's subcommand, promoted to the top level: `aiinfra assess …` is `aiinfra harness-ledger assess …`
+export const SHORTCUTS = {
+  assess: { tool: 'harness-ledger', args: ['assess'], what: 'one report: workload classes and token ratios, prefix-cache doctor, the optimizer per goal' },
+  advise: { tool: 'harness-ledger', args: ['advise'], what: 'every change across the stack that moves TTFT, TPOT, cost or GPUs; best combinations; a dry run' },
+  quality: { tool: 'fleetops', args: ['shadow', 'quality'], what: 'replay real tasks on the baseline and candidate endpoints; block a drop in success rate' },
+};
 const ALIASES = { 'inference-sizer': 'sizer', 'gpu-ledger': 'ledger', harness: 'harness-ledger', tracing: 'fix-skew', 'hybrid-tracing': 'fix-skew' };
 const version = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
@@ -32,6 +38,7 @@ function help() {
   const w = Math.max(...Object.keys(TOOLS).map(k => k.length));
   return `aiinfra ${version()}: AIInfraTools from one command\n\nUsage: aiinfra <tool> [args…]   (every tool takes --help; most take --json)\n\n` +
     Object.entries(TOOLS).map(([k, t]) => `  ${k.padEnd(w)}  ${t.what}`).join('\n') +
+    '\n\nShortcuts:\n' + Object.entries(SHORTCUTS).map(([k, x]) => `  ${k.padEnd(w)}  ${x.what} (${x.tool} ${x.args.join(' ')})`).join('\n') +
     `\n\nAlso: aiinfra version · aiinfra path <tool> (the script's path, for skills and scripts)\nDocs: https://github.com/hardikashah-eng/AIInfraTools\n`;
 }
 
@@ -40,6 +47,7 @@ export function main(argv) {
   if (!cmd || cmd === '--help' || cmd === '-h' || cmd === 'help') { process.stdout.write(help()); return 0; }
   if (cmd === 'version' || cmd === '--version' || cmd === '-v') { process.stdout.write(version() + '\n'); return 0; }
   if (cmd === 'path') { const t = TOOLS[ALIASES[rest[0]] || rest[0]]; if (!t) { process.stderr.write(`unknown tool: ${rest[0]}\n`); return 2; } process.stdout.write(path.join(ROOT, t.file) + '\n'); return 0; }
+  if (SHORTCUTS[cmd]) return main([SHORTCUTS[cmd].tool, ...SHORTCUTS[cmd].args, ...rest]);
   const t = TOOLS[ALIASES[cmd] || cmd];
   if (!t) { process.stderr.write(`aiinfra: unknown tool "${cmd}"\n\n${help()}`); return 2; }
   const r = spawnSync(process.execPath, [path.join(ROOT, t.file), ...rest], { stdio: 'inherit' });

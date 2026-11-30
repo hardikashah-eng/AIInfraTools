@@ -170,8 +170,11 @@ Shadow upgrades (an infra change measured against the baseline at matched load b
         the same requests to both endpoints at the same moments (dry run unless --live); results go to the store
   fleetops shadow answers --baseline URL --candidate URL [--prompts FILE] [--model M] [--live] --out answers.json
         greedy decoding on both: identical tokens, first divergence, log-probability drift
+  fleetops shadow quality --tasks tasks.jsonl --baseline URL --candidate URL [--model M] [--max-drop 2] [--min-tasks 20]
+        [--completions] [--concurrency 8] [--live] [--out quality.json]
+        real tasks with pass checks on both: success rates paired by task; blocks a drop past --max-drop points
   fleetops shadow compare --results FILE | --baseline SEL --candidate SEL [--from T --to T]
-        [--plan plan.json] [--answers answers.json] [--baseline-gpus N --baseline-rate R --candidate-gpus N --candidate-rate R]
+        [--plan plan.json] [--answers answers.json] [--quality quality.json] [--baseline-gpus N --baseline-rate R --candidate-gpus N --candidate-rate R]
         [--baseline-nodes RE --candidate-nodes RE] [--gates gates.json]     matched-load verdict: promote, roll back, extend
         with --plan: a prediction off by more than 15% refits the candidate's sizer efficiencies into
         <store>/calibration/sizer.json (--calibration F; --no-recalibrate to skip), which plan, inference-sizer --calibration

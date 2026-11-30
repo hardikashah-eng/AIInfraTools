@@ -15,6 +15,12 @@ import { demoInputs } from '../src/demo.mjs';
 import { tasksFromSwebench, tasksFromRows, outcomeReport, outcomeText } from '../src/outcomes.mjs';
 import { economics, economicsText } from '../src/economics.mjs';
 import { fromRest as opencostRest, fromPrometheus as opencostProm, toSelfHostPrice } from '../src/opencost.mjs';
+import { profile, profileText, CLASSES } from '../src/profile.mjs';
+import { doctor, doctorText, parseRequests } from '../src/doctor.mjs';
+import { prefixCacheFromProm } from '../src/engine-metrics.mjs';
+import { advise, adviseText, GOALS } from '../src/advise.mjs';
+import { assess, assessText, assessMarkdown, adviseMarkdown } from '../src/assess.mjs';
+import { mixedWorkload, demoRequests, demoEngineMetrics, DEMO_CLASS_MAP } from '../src/workload-demo.mjs';
 
 const HELP = `harness-ledger: where agent harnesses waste model resources (tokens, dollars, GPU time), across harnesses.
 
@@ -25,6 +31,14 @@ const HELP = `harness-ledger: where agent harnesses waste model resources (token
                                                                      or tasks as JSON/CSV): cost per success, spend on failures, call caps
   harness-ledger economics PATH… [--outcomes FILE] [self-host options] [--json]   cost per resolved task, fixes ranked by
                                                                      what they save per resolved task, and self-host vs API
+  harness-ledger assess PATH… [--goals ttft,cost] [options] [--md|--json]   one report: workload classes and token ratios,
+                                                                     the prefix-cache doctor, and the optimizer per goal
+  harness-ledger profile PATH… [--class-map FILE]                    workload classes (critical, realtime, agentic, reasoning,
+                                                                     batch): token ratios, what bounds each, what to change
+  harness-ledger doctor PATH… [--requests FILE] [--engine-metrics FILE|URL]   why the prefix cache misses, and what to change
+  harness-ledger advise PATH… --goal ttft|tpot|e2e|cost|gpus|throughput [--apply IDS] [--fail-if COND]
+                                                                     every change across the stack that moves the goal, the
+                                                                     best combinations, and a dry run of the ones you pick
   harness-ledger demo [--html FILE] [--json]                         three harnesses and a vLLM fleet, synthetic
   harness-ledger formats                                             what it reads
 
@@ -64,6 +78,22 @@ Economics options (with the report options above):
   --days N | --tasks-per-day N       the period the input covers, or the volume to plan for
   --unit-price $ (with --prices relative)   dollars per relative unit (a million fresh input tokens) for the break-even
   --demo                             the synthetic demo input
+
+Assess, profile, doctor and advise options (with the report options above):
+  --class-map FILE      { "critical": ["harness:payments-agent", "agent:billing*"], "batch": ["session:nightly-*"] }; or
+                        --critical / --realtime / --agentic / --reasoning / --batch with comma-separated field:glob patterns
+  --requests FILE       request bodies, one JSON per line ({ t, session, request }): which part of the prompt breaks the cache
+                        (the bodies are read for hashes; nothing is written out)
+  --engine-metrics FILE|URL   the engine's Prometheus metrics (vLLM, SGLang): its own prefix-cache hit rate
+  --model ID --gpu ID   self-hosted: the open model and GPU (Inference Sizer catalog) the fleet runs; --gpus N its size
+                        (default: what the sizer needs for --ttft/--tpot); --wprec bf16|fp8|fp4 --kvprec bf16|fp8 what it
+                        runs today; --spec-on when it already decodes speculatively; --gpu-rate $/GPU-h
+  --alt-gpus IDS --alt-models IDS   other GPUs and models to price (default: the next GPUs up from the same vendor)
+  --spec-accept 0.7 --spec-tokens 3   speculative decoding assumptions    --batch-discount 0.5   a provider's batch price cut
+  --max-cost-increase 0.2   the best combination may raise cost by at most this share
+  --apply IDS           dry run of these changes (comma-separated ids from the menu); --out FILE writes the change set
+  --fail-if COND        with --apply: exit 3 when the dry run moves a metric past a bound ("ttft>+5%,cost>+0%,gpus>16")
+  --md                  Markdown (for a CI job summary or a PR comment)
 `;
 
 function args(argv) {
@@ -127,6 +157,60 @@ function report(calls, o, extra = {}) {
   return 0;
 }
 
+function classMapOf(o) {
+  const m = o['class-map'] ? readJson(o['class-map']) : {};
+  for (const c of CLASSES) if (o[c] && o[c] !== true) m[c] = [].concat(m[c] || [], String(o[c]).split(',').map(x => x.trim()).filter(Boolean));
+  return Object.keys(m).length ? m : null;
+}
+async function engineMetrics(src) {
+  if (!src) return null;
+  const s = String(src), txt = /^https?:\/\//.test(s) ? await (await fetch(/\/metrics\/?$/.test(s) ? s : `${s.replace(/\/$/, '')}/metrics`)).text() : read(s);
+  const m = prefixCacheFromProm(txt);
+  if (!m) throw new Error(`--engine-metrics: no prefix-cache metrics in ${s}`);
+  return m;
+}
+const list = v => (v && v !== true ? String(v).split(',').map(x => x.trim()).filter(Boolean) : undefined);
+async function optimizeCmd(cmd, paths, o) {
+  let calls, requests = null, server = null, classMap = classMapOf(o);
+  if (o.demo) { calls = mixedWorkload(); requests = parseRequests(demoRequests().map(x => JSON.stringify(x)).join('\n')); server = o['self-host'] || o.model || o.gpu ? prefixCacheFromProm(demoEngineMetrics()) : null; classMap = classMap || DEMO_CLASS_MAP; }
+  else { if (!paths.length) { process.stderr.write(`harness-ledger ${cmd}: give files or folders (or --demo)\n`); return 2; } ({ calls } = await load(paths, o)); }
+  if (!calls.length) { process.stderr.write('harness-ledger: no model calls found in the input\n'); return 1; }
+  if (o.requests) requests = parseRequests(read(o.requests));
+  if (o['engine-metrics']) server = await engineMetrics(o['engine-metrics']);
+  const cacheTtlS = o['cache-ttl'] ? Number(o['cache-ttl']) : 300;
+  const r = ledger(calls, { prices: o.prices === 'relative' ? 'relative' : o.prices ? readJson(o.prices) : DEFAULT_PRICES, outcomes: loadOutcomes(o.outcomes ? read(o.outcomes) : null), cacheTtlS,
+    bigResultTokens: o['big-result'] ? Number(o['big-result']) : undefined });
+  const n = k => (o[k] != null && o[k] !== true ? Number(o[k]) : undefined);
+  const model = o.model || o['self-host-model'] || (o.demo && o['self-host'] ? 'deepseek-v3' : undefined), gpu = o.gpu || (o.demo && o['self-host'] ? 'H200' : undefined);
+  const opts = { classMap, cacheTtlS, requests, server, model, gpu, fleetGpus: n('gpus'), ttft: n('ttft'), tpot: n('tpot'), gpuRate: n('gpu-rate'), wprec: o.wprec, kvprec: o.kvprec, specOn: !!o['spec-on'],
+    altGpus: list(o['alt-gpus']), altModels: list(o['alt-models']), specAccept: n('spec-accept'), specTokens: n('spec-tokens'), batchDiscount: n('batch-discount'), maxCostIncrease: n('max-cost-increase'),
+    days: n('days'), calibration: o.calibration ? readJson(o.calibration) : undefined, toolKeep: n('tool-keep'), bigResult: n('big-result') };
+  for (const k of Object.keys(opts)) if (opts[k] === undefined) delete opts[k];
+  const out = (j, txt, md) => process.stdout.write(o.json ? JSON.stringify(j, null, 1) + '\n' : o.md && md ? md : txt);
+  if (cmd === 'profile') { const P = profile(r.calls, { classMap, cacheTtlS }); out(P, profileText(P)); return 0; }
+  if (cmd === 'doctor') {
+    const D = doctor(r.calls, r.findings, { requests, engine: server, cacheTtlS });
+    if (D.server && D.hit.all) { D.server.potential = D.hit.all.hit; D.server.gap = D.server.potential - D.server.hitRate; }
+    out(D, doctorText(D)); return 0;
+  }
+  if (cmd === 'assess') {
+    const goals = list(o.goals) || (model || gpu ? ['ttft', 'tpot', 'cost'] : ['ttft', 'cost']);
+    const bad = goals.filter(g => !GOALS[g]); if (bad.length) { process.stderr.write(`--goals: ${bad.join(', ')}: one of ${Object.keys(GOALS).join(', ')}\n`); return 2; }
+    const A = assess(r, { ...opts, goals });
+    if (o.out) fs.writeFileSync(o.out, JSON.stringify(A, null, 1) + '\n');
+    out(A, assessText(A), assessMarkdown(A)); return 0;
+  }
+  const goal = o.goal && o.goal !== true ? String(o.goal) : 'ttft';
+  if (!GOALS[goal]) { process.stderr.write(`--goal: one of ${Object.keys(GOALS).join(', ')}\n`); return 2; }
+  if (o['fail-if'] && !o.apply) { process.stderr.write('--fail-if needs --apply (the changes to check)\n'); return 2; }
+  const apply = o.apply === true ? 'best' : o.apply;
+  let R = advise(r.calls, r.report, r.findings, { ...opts, goal });
+  if (apply) R = advise(r.calls, r.report, r.findings, { ...opts, goal, apply: apply === 'best' ? R.bundles.best.levers : apply === 'safe' ? R.bundles.safe.levers : list(apply), failIf: o['fail-if'] });
+  if (o.out && R.dryRun) fs.writeFileSync(o.out, JSON.stringify({ kind: 'harness-ledger.changes', goal, applied: R.dryRun.applied, before: R.dryRun.before, after: R.dryRun.after, changes: R.dryRun.changes, next: R.dryRun.next, gate: R.gate || null }, null, 1) + '\n');
+  out(R, adviseText(R), adviseMarkdown(R));
+  return R.gate && !R.gate.pass ? 3 : 0;
+}
+
 export async function main(argv) {
   const o = args(argv), [cmd, ...paths] = o._;
   if (!cmd || o.help || cmd === 'help') { process.stdout.write(HELP); return 0; }
@@ -164,6 +248,7 @@ export async function main(argv) {
     process.stdout.write(o.json ? JSON.stringify(E, null, 1) + '\n' : economicsText(E));
     return 0;
   }
+  if (['assess', 'profile', 'doctor', 'advise'].includes(cmd)) return optimizeCmd(cmd, paths, o);
   if (cmd === 'outcomes') {
     if (!paths.length) { process.stderr.write('harness-ledger outcomes: give per_instance_details.json files, folders of them, or task JSON/CSV\n'); return 2; }
     const tasks = [];

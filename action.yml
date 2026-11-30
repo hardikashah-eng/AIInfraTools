@@ -1,0 +1,78 @@
+# AIInfraTools as a CI gate: run `aiinfra assess`, `aiinfra advise` (a dry run with --fail-if) or `aiinfra quality` in
+# a workflow, write the report to the job summary, and fail the job when a gate fails. See docs/OPTIMIZE.md.
+#
+#   - uses: hardikashah-eng/AIInfraTools@main
+#     with:
+#       command: advise
+#       args: traces/ --goal ttft --apply prompt-layout,cache-lifetime --fail-if "ttft>+5%,cost>+0%"
+name: AIInfraTools gate
+description: Assess agent workloads, dry-run infra and prompt changes against TTFT/TPOT/cost, and gate on answer quality.
+author: hardikashah-eng
+branding:
+  icon: activity
+  color: green
+inputs:
+  command:
+    description: "assess, advise, quality, or any aiinfra tool (sizer, harness-ledger, fleetops, …)"
+    required: false
+    default: assess
+  args:
+    description: "Arguments, as shell words (quotes group; nothing is expanded)"
+    required: false
+    default: "--demo"
+  summary:
+    description: "Write the report to the job summary (Markdown for assess and advise)"
+    required: false
+    default: "true"
+  fail-on-gate:
+    description: "Fail the step when the command exits non-zero (a failed --fail-if gate exits 3)"
+    required: false
+    default: "true"
+  node-version:
+    description: "Node.js version (22 or later)"
+    required: false
+    default: "22"
+outputs:
+  exit-code:
+    description: "The command's exit code (0 pass, 3 a failed gate, 2 bad arguments, 1 an error)"
+    value: ${{ steps.run.outputs.exit-code }}
+  report:
+    description: "Path of the report the command printed"
+    value: ${{ steps.run.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v5
+      with:
+        node-version: ${{ inputs.node-version }}
+    - id: run
+      shell: bash
+      env:
+        AIINFRA_COMMAND: ${{ inputs.command }}
+        AIINFRA_ARGS: ${{ inputs.args }}
+        AIINFRA_SUMMARY: ${{ inputs.summary }}
+      run: |
+        set -uo pipefail
+        # split the arguments into words without a shell evaluating them (no $(…), no globbing)
+        mapfile -d '' -t argv < <(node "$GITHUB_ACTION_PATH/scripts/shell-words.mjs" "$AIINFRA_ARGS")
+        md=()
+        case "$AIINFRA_COMMAND" in assess|advise) [ "$AIINFRA_SUMMARY" = "true" ] && md=(--md) ;; esac
+        report="$RUNNER_TEMP/aiinfra-report.txt"
+        node "$GITHUB_ACTION_PATH/bin/aiinfra.mjs" "$AIINFRA_COMMAND" "${argv[@]}" "${md[@]}" > "$report"
+        code=$?
+        cat "$report"
+        if [ "$AIINFRA_SUMMARY" = "true" ]; then
+          if [ ${#md[@]} -gt 0 ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          else { echo "### aiinfra $AIINFRA_COMMAND"; echo; echo '```'; cat "$report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
+        fi
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+        exit 0
+    - if: ${{ inputs.fail-on-gate == 'true' && steps.run.outputs.exit-code != '0' }}
+      shell: bash
+      env:
+        CODE: ${{ steps.run.outputs.exit-code }}
+      run: |
+        if [ "$CODE" = "3" ]; then echo "::error title=AIInfraTools gate::the dry run moved a metric past a --fail-if bound (see the job summary)"
+        else echo "::error title=AIInfraTools::aiinfra exited $CODE"; fi
+        exit 1

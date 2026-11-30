@@ -7,6 +7,9 @@ on:
       - 'gpu-ledger/src/core.mjs'
       - 'fleetscope/tools/tracelab-data.mjs'
       - 'inference-sizer/src/accelerators.js'
+      - 'inference-sizer/src/model.js'
+      - 'inference-sizer/src/catalog.js'
+      - 'fleetscope/src/agentic.js'
       - '.github/workflows/harness-ledger.yml'
 permissions:
   contents: read

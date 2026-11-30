@@ -1,0 +1,44 @@
+# Runs the repository's own GitHub Action (action.yml): an assessment into the job summary, a dry run that passes its
+# gate, and one that must fail it.
+name: Action
+on:
+  pull_request:
+    paths:
+      - 'action.yml'
+      - 'scripts/shell-words.mjs'
+      - 'bin/aiinfra.mjs'
+      - 'harness-ledger/**'
+      - 'fleetops/src/shadow-quality.mjs'
+      - '.github/workflows/action.yml'
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Assessment into the job summary
+        uses: ./
+        with:
+          command: assess
+          args: --demo --goals ttft,cost
+      - name: A dry run that passes its gate
+        uses: ./
+        with:
+          command: advise
+          args: --demo --goal cost --apply "prompt-layout,cache-lifetime" --fail-if "cost>+0%"
+      - name: A dry run that must fail its gate
+        id: fails
+        uses: ./
+        with:
+          command: advise
+          args: --demo --goal ttft --apply prompt-layout --fail-if 'cost>-90%'
+          fail-on-gate: 'false'
+      - name: The gate failed with exit code 3
+        env:
+          CODE: ${{ steps.fails.outputs.exit-code }}
+        run: test "$CODE" = "3"
+      - name: Arguments are split, never evaluated
+        run: |
+          mapfile -d '' -t w < <(node scripts/shell-words.mjs "a 'b c' \"d \$HOME\" '\$(echo x)'")
+          test "${#w[@]}" = 4 && test "${w[1]}" = "b c" && test "${w[2]}" = 'd $HOME' && test "${w[3]}" = '$(echo x)'

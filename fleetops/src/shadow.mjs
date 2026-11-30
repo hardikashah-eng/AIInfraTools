@@ -133,9 +133,12 @@ export function compare(base0, cand0, opt = {}) {
     for (const [k, p] of Object.entries(opt.predicted)) { const m = metrics[k]; const meas = m ? (m.effect ?? null) : null; if (meas == null || !Number.isFinite(p)) continue; rows.push({ metric: k, predicted: p, measured: meas, off: (1 + meas) / (1 + p) - 1 }); }
     prediction = { rows, holds: rows.every(r => Math.abs(r.off) <= G.prediction) };
   }
-  const d = decide(metrics, answers, prediction);
-  // answers, prediction and infra appear only when given: absent rather than null, so their shape is part of the --json contract
-  return Object.assign({ decision: d.decision, why: d.why, paired, requests: { baseline: base.length, candidate: cand.length }, metrics, gates: G }, answers ? { answers } : {}, prediction ? { prediction } : {}, opt.infra ? { infra: opt.infra } : {});
+  const quality = opt.quality && !opt.quality.dryRun ? opt.quality : null;
+  const d = decide(metrics, answers, prediction, { quality });
+  // answers, prediction, quality and infra appear only when given: absent rather than null, so their shape is part of the --json contract
+  return Object.assign({ decision: d.decision, why: d.why, paired, requests: { baseline: base.length, candidate: cand.length }, metrics, gates: G }, answers ? { answers } : {}, prediction ? { prediction } : {},
+    quality ? { quality: { n: quality.n, baseline: quality.baseline, candidate: quality.candidate, lost: quality.lost, gained: quality.gained, diff: quality.diff, lo: quality.lo, hi: quality.hi, maxDrop: quality.maxDrop, verdict: quality.verdict, why: quality.why } } : {},
+    opt.infra ? { infra: opt.infra } : {});
 }
 
 // errors: a difference in rate past the gate, by a one-sided two-proportion test. eb, ec: { n, k } (requests, errors)
@@ -145,15 +148,18 @@ export function errorTest(eb, ec, gate = GATES.errorRate) {
 }
 
 // promote / roll back / extend the test, from the metric verdicts (and answers and the prediction when there are any)
-export function decide(metrics, answers = null, prediction = null, { unit = 'requests per arm' } = {}) {
+// quality: a quality-gate result (shadow-quality.mjs): fewer tasks solved rolls back, an unsettled result extends the test
+export function decide(metrics, answers = null, prediction = null, { unit = 'requests per arm', quality = null } = {}) {
   const vs = Object.entries(metrics).filter(([, m]) => m && m.verdict);
   const worse = vs.filter(([, m]) => m.verdict === 'worse').map(([k]) => k), open = vs.filter(([, m]) => m.verdict === 'inconclusive').map(([k]) => k);
   let decision, why;
-  if (answers && answers.verdict === 'different') { decision = 'roll back'; why = `answers differ (${(100 * answers.matchRate).toFixed(1)}% identical under greedy decoding)`; }
+  if (quality && quality.verdict === 'worse') { decision = 'roll back'; why = `quality: ${quality.why}`; }
+  else if (answers && answers.verdict === 'different') { decision = 'roll back'; why = `answers differ (${(100 * answers.matchRate).toFixed(1)}% identical under greedy decoding)`; }
   else if (worse.length) { decision = 'roll back'; why = `worse on ${worse.join(', ')}`; }
   else if (open.length) { decision = 'extend the test'; why = `not settled on ${open.join(', ')}: about ${Math.max(...open.map(k => metrics[k].more || 0))} more ${unit}`; }
   else if (['ttft', 'tpot', 'e2e'].every(k => !metrics[k] || metrics[k].verdict === 'no data')) { decision = 'extend the test'; why = 'no latency data to judge yet'; }
-  else { decision = 'promote'; why = `no metric worse${vs.some(([, m]) => m.verdict === 'better') ? `; better on ${vs.filter(([, m]) => m.verdict === 'better').map(([k]) => k).join(', ')}` : ''}`; }
+  else if (quality && quality.verdict === 'inconclusive') { decision = 'extend the test'; why = `quality not settled: ${quality.why}`; }
+  else { decision = 'promote'; why = `no metric worse${vs.some(([, m]) => m.verdict === 'better') ? `; better on ${vs.filter(([, m]) => m.verdict === 'better').map(([k]) => k).join(', ')}` : ''}${quality ? `; quality ${quality.verdict} on ${quality.n} tasks` : ''}`; }
   if (prediction && !prediction.holds) why += '; the prediction was off: recalibrate the sizer for this change';
   return { decision, why };
 }
