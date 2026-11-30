@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: hardikashah-eng/AIInfraTools@main
+      - uses: hardikashah-eng/AIInfraTools@v0.5.0
         with:
           command: prompt-lint
           args: prompts/ --fail
