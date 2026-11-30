@@ -5,6 +5,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Sizer: prefill saturation is flagged.** `operatingPoint` now reports `maxRate` (the most requests/s prefill can
+  take) and `saturated`. `advise` caps an instance at that rate, so a self-hosted load past it is reported as saturated
+  rather than served. Measured on a Lambda A100 40GB (vLLM, Llama 3.1 8B, 2,000 + 200 tokens offered at 4 req/s): it
+  served 3.77 req/s, saturated. The Sizer's prefill capacity was 7,498 tokens/s against 7,540 measured, and its
+  prefill-limited rate is 3.56 req/s. Its TPOT under saturation is still optimistic: about 21 ms predicted against about
+  100 ms measured. Fixing that changes the solver and needs refitting against InferenceX, so it's tracked in #106.
 - **`up.sh vm` on one GPU server works end to end:**
   - **Grafana:** Infinity is pinned at 4.1.8. The 4.1.9 pin that #103 merged isn't in Grafana's plugin catalog:
     Grafana restarted in a loop, and CI's Kubernetes install failed on it. The install now fails when Grafana or the
