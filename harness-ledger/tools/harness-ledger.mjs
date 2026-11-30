@@ -228,8 +228,15 @@ async function prepare(cmd, paths, o) {
   if (o.requests) requests = parseRequests(read(o.requests));
   if (o['engine-metrics']) server = await engineMetrics(o['engine-metrics']);
   const cacheTtlS = o['cache-ttl'] ? Number(o['cache-ttl']) : 300;
-  const r = ledger(calls, { prices: o.prices === 'relative' ? 'relative' : o.prices ? readJson(o.prices) : DEFAULT_PRICES, outcomes: loadOutcomes(o.outcomes ? read(o.outcomes) : null), cacheTtlS,
-    bigResultTokens: o['big-result'] ? Number(o['big-result']) : undefined });
+  const lopts = { outcomes: loadOutcomes(o.outcomes ? read(o.outcomes) : null), cacheTtlS, bigResultTokens: o['big-result'] ? Number(o['big-result']) : undefined };
+  let r = ledger(calls, { ...lopts, prices: o.prices === 'relative' ? 'relative' : o.prices ? readJson(o.prices) : DEFAULT_PRICES });
+  // most calls on models the example price table doesn't list (a model newer than it): price them relatively, so cost
+  // changes still come out right as shares, rather than every change saving $0
+  const T0 = r.report.totals;
+  if (!o.prices && T0.calls && T0.unpricedCalls / T0.calls > 0.5) {
+    r = ledger(calls, { ...lopts, prices: 'relative' });
+    if (!o.json) process.stderr.write(`note: no example price for ${(T0.unpricedModels || []).slice(0, 3).join(', ')}${T0.unpricedModels && T0.unpricedModels.length > 3 ? '…' : ''}: costs are in relative units (--prices FILE for dollars)\n`);
+  }
   const n = k => (o[k] != null && o[k] !== true ? Number(o[k]) : undefined);
   const model = o.model || o['self-host-model'] || (o.demo && o['self-host'] ? 'deepseek-v3' : undefined), gpu = o.gpu || (o.demo && o['self-host'] ? 'H200' : undefined);
   const opts = { classMap, cacheTtlS, requests, server, model, gpu, fleetGpus: n('gpus'), ttft: n('ttft'), tpot: n('tpot'), gpuRate: n('gpu-rate'), wprec: o.wprec, kvprec: o.kvprec, specOn: !!o['spec-on'],

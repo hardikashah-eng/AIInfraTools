@@ -93,7 +93,7 @@ test('CLI: assess on trajectories (the doctor reads their request bodies), moonc
   assert.equal(p.status, 0, p.stderr); const A = JSON.parse(p.stdout);
   assert.equal(A.doctor.requests.requests, 18); assert.ok(A.optimize.cost.levers.some(l => l.id === 'tool-output-cap'));
   p = run('assess', path.join(DIR, 'trajectories-openai.jsonl'), '--goals', 'cost');
-  assert.match(p.stdout, /have no price/);
+  assert.match(p.stdout, /Prices are relative/); assert.match(p.stderr, /no example price for qwen3-coder-480b/);
   p = run('mooncake', path.join(DIR, 'mooncake.jsonl'), '--sim-replicas', '4', '--cache-tokens', '20000');
   assert.equal(p.status, 0, p.stderr); assert.match(p.stdout, /unbounded/); assert.match(p.stdout, /random routing .* prefix-aware routing/);
   p = run('mooncake', path.join(DIR, 'mooncake.jsonl'), '--json'); assert.equal(JSON.parse(p.stdout).curve.length, 7);

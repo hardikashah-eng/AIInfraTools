@@ -34,14 +34,14 @@ function sessionsFor(r, change, n = 5) {
 }
 
 export function suggestions(r, A, { scope = 'all', minGain = DEFAULTS.minGain, minSaves = DEFAULTS.minSaves, inputs = '', requests = null } = {}) {
-  const by = new Map(), mode = A.mode;
+  const by = new Map(), mode = A.mode, units = r.report && r.report.pricing && r.report.pricing.currency === 'units';
   for (const [goal, R] of Object.entries(A.optimize || {})) {
     for (const l of R.levers) {
       const ch = l.effect[goal] && l.effect[goal].change; if (ch == null) continue;
       const gain = GOALS[goal].lower ? -ch : ch; if (gain < minGain) continue;
       const s = by.get(l.id) || { change: l.id, layer: l.layer, title: l.title, risk: l.risk, how: l.how, verify: l.verify, effects: {}, saves: null };
       s.effects[goal] = ch;
-      if (goal === 'cost' && l.effect.cost && l.effect.cost.before != null && l.effect.cost.after != null) s.saves = l.effect.cost.before - l.effect.cost.after;
+      if (goal === 'cost' && !units && l.effect.cost && l.effect.cost.before != null && l.effect.cost.after != null) s.saves = l.effect.cost.before - l.effect.cost.after;
       by.set(l.id, s);
     }
   }
@@ -64,7 +64,14 @@ export function suggestions(r, A, { scope = 'all', minGain = DEFAULTS.minGain, m
       why: s.why || (best ? `${GOALS[best.goal].label} ${fmt(best.change)} on your recorded calls${s.saves ? `; saves about $${Math.round(s.saves).toLocaleString('en-US')} a month` : ''}` : 'found in your request bodies') }));
   }
   const rank = s => Math.max(0, ...Object.entries(s.effects).map(([g, c]) => (GOALS[g].lower ? -c : c))) + (s.change.startsWith('lint-') || s.change.startsWith('prefix-') ? 0.01 : 0);
-  return out.sort((a, b) => rank(b) - rank(a));
+  const sorted = out.sort((a, b) => rank(b) - rank(a));
+  // when nothing clears the bar, say why, so an empty answer isn't mistaken for "nothing to improve"
+  const near = [];
+  for (const [goal, R] of Object.entries(A.optimize || {})) for (const l of R.levers) { const c = l.effect[goal] && l.effect[goal].change; if (c != null && (GOALS[goal].lower ? -c : c) > 0.001) near.push({ change: l.id, goal, effect: c }); }
+  near.sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
+  Object.defineProperty(sorted, 'why', { enumerable: false, value: {
+    minGain, near: near.slice(0, 3), noLatency: Object.values(A.optimize || {}).some(R => R.mode === 'api' && R.latencyModel && !R.latencyModel.ok), units } });
+  return sorted;
 }
 const fmt = c => `${c > 0 ? '+' : ''}${(100 * c).toFixed(Math.abs(c) < 0.1 ? 1 : 0)}%`;
 
@@ -87,7 +94,7 @@ export function triage(list, st, { now = Date.now() / 1000, growth = DEFAULTS.gr
     const k = strength(s);
     if (it.raisedAt == null || (it.raisedStrength != null && k > it.raisedStrength * (1 + growth))) { fresh.push(Object.assign({}, s, { status: 'open', again: it.raisedAt != null })); it.raisedAt = now; it.raisedStrength = k; }
   }
-  return { fresh, silenced, open };
+  return { fresh, silenced, open, why: list.why || null };
 }
 export function setStatus(st, id, status, { by = null, untilS = null, now = Date.now() / 1000, note = null } = {}) {
   const key = Object.keys(st.items).find(k => k === id || k.startsWith(id));
@@ -103,7 +110,13 @@ export function duration(v) { const m = String(v || '7d').match(/^(\d+(?:\.\d+)?
 // ---------- sinks ----------
 export function suggestText(T, { all = false } = {}) {
   const list = all ? T.open : T.fresh, L = [];
-  if (!list.length) L.push(T.open.length ? `no new suggestions (${T.open.length} open, ${T.silenced.length} silenced): aiinfra suggest list` : `no suggestions${T.silenced.length ? ` (${T.silenced.length} silenced)` : ''}`);
+  if (!list.length) L.push(T.open.length ? `no new suggestions (${T.open.length} open, ${T.silenced.length} silenced): aiinfra suggest list, or --all to print them` : `no suggestions${T.silenced.length ? ` (${T.silenced.length} silenced)` : ''}`);
+  const W = T.why;
+  if (!T.open.length && W) {
+    L.push(`  nothing moves a goal by ${Math.round(100 * W.minGain)}% or more (--min-gain)${W.near.length ? `; the largest: ${W.near.map(x => `${x.change} ${x.goal} ${fmt(x.effect)}`).join(', ')}` : ''}`);
+    if (W.noLatency) L.push('  these calls carry no timings, so TTFT changes can\'t be estimated from them (Claude Code transcripts don\'t record time to first token)');
+    L.push('  the full menu: aiinfra assess <same inputs>');
+  }
   for (const s of list) {
     L.push(`${s.again ? '↑' : '•'} [${s.id}] ${s.title}`);
     L.push(`    ${s.why}  · ${s.layer} · risk ${s.risk} · ${s.confidence === 'traces' ? 'counted from your traces' : 'modelled'}`);

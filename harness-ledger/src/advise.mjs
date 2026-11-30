@@ -329,7 +329,7 @@ export function advise(calls, report, findings, opt = {}) {
     }
     return { levers: chosen, steps, after: cur, gain: better(goal, base[goal], cur[goal]) };
   };
-  const out = { kind: 'harness-ledger.advise', goal, goalLabel: GOALS[goal].label, mode, model: o.model || null, gpu: o.gpu || null, targets: mode === 'api' ? null : { ttft: o.ttft || 2000, tpot: o.tpot || 50 },
+  const out = { kind: 'harness-ledger.advise', goal, goalLabel: GOALS[goal].label, mode, costUnit: report && report.pricing && report.pricing.currency === 'units' ? 'units' : 'USD', model: o.model || null, gpu: o.gpu || null, targets: mode === 'api' ? null : { ttft: o.ttft || 2000, tpot: o.tpot || 50 },
     fleet: mode === 'api' ? null : { gpus: ctx.fleetGpus, fromSizer: !!ctx.fleetFromSizer }, latencyModel: ctx.latency, baseline: base, levers, notApplicable,
     bundles: { best: bundle(() => true), noExtraCost: goal === 'cost' ? null : bundle(() => true, Math.min(0, o.maxCostIncrease ?? 0)), safe: bundle(l => l.risk === 'none') }, maxCostIncrease: o.maxCostIncrease ?? null, assumptions: assumptions(ctx) };
   if (o.apply) out.dryRun = dryRun([].concat(o.apply), ctx, base, keys);
@@ -343,7 +343,8 @@ function defaultAltGpus(id) {
 function assumptions(ctx) {
   const A2 = ['Each lever is evaluated on your recorded calls changed as the lever would change them; the effects are model estimates to verify with fleetops shadow and the quality gate.'];
   const T = ctx.report && ctx.report.totals;
-  if (ctx.mode === 'api' && T && T.unpricedCalls) A2.push(`${T.unpricedCalls} of ${T.calls} calls have no price (${(T.unpricedModels || []).slice(0, 4).join(', ') || 'unknown models'}): their cost counts as zero. Pass --prices FILE, or --prices relative, or --model and --gpu to price them as self-hosted.`);
+  if (ctx.report && ctx.report.pricing && ctx.report.pricing.currency === 'units') A2.push('Prices are relative (a million fresh input tokens = 1 unit; cache reads 0.1, writes 1.25, output 5): cost changes are right as shares, not as dollars. Pass --prices FILE for dollars.');
+  else if (ctx.mode === 'api' && T && T.unpricedCalls) A2.push(`${T.unpricedCalls} of ${T.calls} calls have no price (${(T.unpricedModels || []).slice(0, 4).join(', ') || 'unknown models'}): their cost counts as zero. Pass --prices FILE, or --prices relative, or --model and --gpu to price them as self-hosted.`);
   if (ctx.mode === 'api') A2.push(ctx.latency && ctx.latency.ok ? `Latency: a fit of ${ctx.latency.source === 'ttft' ? 'recorded time to first token to prefilled and cached input tokens' : 'call duration to prefilled input, cached input and output tokens'} (R² ${ctx.latency.r2.toFixed(2)}, ${ctx.latency.n} calls)${ctx.latency.tied ? ', with a cached token taken as a tenth of a fresh one (the fit couldn\'t separate them)' : ''}; ${ctx.latency.source === 'ttft' ? '' : '; TTFT is its input part'}.` : `No latency model: ${ctx.latency ? ctx.latency.why : 'no durations'}; cost and token levers only.`);
   else A2.push(`Self-hosted on ${ctx.gpu} serving ${ctx.model}, ${ctx.fleetGpus} GPUs${ctx.fleetFromSizer ? ' (the sizer\'s answer for the targets; pass --gpus for your fleet)' : ''}, at the busiest minute's arrival rate; TTFT/TPOT from the Inference Sizer's operating point; cost is the GPUs needed for the targets at ${ctx.gpuRate != null ? `$${ctx.gpuRate}/GPU-h` : 'the catalog\'s GPU-hour price (--gpu-rate for yours)'}.`);
   if (ctx.levers.some(l => l.id === 'spec-decode')) A2.push(`Speculative decoding: ${ctx.o.specTokens} drafted tokens at ${Math.round(100 * ctx.o.specAccept)}% acceptance (--spec-accept to change; measure the real rate in a shadow test).`);
@@ -377,8 +378,10 @@ export function gate(spec, D) {
 const fmtV = (k, v) => (v == null || !Number.isFinite(v) ? '–' : k === 'cost' ? (v >= 1e4 ? '$' + Math.round(v).toLocaleString('en-US') : '$' + v.toFixed(v >= 100 ? 0 : 2)) : k === 'cacheHit' || k === 'util' ? `${(100 * v).toFixed(0)}%` : k === 'ttft' || k === 'tpot' || k === 'e2e' ? `${v >= 100 ? Math.round(v) : v.toFixed(1)} ms` : k === 'throughput' ? v.toFixed(1) : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`);
 const fmtC = c => (c == null ? '' : `${c > 0 ? '+' : ''}${(100 * c).toFixed(Math.abs(c) < 0.1 ? 1 : 0)}%`);
 export function adviseText(R) {
+  // relative prices (no price for the model): cost in units of a million fresh input tokens, not dollars
+  const fv = (k, v) => (k === 'cost' && R.costUnit === 'units' && Number.isFinite(v) ? `${v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1)} units` : fmtV(k, v));
   const L = [], g = R.goal, b = R.baseline;
-  L.push(`Optimize ${R.goalLabel}${R.mode === 'api' ? ' (hosted API)' : ` (self-hosted ${R.model} on ${R.fleet.gpus} × ${R.gpu})`}: now ${fmtV(g, b[g])}${b.ttftScope ? '' : ''}`);
+  L.push(`Optimize ${R.goalLabel}${R.mode === 'api' ? ' (hosted API)' : ` (self-hosted ${R.model} on ${R.fleet.gpus} × ${R.gpu})`}: now ${fv(g, b[g])}${b.ttftScope ? '' : ''}`);
   if (b.saturated) L.push('  the fleet is over capacity at the busiest minute: latency is unbounded until something below adds capacity or removes load');
   L.push('', 'Every change that moves it (alone, on your recorded calls):', '  ' + 'change'.padEnd(18) + 'layer'.padEnd(15) + g.padStart(9) + '   risk       ' + 'also');
   const others = R.mode === 'api' ? ['cost', 'cacheHit'] : ['tpot', 'gpus', 'cost'].filter(k => k !== g);
@@ -392,11 +395,11 @@ export function adviseText(R) {
     if (!B || !B.levers.length) continue;
     if (name === 'At no extra cost' && B.levers.join() === R.bundles.best.levers.join()) continue;
     const dc = g !== 'cost' && b.cost && B.after.cost != null ? `, cost ${fmtC((B.after.cost - b.cost) / b.cost)}` : '';
-    L.push('', `${name}: ${B.levers.join(' + ')} → ${fmtV(g, B.after[g])} (${fmtC(change(b[g], B.after[g]))}${dc})`);
+    L.push('', `${name}: ${B.levers.join(' + ')} → ${fv(g, B.after[g])} (${fmtC(change(b[g], B.after[g]))}${dc})`);
   }
   if (R.dryRun) {
     const D = R.dryRun; L.push('', `Dry run of ${D.applied.join(' + ')}:`);
-    for (const k of Object.keys(D.before)) L.push(`  ${k.padEnd(13)} ${fmtV(k, D.before[k]).padStart(10)} → ${fmtV(k, D.after[k]).padEnd(10)} ${fmtC(D.change[k])}`);
+    for (const k of Object.keys(D.before)) L.push(`  ${k.padEnd(13)} ${fv(k, D.before[k]).padStart(10)} → ${fv(k, D.after[k]).padEnd(10)} ${fmtC(D.change[k])}`);
     L.push('', '  How to make each change:'); for (const c of D.changes) L.push(`    ${c.id}: ${Object.entries(c.how || {}).map(([k, v]) => `${k}: ${v}`).join('; ')}  → verify: ${c.verify}`);
     L.push(`  Then: ${D.next.join('; ')}`);
     if (R.gate) L.push('', R.gate.pass ? 'Gate: pass' : `Gate: FAIL (${R.gate.fails.map(f => f.condition).join(', ')})`);
