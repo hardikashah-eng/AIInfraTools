@@ -11,7 +11,9 @@
 #   3. deploy/cloud/up.sh aws: with no cluster it refuses under --use-existing; with an EKS cluster made in the emulator
 #      it finds it and goes on to update-kubeconfig and the chart (--dry-run); update-kubeconfig writes a kubeconfig;
 #      down.sh aws --dry-run reads the same cluster
-#   4. --terraform: deploy/terraform/aws plans against the emulator, and its VPC and EKS modules apply there
+#   4. --terraform: deploy/terraform/aws plans against the emulator, and its VPC and EKS modules apply there. The EKS
+#      module reads the cluster's OIDC issuer certificate through the system trust store, so the emulator's CA
+#      (~/.aws/emulator/9297/ca.pem) must be trusted there first (the workflow does that)
 #
 # An operation the emulator doesn't implement yet answers HTTP 501: that row says "emulator gap" and doesn't fail the
 # run. Anything else that fails is ours. It writes a Markdown table to $GITHUB_STEP_SUMMARY when that is set.

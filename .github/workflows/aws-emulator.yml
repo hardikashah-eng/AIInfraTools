@@ -29,8 +29,14 @@ jobs:
       - name: Start it
         run: |
           (aws-emulator > "$RUNNER_TEMP/emulator.log" 2>&1 &)
-          for i in $(seq 60); do curl -fsS --cacert ~/.aws/emulator/9297/ca.pem https://127.0.0.1:9297/__admin/health && exit 0; sleep 1; done
-          cat "$RUNNER_TEMP/emulator.log"; exit 1
+          for i in $(seq 60); do curl -fsS --cacert ~/.aws/emulator/9297/ca.pem https://127.0.0.1:9297/__admin/health && break; sleep 1; done
+          curl -fsS --cacert ~/.aws/emulator/9297/ca.pem https://127.0.0.1:9297/__admin/health || { cat "$RUNNER_TEMP/emulator.log"; exit 1; }
+      - name: Trust its certificate on this runner
+        # the EKS module reads the cluster's OIDC issuer certificate with the tls provider, which uses the system's
+        # trust store: on AWS the issuer has a public certificate, here the emulator's own CA signs it
+        run: |
+          sudo cp ~/.aws/emulator/9297/ca.pem /usr/local/share/ca-certificates/aws-emulator.crt
+          sudo update-ca-certificates
       - name: AIInfraTools against it
         run: tests/aws-emulator/run.sh --terraform
       - name: Emulator log
