@@ -75,11 +75,13 @@ remote_write:
     headers: { X-Fleetops-Site: '$SITE' }
     write_relabel_configs: [{ source_labels: [__name__], regex: '(DCGM_FI_.*|gpu_.*|sambanova_.*|nccl_.*)', action: keep }]
 YML
-    ); chmod 0644 "$conf/prometheus.yml" "$conf/token"
+    mkdir -p "$conf/data" )
   fi
+  # the folder is private (0700): Prometheus runs as this user to read it, and keeps its WAL in conf/data. Run as the
+  # image's own user (nobody), it could open neither the config nor a fresh named volume.
   run docker rm -f aiinfratools-collector >/dev/null 2>&1 || true
   run docker run -d --name aiinfratools-collector --restart unless-stopped --network host --read-only \
-    -v "$conf:/etc/collector:ro" -v aiinfratools-collector:/data prom/prometheus:v3.5.0 \
+    --user "$(id -u):$(id -g)" -v "$conf:/etc/collector:ro" -v "$conf/data:/data" prom/prometheus:v3.5.0 \
     --agent --config.file=/etc/collector/prometheus.yml --storage.agent.path=/data --web.listen-address=127.0.0.1:9091
   say "collector running (docker logs aiinfratools-collector). Needs a GPU exporter on this machine: NVIDIA dcgm-exporter on :9400 or AMD's on :5000."
   exit 0
