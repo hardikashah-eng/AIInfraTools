@@ -15,6 +15,8 @@ and scripts rely on, so you can build on them and know when they change.
 | `fleetops.shadow.compare` · `fleetops.shadow.prom` · `fleetops.shadow.canary` | `aiinfra fleetops shadow compare …` · `shadow prom …` · `shadow canary status --name N` |
 | `aiinfra.report` | `aiinfra report --store DIR --model M --gpu G [--harness PATH]` (or `--demo`) |
 | `harness-ledger.economics` | `aiinfra harness-ledger economics PATH… [--self-host-model M --gpu G \| --opencost F]` |
+| `harness-ledger.advise` | `aiinfra advise PATH… --goal ttft\|tpot\|e2e\|cost\|gpus\|throughput [--apply IDS] [--model M --gpu G]` |
+| `harness-ledger.assess` | `aiinfra assess PATH… [--goals ttft,cost] [--requests F] [--engine-metrics F\|URL]` |
 | `fix-skew.demo` | `aiinfra fix-skew --demo` (the same shape as for your traces) |
 
 **The contract.** A field listed in `required` is always there, with the type shown. New fields may appear at any

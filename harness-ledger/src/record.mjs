@@ -9,7 +9,7 @@
 //     toolsOffered?  [names]  tool definitions sent with the request (null = the harness doesn't log them)
 //     toolDefTokens?          estimated tokens of those definitions
 //     toolCalls  [{ name, id?, argHash?, resultTokens?, error? }]  tools the response asked for, with what came back
-//     finish?, error?, durS?, costUSD? (when the harness recorded a cost), outcome? ('success'|'failure') }
+//     finish?, error?, durS?, ttftS? (time to first token), costUSD? (when the harness recorded a cost), outcome? ('success'|'failure') }
 //
 // Records hold counts, names and hashes only. No prompt, completion, argument or tool-result text is kept: the
 // importers read transcripts that can hold anything, and what they write out has to be safe to share.
@@ -31,7 +31,7 @@ export const fresh = c => Math.max(0, (c.input || 0) - (c.cacheRead || 0) - (c.c
 export function call(o) {
   const r = { kind: 'llm_call', t: o.t, harness: o.harness, session: o.session ?? 'unknown', id: o.id, model: o.model ?? null,
     input: o.input || 0, cacheRead: o.cacheRead ?? null, cacheWrite: o.cacheWrite ?? null, output: o.output || 0, toolCalls: o.toolCalls || [] };
-  for (const k of ['agent', 'parent', 'traceId', 'spanId', 'provider', 'reasoning', 'toolsOffered', 'toolDefTokens', 'finish', 'error', 'durS', 'costUSD', 'outcome', 'source'])
+  for (const k of ['agent', 'parent', 'traceId', 'spanId', 'provider', 'reasoning', 'toolsOffered', 'toolDefTokens', 'finish', 'error', 'durS', 'ttftS', 'costUSD', 'outcome', 'source'])
     if (o[k] != null && o[k] !== '') r[k] = o[k];
   return r;
 }

@@ -3,6 +3,44 @@
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, a minor version may
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
+## Unreleased
+
+Ask for a metric and get every change across the stack that moves it. You can dry-run any combination of them, gate it
+in CI, and check that answers didn't get worse. New `--json` output: `harness-ledger.advise` and `harness-ledger.assess`.
+No existing output changed.
+
+- **`aiinfra assess`** gives one report: workload classes (critical, realtime, agentic, reasoning, batch) with
+  input:output token ratios and what bounds each; the prefix-cache doctor; and the optimizer for each goal. Text,
+  Markdown (`--md`, for a job summary) or JSON.
+- **`aiinfra advise --goal ttft|tpot|e2e|cost|gpus|throughput`** covers changes in every layer:
+  - prompt layout, cache lifetime, tool-output caps, on-demand tool definitions, cold compaction, step caps and
+    reasoning budgets;
+  - batch off-peak and priority scheduling;
+  - prefix-aware routing, FP8/FP4 weights, FP8 KV and speculative decoding;
+  - disaggregation, other GPUs and other models.
+
+  Each change is measured on the recorded calls changed as it would change them, or on the Inference Sizer's operating
+  point when self-hosted. The answer gives three combinations (best, at no extra cost, no quality risk). `--apply`
+  runs a dry run with how to make and verify each change, `--fail-if 'ttft>+5%'` exits 3 when a bound is crossed, and
+  `--out` writes the change set.
+- **Prefix-cache doctor** (`harness-ledger doctor`):
+  - hit rate now against what is reachable;
+  - from request bodies, which part of the prompt breaks the cache (`system-dynamic`, `tools-reordered`,
+    `json-key-order`, `whitespace`, `history-edited`, …) and a template lint;
+  - priced tool-output caps, cold compaction and the warm-compaction break-even;
+  - the engine's own hit rate from vLLM or SGLang metrics (`--engine-metrics FILE|URL`).
+- **Quality gate** (`aiinfra quality`, `fleetops shadow quality`) replays real tasks with pass checks on both endpoints.
+  The checks are contains, regex, exact, number and json. Results are paired by task, with a non-inferiority bound
+  (`--max-drop` points). `shadow compare --quality` rolls back on a drop and extends the test when the result is
+  unsettled.
+- **GitHub Action**: the repository's `action.yml` runs any of these, writes the Markdown report to the job summary and
+  fails the job on a failed gate.
+- **MCP**: `workload_assess` and `optimize_metric` (read-only; `simulate` runs the dry run). The server now has 22 tools.
+- **Records**: `llm_call` keeps `ttftS` (time to first token) when the source has it.
+- **Inference Sizer**: the operating point (used by `fleetops shadow plan` and the validations) now counts prefix-cache
+  hits. Only the uncached part of a prompt is prefilled, as the sizing already assumed. Predictions for workloads with a
+  cache hit rate give a shorter TTFT than before.
+
 ## 0.4.0 (2026-11-29)
 
 The services now deploy anywhere with one command, and the catalog is current. `deploy/cloud/up.sh` puts fleetops,

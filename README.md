@@ -102,6 +102,22 @@ All skills need Node.js 22+ and nothing else.
 
 **Changing a tool.** The skill folders carry copies of the tools' code (`scripts/`), docs (`references/`) and examples (`assets/`), so each folder works on its own. After editing a tool, run `node scripts/build-skills.mjs`. CI fails while the copies are out of date. `node --test scripts/test-skills.mjs` runs each skill's documented commands from an isolated copy.
 
+## Optimize across the stack
+
+`aiinfra assess traces/` reads agent logs or traces once and gives four things:
+
+- the workload's classes (critical, realtime, agentic, reasoning, batch), with input:output token ratios and what bounds
+  each;
+- why the prefix cache misses: which part of the prompt breaks it, and the engine's own hit rate against what the traces
+  could reuse;
+- for each goal, every change across prompt, cache, harness, context, agent, model, model options, serving, GPU and
+  scheduling that moves it;
+- the best combinations of those changes.
+
+`aiinfra advise --goal ttft --apply …` dry-runs a combination and gates it in CI with `--fail-if`; the repository is
+also a GitHub Action. `aiinfra quality` replays real tasks on both endpoints and blocks a drop in success rate. See
+[docs/OPTIMIZE.md](docs/OPTIMIZE.md).
+
 ## Workload Intelligence
 
 FleetOps now includes a [workload profiler](fleetops/docs/WORKLOADS.md) with six synthetic application profiles (coding agents, chat, report generation, RAG search, deep research and autocomplete). It can inspect existing request logs or FleetOps request records, report workload fingerprints and export privacy-conscious session replay CSVs compatible with FleetScope.

@@ -1,0 +1,1102 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/harness-ledger.advise.schema.json",
+ "title": "aiinfra harness-ledger advise PATH… --goal ttft|tpot|e2e|cost|gpus|throughput [--apply IDS] [--model M --gpu G] --json",
+ "type": "object",
+ "properties": {
+  "assumptions": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "baseline": {
+   "type": "object",
+   "properties": {
+    "bound": {
+     "type": "string"
+    },
+    "cacheHit": {
+     "type": "number"
+    },
+    "calls": {
+     "type": "number"
+    },
+    "cost": {
+     "type": "number"
+    },
+    "e2e": {
+     "type": "number"
+    },
+    "fleetGpus": {
+     "type": "number"
+    },
+    "freshPerCall": {
+     "type": "number"
+    },
+    "gpus": {
+     "type": "number"
+    },
+    "inputPerCall": {
+     "type": "number"
+    },
+    "instanceGpus": {
+     "type": "number"
+    },
+    "layout": {
+     "type": "string"
+    },
+    "outputPerCall": {
+     "type": "number"
+    },
+    "rps": {
+     "type": "number"
+    },
+    "throughput": {
+     "type": "number"
+    },
+    "tpot": {
+     "type": "number"
+    },
+    "ttft": {
+     "type": "number"
+    },
+    "util": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "cacheHit",
+    "calls",
+    "cost",
+    "e2e",
+    "freshPerCall",
+    "inputPerCall",
+    "outputPerCall",
+    "tpot",
+    "ttft"
+   ]
+  },
+  "bundles": {
+   "type": "object",
+   "properties": {
+    "best": {
+     "type": "object",
+     "properties": {
+      "after": {
+       "type": "object",
+       "properties": {
+        "bound": {
+         "type": "string"
+        },
+        "cacheHit": {
+         "type": "number"
+        },
+        "calls": {
+         "type": "number"
+        },
+        "cost": {
+         "type": "number"
+        },
+        "e2e": {
+         "type": "number"
+        },
+        "fleetGpus": {
+         "type": "number"
+        },
+        "freshPerCall": {
+         "type": "number"
+        },
+        "gpus": {
+         "type": "number"
+        },
+        "inputPerCall": {
+         "type": "number"
+        },
+        "instanceGpus": {
+         "type": "number"
+        },
+        "layout": {
+         "type": "string"
+        },
+        "outputPerCall": {
+         "type": "number"
+        },
+        "rps": {
+         "type": "number"
+        },
+        "specAccepted": {
+         "type": "number"
+        },
+        "throughput": {
+         "type": "number"
+        },
+        "tpot": {
+         "type": "number"
+        },
+        "ttft": {
+         "type": "number"
+        },
+        "util": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cacheHit",
+        "calls",
+        "cost",
+        "e2e",
+        "freshPerCall",
+        "inputPerCall",
+        "outputPerCall",
+        "tpot",
+        "ttft"
+       ]
+      },
+      "gain": {
+       "type": "number"
+      },
+      "levers": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "steps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "add": {
+          "type": "string"
+         },
+         "cost": {
+          "type": "number"
+         },
+         "gain": {
+          "type": "number"
+         },
+         "gpus": {
+          "type": "number"
+         },
+         "tpot": {
+          "type": "number"
+         },
+         "ttft": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "add",
+         "gain"
+        ]
+       }
+      }
+     },
+     "required": [
+      "after",
+      "gain",
+      "levers",
+      "steps"
+     ]
+    },
+    "noExtraCost": {
+     "type": [
+      "null",
+      "object"
+     ],
+     "properties": {
+      "after": {
+       "type": "object",
+       "properties": {
+        "bound": {
+         "type": "string"
+        },
+        "cacheHit": {
+         "type": "number"
+        },
+        "calls": {
+         "type": "number"
+        },
+        "cost": {
+         "type": "number"
+        },
+        "e2e": {
+         "type": "number"
+        },
+        "fleetGpus": {
+         "type": "number"
+        },
+        "freshPerCall": {
+         "type": "number"
+        },
+        "gpus": {
+         "type": "number"
+        },
+        "inputPerCall": {
+         "type": "number"
+        },
+        "instanceGpus": {
+         "type": "number"
+        },
+        "layout": {
+         "type": "string"
+        },
+        "outputPerCall": {
+         "type": "number"
+        },
+        "rps": {
+         "type": "number"
+        },
+        "specAccepted": {
+         "type": "number"
+        },
+        "throughput": {
+         "type": "number"
+        },
+        "tpot": {
+         "type": "number"
+        },
+        "ttft": {
+         "type": "number"
+        },
+        "util": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cacheHit",
+        "calls",
+        "cost",
+        "e2e",
+        "freshPerCall",
+        "inputPerCall",
+        "outputPerCall",
+        "tpot",
+        "ttft"
+       ]
+      },
+      "gain": {
+       "type": "number"
+      },
+      "levers": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "steps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "add": {
+          "type": "string"
+         },
+         "gain": {
+          "type": "number"
+         },
+         "gpus": {
+          "type": "number"
+         },
+         "tpot": {
+          "type": "number"
+         },
+         "ttft": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "add",
+         "gain"
+        ]
+       }
+      }
+     },
+     "required": [
+      "after",
+      "gain",
+      "levers",
+      "steps"
+     ]
+    },
+    "safe": {
+     "type": "object",
+     "properties": {
+      "after": {
+       "type": "object",
+       "properties": {
+        "bound": {
+         "type": "string"
+        },
+        "cacheHit": {
+         "type": "number"
+        },
+        "calls": {
+         "type": "number"
+        },
+        "cost": {
+         "type": "number"
+        },
+        "e2e": {
+         "type": "number"
+        },
+        "fleetGpus": {
+         "type": "number"
+        },
+        "freshPerCall": {
+         "type": "number"
+        },
+        "gpus": {
+         "type": "number"
+        },
+        "inputPerCall": {
+         "type": "number"
+        },
+        "instanceGpus": {
+         "type": "number"
+        },
+        "layout": {
+         "type": "string"
+        },
+        "outputPerCall": {
+         "type": "number"
+        },
+        "rps": {
+         "type": "number"
+        },
+        "specAccepted": {
+         "type": "number"
+        },
+        "throughput": {
+         "type": "number"
+        },
+        "tpot": {
+         "type": "number"
+        },
+        "ttft": {
+         "type": "number"
+        },
+        "util": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "cacheHit",
+        "calls",
+        "cost",
+        "e2e",
+        "freshPerCall",
+        "inputPerCall",
+        "outputPerCall",
+        "tpot",
+        "ttft"
+       ]
+      },
+      "gain": {
+       "type": "number"
+      },
+      "levers": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "steps": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "add": {
+          "type": "string"
+         },
+         "cost": {
+          "type": "number"
+         },
+         "gain": {
+          "type": "number"
+         },
+         "gpus": {
+          "type": "number"
+         },
+         "tpot": {
+          "type": "number"
+         },
+         "ttft": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "add",
+         "gain"
+        ]
+       }
+      }
+     },
+     "required": [
+      "after",
+      "gain",
+      "levers",
+      "steps"
+     ]
+    }
+   },
+   "required": [
+    "best",
+    "noExtraCost",
+    "safe"
+   ]
+  },
+  "dryRun": {
+   "type": "object",
+   "properties": {
+    "after": {
+     "type": "object",
+     "properties": {
+      "cacheHit": {
+       "type": "number"
+      },
+      "cost": {
+       "type": "number"
+      },
+      "e2e": {
+       "type": "number"
+      },
+      "freshPerCall": {
+       "type": "number"
+      },
+      "gpus": {
+       "type": "number"
+      },
+      "outputPerCall": {
+       "type": "number"
+      },
+      "throughput": {
+       "type": "number"
+      },
+      "tpot": {
+       "type": "number"
+      },
+      "ttft": {
+       "type": "number"
+      },
+      "util": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "cacheHit",
+      "cost",
+      "e2e",
+      "ttft"
+     ]
+    },
+    "applied": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "before": {
+     "type": "object",
+     "properties": {
+      "cacheHit": {
+       "type": "number"
+      },
+      "cost": {
+       "type": "number"
+      },
+      "e2e": {
+       "type": "number"
+      },
+      "freshPerCall": {
+       "type": "number"
+      },
+      "gpus": {
+       "type": "number"
+      },
+      "outputPerCall": {
+       "type": "number"
+      },
+      "throughput": {
+       "type": "number"
+      },
+      "tpot": {
+       "type": "number"
+      },
+      "ttft": {
+       "type": "number"
+      },
+      "util": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "cacheHit",
+      "cost",
+      "e2e",
+      "ttft"
+     ]
+    },
+    "change": {
+     "type": "object",
+     "properties": {
+      "cacheHit": {
+       "type": "number"
+      },
+      "cost": {
+       "type": "number"
+      },
+      "e2e": {
+       "type": "number"
+      },
+      "freshPerCall": {
+       "type": "number"
+      },
+      "gpus": {
+       "type": "number"
+      },
+      "outputPerCall": {
+       "type": "number"
+      },
+      "throughput": {
+       "type": "number"
+      },
+      "tpot": {
+       "type": "number"
+      },
+      "ttft": {
+       "type": "number"
+      },
+      "util": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "cacheHit",
+      "cost",
+      "e2e",
+      "ttft"
+     ]
+    },
+    "changes": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "how": {
+        "type": "object",
+        "properties": {
+         "harness": {
+          "type": "string"
+         },
+         "vllm": {
+          "type": "string"
+         }
+        }
+       },
+       "id": {
+        "type": "string"
+       },
+       "layer": {
+        "type": "string"
+       },
+       "risk": {
+        "type": "string"
+       },
+       "title": {
+        "type": "string"
+       },
+       "verify": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "how",
+       "id",
+       "layer",
+       "risk",
+       "title",
+       "verify"
+      ]
+     }
+    },
+    "next": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "saturated": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "after",
+    "applied",
+    "before",
+    "change",
+    "changes",
+    "next",
+    "saturated"
+   ]
+  },
+  "fleet": {
+   "type": [
+    "null",
+    "object"
+   ],
+   "properties": {
+    "fromSizer": {
+     "type": "boolean"
+    },
+    "gpus": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "fromSizer",
+    "gpus"
+   ]
+  },
+  "gate": {
+   "type": "object",
+   "properties": {
+    "fails": {
+     "type": "array"
+    },
+    "pass": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "fails",
+    "pass"
+   ]
+  },
+  "goal": {
+   "type": "string"
+  },
+  "goalLabel": {
+   "type": "string"
+  },
+  "gpu": {
+   "type": [
+    "null",
+    "string"
+   ]
+  },
+  "kind": {
+   "type": "string"
+  },
+  "latencyModel": {
+   "type": [
+    "null",
+    "object"
+   ],
+   "properties": {
+    "coef": {
+     "type": "object",
+     "properties": {
+      "base": {
+       "type": "number"
+      },
+      "cached": {
+       "type": "number"
+      },
+      "fresh": {
+       "type": "number"
+      },
+      "output": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "base",
+      "cached",
+      "fresh",
+      "output"
+     ]
+    },
+    "n": {
+     "type": "number"
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "r2": {
+     "type": "number"
+    },
+    "source": {
+     "type": "string"
+    },
+    "tied": {
+     "type": "boolean"
+    },
+    "why": {
+     "type": "null"
+    }
+   },
+   "required": [
+    "coef",
+    "n",
+    "ok",
+    "r2",
+    "source",
+    "tied",
+    "why"
+   ]
+  },
+  "levers": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "effect": {
+      "type": "object",
+      "properties": {
+       "cacheHit": {
+        "type": "object",
+        "properties": {
+         "after": {
+          "type": "number"
+         },
+         "before": {
+          "type": "number"
+         },
+         "change": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "after",
+         "before",
+         "change"
+        ]
+       },
+       "cost": {
+        "type": "object",
+        "properties": {
+         "after": {
+          "type": "number"
+         },
+         "before": {
+          "type": "number"
+         },
+         "change": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "after",
+         "before",
+         "change"
+        ]
+       },
+       "e2e": {
+        "type": "object",
+        "properties": {
+         "after": {
+          "type": "number"
+         },
+         "before": {
+          "type": "number"
+         },
+         "change": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "after",
+         "before",
+         "change"
+        ]
+       },
+       "freshPerCall": {
+        "type": "object",
+        "properties": {
+         "after": {
+          "type": "number"
+         },
+         "before": {
+          "type": "number"
+         },
+         "change": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "after",
+         "before",
+         "change"
+        ]
+       },
+       "gpus": {
+        "type": "object",
+        "properties": {
+         "after": {
+          "type": "number"
+         },
+         "before": {
+          "type": "number"
+         },
+         "change": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "after",
+         "before",
+         "change"
+        ]
+       },
+       "outputPerCall": {
+        "type": "object",
+        "properties": {
+         "after": {
+          "type": "number"
+         },
+         "before": {
+          "type": "number"
+         },
+         "change": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "after",
+         "before",
+         "change"
+        ]
+       },
+       "throughput": {
+        "type": "object",
+        "properties": {
+         "after": {
+          "type": "number"
+         },
+         "before": {
+          "type": "number"
+         },
+         "change": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "after",
+         "before",
+         "change"
+        ]
+       },
+       "tpot": {
+        "type": "object",
+        "properties": {
+         "after": {
+          "type": "number"
+         },
+         "before": {
+          "type": "number"
+         },
+         "change": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "after",
+         "before",
+         "change"
+        ]
+       },
+       "ttft": {
+        "type": "object",
+        "properties": {
+         "after": {
+          "type": "number"
+         },
+         "before": {
+          "type": "number"
+         },
+         "change": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "after",
+         "before",
+         "change"
+        ]
+       },
+       "util": {
+        "type": "object",
+        "properties": {
+         "after": {
+          "type": "number"
+         },
+         "before": {
+          "type": "number"
+         },
+         "change": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "after",
+         "before",
+         "change"
+        ]
+       }
+      },
+      "required": [
+       "cacheHit",
+       "cost",
+       "e2e",
+       "ttft"
+      ]
+     },
+     "effort": {
+      "type": "string"
+     },
+     "exclusive": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "gain": {
+      "type": "number"
+     },
+     "how": {
+      "type": "object",
+      "properties": {
+       "dynamo": {
+        "type": "string"
+       },
+       "harness": {
+        "type": "string"
+       },
+       "k8s": {
+        "type": "string"
+       },
+       "llm-d": {
+        "type": "string"
+       },
+       "sglang": {
+        "type": "string"
+       },
+       "vllm": {
+        "type": "string"
+       }
+      }
+     },
+     "id": {
+      "type": "string"
+     },
+     "layer": {
+      "type": "string"
+     },
+     "note": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "risk": {
+      "type": "string"
+     },
+     "saturated": {
+      "type": "boolean"
+     },
+     "title": {
+      "type": "string"
+     },
+     "verify": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "effect",
+     "effort",
+     "exclusive",
+     "gain",
+     "how",
+     "id",
+     "layer",
+     "note",
+     "risk",
+     "saturated",
+     "title",
+     "verify"
+    ]
+   }
+  },
+  "maxCostIncrease": {
+   "type": "null"
+  },
+  "mode": {
+   "type": "string"
+  },
+  "model": {
+   "type": [
+    "null",
+    "string"
+   ]
+  },
+  "notApplicable": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "layer": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "layer",
+     "why"
+    ]
+   }
+  },
+  "targets": {
+   "type": [
+    "null",
+    "object"
+   ],
+   "properties": {
+    "tpot": {
+     "type": "number"
+    },
+    "ttft": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "tpot",
+    "ttft"
+   ]
+  }
+ },
+ "required": [
+  "assumptions",
+  "baseline",
+  "bundles",
+  "fleet",
+  "goal",
+  "goalLabel",
+  "gpu",
+  "kind",
+  "latencyModel",
+  "levers",
+  "maxCostIncrease",
+  "mode",
+  "model",
+  "notApplicable",
+  "targets"
+ ]
+}

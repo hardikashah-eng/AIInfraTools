@@ -7,6 +7,7 @@ import * as Replay from '../../src/shadow-replay.mjs';
 import * as SProm from '../../src/shadow-prom.mjs';
 import * as Gate from '../../src/shadow-gate.mjs';
 import * as Canary from '../../src/shadow-canary.mjs';
+import * as Quality from '../../src/shadow-quality.mjs';
 import { J, OUT, say, read, time, fmt, pctS } from './common.mjs';
 
 // ---------- shadow upgrades ----------
@@ -24,6 +25,7 @@ export function shadowText(r) {
   if (r.metrics.tokPerGpuS) L.push(`  tok/s per GPU ${r.metrics.tokPerGpuS.baseline.toFixed(0)} → ${r.metrics.tokPerGpuS.candidate.toFixed(0)} (${pctS(r.metrics.tokPerGpuS.effect)}; ${r.metrics.tokPerGpuS.note})`);
   if (r.metrics.costPerMTok) L.push(`  $ per M output tokens ${r.metrics.costPerMTok.baseline.toFixed(2)} → ${r.metrics.costPerMTok.candidate.toFixed(2)} (${pctS(r.metrics.costPerMTok.effect)})   ${r.metrics.costPerMTok.verdict}`);
   if (r.answers) L.push(`  answers  ${r.answers.identical}/${r.answers.prompts} identical under greedy decoding; log-prob drift ${r.answers.meanAbsLogprobDiff != null ? r.answers.meanAbsLogprobDiff.toFixed(3) : '–'}   ${r.answers.verdict}`);
+  if (r.quality) L.push(`  quality  ${r.quality.candidate.passed}/${r.quality.n} tasks vs ${r.quality.baseline.passed}/${r.quality.n} (${pctS(r.quality.diff).replace('%', ' pts')}; ${r.quality.lost} lost, ${r.quality.gained} gained)`.padEnd(52) + ` ${r.quality.verdict}`);
   if (r.prediction) L.push('', `  prediction ${r.prediction.holds ? 'holds' : 'is off: recalibrate'}: ` + r.prediction.rows.map(x => `${x.metric} predicted ${pctS(x.predicted)}, measured ${pctS(x.measured)}`).join('; '));
   if (r.infra) L.push('', '  infra: ' + Object.entries(r.infra).map(([k, v]) => v.effect != null ? `${k} ${pctS(v.effect)}` : `${k} ${v.baseline} → ${v.candidate}`).join(', '));
   return L.join('\n');
@@ -95,13 +97,23 @@ export async function shadowCmd(store, cmd, rest, o) {
     if (J) { OUT.answers = res; return; }
     return say(res.dryRun ? `dry run: ${res.note}. Add --live to send them.` : `${res.identical}/${res.prompts} identical; first divergence at token ${res.meanFirstDivergence ?? '–'} on average; log-prob drift ${res.meanAbsLogprobDiff != null ? res.meanAbsLogprobDiff.toFixed(4) : '–'}${opt('out') ? ` → ${opt('out')}` : ''}`);
   }
+  if (cmd === 'quality') {
+    if (!opt('tasks') || !opt('baseline') || !opt('candidate')) throw new Error('--tasks FILE.jsonl --baseline URL --candidate URL [--max-drop 2] [--live]');
+    const tasks = Quality.loadTasks(read(opt('tasks')));
+    const maxDrop = num('max-drop') != null ? num('max-drop') / 100 : Quality.DEFAULTS.maxDrop;
+    const res = await Quality.runQuality(tasks, [arm('baseline', opt('baseline')), arm('candidate', opt('candidate'))], { live: !!o.live, model: opt('model'), maxTokens: num('max-tokens'), completions: !!o.completions,
+      concurrency: num('concurrency') || Quality.DEFAULTS.concurrency, maxDrop, minTasks: num('min-tasks') ?? Quality.DEFAULTS.minTasks });
+    if (!res.dryRun) { const f = opt('out') || path.join(dir, 'quality.json'); fs.writeFileSync(f, JSON.stringify(res, null, 1) + '\n'); res.file = f; }
+    if (J) { OUT.quality = res; return; }
+    return say(Quality.qualityText(res) + (res.file ? `\nwrote ${res.file}; fleetops shadow compare … --quality ${res.file}` : ''));
+  }
   if (cmd === 'compare') {
     let base, cand;
     if (opt('results')) { const rs = readJsonl(opt('results')); base = rs.filter(r => r.variant === 'baseline'); cand = rs.filter(r => r.variant === 'candidate'); }
     else { if (!opt('baseline') || !opt('candidate')) throw new Error('--results FILE, or --baseline SEL --candidate SEL'); base = requests(opt('baseline')); cand = requests(opt('candidate')); }
     if (!base.length || !cand.length) throw new Error(`no requests: ${base.length} baseline, ${cand.length} candidate`);
     const plan = json('plan'), re = k => (opt(k) ? new RegExp(opt(k)) : null);
-    const r = Shadow.compare(base, cand, { gates: json('gates'), predicted: plan && plan.predicted, answers: json('answers'),
+    const r = Shadow.compare(base, cand, { gates: json('gates'), predicted: plan && plan.predicted, answers: json('answers'), quality: json('quality'),
       baseline: { gpus: num('baseline-gpus'), rate: num('baseline-rate') }, candidate: { gpus: num('candidate-gpus'), rate: num('candidate-rate') },
       infra: opt('baseline-nodes') ? Shadow.infraSignals(store, { baselineNodes: re('baseline-nodes'), candidateNodes: re('candidate-nodes'), from, to }) : null });
     fs.appendFileSync(path.join(dir, 'verdicts.jsonl'), JSON.stringify({ t: Math.floor(Date.now() / 1000), baseline: opt('baseline') || opt('results'), candidate: opt('candidate') || opt('results'), decision: r.decision, why: r.why, metrics: r.metrics, ...(r.prediction ? { prediction: r.prediction } : {}) }) + '\n');
@@ -200,5 +212,5 @@ export async function shadowCmd(store, cmd, rest, o) {
     }
     throw new Error('fleetops shadow canary start | advance | approve | status');
   }
-  throw new Error('fleetops shadow demo | plan | replay | answers | compare | baseline save|list | watch | prom | serve | canary');
+  throw new Error('fleetops shadow demo | plan | replay | answers | quality | compare | baseline save|list | watch | prom | serve | canary');
 }
