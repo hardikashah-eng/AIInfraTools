@@ -36,8 +36,8 @@ tokens:
 
 grafana:
   enabled: true
-  image: grafana/grafana:11.3.0
-  plugins: yesoreyeram-infinity-datasource   # downloaded at start; air-gapped: bake it into a mirrored image, set ""
+  image: grafana/grafana:11.6.16
+  plugins: yesoreyeram-infinity-datasource 4.1.9   # pinned with the image (Infinity 4.x needs Grafana >= 11.6.11); downloaded at start; air-gapped: bake it into a mirrored image, set ""
   resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
 
 web:
