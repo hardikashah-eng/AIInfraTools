@@ -197,8 +197,22 @@ git clone https://github.com/hardikashah-eng/AIInfraTools && cd AIInfraTools
 deploy/cloud/up.sh vm
 ```
 
-This needs Docker, and prints fleetops' and Grafana's URLs (`http://localhost:3000` for Grafana) with the admin
-password. On a GPU server running dcgm-exporter on port 9400, fleetops takes the next free port and says which.
+This needs Docker. It prints the URLs for:
+- fleetops;
+- Grafana (`http://localhost:3000`), with the admin password;
+- the pages (`http://localhost:8080/sizer/` and `/fleetscope/`).
+
+On a GPU server running dcgm-exporter on port 9400, fleetops takes the next free port and says which. It also starts
+a collector that sends this machine's GPU metrics to fleetops. If no GPU exporter is running, it prints the command
+that starts NVIDIA's.
+
+To confirm everything works and data is flowing, run:
+
+```bash
+deploy/cloud/check.sh vm
+```
+
+It prints one PASS, FAIL or WARN line per check.
 
 To try the Kubernetes path locally, you need `kubectl` and `helm`. Create a cluster with `kind create cluster` (or
 k3d, or turn on Docker Desktop's Kubernetes), then run `deploy/cloud/up.sh k8s`. This is how CI tests the chart.

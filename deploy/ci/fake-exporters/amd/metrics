@@ -1,0 +1,6 @@
+# TYPE gpu_gfx_activity gauge
+gpu_gfx_activity{gpu_id="0",card_model="AMD Instinct MI300X",hostname="ci-vm"} 73
+# TYPE gpu_used_vram gauge
+gpu_used_vram{gpu_id="0",card_model="AMD Instinct MI300X",hostname="ci-vm"} 120000
+# TYPE gpu_junction_temperature gauge
+gpu_junction_temperature{gpu_id="0",card_model="AMD Instinct MI300X",hostname="ci-vm"} 62

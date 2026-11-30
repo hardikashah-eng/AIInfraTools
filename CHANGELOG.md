@@ -5,9 +5,27 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **`up.sh vm` on one GPU server works end to end:**
+  - **Grafana:** Infinity is pinned at 4.1.8. The 4.1.9 pin that #103 merged isn't in Grafana's plugin catalog:
+    Grafana restarted in a loop, and CI's Kubernetes install failed on it. The install now fails when Grafana or the
+    pages don't come up, rather than reporting success.
+  - **Pages:** the VM install now serves them on `:8080` (`/sizer/`, `/fleetscope/`). The docs said it did; it
+    didn't.
+  - **Collector:** the hub starts its own collector for the machine's GPUs, and says how to start dcgm-exporter when
+    none answers.
+  - **Ports:** running `up.sh vm` again keeps the hub's port, rather than refusing it as in use.
+- **`deploy/cloud/check.sh vm`:** one command that says whether the install works. It checks:
+  - every service is up;
+  - Grafana's plugins support the running Grafana, its data source is healthy, and its dashboard is there;
+  - the pages load;
+  - the collector has no errors;
+  - GPU data from the machine reached fleetops in the last 5 minutes.
+
+  A new CI job installs with `up.sh vm` on every deploy change, with stand-in NVIDIA and AMD exporters, and runs it.
+  The Kubernetes job now checks Grafana's plugins and data source too: `/api/health` alone missed both plugin bugs.
 - **Grafana dashboards failed to load** (`404 Not Found, loading react/jsx-runtime` from the Infinity data source):
   Grafana was pinned at 11.3.0 but the Infinity plugin wasn't, so a fresh install pulled Infinity 4.x, which needs
-  Grafana 11.6.11 or later. Grafana is now 11.6.16 and Infinity is pinned at 4.1.9, in Docker Compose and in the chart.
+  Grafana 11.6.11 or later. Grafana is now 11.6.16 and Infinity is pinned at 4.1.8 (the newest in Grafana's plugin catalog), in Docker Compose and in the chart.
   A test keeps the two pinned to versions that work together. Found on a Lambda A100 VM.
 
 - **`up.sh vm --hub` (the collector on a GPU server):** Prometheus couldn't read its config
