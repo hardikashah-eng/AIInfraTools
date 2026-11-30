@@ -6,6 +6,7 @@ on:
     paths:
       - 'action.yml'
       - 'scripts/shell-words.mjs'
+      - 'scripts/pr-comment.mjs'
       - 'bin/aiinfra.mjs'
       - 'harness-ledger/**'
       - 'fleetops/src/shadow-quality.mjs'

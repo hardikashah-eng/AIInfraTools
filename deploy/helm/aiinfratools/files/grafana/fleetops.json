@@ -261,6 +261,77 @@
      ]
     }
    ]
+  },
+  {
+   "id": 6,
+   "type": "table",
+   "title": "Optimization suggestions",
+   "description": "Open suggestions from aiinfra suggest --store: the change, what it moves, its risk and the dry-run command. Accept, dismiss or snooze with aiinfra suggest accept|dismiss|snooze ID.",
+   "gridPos": {
+    "x": 0,
+    "y": 24,
+    "w": 24,
+    "h": 9
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "yesoreyeram-infinity-datasource",
+      "uid": "fleetops"
+     },
+     "refId": "A",
+     "type": "json",
+     "source": "url",
+     "parser": "backend",
+     "format": "table",
+     "url": "/api/suggestions?status=open",
+     "url_options": {
+      "method": "GET"
+     },
+     "columns": [
+      {
+       "selector": "layer",
+       "text": "layer",
+       "type": "string"
+      },
+      {
+       "selector": "title",
+       "text": "change",
+       "type": "string"
+      },
+      {
+       "selector": "goal",
+       "text": "goal",
+       "type": "string"
+      },
+      {
+       "selector": "effectPct",
+       "text": "effect",
+       "type": "string"
+      },
+      {
+       "selector": "risk",
+       "text": "risk",
+       "type": "string"
+      },
+      {
+       "selector": "confidence",
+       "text": "from",
+       "type": "string"
+      },
+      {
+       "selector": "command",
+       "text": "dry run",
+       "type": "string"
+      },
+      {
+       "selector": "id",
+       "text": "id",
+       "type": "string"
+      }
+     ]
+    }
+   ]
   }
  ]
 }

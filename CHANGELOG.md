@@ -5,6 +5,48 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### Suggestions where people already look
+
+Suggestions are now raised once each, in the tools people already use, and what people decide about them is
+remembered. Two public data formats are new inputs. New `--json` output: `harness-ledger.suggest`. No existing output
+changed.
+
+- **`aiinfra suggest`** turns the optimizer's and the doctor's findings into suggestions.
+  - Each suggestion carries its effect, its risk, whether the effect is counted from the traces or modelled, the
+    sessions most affected, and the dry-run command.
+  - A suggestion is raised once, and again only when its effect grows by half.
+  - `accept`, `dismiss`, `snooze` and `reopen` record what people decided. `--watch` re-runs on a rolling window.
+  - Sinks: a fleetops store, Slack and Lark/Feishu webhooks, and Langfuse comments on the affected sessions. Slack,
+    Lark and Langfuse send only with `--live`.
+- **Claude Code:** `aiinfra claude-code-hook` works as SessionEnd, SessionStart and Stop hooks. It shows the last
+  session's cache misses and tool-output waste, and warns once per problem as it happens. A status line shows the
+  live cache hit rate and avoidable spend. Both are local, keep counts only, and never block a session.
+- **Prompt lint:** `aiinfra prompt-lint` (`harness-ledger lint`) catches prompt templates and request bodies that will
+  miss the prefix cache:
+  - a per-call variable before static text;
+  - a literal timestamp or id in the prefix;
+  - a missing Anthropic cache breakpoint.
+
+  The GitHub Action gets `comment: true`: one pull request comment per step, updated in place.
+- **LiteLLM gateway:** a proxy callback that reports, live, each request that breaks its session's prompt prefix and
+  why. It uses the same causes as the doctor, and a test checks that both name the same breaks. It writes Prometheus
+  counters and one log line per template and cause. It never changes or blocks a request.
+- **Grafana:** a `suggestion` record kind, `/api/suggestions` on `fleetops serve`, and an **Optimization suggestions**
+  panel on the fleetops dashboard.
+- **Inference Sizer and FleetScope pages:**
+  - The Sizer shows "What would change this": the same request re-planned with one change at a time (FP8/FP4 weights,
+    FP8 KV, speculative decoding, prefix caching, a shorter context), with GPUs and $/month.
+  - FleetScope shows "What to try": one-click what-ifs from the first bottleneck that its Ask box runs.
+- **Inputs:**
+  - Agent trajectories with full message lists (SWE-agent, OpenHands datasets). Their request bodies feed the doctor.
+  - Mooncake-format serving traces: hit rate by cache size, and random against prefix-aware routing.
+  - `harness-ledger mooncake --requests` writes your own traffic as a Mooncake trace with no text, for AIPerf.
+- **MCP:** `list_suggestions` (read-only). The server now has 23 tools.
+- **Workload profile:** "fresh tokens per output token" now counts cache writes as prefilled, so some classes'
+  prefill/decode bound changes on data with large cache writes.
+
+### Holistic optimization
+
 Ask for a metric and get every change across the stack that moves it. You can dry-run any combination of them, gate it
 in CI, and check that answers didn't get worse. New `--json` output: `harness-ledger.advise` and `harness-ledger.assess`.
 No existing output changed.

@@ -143,6 +143,31 @@ harness-ledger advise traces/ --goal ttft [--model deepseek-v3 --gpu H200 --gpus
 
 See [docs/OPTIMIZE.md](../docs/OPTIMIZE.md).
 
+## Suggestions, prompt lint, and where they show up
+
+```
+harness-ledger suggest traces/ [--watch 3600 --since 24h] [--store DIR] [--slack URL|--lark URL] [--langfuse] [--live]
+harness-ledger suggest list | accept ID | dismiss ID | snooze ID --for 2w | reopen ID
+harness-ledger lint prompts/ [--md] [--fail]                      # a per-call value before static text, in a template
+harness-ledger mooncake trace.jsonl --sim-replicas 8              # prefix reuse by cache size; random vs prefix routing
+harness-ledger mooncake --requests gateway.jsonl --out trace.jsonl   # your traffic as a Mooncake trace, no text
+```
+
+`suggest` raises each change once, again only if it grows by half, and remembers what people decided. It also feeds:
+
+- the Claude Code hook and status line (`integrations/claude-code/`);
+- the LiteLLM prefix linter (`integrations/litellm/`);
+- the Grafana panel, through a fleetops store;
+- Slack and Lark/Feishu cards;
+- comments on Langfuse sessions.
+
+Two more input formats are detected:
+
+- **`trajectory`:** agent runs with full message lists, such as SWE-agent or OpenHands datasets exported to JSON lines.
+- **`mooncake`:** serving traces with chained block hashes.
+
+See [docs/SUGGEST.md](../docs/SUGGEST.md).
+
 ## On real data
 
 - **Real coding-agent use** ([VALIDATION-TRACELAB.md](docs/VALIDATION-TRACELAB.md)). On TraceLab (8,058 Claude Code

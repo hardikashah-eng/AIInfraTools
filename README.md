@@ -118,6 +118,20 @@ All skills need Node.js 22+ and nothing else.
 also a GitHub Action. `aiinfra quality` replays real tasks on both endpoints and blocks a drop in success rate. See
 [docs/OPTIMIZE.md](docs/OPTIMIZE.md).
 
+`aiinfra suggest` raises those changes where people already look, once each, and remembers what was accepted,
+dismissed or snoozed. The places are:
+
+- Claude Code, through a hook and a status line;
+- pull requests, with a prompt lint and one comment kept up to date;
+- the LiteLLM gateway, live, per request;
+- a Grafana panel;
+- Slack and Lark/Feishu cards;
+- comments on Langfuse sessions;
+- beside the answer in the Inference Sizer and FleetScope pages.
+
+It reads your own logs, public agent trajectories (SWE-agent, OpenHands) and Mooncake serving traces. See
+[docs/SUGGEST.md](docs/SUGGEST.md).
+
 ## Workload Intelligence
 
 FleetOps now includes a [workload profiler](fleetops/docs/WORKLOADS.md) with six synthetic application profiles (coding agents, chat, report generation, RAG search, deep research and autocomplete). It can inspect existing request logs or FleetOps request records, report workload fingerprints and export privacy-conscious session replay CSVs compatible with FleetScope.

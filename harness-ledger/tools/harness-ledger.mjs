@@ -6,7 +6,8 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { importText, detect, IMPORTERS, tracelabCall } from '../src/importers.mjs';
+import { importText, importAll, detect, IMPORTERS, tracelabCall } from '../src/importers.mjs';
+import { rows as mooncakeRows, reuseCurve, routing, toMooncake } from '../src/mooncake.mjs';
 import { dedupe } from '../src/record.mjs';
 import { ledger, text, loadOutcomes } from '../src/ledger.mjs';
 import { DEFAULT_PRICES } from '../src/prices.mjs';
@@ -20,6 +21,8 @@ import { doctor, doctorText, parseRequests } from '../src/doctor.mjs';
 import { prefixCacheFromProm } from '../src/engine-metrics.mjs';
 import { advise, adviseText, GOALS } from '../src/advise.mjs';
 import { assess, assessText, assessMarkdown, adviseMarkdown } from '../src/assess.mjs';
+import * as Sg from '../src/suggest.mjs';
+import { lintFile, lintReport, lintText, lintMarkdown, EXT as LINT_EXT } from '../src/lint.mjs';
 import { mixedWorkload, demoRequests, demoEngineMetrics, DEMO_CLASS_MAP } from '../src/workload-demo.mjs';
 
 const HELP = `harness-ledger: where agent harnesses waste model resources (tokens, dollars, GPU time), across harnesses.
@@ -39,6 +42,14 @@ const HELP = `harness-ledger: where agent harnesses waste model resources (token
   harness-ledger advise PATH… --goal ttft|tpot|e2e|cost|gpus|throughput [--apply IDS] [--fail-if COND]
                                                                      every change across the stack that moves the goal, the
                                                                      best combinations, and a dry run of the ones you pick
+  harness-ledger suggest PATH… [--watch S] [--store DIR] [--slack URL] [--lark URL] [--langfuse] [--live]
+                                                                     the changes worth making, raised once and remembered;
+                                                                     suggest list | accept | dismiss | snooze ID [--for 7d]
+  harness-ledger lint PATH… [--md|--json] [--fail]                    prompt templates and request bodies that will miss the prefix
+                                                                     cache (a per-call value before static text); --fail exits 3
+  harness-ledger mooncake TRACE… [--sim-replicas N --cache-tokens T]  a Mooncake trace's prefix reuse by cache size, and random
+                                                                     vs prefix-aware routing across replicas
+  harness-ledger mooncake --requests FILE --out trace.jsonl          request bodies → a Mooncake trace (no text; for AIPerf)
   harness-ledger demo [--html FILE] [--json]                         three harnesses and a vLLM fleet, synthetic
   harness-ledger formats                                             what it reads
 
@@ -48,6 +59,11 @@ Inputs (detected from the file; --format to force):
   otel          OpenTelemetry GenAI or OpenInference spans: OTLP JSON or one span per line (any instrumented harness)
   langfuse      Langfuse observation exports (JSON or JSON lines)
   tracelab      the TraceLab coding-agent trace (syfi_coding_trace.jsonl.gz: Claude Code and Codex, streamed)
+  trajectory    agent trajectories with full message lists (SWE-agent, OpenHands; datasets exported to JSON lines):
+                one call per assistant message, tokens estimated, ideal prefix-cache accounting, synthetic timing
+                (--step-gap S); their request bodies feed the prefix-cache doctor automatically
+  mooncake      Mooncake-format serving traces (timestamp, input_length, output_length, hash_ids): cache hits from a
+                cache of --cache-tokens (unbounded by default); --sim-replicas N simulates the engine's hit rate
   calls.jsonl   llm_call records written by "import"
 
 Report options:
@@ -94,6 +110,19 @@ Assess, profile, doctor and advise options (with the report options above):
   --apply IDS           dry run of these changes (comma-separated ids from the menu); --out FILE writes the change set
   --fail-if COND        with --apply: exit 3 when the dry run moves a metric past a bound ("ttft>+5%,cost>+0%,gpus>16")
   --md                  Markdown (for a CI job summary or a PR comment)
+
+Suggest options (with the assess options above):
+  --state FILE          what was raised, accepted, dismissed or snoozed (default ~/.aiinfra/suggestions.json, or $AIINFRA_STATE);
+                        --no-state lists every current suggestion without reading or writing it
+  --min-gain 0.05       raise a change that moves a goal by at least this share; one raised before comes back when it grows by half
+  --watch S             re-read the inputs and re-run every S seconds (with --since 24h for a rolling window)
+  --all                 print every open suggestion, not only the new ones
+  --jsonl FILE          append the new ones to a file      --store DIR   write them to a fleetops store (Grafana's suggestions panel)
+  --slack URL | --lark URL   a Slack incoming webhook or a Lark/Feishu custom bot (or --slack with $SLACK_WEBHOOK_URL, --lark with
+                        $LARK_WEBHOOK_URL); --link URL adds a button to it (your Grafana dashboard)
+  --langfuse            a comment on the Langfuse sessions each suggestion is about ($LANGFUSE_HOST, $LANGFUSE_PUBLIC_KEY,
+                        $LANGFUSE_SECRET_KEY; --langfuse-project ID)
+  --live                actually send to Slack, Lark and Langfuse (without it they are dry runs that say what they would send)
 `;
 
 function args(argv) {
@@ -130,17 +159,21 @@ function head(f, n = 65536) {
   try { return zlib.gunzipSync(b.subarray(0, k), { finishFlush: zlib.constants.Z_SYNC_FLUSH }).toString('utf8'); } catch { return ''; }
 }
 async function load(paths, o) {
-  const files = paths.flatMap(p => walk(p)), calls = [], skipped = [];
+  const files = paths.flatMap(p => walk(p)), calls = [], skipped = [], requests = [], mooncake = [];
   for (const f of files) {
     if ((o.format || detect(head(f), f)) === 'tracelab') { await streamLines(f, x => { const c = x && x.input_tokens_total != null && tracelabCall(x); if (c) calls.push(c); }); continue; }
     const txt = read(f);
     if (/^\s*\{"kind":"llm_call"/.test(txt)) { for (const l of txt.split(/\r?\n/)) if (l.trim()) calls.push(JSON.parse(l)); continue; }
     const kind = o.format || detect(txt, f);
     if (!kind) { skipped.push(f); continue; }
-    try { calls.push(...importText(txt, { kind, file: f, harness: o.harness })); } catch (e) { skipped.push(`${f} (${e.message})`); }
+    try {
+      const r = importAll(txt, { kind, file: f, harness: o.harness, model: o.model || undefined, cacheTokens: o['cache-tokens'] ? Number(o['cache-tokens']) : undefined, stepGapS: o['step-gap'] ? Number(o['step-gap']) : undefined });
+      calls.push(...r.calls); requests.push(...r.requests);
+      if (kind === 'mooncake') mooncake.push(...mooncakeRows(txt));
+    } catch (e) { skipped.push(`${f} (${e.message})`); }
   }
   const from = since(o.since);
-  return { calls: dedupe(calls).filter(c => c.t == null || c.t >= from), files: files.length, skipped };
+  return { calls: dedupe(calls).filter(c => c.t == null || c.t >= from), files: files.length, skipped, requests, mooncake };
 }
 
 function report(calls, o, extra = {}) {
@@ -171,9 +204,24 @@ async function engineMetrics(src) {
 }
 const list = v => (v && v !== true ? String(v).split(',').map(x => x.trim()).filter(Boolean) : undefined);
 async function optimizeCmd(cmd, paths, o) {
+  const P = await prepare(cmd, paths, o); if (typeof P === 'number') return P;
+  const { r, opts, classMap, cacheTtlS, requests, server, model, gpu } = P;
+  return optimizeOut(cmd, o, { r, opts, classMap, cacheTtlS, requests, server, model, gpu });
+}
+async function prepare(cmd, paths, o) {
   let calls, requests = null, server = null, classMap = classMapOf(o);
   if (o.demo) { calls = mixedWorkload(); requests = parseRequests(demoRequests().map(x => JSON.stringify(x)).join('\n')); server = o['self-host'] || o.model || o.gpu ? prefixCacheFromProm(demoEngineMetrics()) : null; classMap = classMap || DEMO_CLASS_MAP; }
-  else { if (!paths.length) { process.stderr.write(`harness-ledger ${cmd}: give files or folders (or --demo)\n`); return 2; } ({ calls } = await load(paths, o)); }
+  else {
+    if (!paths.length) { process.stderr.write(`harness-ledger ${cmd}: give files or folders (or --demo)\n`); return 2; }
+    const L = await load(paths, o); calls = L.calls;
+    if (L.requests.length) requests = parseRequests(L.requests.map(x => JSON.stringify(x)).join('\n'));
+    // a Mooncake trace with --replicas: what those replicas get under random routing is the "engine" hit rate, and
+    // the traces' own reuse (unbounded cache) is what prefix routing could reach
+    if (L.mooncake.length && o['sim-replicas']) {
+      const R = routing(L.mooncake, { replicas: Number(o['sim-replicas']), cacheTokensPerReplica: o['cache-tokens'] ? Number(o['cache-tokens']) : 4e6 });
+      server = { engine: `simulated: ${R.replicas} replicas, random routing`, hitRate: R.random, prefixRouting: R.prefix };
+    }
+  }
   if (!calls.length) { process.stderr.write('harness-ledger: no model calls found in the input\n'); return 1; }
   if (o.requests) requests = parseRequests(read(o.requests));
   if (o['engine-metrics']) server = await engineMetrics(o['engine-metrics']);
@@ -186,6 +234,9 @@ async function optimizeCmd(cmd, paths, o) {
     altGpus: list(o['alt-gpus']), altModels: list(o['alt-models']), specAccept: n('spec-accept'), specTokens: n('spec-tokens'), batchDiscount: n('batch-discount'), maxCostIncrease: n('max-cost-increase'),
     days: n('days'), calibration: o.calibration ? readJson(o.calibration) : undefined, toolKeep: n('tool-keep'), bigResult: n('big-result') };
   for (const k of Object.keys(opts)) if (opts[k] === undefined) delete opts[k];
+  return { r, opts, classMap, cacheTtlS, requests, server, model, gpu };
+}
+function optimizeOut(cmd, o, { r, opts, classMap, cacheTtlS, requests, server, model, gpu }) {
   const out = (j, txt, md) => process.stdout.write(o.json ? JSON.stringify(j, null, 1) + '\n' : o.md && md ? md : txt);
   if (cmd === 'profile') { const P = profile(r.calls, { classMap, cacheTtlS }); out(P, profileText(P)); return 0; }
   if (cmd === 'doctor') {
@@ -209,6 +260,52 @@ async function optimizeCmd(cmd, paths, o) {
   if (o.out && R.dryRun) fs.writeFileSync(o.out, JSON.stringify({ kind: 'harness-ledger.changes', goal, applied: R.dryRun.applied, before: R.dryRun.before, after: R.dryRun.after, changes: R.dryRun.changes, next: R.dryRun.next, gate: R.gate || null }, null, 1) + '\n');
   out(R, adviseText(R), adviseMarkdown(R));
   return R.gate && !R.gate.pass ? 3 : 0;
+}
+
+// suggest: assess, keep what is worth raising, raise it once, remember the answer
+async function suggestCmd(paths, o) {
+  const stateFile = o.state && o.state !== true ? String(o.state) : Sg.defaultStatePath(), sub = paths[0];
+  if (['list', 'accept', 'dismiss', 'snooze', 'reopen'].includes(sub)) {
+    const st = Sg.loadState(stateFile);
+    if (sub === 'list') {
+      const items = Object.entries(st.items).map(([id, it]) => ({ id, ...it }));
+      if (o.json) { process.stdout.write(JSON.stringify({ kind: 'harness-ledger.suggestions', state: stateFile, items }, null, 1) + '\n'); return 0; }
+      process.stdout.write(items.length ? items.map(it => `${it.id}  ${it.status.padEnd(9)} ${it.title || it.change}${it.until ? `  (until ${new Date(it.until * 1000).toISOString().slice(0, 10)})` : ''}`).join('\n') + '\n' : `no suggestions in ${stateFile}\n`);
+      return 0;
+    }
+    if (!paths[1]) { process.stderr.write(`harness-ledger suggest ${sub} ID [--by NAME] [--for 7d] [--note TEXT]\n`); return 2; }
+    const status = { accept: 'accepted', dismiss: 'dismissed', snooze: 'snoozed', reopen: 'open' }[sub];
+    const id = Sg.setStatus(st, paths[1], status, { by: o.by && o.by !== true ? String(o.by) : null, untilS: sub === 'snooze' ? Sg.duration(o.for) : null, note: o.note && o.note !== true ? String(o.note) : null });
+    Sg.saveState(stateFile, st); process.stdout.write(`${id}: ${status}\n`); return 0;
+  }
+  const watch = o.watch && o.watch !== true ? Number(o.watch) : 0, maxCycles = o['max-cycles'] ? Number(o['max-cycles']) : Infinity;
+  let code = 0;
+  for (let cycle = 1; ; cycle++) {
+    const P = await prepare('suggest', paths, o); if (typeof P === 'number') return P;
+    const goals = list(o.goals) || (P.model || P.gpu ? ['ttft', 'tpot', 'cost'] : ['ttft', 'cost']);
+    const A = assess(P.r, { ...P.opts, goals });
+    const sug = Sg.suggestions(P.r, A, { scope: o.scope && o.scope !== true ? String(o.scope) : 'all', minGain: o['min-gain'] ? Number(o['min-gain']) : undefined, inputs: o.demo ? '--demo' : paths.join(' '), requests: o.demo ? false : o.requests || null });
+    const noState = !!o['no-state'], st = noState ? { version: 1, items: {}, feedback: [] } : Sg.loadState(stateFile), T = Sg.triage(sug, st);
+    const sent = [];
+    if (o.jsonl) { fs.appendFileSync(String(o.jsonl), T.fresh.map(x => JSON.stringify({ t: Math.floor(Date.now() / 1000), ...x })).join('\n') + (T.fresh.length ? '\n' : '')); }
+    if (o.store) { const { DataStore } = await import('../../fleetops/src/store.mjs'); const recs = Sg.storeRecords(T); const w = new DataStore(String(o.store)).append('suggestion', recs, { source: 'aiinfra-suggest' }); sent.push(`${w.written ?? recs.length} records → fleetops store ${o.store}`); }
+    const link = o.link && o.link !== true ? String(o.link) : null, live = !!o.live;
+    for (const kind of ['slack', 'lark']) {
+      const url = o[kind] && o[kind] !== true ? String(o[kind]) : o[kind] === true ? process.env[kind === 'slack' ? 'SLACK_WEBHOOK_URL' : 'LARK_WEBHOOK_URL'] : null;
+      if (o[kind] && !url) { process.stderr.write(`--${kind}: give the webhook URL, or set ${kind === 'slack' ? 'SLACK_WEBHOOK_URL' : 'LARK_WEBHOOK_URL'}\n`); return 2; }
+      if (url) { const res = await Sg.sendWebhook(kind, url, T.fresh, { live, link }); sent.push(res.dryRun ? `dry run: would send ${res.would} (add --live)` : `${res.sent} sent to ${kind}${res.error ? ` (failed: ${res.error})` : ''}`); if (res.error) code = 1; }
+    }
+    if (o.langfuse) {
+      const res = await Sg.sendLangfuse(T.fresh, { host: process.env.LANGFUSE_HOST || process.env.LANGFUSE_BASE_URL, publicKey: process.env.LANGFUSE_PUBLIC_KEY, secretKey: process.env.LANGFUSE_SECRET_KEY, projectId: o['langfuse-project'] && o['langfuse-project'] !== true ? String(o['langfuse-project']) : null, live });
+      sent.push(res.dryRun ? `dry run: would post ${res.would} (add --live)` : `${res.sent} Langfuse comments${res.errors && res.errors.length ? `; failed: ${res.errors.slice(0, 3).join(', ')}` : ''}${res.error ? `; ${res.error}` : ''}`);
+      if (res.error || (res.errors && res.errors.length)) code = 1;
+    }
+    if (!noState) Sg.saveState(stateFile, st);
+    if (o.json) process.stdout.write(JSON.stringify({ kind: 'harness-ledger.suggest', cycle, state: noState ? null : stateFile, fresh: T.fresh, open: T.open, silenced: T.silenced.map(x => ({ id: x.id, change: x.change, status: x.status })), sinks: sent }, null, 1) + '\n');
+    else process.stdout.write((watch ? `--- ${new Date().toISOString()}\n` : '') + Sg.suggestText(T, { all: !!o.all }) + (sent.length ? sent.map(x => `  ${x}`).join('\n') + '\n' : ''));
+    if (!watch || cycle >= maxCycles) return code;
+    await new Promise(res => setTimeout(res, watch * 1000));
+  }
 }
 
 export async function main(argv) {
@@ -249,6 +346,33 @@ export async function main(argv) {
     return 0;
   }
   if (['assess', 'profile', 'doctor', 'advise'].includes(cmd)) return optimizeCmd(cmd, paths, o);
+  if (cmd === 'suggest') return suggestCmd(paths, o);
+  if (cmd === 'lint') {
+    if (!paths.length) { process.stderr.write('harness-ledger lint PATH… [--static-after 1024] [--md|--json] [--fail]\n'); return 2; }
+    const files = []; const walkAll = p => { const st = fs.statSync(p); if (st.isDirectory()) { for (const e of fs.readdirSync(p)) if (!e.startsWith('.') && e !== 'node_modules') walkAll(path.join(p, e)); } else if (LINT_EXT.test(p) || paths.includes(p)) files.push(p); };
+    for (const p of paths) walkAll(p);
+    const R = lintReport(files.flatMap(f => lintFile(f, read(f), { staticAfter: o['static-after'] ? Number(o['static-after']) : undefined })));
+    process.stdout.write(o.json ? JSON.stringify(R, null, 1) + '\n' : o.md ? lintMarkdown(R) : lintText(R));
+    return o.fail && R.issues ? 3 : 0;
+  }
+  if (cmd === 'mooncake') {
+    if (o.requests) {
+      const rows = toMooncake(parseRequests(read(o.requests)), { block: o['block-size'] ? Number(o['block-size']) : undefined, salt: o.salt && o.salt !== true ? String(o.salt) : undefined });
+      const body = rows.map(r => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : '');
+      if (o.out) { fs.writeFileSync(o.out, body); process.stderr.write(`${rows.length} requests → ${o.out} (Mooncake format, no text)\n`); } else process.stdout.write(body);
+      return 0;
+    }
+    if (!paths.length) { process.stderr.write('harness-ledger mooncake TRACE.jsonl [--sim-replicas 8 --cache-tokens 4000000] | --requests FILE --out trace.jsonl\n'); return 2; }
+    const rs = paths.flatMap(p => walk(p)).flatMap(f => mooncakeRows(read(f)));
+    if (!rs.length) { process.stderr.write('no Mooncake rows (hash_ids, input_length) in the input\n'); return 1; }
+    const curve = reuseCurve(rs), R = o['sim-replicas'] ? routing(rs, { replicas: Number(o['sim-replicas']), cacheTokensPerReplica: o['cache-tokens'] ? Number(o['cache-tokens']) : 4e6 }) : null;
+    const res = { kind: 'harness-ledger.mooncake', requests: rs.length, inputTokens: rs.reduce((a, r) => a + r.input_length, 0), curve, routing: R };
+    if (o.json) { process.stdout.write(JSON.stringify(res, null, 1) + '\n'); return 0; }
+    const tok = v => (!Number.isFinite(v) ? 'unbounded' : v >= 1e6 ? `${v / 1e6}M` : `${v / 1e3}K`);
+    process.stdout.write(`${rs.length} requests, ${(res.inputTokens / 1e6).toFixed(1)}M input tokens\n\nprefix-cache hit rate by cache size (tokens):\n` + curve.map(c => `  ${tok(c.cacheTokens).padStart(9)}  ${(100 * c.hitRate).toFixed(1)}%`).join('\n') + '\n' +
+      (R ? `\n${R.replicas} replicas × ${tok(R.cacheTokensPerReplica)} tokens: random routing ${(100 * R.random).toFixed(1)}%, prefix-aware routing ${(100 * R.prefix).toFixed(1)}% (ceiling ${(100 * R.ceiling).toFixed(1)}%)\n` : ''));
+    return 0;
+  }
   if (cmd === 'outcomes') {
     if (!paths.length) { process.stderr.write('harness-ledger outcomes: give per_instance_details.json files, folders of them, or task JSON/CSV\n'); return 2; }
     const tasks = [];

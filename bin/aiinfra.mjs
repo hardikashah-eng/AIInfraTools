@@ -21,6 +21,8 @@ export const TOOLS = {
   'workload-profile': { file: 'fleetops/tools/workload-profile.mjs', what: 'profile and synthesize application workloads (agents, chat, RAG…)' },
   'fix-skew': { file: 'hybrid-tracing/tools/fix-skew.mjs', what: 'estimate and remove clock skew from OTLP traces' },
   'skew-corrector': { file: 'hybrid-tracing/tools/skew-corrector.mjs', what: 'run the skew-corrector service' },
+  'claude-code-hook': { file: 'harness-ledger/integrations/claude-code/aiinfra-hook.mjs', what: 'Claude Code hook: cache misses and tool-output waste shown in Claude Code (--print-settings)' },
+  'claude-code-statusline': { file: 'harness-ledger/integrations/claude-code/aiinfra-statusline.mjs', what: 'Claude Code status line: the session\'s cache hit rate and avoidable spend' },
   mcp: { file: 'mcp/server.mjs', what: 'run every tool as an MCP server over stdio (for Claude, Cursor and other MCP clients)' },
 };
 TOOLS.report = { file: 'bin/report.mjs', what: 'plan → verify → account on one page: sizer prediction, last shadow verdict, calibration, agent economics' };
@@ -29,6 +31,8 @@ TOOLS.demo = { file: 'fleetops/tools/loop-demo.mjs', what: 'the whole loop on a 
 export const SHORTCUTS = {
   assess: { tool: 'harness-ledger', args: ['assess'], what: 'one report: workload classes and token ratios, prefix-cache doctor, the optimizer per goal' },
   advise: { tool: 'harness-ledger', args: ['advise'], what: 'every change across the stack that moves TTFT, TPOT, cost or GPUs; best combinations; a dry run' },
+  suggest: { tool: 'harness-ledger', args: ['suggest'], what: 'the changes worth making, raised once and remembered; to Grafana, Slack, Lark or Langfuse' },
+  'prompt-lint': { tool: 'harness-ledger', args: ['lint'], what: 'prompt templates and request bodies that will miss the prefix cache' },
   quality: { tool: 'fleetops', args: ['shadow', 'quality'], what: 'replay real tasks on the baseline and candidate endpoints; block a drop in success rate' },
 };
 const ALIASES = { 'inference-sizer': 'sizer', 'gpu-ledger': 'ledger', harness: 'harness-ledger', tracing: 'fix-skew', 'hybrid-tracing': 'fix-skew' };

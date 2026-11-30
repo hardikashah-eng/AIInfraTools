@@ -24,6 +24,9 @@ jobs:
       - name: Tests
         working-directory: harness-ledger
         run: npm run test:coverage   # the tests, with a floor on line and branch coverage (package.json)
+      - name: LiteLLM prefix linter (Python, standard library only)
+        working-directory: harness-ledger/integrations/litellm
+        run: python3 -W error::ResourceWarning -m unittest discover -s . -p 'test_*.py'
       - name: Demo finds the planted waste in three harnesses and writes the HTML report
         working-directory: harness-ledger
         run: |

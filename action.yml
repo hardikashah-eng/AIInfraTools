@@ -1,5 +1,6 @@
-# AIInfraTools as a CI gate: run `aiinfra assess`, `aiinfra advise` (a dry run with --fail-if) or `aiinfra quality` in
-# a workflow, write the report to the job summary, and fail the job when a gate fails. See docs/OPTIMIZE.md.
+# AIInfraTools as a CI gate: run `aiinfra assess`, `aiinfra advise` (a dry run with --fail-if), `aiinfra prompt-lint` or
+# `aiinfra quality` in a workflow, write the report to the job summary (and, with comment: true, to one pull request
+# comment kept up to date), and fail the job when a gate fails. See docs/OPTIMIZE.md and docs/SUGGEST.md.
 #
 #   - uses: hardikashah-eng/AIInfraTools@main
 #     with:
@@ -13,7 +14,7 @@ branding:
   color: green
 inputs:
   command:
-    description: "assess, advise, quality, or any aiinfra tool (sizer, harness-ledger, fleetops, …)"
+    description: "assess, advise, prompt-lint, quality, or any aiinfra tool (sizer, harness-ledger, fleetops, …)"
     required: false
     default: assess
   args:
@@ -24,6 +25,18 @@ inputs:
     description: "Write the report to the job summary (Markdown for assess and advise)"
     required: false
     default: "true"
+  comment:
+    description: "On a pull request, keep one comment with the report up to date (needs pull-requests: write)"
+    required: false
+    default: "false"
+  comment-key:
+    description: "Tells this step's comment apart from other steps' (default: the command)"
+    required: false
+    default: ""
+  github-token:
+    description: "Token for the pull request comment"
+    required: false
+    default: ${{ github.token }}
   fail-on-gate:
     description: "Fail the step when the command exits non-zero (a failed --fail-if gate exits 3)"
     required: false
@@ -39,6 +52,9 @@ outputs:
   report:
     description: "Path of the report the command printed"
     value: ${{ steps.run.outputs.report }}
+  markdown:
+    description: "Path of the report as Markdown (what the summary and the comment show)"
+    value: ${{ steps.run.outputs.markdown }}
 runs:
   using: composite
   steps:
@@ -51,23 +67,33 @@ runs:
         AIINFRA_COMMAND: ${{ inputs.command }}
         AIINFRA_ARGS: ${{ inputs.args }}
         AIINFRA_SUMMARY: ${{ inputs.summary }}
+        AIINFRA_COMMENT: ${{ inputs.comment }}
       run: |
         set +e -uo pipefail   # the runner starts bash with -e: a failed gate must reach the summary, not stop the step
         # split the arguments into words without a shell evaluating them (no $(…), no globbing)
         mapfile -d '' -t argv < <(node "$GITHUB_ACTION_PATH/scripts/shell-words.mjs" "$AIINFRA_ARGS")
         md=()
-        case "$AIINFRA_COMMAND" in assess|advise) [ "$AIINFRA_SUMMARY" = "true" ] && md=(--md) ;; esac
-        report="$RUNNER_TEMP/aiinfra-report.txt"
+        if [ "$AIINFRA_SUMMARY" = "true" ] || [ "$AIINFRA_COMMENT" = "true" ]; then
+          case "$AIINFRA_COMMAND" in assess|advise|prompt-lint) md=(--md) ;; esac
+        fi
+        report="$RUNNER_TEMP/aiinfra-report.txt"; markdown="$RUNNER_TEMP/aiinfra-report.md"
         node "$GITHUB_ACTION_PATH/bin/aiinfra.mjs" "$AIINFRA_COMMAND" "${argv[@]}" "${md[@]}" > "$report"
         code=$?
         cat "$report"
-        if [ "$AIINFRA_SUMMARY" = "true" ]; then
-          if [ ${#md[@]} -gt 0 ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"
-          else { echo "### aiinfra $AIINFRA_COMMAND"; echo; echo '```'; cat "$report"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
-        fi
+        if [ ${#md[@]} -gt 0 ]; then cp "$report" "$markdown"
+        else { echo "### aiinfra $AIINFRA_COMMAND"; echo; echo '```'; cat "$report"; echo '```'; } > "$markdown"; fi
+        [ "$AIINFRA_SUMMARY" = "true" ] && cat "$markdown" >> "$GITHUB_STEP_SUMMARY"
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
         echo "report=$report" >> "$GITHUB_OUTPUT"
+        echo "markdown=$markdown" >> "$GITHUB_OUTPUT"
         exit 0
+    - if: ${{ inputs.comment == 'true' }}
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        KEY: ${{ inputs.comment-key || inputs.command }}
+        MD: ${{ steps.run.outputs.markdown }}
+      run: node "$GITHUB_ACTION_PATH/scripts/pr-comment.mjs" --marker "aiinfra:$KEY" --file "$MD"
     - if: ${{ inputs.fail-on-gate == 'true' && steps.run.outputs.exit-code != '0' }}
       shell: bash
       env:
