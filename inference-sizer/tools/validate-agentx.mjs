@@ -25,7 +25,7 @@ const C = require('../src/catalog.js'), M = require('../src/model.js');
 // matching prefix wins, so dsv41flash is not read as dsv4. null: a model the sizer can't size yet (counted as skipped).
 // A prefix not here: --models map.json.
 export const MODELS = { dsr1: 'deepseek-v3', dsv3: 'deepseek-v3', dsv4: 'deepseek-v4-pro', dsv41flash: null,
-  kimik3: 'kimi-k3', 'kimik3.1': 'kimi-k3', 'kimi-k2': 'kimi-k2', 'glm5.2': 'glm-5.3', 'glm5.3': 'glm-5.3', 'glm5.3flash': null,
+  kimik3: 'kimi-k3', 'kimik3.1': 'kimi-k31-pro', 'kimi-k2': 'kimi-k2', 'glm5.2': 'glm-5.3', 'glm5.3': 'glm-5.3', 'glm5.3flash': null,
   minimaxm3: 'minimax-m3', minimaxm31flash: 'minimax-m3', musespark: 'muse-spark-open', 'qwen3.5': 'qwen35-397b', 'qwen3.8next': null, h3: null,
   gptoss: 'gpt-oss-120b', 'gpt-oss-120b': 'gpt-oss-120b', 'qwen3-235b': 'qwen3-235b', 'qwen3-coder': 'qwen3-coder-480b', llama4: 'llama4-maverick' };
 const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? undefined : a[k]), o);

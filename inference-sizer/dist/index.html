@@ -506,9 +506,13 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     Object.assign({}, G, MLA, { id: 'deepseek-v3', name: 'DeepSeek-V3 / R1 671B (MoE, MLA)', total: 671, active: 37, layers: 61, hidden: 7168, qHeads: 128, experts: 256, topk: 8, maxCtx: 131072, wprec: 'fp8', source: 'https://huggingface.co/deepseek-ai/DeepSeek-V3' }),
     Object.assign({}, G, MLA, { id: 'kimi-k2', name: 'Kimi K2 1T (MoE, MLA)', total: 1040, active: 32, layers: 61, hidden: 7168, qHeads: 64, experts: 384, topk: 8, maxCtx: 131072, wprec: 'fp8', source: 'https://huggingface.co/moonshotai/Kimi-K2-Instruct' }),
     // ---- 2026 open-weight models (config.json values; see docs/CATALOG.md for where each figure comes from) ----
-    // Kimi K3 (K3.1 Pro shares the architecture): 69 Kimi Delta Attention layers (96 heads × 128 × 128 fp32 state) and
-    // 24 gated MLA layers; MXFP4 weights from quantization-aware training.
-    Object.assign({}, G, MLA, { id: 'kimi-k3', name: 'Kimi K3 / K3.1 Pro 2.8T-A104B (MoE, KDA + MLA)', total: 2800, active: 104, layers: 93, hidden: 7168, qHeads: 96, experts: 896, topk: 16, linFrac: 69 / 93, linStateMB: 6.29, maxCtx: 1048576, wprec: 'fp4', source: 'https://huggingface.co/moonshotai/Kimi-K3', alsoRepos: ['moonshotai/Kimi-K3.1-Pro'] }),
+    // Kimi K3: 69 Kimi Delta Attention layers (96 heads × 128 × 128 fp32 state) and 24 gated MLA layers; MXFP4 weights
+    // from quantization-aware training.
+    Object.assign({}, G, MLA, { id: 'kimi-k3', name: 'Kimi K3 2.8T-A104B (MoE, KDA + MLA)', total: 2800, active: 104, layers: 93, hidden: 7168, qHeads: 96, experts: 896, topk: 16, linFrac: 69 / 93, linStateMB: 6.29, maxCtx: 1048576, wprec: 'fp4', source: 'https://huggingface.co/moonshotai/Kimi-K3' }),
+    // Kimi K3.1 Pro: K3 post-trained, with its 24 gated MLA layers replaced by gated DeepSeek Sparse Attention (index
+    // top-2048, 32 indexer heads of 128) per the model card and vLLM's day-0 post. The MLA nope/v head dims aren't
+    // restated for K3.1 Pro: K3's entry's values are kept. KV per token 27 KiB bf16 here, 33 KiB with the indexer's keys.
+    Object.assign({}, G, MLA, { id: 'kimi-k31-pro', name: 'Kimi K3.1 Pro 2.8T-A104B (MoE, KDA + MLA, sparse)', total: 2800, active: 104, layers: 93, hidden: 7168, qHeads: 96, experts: 896, topk: 16, linFrac: 69 / 93, linStateMB: 6.29, sparseTopK: 2048, maxCtx: 1048576, wprec: 'fp4', source: 'https://huggingface.co/moonshotai/Kimi-K3.1-Pro' }),
     // Kimi K2.5 / K2.6: K2's shape with 256K context and native INT4 weights (sized as 4-bit)
     Object.assign({}, G, MLA, { id: 'kimi-k26', name: 'Kimi K2.6 1T-A32B (MoE, MLA, INT4)', total: 1000, active: 32, layers: 61, hidden: 7168, qHeads: 64, experts: 384, topk: 8, maxCtx: 262144, wprec: 'fp4', source: 'https://huggingface.co/moonshotai/Kimi-K2.6' }),
     // DeepSeek V4: one 512-wide latent per token, kept at 1/4 (CSA) or 1/128 (HCA) on alternating layers (≈ 0.129 on
@@ -525,6 +529,9 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     // Qwen3.5-397B and Qwen3.8 27B: three Gated DeltaNet layers per gated-attention layer (64 / 48 value heads × 128 × 128 fp32 state)
     Object.assign({}, G, { id: 'qwen35-397b', name: 'Qwen3.5 397B-A17B (MoE, Gated DeltaNet hybrid)', total: 397, active: 17, layers: 60, hidden: 4096, qHeads: 32, kvHeads: 2, headDim: 256, linFrac: 0.75, linStateMB: 4.19, experts: 512, topk: 10, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.5-397B-A17B' }),
     Object.assign({}, G, { id: 'qwen38-27b', name: 'Qwen3.8 27B (Gated DeltaNet hybrid)', total: 27, active: 27, layers: 64, hidden: 5120, qHeads: 24, kvHeads: 4, headDim: 256, linFrac: 0.75, linStateMB: 3.15, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.8-27B' }),
+    // Qwen3.8 2.4T-A95B (model card): 23 × (3 Gated DeltaNet + 1 gated attention) layers; 128 linear value heads × 128 ×
+    // 128 fp32 state; 10 routed experts + 1 shared. 262K native context (1M with YaRN); released in BF16, FP8 repos exist.
+    Object.assign({}, G, { id: 'qwen38-2.4t', name: 'Qwen3.8 2.4T-A95B (MoE, Gated DeltaNet hybrid)', total: 2400, active: 95, layers: 92, hidden: 8192, qHeads: 64, kvHeads: 4, headDim: 256, linFrac: 0.75, linStateMB: 8.39, experts: 512, topk: 10, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.8-2.4T-A95B' }),
     // MiniMax M3: sparse attention (16 blocks of 128 tokens) in 57 of 60 layers, modelled on all of them
     Object.assign({}, G, { id: 'minimax-m3', name: 'MiniMax M3 428B-A23B (MoE, sparse)', total: 428, active: 23, layers: 60, hidden: 6144, qHeads: 64, kvHeads: 4, headDim: 128, sparseTopK: 2048, experts: 128, topk: 4, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/MiniMaxAI/MiniMax-M3', alsoRepos: ['MiniMaxAI/MiniMax-M3.1-Flash'] }),
     Object.assign({}, G, { id: 'minimax-m27', name: 'MiniMax M2.7 229B-A10B (MoE)', total: 229, active: 10, layers: 62, hidden: 3072, qHeads: 48, kvHeads: 8, headDim: 128, experts: 256, topk: 8, maxCtx: 204800, wprec: 'fp8', source: 'https://huggingface.co/MiniMaxAI/MiniMax-M2.7' }),
@@ -533,6 +540,23 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     // Gemma 4 31B: 50 sliding-window layers (1024 tokens) and 10 global layers with 4 KV heads of 512 and keys reused as
     // values (the KV of 4 × 256 K+V pairs). The sliding layers' 16 heads are sized as 4: their KV is capped at 1024 tokens.
     Object.assign({}, G, { id: 'gemma4-31b', name: 'Gemma 4 31B', total: 30.7, active: 30.7, layers: 60, hidden: 5376, qHeads: 32, kvHeads: 16, headDim: 256, globalKvHeads: 4, globalHeadDim: 512, kvShared: 1, swaFrac: 50 / 60, swaWindow: 1024, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/google/gemma-4-31B' }),
+    // Tencent Hy4 (final release of Hy4-preview, same backbone per its card): gated DeepSeek Sparse Attention on MLA in all
+    // 78 layers (index top-2048), dims from Hy4-preview's config.json (kv_lora_rank 512, rope 64, nope 192, v 256);
+    // 8 of 256 routed experts + 1 shared. Released in BF16, with FP8 repos. 770B/49B is the language backbone.
+    Object.assign({}, G, MLA, { id: 'hy4', name: 'Tencent Hy4 770B-A49B (MoE, MLA, sparse)', total: 770, active: 49, layers: 78, hidden: 6144, qHeads: 64, mlaNope: 192, mlaV: 256, sparseTopK: 2048, experts: 256, topk: 8, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/tencent/Hy4', alsoRepos: ['tencent/Hy4-preview', 'tencent/Hy4-base'] }),
+    // Tencent Hy3 (Hy3-preview's config.json; the final Hy3 card gives the same shape): GQA with QK-norm in all 80 layers,
+    // 8 of 192 routed experts + 1 shared; released in BF16, with an FP8 repo.
+    Object.assign({}, G, { id: 'hy3', name: 'Tencent Hy3 295B-A21B (MoE)', total: 295, active: 21, layers: 80, hidden: 4096, qHeads: 64, kvHeads: 8, headDim: 128, experts: 192, topk: 8, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/tencent/Hy3', alsoRepos: ['tencent/Hy3-preview', 'tencent/Hy3-preview-Base'] }),
+    // Inkling (config.json): 55 sliding-window layers (512 tokens, 16 KV heads of 128) and 11 global layers (8 KV heads of
+    // 128); 6 of 256 routed experts + 2 shared. 975B/41B from Thinking Machines' launch post. Released in BF16.
+    Object.assign({}, G, { id: 'inkling', name: 'Inkling 975B-A41B (MoE)', total: 975, active: 41, layers: 66, hidden: 6144, qHeads: 64, kvHeads: 16, headDim: 128, globalKvHeads: 8, swaFrac: 55 / 66, swaWindow: 512, experts: 256, topk: 6, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/thinkingmachines/Inkling' }),
+    // Inkling 2 Small (config.json): 40 sliding-window layers (1024 tokens) and 8 global layers, 8 KV heads of 128 in both;
+    // 8 of 384 routed experts, no shared. 594B/17B from the model card. Released in NVFP4 (and an MXFP8 repo).
+    Object.assign({}, G, { id: 'inkling2-small', name: 'Inkling 2 Small 594B-A17B (MoE)', total: 594, active: 17, layers: 48, hidden: 4608, qHeads: 48, kvHeads: 8, headDim: 128, swaFrac: 40 / 48, swaWindow: 1024, experts: 384, topk: 8, maxCtx: 1048576, wprec: 'fp4', source: 'https://huggingface.co/thinkingmachines/Inkling-2-Small', alsoRepos: ['thinkingmachines/Inkling-2-Small-MXFP8'] }),
+    // Ripple-65B Preview: dense; 64 sliding-window layers (1024 tokens) and 16 global layers, GQA 80/8. Shape from
+    // aiwiki.ai's reading of the config.json (linked there); "about 65B" parameters, no exact count published.
+    // 1M context advertised (the config allows 2M). Released in BF16.
+    Object.assign({}, G, { id: 'ripple-65b-preview', name: 'Ripple-65B Preview', total: 65, active: 65, layers: 80, hidden: 5120, qHeads: 80, kvHeads: 8, headDim: 128, swaFrac: 64 / 80, swaWindow: 1024, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/ricursiveAI/Ripple-65B-Preview', alsoRepos: ['ricursiveAI/Ripple-65B-Base-Preview'] }),
   ];
   const MODEL_DEFAULTS = { attn: 'gqa', globalKvHeads: 0, globalHeadDim: 0, kvShared: 0, experts: 0, topk: 0, swaFrac: 0, swaWindow: 0, linFrac: 0, linStateMB: 0, kvKeep: 1, sparseTopK: 0, mlaLatent: 512, mlaRope: 64, mlaNope: 128, mlaV: 128, wprec: 'fp8' };
   const GPU_DEFAULTS = { tfFp8: 0, tfFp4: 0, nodeKW: 0, price: 0, vendor: '' };
@@ -624,7 +648,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     const hidden = +first(c, ['hidden_size', 'n_embd', 'd_model']);
     const qHeads = +first(c, ['num_attention_heads', 'n_head', 'num_heads']);
     let kvHeads = +first(c, ['num_key_value_heads', 'num_kv_heads', 'n_head_kv'], c.multi_query ? 1 : qHeads);
-    const headDim = +first(c, ['head_dim'], Math.round(hidden / qHeads));
+    let headDim = +first(c, ['head_dim'], Math.round(hidden / qHeads));
     const V = +first(c, ['vocab_size', 'padded_vocab_size'], 32000);
     const inter = +first(c, ['intermediate_size', 'ffn_hidden_size', 'n_inner'], 4 * hidden);
     const experts = +first(c, ['num_local_experts', 'n_routed_experts', 'num_experts', 'moe_num_experts'], 0) || 0;
@@ -637,8 +661,15 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     if (mla) kvHeads = 1;
     // Gemma 4: full-attention layers have their own KV shape (num_global_key_value_heads, global_head_dim), and with
     // attention_k_eq_v keys and values share one tensor there
-    const globalKvHeads = c.num_global_key_value_heads != null ? +c.num_global_key_value_heads : 0;
-    const globalHeadDim = globalKvHeads && c.global_head_dim != null ? +c.global_head_dim : 0;
+    let globalKvHeads = c.num_global_key_value_heads != null ? +c.num_global_key_value_heads : 0;
+    let globalHeadDim = globalKvHeads && c.global_head_dim != null ? +c.global_head_dim : 0;
+    // Inkling: sliding-window layers listed in local_layer_ids with their own swa_num_key_value_heads / swa_head_dim; the
+    // plain fields then describe the global layers
+    const inkling = Array.isArray(c.local_layer_ids) && c.swa_num_key_value_heads != null;
+    if (inkling && (+c.swa_num_key_value_heads !== kvHeads || +first(c, ['swa_head_dim'], headDim) !== headDim)) {
+      globalKvHeads = kvHeads; globalHeadDim = headDim !== +first(c, ['swa_head_dim'], headDim) ? headDim : 0;
+    }
+    if (inkling) { kvHeads = +c.swa_num_key_value_heads; headDim = +first(c, ['swa_head_dim'], headDim); }
     const kvShared = globalKvHeads && c.attention_k_eq_v === true ? 1 : 0;
     if (globalKvHeads) notes.push(`Full-attention layers: ${globalKvHeads} KV heads of ${globalHeadDim || headDim}${kvShared ? ', keys and values in one tensor' : ''}; sliding-window layers: ${kvHeads} of ${headDim}.`);
     // DeepSeek V4 compressed attention: one shared KV head (head_dim, of which qk_rope_head_dim is RoPE) per layer, kept
@@ -653,7 +684,8 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     const ropeD = +first(c, ['qk_rope_head_dim'], 64);
     // sliding window
     let swaFrac = 0, swaWindow = 0;
-    if (Array.isArray(c.layer_types) && c.sliding_window) {
+    if (inkling && c.sliding_window_size) { swaFrac = +(c.local_layer_ids.length / layers).toFixed(3); swaWindow = +c.sliding_window_size; }
+    else if (Array.isArray(c.layer_types) && c.sliding_window) {
       const n = c.layer_types.filter(t => /slid/i.test(String(t))).length;
       swaFrac = +(n / c.layer_types.length).toFixed(3); swaWindow = +c.sliding_window;
     } else if (c.sliding_window && c.use_sliding_window === true) { swaFrac = 1; swaWindow = +c.sliding_window; }
@@ -678,7 +710,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     const sparseTopK = c.index_topk ? +c.index_topk : c.use_sparse_attention && c.sparse_topk_blocks ? +c.sparse_topk_blocks * +first(c, ['sparse_block_size'], 128) : 0;
     if (sparseTopK) notes.push(`Sparse attention: each query attends ${sparseTopK} selected tokens.`);
     // context
-    let maxCtx = +first(c, ['max_position_embeddings', 'n_positions', 'seq_length', 'max_sequence_length'], 4096);
+    let maxCtx = +first(c, ['max_position_embeddings', 'n_positions', 'seq_length', 'max_sequence_length', 'model_max_length'], 4096);
     const rs = c.rope_scaling;
     if (rs && rs.factor && rs.original_max_position_embeddings) maxCtx = Math.max(maxCtx, Math.round(rs.factor * rs.original_max_position_embeddings));
     // which layers are MoE

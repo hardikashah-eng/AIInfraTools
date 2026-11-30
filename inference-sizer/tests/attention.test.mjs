@@ -35,13 +35,16 @@ test('linear-attention layers hold a fixed state; compressed layers a share of t
 
 test('every catalog model is valid and has a plan on a current GPU; published KV per token matches', () => {
   for (const m of C.MODELS) { const v = C.validateModel(m); assert.ok(v.ok, `${m.id}: ${v.errors.join('; ')}`); }
-  for (const id of ['kimi-k3', 'kimi-k26', 'deepseek-v4-pro', 'deepseek-v4-flash', 'glm-5.1', 'glm-5.3', 'mistral-large-4', 'qwen35-397b', 'qwen38-27b', 'minimax-m3', 'minimax-m27', 'muse-spark-open', 'gemma4-31b']) {
+  for (const id of ['kimi-k3', 'kimi-k26', 'deepseek-v4-pro', 'deepseek-v4-flash', 'glm-5.1', 'glm-5.3', 'mistral-large-4', 'qwen35-397b', 'qwen38-27b', 'minimax-m3', 'minimax-m27', 'muse-spark-open', 'gemma4-31b', 'kimi-k31-pro', 'qwen38-2.4t', 'hy4', 'hy3', 'inkling', 'inkling2-small', 'ripple-65b-preview']) {
     for (const gpu of ['B300', 'VR200-NVL72', 'MI455X-Helios']) { const r = M.plan(S(id, gpu, { ctx: 131072 })); assert.ok(r.chosen && r.chosen.provGPUs > 0, `${id} on ${gpu}`); }
   }
   // the KV a token holds (bf16) against the figures published for the architecture
   const perTok = (id, L = 131072) => M.kvBytes(M.derive(S(id, 'B300', { kvprec: 'bf16' })), L) / L / 1024;
   near(perTok('mistral-large-4'), 80.75, 0.02, 'Mistral Large 4: 80.75 KiB'); // MLA 576 × 72 layers, plus the indexer's keys
   near(perTok('deepseek-v4-flash'), 6.72, 0.25, 'DeepSeek-V4-Flash: 6.72 KiB of growing cache'); // without the indexer's keys
+  // Kimi K3.1 Pro: 27 KiB more per token (24 MLA layers × 576) on top of the KDA layers' fixed state; Raschka's 33 KiB adds the indexer's 128-dim keys
+  const k31 = M.derive(S('kimi-k31-pro', 'B300', { kvprec: 'bf16' }));
+  near((M.kvBytes(k31, 131072) - M.kvBytes(k31, 65536)) / 65536 / 1024, 27, 0.01, 'Kimi K3.1 Pro: 27 KiB per token');
   assert.match(C.validateModel(Object.assign({}, C.MODELS.find(m => m.id === 'gemma4-31b'), { linFrac: 0.5 })).errors.join(), /add up to more than all layers/);
 });
 
@@ -52,4 +55,17 @@ test('a Hugging Face config with Gated DeltaNet layers and an index top-k import
   assert.ok(r.notes.some(n => /45 linear-attention layers/.test(n)) && r.notes.some(n => /2048 selected tokens/.test(n)));
   const lt = C.fromHFConfig({ model_type: 'x', num_hidden_layers: 4, hidden_size: 1024, num_attention_heads: 8, num_key_value_heads: 2, layer_types: ['linear_attention', 'linear_attention', 'linear_attention', 'full_attention'], vocab_size: 1000 });
   assert.equal(lt.model.linFrac, 0.75);
+});
+
+test('a Hugging Face config with Inkling-style local layers imports both KV shapes and the window', () => {
+  const r = C.fromHFConfig({ num_hidden_layers: 66, hidden_size: 6144, num_attention_heads: 64, num_key_value_heads: 8, head_dim: 128, swa_num_attention_heads: 64,
+    swa_num_key_value_heads: 16, swa_head_dim: 128, sliding_window_size: 512, local_layer_ids: Array.from({ length: 66 }, (_, i) => i).filter(i => i % 6 !== 5),
+    n_routed_experts: 256, num_experts_per_tok: 6, n_shared_experts: 2, intermediate_size: 3072, vocab_size: 201024, model_max_length: 1048576 });
+  const m = r.model;
+  assert.deepEqual([m.kvHeads, m.headDim, m.globalKvHeads, m.globalHeadDim, m.swaFrac, m.swaWindow, m.maxCtx], [16, 128, 8, 0, 0.833, 512, 1048576]);
+  const inkling = C.MODELS.find(x => x.id === 'inkling');
+  for (const f of ['layers', 'hidden', 'qHeads', 'kvHeads', 'globalKvHeads', 'experts', 'topk']) assert.equal(m[f], inkling[f], f);
+  const same = C.fromHFConfig({ num_hidden_layers: 48, hidden_size: 4608, num_attention_heads: 48, num_key_value_heads: 8, head_dim: 128, swa_num_key_value_heads: 8, swa_head_dim: 128,
+    sliding_window_size: 1024, local_layer_ids: Array.from({ length: 48 }, (_, i) => i).filter(i => i % 6 !== 5), vocab_size: 1000 }).model;
+  assert.deepEqual([same.kvHeads, same.globalKvHeads, same.swaFrac], [8, 0, 0.833], 'one KV shape when the two match (Inkling 2 Small)');
 });

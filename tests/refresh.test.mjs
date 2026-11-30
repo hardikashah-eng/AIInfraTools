@@ -105,7 +105,7 @@ test('catalog: entries match their real config.json; a changed config is drift; 
   const md = catalogMarkdown(R);
   assert.match(md, /Checked 5 catalog models .* 0 match, 1 differ, 4 could not be checked/); assert.match(md, /\| `deepseek-v3` \| deepseek-ai\/DeepSeek-V3 \| drift \| layers: catalog 61, config 62 \|/);
   assert.match(md, /\[deepseek-ai\/DeepSeek-V4\]\(https:\/\/huggingface\.co\/deepseek-ai\/DeepSeek-V4\) — 2026-11-24, 900 likes, 12,000 downloads/);
-  assert.match(md, /\*\*Reviewed, not added\*\*[\s\S]*DeepSeek-V4\.1-Flash-1017\]\([^)]+\): 763B, active parameters not published/);
+  assert.match(md, /\*\*Reviewed, not added\*\*[\s\S]*DeepSeek-V4\.1-Flash-1017\]\([^)]+\): a causal encoder-decoder with a separate 196B Engram memory/);
   assert.match(catalogMarkdown({ ...R, candidates: [] }), /No new models from the/);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cat-')), f = path.join(dir, 'c.json'); fs.writeFileSync(f, JSON.stringify(R));
   const p = spawnSync(process.execPath, [path.join(ROOT, 'scripts/check-catalog.mjs'), '--from', f], { encoding: 'utf8' });

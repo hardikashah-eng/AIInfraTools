@@ -5,6 +5,14 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Catalog refresh (2026-11-30):** Kimi K3.1 Pro gets its own entry (`kimi-k31-pro`): its full-attention layers are
+  now sparse (DSA, top-2048), so it no longer shares Kimi K3's. New models: Qwen3.8 2.4T-A95B, Tencent Hy4 and Hy3,
+  Inkling and Inkling 2 Small, Ripple-65B Preview. The Hugging Face importer reads Inkling's sliding-window fields. AgentX
+  validation maps `kimik3.1` to the new entry. No new accelerators: TPU 8i/8t, Intel GPU D-Series and Maia 200 are listed
+  in [CATALOG.md](inference-sizer/docs/CATALOG.md) with what is missing.
+- **`--json` change:** `fleetops serving fit` can give `floors.tpotS` as `null` when a model's weights fit no layout on
+  the hardware (Qwen3.8 2.4T-A95B on two H100 nodes), as there is then no TPOT floor.
+
 ## 0.5.1 (2026-11-30)
 
 Stays current on its own, and is easier to start with. Model prices and the Inference Sizer's model catalog are

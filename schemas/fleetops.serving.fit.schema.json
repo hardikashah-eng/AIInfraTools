@@ -43,7 +43,10 @@
           "type": "object",
           "properties": {
            "tpotS": {
-            "type": "number"
+            "type": [
+             "null",
+             "number"
+            ]
            },
            "ttftS": {
             "type": "number"
@@ -150,7 +153,10 @@
           "type": "object",
           "properties": {
            "tpotS": {
-            "type": "number"
+            "type": [
+             "null",
+             "number"
+            ]
            },
            "ttftS": {
             "type": "number"
