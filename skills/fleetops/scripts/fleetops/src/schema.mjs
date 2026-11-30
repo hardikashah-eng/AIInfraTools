@@ -7,6 +7,8 @@
 //   job        how a job ended: { job, status: ok|failed|killed|cancelled|timeout, cause: device|app|infra|unknown, start?, end?, devices?, gpus? }
 //   serving    a serving pool over a window: { pool, model?, gpu?, windowS, rate, islMean, oslMean, ttftP50, ttftP99, tpotP50, tpotP99,
 //              kvUsage?, running?, queued?, preemptions? }
+//   gateway    an LLM gateway's model over a window (LiteLLM): { gateway, model, windowS, rate, failRate?, islMean?, oslMean?,
+//              cachedShare?, spend?, ttftP50?, ttftP99?, latencyP50?, latencyP99?, prefixBreaks?, prefixBrokenTokens? }
 //   request    one inference request: { pool?, isl, osl, cached?, ttft?, e2e? }   (FleetScope trace rows)
 //   change     something that changed: { kind: deploy|driver|firmware|config|scale|model|policy, target, summary, from?, to?, by?, id? }
 //   health     a device state change: { key, node, gpu, from, to, why, faultClass? }   (gpu-health events)
@@ -41,6 +43,7 @@ export const KINDS = {
   placement: ['job'],
   job: ['job', 'status'],
   serving: ['pool'],
+  gateway: ['gateway', 'model'],
   request: ['isl', 'osl'],
   change: ['kind', 'target'],
   health: ['key', 'to'],

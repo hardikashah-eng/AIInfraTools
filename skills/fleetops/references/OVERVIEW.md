@@ -26,7 +26,8 @@ The store is a directory with one folder per record kind and one file per UTC da
 | `inventory` | a node and the accelerators it holds | Kubernetes, Slurm, Philly |
 | `placement` | a job on devices | Kubernetes pods, Philly |
 | `job` | how a job ended, and why (`device`, `app`, `infra`, `unknown`) | Slurm `sacct`, gpu-health results, Philly, AcmeTrace |
-| `serving` | a serving pool over a window: rate, token sizes, TTFT and TPOT quantiles, KV usage | vLLM `/metrics`, Prometheus range queries |
+| `serving` | a serving pool over a window: rate, token sizes, TTFT and TPOT quantiles, KV usage | vLLM `/metrics` (imported, or streamed by the collector), Prometheus range queries |
+| `gateway` | an LLM gateway's model over a window: rate, failures, token sizes, cached share, spend, TTFT, latency, prefix breaks | LiteLLM's `/metrics`, streamed by the collector |
 | `request` | one inference request (arrival, input and output tokens) | Azure LLM traces |
 | `change` | something that changed: deploy, driver, firmware, config, scale, model, policy | change-feed JSON, `git log` |
 | `health` | a device state change | gpu-health's `events.jsonl` |
@@ -58,7 +59,7 @@ Root-cause analysis uses them to point at a GPU seen failing only in dmesg, a ba
 
 ## Production volume
 
-A Parquet backend queried with DuckDB (`--backend parquet`; optional dependency) sits behind the same store interface. `fleetops serve` ingests Prometheus remote_write and OTLP/HTTP JSON (metrics, logs, traces), with backpressure, idempotent dedupe and its own metrics. `data rollup` and `data compact` keep minute and hour rollups and incident windows at full resolution while old raw days are dropped. `data migrate` handles schema versions. Measured at 10,000 GPUs every 10 s (90M samples): ingest at 9× the rate needed on one thread, and a 24-hour root-cause query in 1.2 s (0.6 s with the hourly rollup). See [docs/SCALE.md](SCALE.md).
+A Parquet backend queried with DuckDB (`--backend parquet`; optional dependency) sits behind the same store interface. `fleetops serve` ingests Prometheus remote_write (GPU exporters, NCCL, vLLM, LiteLLM) and OTLP/HTTP JSON (metrics, logs, traces), with backpressure, idempotent dedupe and its own metrics. `data rollup` and `data compact` keep minute and hour rollups and incident windows at full resolution while old raw days are dropped. `data migrate` handles schema versions. Measured at 10,000 GPUs every 10 s (90M samples): ingest at 9× the rate needed on one thread, and a 24-hour root-cause query in 1.2 s (0.6 s with the hourly rollup). See [docs/SCALE.md](SCALE.md).
 
 ## Request and rank tracing
 
