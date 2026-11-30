@@ -5,6 +5,11 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Grafana dashboards failed to load** (`404 Not Found, loading react/jsx-runtime` from the Infinity data source):
+  Grafana was pinned at 11.3.0 but the Infinity plugin wasn't, so a fresh install pulled Infinity 4.x, which needs
+  Grafana 11.6.11 or later. Grafana is now 11.6.16 and Infinity is pinned at 4.1.9, in Docker Compose and in the chart.
+  A test keeps the two pinned to versions that work together. Found on a Lambda A100 VM.
+
 - **`up.sh vm --hub` (the collector on a GPU server):** Prometheus couldn't read its config
   (`open /etc/collector/prometheus.yml: permission denied`). The config folder is private to your user (0700), and the
   container ran as the image's own user. It now runs as your user, with its data in that same folder instead of a

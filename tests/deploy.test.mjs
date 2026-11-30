@@ -104,3 +104,23 @@ test('docs/DEPLOY.md covers every target, hybrid and teardown', () => {
   const d = read('docs/DEPLOY.md');
   for (const s of ['up.sh gcp', 'up.sh aws', 'up.sh azure', 'up.sh k8s', 'up.sh vm', '--hub', 'down.sh', 'terraform', 'X-Fleetops-Site']) assert.ok(d.includes(s), s);
 });
+
+test('Grafana and its Infinity plugin are pinned together, at versions that work with each other (compose and chart)', () => {
+  // 2026-11-30: Grafana 11.3.0 with the unpinned plugin pulled Infinity 4.1.8, which needs the host to provide
+  // react/jsx-runtime (Grafana >= 11.6.11 on 11.x): "404 Not Found, loading react/jsx-runtime" and no dashboards
+  const ver = s => s.split('.').map(Number), atLeast = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
+  const compose = read('fleetops/deploy/docker-compose.yml'), values = read(`${CHART}/values.yaml`);
+  const pins = [
+    [compose.match(/image: grafana\/grafana:(\d+\.\d+\.\d+)/), compose.match(/GF_INSTALL_PLUGINS: yesoreyeram-infinity-datasource (\d+\.\d+\.\d+)/)],
+    [values.match(/image: grafana\/grafana:(\d+\.\d+\.\d+)/), values.match(/plugins: yesoreyeram-infinity-datasource (\d+\.\d+\.\d+)/)],
+  ];
+  for (const [g, p] of pins) {
+    assert.ok(g && p, 'both the Grafana image and the Infinity plugin carry an exact version');
+    const gv = ver(g[1]), pv = ver(p[1]);
+    // Infinity's grafanaDependency: 3.x >= 11.6.0; 4.x >= 11.6.11 <12 || >= 12.0.10 <12.1 || >= 12.1.7 <12.2 || >= 12.2.5
+    const ok = pv[0] < 4 ? atLeast(gv, [11, 6, 0])
+      : gv[0] === 11 ? atLeast(gv, [11, 6, 11]) : gv[0] === 12 && gv[1] === 0 ? atLeast(gv, [12, 0, 10]) : gv[0] === 12 && gv[1] === 1 ? atLeast(gv, [12, 1, 7]) : atLeast(gv, [12, 2, 5]);
+    assert.ok(ok, `Infinity ${p[1]} does not support Grafana ${g[1]}`);
+  }
+  assert.equal(pins[0][0][1], pins[1][0][1], 'compose and chart run the same Grafana'); assert.equal(pins[0][1][1], pins[1][1][1], 'and the same plugin');
+});
