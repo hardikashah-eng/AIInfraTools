@@ -38,7 +38,10 @@
       bpp, kvb, isMoE, mla, computeFallback,
       Wd: dense * 1e9 * bpp, We: Eall * 1e9 * bpp,
       denseP: dense * 1e9, activeP: (isMoE ? s.active : s.total) * 1e9,
-      kvTokLayer: mla ? (lat + rope) * kvb : 2 * s.kvHeads * s.headDim * kvb,
+      // KV elements per token per layer: full-attention layers may have their own shape (Gemma 4), sliding-window layers
+      // use kvHeads × headDim
+      kvTokLayer: mla ? (lat + rope) * kvb : (s.kvShared ? 1 : 2) * (s.globalKvHeads || s.kvHeads) * (s.globalHeadDim || s.headDim) * kvb,
+      kvTokSwa: mla ? (lat + rope) * kvb : 2 * s.kvHeads * s.headDim * kvb,
       swaLayers, linLayers, fullLayers: s.layers - swaLayers - linLayers, win: s.swaWindow || 0, keep, topK, linState,
       // FLOPs per token per linear-attention layer: read and update the state (fp32, 4 bytes an element), ~4 FLOPs an element
       Alin: (s.linStateMB || 0) * 1e6,
@@ -56,7 +59,7 @@
   // the last W, linear-attention layers a fixed state
   function kvBytes(md, L) {
     const w = md.win || L, keep = md.keep || 1;
-    return md.kvTokLayer * (md.fullLayers * L * keep + md.swaLayers * Math.min(L, w)) + (md.linState || 0);
+    return md.kvTokLayer * md.fullLayers * L * keep + (md.kvTokSwa != null ? md.kvTokSwa : md.kvTokLayer) * md.swaLayers * Math.min(L, w) + (md.linState || 0);
   }
   // context tokens one query attends in a full-attention layer, and its integral over query positions 0..x
   const attended = (md, L) => { const n = L * (md.keep || 1); return md.topK ? Math.min(n, md.topK) : n; };

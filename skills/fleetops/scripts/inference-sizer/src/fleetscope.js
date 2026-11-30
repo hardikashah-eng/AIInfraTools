@@ -41,7 +41,7 @@
     add('model', 'model', 40, 20, {
       name: 'Model', key, label: s.modelLabel || s.model, wPrec: s.wprec === 'bf16' ? 'bf16' : 'fp8', kvPrec: s.kvprec,
       thinkTokens: 0, thinkKeep: false, specK: 0, specAccept: 0.7,
-      params: +s.total, active: +s.active, layers: s.layers, kvHeads: mla ? 0 : s.kvHeads, headDim: mla ? 0 : s.headDim, mla: mla ? (s.mlaLatent || 512) + (s.mlaRope == null ? 64 : s.mlaRope) : 0,
+      params: +s.total, active: +s.active, layers: s.layers, kvHeads: mla ? 0 : (s.globalKvHeads || s.kvHeads) * (s.kvShared ? 0.5 : 1), headDim: mla ? 0 : s.globalHeadDim || s.headDim, mla: mla ? (s.mlaLatent || 512) + (s.mlaRope == null ? 64 : s.mlaRope) : 0,
     });
     add('slo', 'slo', 310, 20, { name: 'SLO targets', ttft: s.ttft / 1000, tpotMs: s.tpot, thinkingStreamed: false, confidentialIn: 'private', internalIn: 'any', requireEncryption: true });
     add('src', 'chat', 40, 250, {
