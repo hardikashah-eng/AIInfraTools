@@ -447,6 +447,9 @@
     "safe"
    ]
   },
+  "costUnit": {
+   "type": "string"
+  },
   "dryRun": {
    "type": "object",
    "properties": {
@@ -1086,6 +1089,7 @@
   "assumptions",
   "baseline",
   "bundles",
+  "costUnit",
   "fleet",
   "goal",
   "goalLabel",

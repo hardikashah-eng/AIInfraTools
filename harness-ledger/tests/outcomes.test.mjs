@@ -45,7 +45,7 @@ test('TraceLab importer: provider cache accounting, tools with result sizes and 
 
 test('prices: a prefix matches the next part of an id, not another model; relative units price everything alike', () => {
   const t = priceTable();
-  assert.equal(t.find('gpt-5-codex').key, 'gpt-5'); assert.equal(t.find('gpt-5.5'), null); assert.equal(t.find('claude-sonnet-4-5-20250929').key, 'claude-sonnet-4-5');
+  assert.equal(t.find('gpt-5-codex').key, 'gpt-5'); assert.equal(t.find('gpt-5.5').key, 'gpt-5.5'); assert.equal(t.find('gpt-5.9'), null, 'gpt-5 does not price gpt-5.9'); assert.equal(t.find('claude-sonnet-4-5-20250929').key, 'claude-sonnet-4-5');
   const r = priceTable('relative'); assert.equal(r.find('anything').cacheRead, 0.1); assert.equal(r.currency, 'units');
   const calls = [{ kind: 'llm_call', t: 1, harness: 'h', session: 's', id: 'x', model: 'gpt-5.5', input: 1e6, cacheRead: 0, cacheWrite: 0, output: 0, toolCalls: [] }];
   assert.equal(ledger(calls, { prices: 'relative' }).report.totals.cost, 1);

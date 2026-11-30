@@ -692,6 +692,9 @@
         "safe"
        ]
       },
+      "costUnit": {
+       "type": "string"
+      },
       "fleet": {
        "type": [
         "null",
@@ -962,6 +965,7 @@
       "assumptions",
       "baseline",
       "bundles",
+      "costUnit",
       "fleet",
       "goal",
       "goalLabel",
@@ -1385,6 +1389,9 @@
         "safe"
        ]
       },
+      "costUnit": {
+       "type": "string"
+      },
       "fleet": {
        "type": "object",
        "properties": {
@@ -1586,6 +1593,7 @@
       "assumptions",
       "baseline",
       "bundles",
+      "costUnit",
       "fleet",
       "goal",
       "goalLabel",
@@ -1965,6 +1973,9 @@
         "safe"
        ]
       },
+      "costUnit": {
+       "type": "string"
+      },
       "fleet": {
        "type": [
         "null",
@@ -2235,6 +2246,7 @@
       "assumptions",
       "baseline",
       "bundles",
+      "costUnit",
       "fleet",
       "goal",
       "goalLabel",
@@ -2694,6 +2706,9 @@
     "cost": {
      "type": "number"
     },
+    "costUnit": {
+     "type": "string"
+    },
     "engineHit": {
      "type": [
       "null",
@@ -2803,6 +2818,7 @@
     "calls",
     "classes",
     "cost",
+    "costUnit",
     "engineHit",
     "goals",
     "inOut",

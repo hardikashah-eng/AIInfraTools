@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// Is the Inference Sizer's model catalog still current?
+//   1. Each catalog model whose source is a Hugging Face repo: its config.json read again (with the same importer the
+//      page uses, catalog.fromHFConfig) and the architecture compared: layers, hidden size, attention and KV heads,
+//      attention kind, experts and top-k. A difference is "drift" (the repo changed, or the catalog was wrong).
+//   2. New open-weight models from the organizations the catalog already follows, published in the last --days (45)
+//      with at least --min-likes (25): candidates to add. Adding one stays a person's call (docs/CATALOG.md).
+// Weekly in .github/workflows/refresh.yml, which opens or updates one "model catalog" issue when anything is found.
+//
+//   node scripts/check-catalog.mjs [--json] [--days 45] [--min-likes 25]    (HF_TOKEN: also check gated repos)
+//   node scripts/check-catalog.mjs --from catalog.json                       Markdown from a saved --json result
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const C = require('../inference-sizer/src/catalog.js');
+const HF = 'https://huggingface.co';
+export const FIELDS = ['layers', 'hidden', 'qHeads', 'kvHeads', 'attn', 'experts', 'topk'];
+// quantized, converted and adapter repos re-publish a model: not new models
+const DERIVED = /(gguf|awq|gptq|mlx|exl2|bnb|int4|int8|-fp8|-fp4|nvfp4|mxfp4|-4bit|-8bit|lora|adapter|onnx|eagle|-mtp|draft)/i;
+export const repoOf = src => { const m = String(src || '').match(/^https:\/\/huggingface\.co\/([^/]+\/[^/?#]+)/); return m ? m[1] : null; };
+
+export function compare(entry, cfg) {
+  const got = C.fromHFConfig(cfg).model, diffs = [];
+  for (const f of FIELDS) {
+    if (entry[f] === undefined || got[f] === undefined || Number.isNaN(got[f])) continue;
+    if (String(entry[f]) !== String(got[f])) diffs.push({ field: f, catalog: entry[f], config: got[f] });
+  }
+  return diffs;
+}
+
+export async function checkCatalog({ fetchImpl = fetch, days = 45, minLikes = 25, now = Date.now(), models = C.MODELS } = {}) {
+  const token = process.env.HF_TOKEN, headers = Object.assign({ accept: 'application/json' }, token ? { authorization: `Bearer ${token}` } : {});
+  const get = async url => { const r = await fetchImpl(url, { headers }); if (!r.ok) { const e = new Error(`HTTP ${r.status}`); e.status = r.status; throw e; } return r.json(); };
+  const results = [];
+  for (const m of models) {
+    const repo = repoOf(m.source);
+    if (!repo) { results.push({ id: m.id, status: 'no-source', detail: 'not a Hugging Face repo' }); continue; }
+    try {
+      const cfg = await get(`${HF}/${repo}/resolve/main/config.json`);
+      if (!C.isHFConfig(cfg)) { results.push({ id: m.id, repo, status: 'unreadable', detail: 'config.json has no layer or hidden-size fields' }); continue; }
+      const diffs = compare(m, cfg);
+      results.push({ id: m.id, repo, status: diffs.length ? 'drift' : 'ok', diffs, detail: diffs.map(d => `${d.field}: catalog ${d.catalog}, config ${d.config}`).join('; ') || 'matches config.json' });
+    } catch (e) {
+      // gated repos (Llama, Gemma) need a token to read: not drift, just unchecked
+      results.push({ id: m.id, repo, status: e.status === 401 || e.status === 403 ? 'gated' : 'unreachable', detail: e.message });
+    }
+  }
+  const known = new Set(models.map(m => (repoOf(m.source) || '').toLowerCase()));
+  const orgs = [...new Set(models.map(m => (repoOf(m.source) || '').split('/')[0]).filter(Boolean))].sort();
+  const since = now - days * 86400e3, candidates = [];
+  for (const org of orgs) {
+    let list;
+    try { list = await get(`${HF}/api/models?author=${encodeURIComponent(org)}&sort=createdAt&direction=-1&limit=30&full=false`); } catch { continue; }
+    for (const x of list || []) {
+      const id = x.id || x.modelId, created = Date.parse(x.createdAt || '');
+      if (!id || known.has(id.toLowerCase()) || DERIVED.test(id) || !(created >= since) || (x.likes || 0) < minLikes) continue;
+      if (x.pipeline_tag && !/text-generation|image-text-to-text|any-to-any/.test(x.pipeline_tag)) continue;
+      candidates.push({ repo: id, created: new Date(created).toISOString().slice(0, 10), likes: x.likes || 0, downloads: x.downloads || 0, url: `${HF}/${id}` });
+    }
+  }
+  candidates.sort((a, b) => b.likes - a.likes);
+  return { kind: 'catalog-check', checked: results.length, drift: results.filter(r => r.status === 'drift').length, results, candidates, orgs, days, minLikes };
+}
+
+export function catalogMarkdown(R) {
+  const L = [];
+  const bad = R.results.filter(r => r.status !== 'ok');
+  L.push(`Checked ${R.checked} catalog models against their Hugging Face config.json: ${R.results.filter(r => r.status === 'ok').length} match, ${R.drift} differ, ${bad.length - R.drift} could not be checked.`);
+  if (bad.length) { L.push('', '| Model | Repo | Status | Detail |', '| --- | --- | --- | --- |'); for (const r of bad) L.push(`| \`${r.id}\` | ${r.repo || '–'} | ${r.status} | ${String(r.detail).replace(/\|/g, '\\|')} |`); }
+  L.push('', R.candidates.length ? `**New models** from ${R.orgs.length} organizations the catalog follows (last ${R.days} days, ${R.minLikes}+ likes), not in the catalog yet:` : `No new models from the ${R.orgs.length} organizations the catalog follows in the last ${R.days} days.`);
+  for (const c of R.candidates) L.push(`- [${c.repo}](${c.url}) — ${c.created}, ${c.likes} likes, ${c.downloads.toLocaleString('en-US')} downloads`);
+  if (R.candidates.length) L.push('', 'To add one: import its config.json on the Sizer page (Models → Import), check it against docs/CATALOG.md, and add it to inference-sizer/src/catalog.js.');
+  return L.join('\n') + '\n';
+}
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const argv = process.argv.slice(2), arg = k => { const i = argv.indexOf(`--${k}`); return i >= 0 ? Number(argv[i + 1]) : undefined; };
+  const from = argv.indexOf('--from');
+  if (from >= 0) process.stdout.write(catalogMarkdown(JSON.parse(fs.readFileSync(argv[from + 1], 'utf8'))));
+  else checkCatalog({ days: arg('days') || 45, minLikes: arg('min-likes') ?? 25 }).then(R => {
+    process.stdout.write(argv.includes('--json') ? JSON.stringify(R, null, 1) + '\n' : catalogMarkdown(R));
+  }, e => { process.stderr.write(`check-catalog: ${e.message}\n`); process.exitCode = 1; });
+}

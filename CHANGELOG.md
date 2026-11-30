@@ -3,6 +3,25 @@
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/); before 1.0, a minor version may
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
+## Unreleased
+
+- **Getting started guide** (docs/GETTING-STARTED.md): ten minutes from nothing to the first suggestion on your own
+  agent logs, with commands for macOS, Linux, Windows Command Prompt and PowerShell, and fixes for what can look off.
+- **Prices kept current:** harness-ledger's default prices now come from LiteLLM's model price list, stored in
+  `harness-ledger/src/prices.json`. They cover 81 Anthropic, OpenAI and Gemini models, up from 7, including the newer
+  Claude and GPT models that were unpriced before. A weekly workflow (`.github/workflows/refresh.yml`) refreshes them:
+  when a price changes or a model appears, it runs the tests and opens one pull request
+  (`scripts/refresh-prices.mjs`).
+- **Model catalog check:** the same workflow compares the Inference Sizer's models with their Hugging Face
+  `config.json`. It lists new open-weight models from the organizations the catalog follows, and opens one "model
+  catalog" issue when there is something to do (`scripts/check-catalog.mjs`).
+- **`--json` change (`harness-ledger.economics`):** `fixes.rows[].perResolved` and `costPerResolvedAfter` can now be
+  `null`. That happens when calls are priced but have no outcomes to divide by; with more models priced, such rows
+  appear where none did before. `harness-ledger.advise` and `harness-ledger.assess` list their `costUnit` (`USD`, or
+  `units` with relative prices).
+- `aiinfra sizer --help` prints the usage instead of sizing the default model. Dry runs no longer print rows that have
+  no data (TTFT for calls without timings).
+
 ## 0.5.0 (2026-11-29)
 
 Optimize across the stack, and raise what is worth changing where people already work. `aiinfra assess`, `advise`
