@@ -6,6 +6,8 @@
 //                instrumented with OTel (Copilot, Gemini CLI, Claude Code's telemetry, LangGraph, OpenAI Agents SDK,
 //                CrewAI, LlamaIndex, Strands, Pydantic AI…)
 //   langfuse     Langfuse observation exports (GENERATION, TOOL, AGENT observations)
+//   trajectory   agent trajectories with full message lists (SWE-agent, OpenHands datasets): trajectory.mjs
+//   mooncake     Mooncake-format serving traces (lengths and chained block hashes): mooncake.mjs
 //
 // Token meanings differ by source; every importer converts to llm_call's (input includes cached tokens):
 //   Anthropic usage (Claude Code): input_tokens excludes cache reads and writes → input = sum of the three.
@@ -14,6 +16,8 @@
 //   includes prompt_details.cache_read/cache_write.
 //   Langfuse: canonical usage keys are exclusive (input + input_cached_tokens + input_cache_creation); OpenAI-style
 //   prompt_tokens is inclusive.
+import { trajectories, looksLikeTrajectories } from './trajectory.mjs';
+import { mooncakeCalls, looksLikeMooncake } from './mooncake.mjs';
 import { call, dedupe, num, hash, estTokens, toSec } from './record.mjs';
 
 const lines = text => { const out = []; for (const l of String(text).split(/\r?\n/)) { if (!l.trim()) continue; try { out.push(JSON.parse(l)); } catch { /* partial line while the harness writes */ } } return out; };
@@ -232,16 +236,23 @@ export function tracelabCall(o) {
 export function detect(text, file = '') {
   if (/rollout-.*\.jsonl$/.test(file)) return 'codex';
   const head = String(text).slice(0, 20000);
+  if (looksLikeMooncake(head)) return 'mooncake';
+  if (looksLikeTrajectories(head, false)) return 'trajectory';
   if (/"input_tokens_total"/.test(head) && /"timing_events"/.test(head)) return 'tracelab';
   if (/"resourceSpans"|"gen_ai\.|"openinference\.span\.kind"|"llm\.token_count\./.test(head)) return 'otel';
   if (/"type"\s*:\s*"(session_meta|turn_context|event_msg|response_item)"/.test(head)) return 'codex';
   if (/"sessionId"\s*:/.test(head) && /"type"\s*:\s*"(assistant|user|summary|system)"/.test(head)) return 'claude-code';
   if (/"type"\s*:\s*"GENERATION"|"usageDetails"/.test(head)) return 'langfuse';
+  if (looksLikeTrajectories(head, true)) return 'trajectory'; // a message list with no harness marks: the last guess
   return null;
 }
-export const IMPORTERS = { 'claude-code': claudeCode, codex, otel, openinference: otel, langfuse, tracelab };
-export function importText(text, { kind, file, harness } = {}) {
+export const IMPORTERS = { 'claude-code': claudeCode, codex, otel, openinference: otel, langfuse, tracelab,
+  trajectory: (text, o) => trajectories(text, { ...o, harness: o.harness || 'trajectories' }), mooncake: (text, o) => mooncakeCalls(text, { ...o, harness: o.harness || 'mooncake' }) };
+// → { calls, requests }: importers of message-level data (trajectories) also give the request bodies the doctor reads
+export function importAll(text, { kind, file, harness, ...more } = {}) {
   const k = kind || detect(text, file); const f = IMPORTERS[k];
   if (!f) throw new Error(`can't tell what ${file || 'this input'} is; pass --format ${Object.keys(IMPORTERS).join('|')}`);
-  return f(text, { file, harness });
+  const r = f(text, { file, harness, ...more });
+  return Array.isArray(r) ? { calls: r, requests: [] } : r;
 }
+export function importText(text, o = {}) { return importAll(text, o).calls; }

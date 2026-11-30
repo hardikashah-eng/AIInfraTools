@@ -31,6 +31,8 @@
 //   check      a node check before admission (tools/admit-node.sh): { node, check: dcgm-diag|rvs-diag|nccl-allreduce|burn-in|pcie|gpu-count, ok?, value?, unit?, detail? }
 //   admission  a node's admission verdict: { node, verdict: admit|reject|incomplete, failed, missing, by? }
 //   rollout    a step of a version rollout: { id, event: applied|verified|rolled-back|halted, stage, field, version, nodes }
+//   suggestion a change worth making, from aiinfra suggest: { id, change, status: open|accepted|dismissed|snoozed, layer, title,
+//              goal, effect, saves, risk, confidence, command, sessions }   (the latest per id is current: /api/suggestions)
 // Later PRs add calibration, drift, incident and optimization records.
 
 export const KINDS = {
@@ -60,6 +62,7 @@ export const KINDS = {
   check: ['node', 'check'],
   admission: ['node', 'verdict'],
   rollout: ['id', 'event'],
+  suggestion: ['id', 'change', 'status'],
 };
 
 export const JOB_STATUS = new Set(['ok', 'failed', 'killed', 'cancelled', 'timeout', 'retried']);
