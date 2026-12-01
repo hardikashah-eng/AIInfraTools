@@ -1,15 +1,45 @@
 # AIInfraTools
 
-**Open tools for running GPU fleets.** Size LLM inference, simulate capacity on a hybrid fleet, find why jobs fail or
-slow down, cap power, deploy on llm-d, and charge back every GPU-hour. Node.js and nothing else; dry run by default,
-and a person approves every change. Each tool is also an Agent Skill.
+**The open-source optimization toolkit for AI infrastructure.** Your AI agents are costing more than they should:
+**find the waste, identify the fix, validate the impact.** Built on top of the tools you already run, not a
+replacement.
 
-**Try it in your browser:** [Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) ·
+[![What's new in 0.5.2: a 56-second video](docs/img/video-0.5.2.jpg)](https://github.com/hardikashah-eng/AIInfraTools/releases/download/v0.5.2/aiinfratools-0.5.2.mp4)
+
+**Try it in a minute.** You need Node.js 22 or later, and nothing else:
+
+```bash
+npx aiinfra-tools suggest --demo                 # the changes worth making, on a sample agent workload
+npx aiinfra-tools assess ~/.claude/projects      # your own Claude Code logs: where the tokens and the time go
+```
+
+**In your browser:** [Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) ·
 [What fits on my GPUs](https://hardikashah-eng.github.io/AIInfraTools/sizer/#fit) ·
 [FleetScope](https://hardikashah-eng.github.io/AIInfraTools/fleetscope/) ·
-**Install:** `npx aiinfra-tools --help` ·
-**New here?** [Getting started](docs/GETTING-STARTED.md): ten minutes from nothing to the first change worth making on
+**New here?** [Getting started](docs/GETTING-STARTED.md), ten minutes from nothing to the first change worth making on
 your own agent logs.
+
+**What it reads:**
+- agent logs from Claude Code and Codex, OpenTelemetry GenAI and OpenInference traces, and Langfuse;
+- LiteLLM and vLLM, including llm-d's vLLM pods;
+- Prometheus, NVIDIA DCGM and AMD's GPU exporter;
+- OpenCost, NVSentinel and Kubernetes.
+
+**Where it reports:**
+- Grafana, Slack, Lark and Langfuse;
+- the Claude Code status line;
+- pull requests, through its GitHub Action;
+- rollouts through Argo Rollouts, Flagger and KServe.
+
+**Where it runs:**
+- one GPU server (`deploy/cloud/up.sh vm`);
+- Kubernetes on Google Cloud, AWS, Azure, a neocloud or on-prem;
+- a hybrid of those ([deploying](docs/DEPLOY.md)).
+
+Dry run by default, and a person approves every change. Each tool is also an Agent Skill.
+
+**Under the hood:** tools for running GPU fleets. They size LLM inference, simulate capacity on a hybrid fleet, find
+why jobs fail or slow down, cap power, deploy on llm-d, and charge back every GPU-hour.
 
 Each tool lives in its own folder with its own README. What has been checked against real data, and what it found:
 [docs/RESULTS.md](docs/RESULTS.md).

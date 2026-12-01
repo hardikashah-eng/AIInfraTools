@@ -30,18 +30,18 @@ node scripts/render-scenes.mjs --github          # landscape, with music, plus t
 node scripts/render-scenes.mjs --format linkedin # the 4:5 cut, with music
 ```
 
-### What's new in 0.5.1 (56 s)
+### What's new in 0.5.2 (56 s)
 
 A second cut that opens with what it does for you (find the waste, identify the fix, validate the impact), says what
 AIInfraTools is and that it builds on the tools you already run (what it reads from and hands off to), then covers assess, suggest, the places a suggestion appears (Claude Code,
 pull requests, LiteLLM, Grafana, Slack/Lark, Langfuse), dry runs and gates, the Sizer and FleetScope cards, what keeps it current (the weekly checks), and
 deploying anywhere. Scenes are in `src/highlights.tsx`, their order and lengths in `src/highlights-index.mjs`, and the
 compositions are `Highlights`, `HighlightsLinkedIn`, `H01-…` and `HL01-…`. The workload figures are the synthetic demo
-(`aiinfra assess --demo`, `aiinfra suggest --demo`) at v0.5.1, and the video says so on screen.
+(`aiinfra assess --demo`, `aiinfra suggest --demo`) at v0.5.2, and the video says so on screen.
 
 ```
-node scripts/render-scenes.mjs --video highlights --github           # out/aiinfratools-0.5.1.mp4 and -github.mp4
-node scripts/render-scenes.mjs --video highlights --format linkedin  # out/aiinfratools-0.5.1-linkedin.mp4
+node scripts/render-scenes.mjs --video highlights --github           # out/aiinfratools-0.5.2.mp4 and -github.mp4
+node scripts/render-scenes.mjs --video highlights --format linkedin  # out/aiinfratools-0.5.2-linkedin.mp4
 node scripts/render-scenes.mjs --video highlights --stills           # each scene's busiest frame, to check layout
 ```
 

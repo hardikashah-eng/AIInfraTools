@@ -2,8 +2,8 @@
 
 Every model in this repository makes a claim: a sizer says how many GPUs, a power model says how much slower, a
 rollout check says whether a version is worse. This page lists each claim that has been checked against **real data**
-(public traces, published measurements, real tool output), what the check found, and what it changed. It also says
-what is still checked only on synthetic data, and what nothing here has checked yet.
+(public traces, published measurements, real tool output, and runs on real GPUs), what the check found, and what it
+changed. It also says what is still checked only on synthetic data, and what nothing here has checked yet.
 
 The tests named below run in CI on every pull request. Sources and licenses for the data are in
 [fleetops/tests/fixtures/real/README.md](../fleetops/tests/fixtures/real/README.md) and
@@ -46,12 +46,29 @@ The tests named below run in CI on every pull request. Sources and licenses for 
 | NVSentinel events become evidence, and gpu-health defers to its remediation | Events in each shape NVSentinel v1.33.0–v1.34.0 emits (from its proto, event exporter and datastore), written for the test | XIDs classified as from dmesg; recovery events clear; on a node NVSentinel is remediating gpu-health proposes no repair of its own. Not yet run against a live NVSentinel |
 | gpu-health fault rules | Fixtures in the documented `nvidia-smi`/DCGM formats | No public dataset has XID, ECC or link-error history to test against |
 
+## Checked on a real GPU
+
+Run on a Lambda A100-SXM4-40GB instance on 2026-11-30.
+
+| Claim | Run | Result | Changed because of it | Where |
+| --- | --- | --- | --- | --- |
+| One GPU server, end to end: every service up and GPU data flowing | `deploy/cloud/up.sh vm` with NVIDIA's dcgm-exporter, then `deploy/cloud/check.sh vm` | Every check passed. fleetops, Grafana with its plugin, data source and dashboard, the Inference Sizer and FleetScope pages, the collector, and device records from the real GPU | Five install bugs found and fixed (see the list below the table). CI now runs the same install and check on every deploy change | `deploy/cloud/check.sh`, CI `deploy` → `vm` |
+| The vLLM series fleetops reads exist on a current vLLM | `/metrics` of vLLM serving Llama 3.1 8B | Every series the collector streams and the importer reads is there. vLLM v1 has no `time_per_output_token_seconds` | TPOT falls back to v1's `request_time_per_output_token_seconds`. `serving` records carry vLLM's own prefix-cache share (`prompt_tokens_cached_total`) | `fleetops/src/stream-serving.mjs`, `fleetscope/src/calibrate.js` |
+| The Sizer's prefill capacity and saturation point | `vllm bench serve`, Llama 3.1 8B in bf16, 600 requests of 2,000 + 200 tokens offered at 4 req/s: 3.77 req/s served (saturated), median TPOT 102.5 ms | Prefill capacity: 7,498 tokens/s predicted, 7,540 measured. Maximum rate: 3.56 req/s predicted, 3.77 measured (6% conservative). TPOT under saturation: about 21 ms predicted, about 100 ms measured (optimistic: [#106](https://github.com/hardikashah-eng/AIInfraTools/issues/106)) | `operatingPoint` reports `maxRate` and `saturated`; `advise` caps an instance at the prefill limit | `inference-sizer/tests/model.test.mjs` |
+
+The five install bugs:
+- the Grafana plugin wasn't pinned, and needed a newer Grafana;
+- a plugin version that isn't in Grafana's catalog;
+- the collector couldn't read its own config;
+- the VM install had no pages;
+- re-running the install refused its own port.
+
 ## Not checked yet
 
-- **Anything on a live cluster:** a model deployed and load-tested, a real admission and rollout, a power cap applied
-  and its slowdown measured, fault injection through the real collectors. The cheapest setup that covers most of it is
-  a Kubernetes cluster of three 1-GPU NVIDIA L4 nodes (about $1–2 an hour on spot), plus two InfiniBand CPU nodes for
-  an hour for the fabric counters.
+- **Across a Kubernetes GPU cluster:** a node admitted, a rollout judged across nodes, a power cap applied and its
+  slowdown measured, and fault injection through the collectors. These need several GPU nodes; one server, as above, is
+  checked. The cheapest setup that covers most of it is a Kubernetes cluster of three 1-GPU NVIDIA L4 nodes (about
+  $1–2 an hour on spot), plus two InfiniBand CPU nodes for an hour for the fabric counters.
 - **Shadow upgrades on live engines:** `fleetops/deploy/shadow-live/run.sh --yes` on three 1-GPU L4 nodes runs paired
   replay, an in-cluster canary judged from Prometheus, and the judge, against two vLLM deployments that differ by one
   known change. The statistics are tested; the end-to-end run isn't.

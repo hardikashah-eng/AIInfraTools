@@ -5,6 +5,20 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+## 0.5.2 (2026-11-30)
+
+Live serving data, and a GPU-server install that works end to end, checked on a real A100. The collector now streams
+vLLM and LiteLLM along with GPU exporters: `serving` records (per pool) and `gateway` records (per model, a new kind),
+shown in Grafana. `up.sh vm` on one GPU server brings up fleetops, Grafana, the pages and a collector, and
+`deploy/cloud/check.sh vm` says whether every service is up and data is flowing; CI runs both on every deploy change.
+Fixes from installing on a Lambda A100: Grafana's plugin pin, the collector's config permissions, Grafana not seeing
+serving pools, vLLM v1's metric names. The Sizer flags prefill saturation, measured on the same machine.
+
+One `--json` change: `fleetops serving fit` can give `floors.tpotS` as `null`. One prediction changed: `advise` caps a
+self-hosted instance at the Sizer's prefill limit, so loads past it are reported saturated.
+
+### New: live serving and gateway data
+
 - **The collector streams vLLM and LiteLLM too, not only GPU exporters:**
   - **vLLM:** on a VM it scrapes `:8000`; in Kubernetes it finds vLLM, llm-d and KServe pods by their labels. fleetops
     turns the counters into `serving` records, one per pool per minute or longer, with the same parser as a `/metrics`
@@ -17,17 +31,14 @@ change the `--json` output, and when it does the change is listed here (see [sch
   - **Dashboard:** Grafana's fleetops dashboard adds TPOT and request rate per pool, and the gateway's TTFT, cached
     share and prefix breaks. Its pool filter now defaults to every pool.
   - **Checks:** `check.sh vm` checks the new records, and CI streams from stand-in vLLM and LiteLLM servers.
+- **vLLM v1 metrics:** TPOT is read from `request_time_per_output_token_seconds` (or `inter_token_latency_seconds`) when
+  the v0 `time_per_output_token_seconds` histogram is absent, both for imports and for the stream.
 - **Grafana could not see serving pools:** infra-scoped tokens, which Grafana reads with, now see every serving pool's
   and gateway's records. Team-scoped tokens still see only their own pools. Before, the "TTFT p99 by pool" panel stayed
   empty with the default tokens.
-- **vLLM v1 metrics:** TPOT is read from `request_time_per_output_token_seconds` (or `inter_token_latency_seconds`) when
-  the v0 `time_per_output_token_seconds` histogram is absent, both for imports and for the stream.
-- **Sizer: prefill saturation is flagged.** `operatingPoint` now reports `maxRate` (the most requests/s prefill can
-  take) and `saturated`. `advise` caps an instance at that rate, so a self-hosted load past it is reported as saturated
-  rather than served. Measured on a Lambda A100 40GB (vLLM, Llama 3.1 8B, 2,000 + 200 tokens offered at 4 req/s): it
-  served 3.77 req/s, saturated. The Sizer's prefill capacity was 7,498 tokens/s against 7,540 measured, and its
-  prefill-limited rate is 3.56 req/s. Its TPOT under saturation is still optimistic: about 21 ms predicted against about
-  100 ms measured. Fixing that changes the solver and needs refitting against InferenceX, so it's tracked in #106.
+
+### New: one GPU server, end to end
+
 - **`up.sh vm` on one GPU server works end to end:**
   - **Grafana:** Infinity is pinned at 4.1.8. The 4.1.9 pin that #103 merged isn't in Grafana's plugin catalog:
     Grafana restarted in a loop, and CI's Kubernetes install failed on it. The install now fails when Grafana or the
@@ -56,6 +67,15 @@ change the `--json` output, and when it does the change is listed here (see [sch
   container ran as the image's own user. It now runs as your user, with its data in that same folder instead of a
   root-owned Docker volume. Found on a Lambda A100 VM.
 
+
+### Changed
+
+- **Sizer: prefill saturation is flagged.** `operatingPoint` now reports `maxRate` (the most requests/s prefill can
+  take) and `saturated`. `advise` caps an instance at that rate, so a self-hosted load past it is reported as saturated
+  rather than served. Measured on a Lambda A100 40GB (vLLM, Llama 3.1 8B, 2,000 + 200 tokens offered at 4 req/s): it
+  served 3.77 req/s, saturated. The Sizer's prefill capacity was 7,498 tokens/s against 7,540 measured, and its
+  prefill-limited rate is 3.56 req/s. Its TPOT under saturation is still optimistic: about 21 ms predicted against about
+  100 ms measured. Fixing that changes the solver and needs refitting against InferenceX, so it's tracked in #106.
 - **Catalog refresh (2026-11-30):** Kimi K3.1 Pro gets its own entry (`kimi-k31-pro`): its full-attention layers are
   now sparse (DSA, top-2048), so it no longer shares Kimi K3's. New models: Qwen3.8 2.4T-A95B, Tencent Hy4 and Hy3,
   Inkling and Inkling 2 Small, Ripple-65B Preview. The Hugging Face importer reads Inkling's sliding-window fields. AgentX

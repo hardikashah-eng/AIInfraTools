@@ -1,7 +1,7 @@
-// "What's new in 0.5.1": a 56-second cut about suggestions and where they show up.
+// "What's new in 0.5.2": a 56-second cut about suggestions and where they show up.
 //   00–04 Hook · 04–11 What it is, built on your stack · 11–17 Assess · 17–24.5 Suggest · 24.5–31.5 Where you work
 //   31.5–38.5 Dry run and gates · 38.5–44.5 In the pages · 44.5–50.5 Stays current · 50.5–56.5 Deploy anywhere, call to action
-// Every figure comes from running the tools in this repository at v0.5.1. The workload figures are the synthetic demo
+// Every figure comes from running the tools in this repository at v0.5.2. The workload figures are the synthetic demo
 // (`aiinfra assess --demo`, `aiinfra suggest --demo`), and a line on screen says so. The status line comes from the
 // Claude Code demo transcript, the prompt-lint line from a sample template, and the screenshots from the tools' own
 // pages (scripts/screenshots.py). Each scene lays out for landscape (1920×1080) or portrait (1080×1350).
@@ -39,7 +39,7 @@ export const HHook: React.FC = () => {
   return (
     <Scene fadeIn={false}>
       <Pad>
-        <Kicker color={C.account} at={0}>AIInfraTools 0.5.1</Kicker>
+        <Kicker color={C.account} at={0}>AIInfraTools 0.5.2</Kicker>
         <Title at={0} size={P ? 76 : 92}>Your AI agents are costing more than they should.</Title>
         <Rise at={0}>
           <div style={{ display: 'flex', flexDirection: P ? 'column' : 'row', gap: P ? 8 : 34, marginTop: P ? 40 : 46, fontSize: P ? 50 : 56, fontWeight: 800, letterSpacing: -1 }}>
@@ -48,7 +48,6 @@ export const HHook: React.FC = () => {
         </Rise>
         <div style={{ marginTop: P ? 48 : 56 }}><StatusLine at={0} size={P ? 28 : 32} /></div>
       </Pad>
-      <Source at={0}>Claude Code status line from AIInfraTools, on the demo session</Source>
     </Scene>
   );
 };
@@ -127,7 +126,7 @@ const Suggestion: React.FC<{ at: number; title: string; effect: string; risk: st
   );
 };
 
-// 10–18 · Suggest. Figures: `aiinfra suggest --demo --no-state` (v0.5.1).
+// 10–18 · Suggest. Figures: `aiinfra suggest --demo --no-state` (v0.5.2).
 export const HSuggest: React.FC = () => {
   const P = usePortrait();
   const w = P ? 940 : 1680;
@@ -322,7 +321,7 @@ export const HCTA: React.FC = () => {
             github.com/{P ? <br /> : null}<span style={{ color: C.plan }}>hardikashah-eng/AIInfraTools</span>
           </div>
         </Rise>
-        <Rise at={92}><div style={{ fontSize: 26, color: C.muted, marginTop: 18 }}>Apache-2.0 · v0.5.1 · Getting started in ten minutes: docs/GETTING-STARTED.md</div></Rise>
+        <Rise at={92}><div style={{ fontSize: 26, color: C.muted, marginTop: 18 }}>Apache-2.0 · v0.5.2 · Getting started in ten minutes: docs/GETTING-STARTED.md</div></Rise>
       </AbsoluteFill>
     </Scene>
   );

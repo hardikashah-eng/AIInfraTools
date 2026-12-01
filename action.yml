@@ -2,7 +2,7 @@
 # `aiinfra quality` in a workflow, write the report to the job summary (and, with comment: true, to one pull request
 # comment kept up to date), and fail the job when a gate fails. See docs/OPTIMIZE.md and docs/SUGGEST.md.
 #
-#   - uses: hardikashah-eng/AIInfraTools@v0.5.1
+#   - uses: hardikashah-eng/AIInfraTools@v0.5.2
 #     with:
 #       command: advise
 #       args: traces/ --goal ttft --apply prompt-layout,cache-lifetime --fail-if "ttft>+5%,cost>+0%"
