@@ -1,7 +1,7 @@
 # AIInfraTools
 
-**The open-source optimization toolkit for AI infrastructure.** Your AI agents are costing more than they should:
-**find the waste, identify the fix, validate the impact.** Built on top of the tools you already run, not a
+**The open-source optimization toolkit for AI infrastructure.**                                                                                                                                                          Your AI agents are costing more than they should:
+**find the waste, identify the fix, validate the impact.**                                                                                                                                                                  Built on top of the tools you already run, not a
 replacement.
 
 [![What's new in 0.5.2: a 56-second video](docs/img/video-0.5.2.jpg)](https://github.com/hardikashah-eng/AIInfraTools/releases/download/v0.5.2/aiinfratools-0.5.2.mp4)
