@@ -5,7 +5,7 @@
 //                                  [--stills] [--no-music] [--music FILE] [--github] [--browser PATH]
 //   landscape: out/scenes/S01-Hook.mp4 … → out/aiinfratools-promo.mp4 (1920×1080)
 //   linkedin:  out/scenes/L01-Hook.mp4 … → out/aiinfratools-promo-linkedin.mp4 (1080×1350, 4:5)
-//   --video highlights: "What's new in 0.5.1" (src/highlights.tsx): H01-… / HL01-… → out/aiinfratools-0.5.1[-linkedin].mp4
+//   --video highlights: "What's new in 0.5.2" (src/highlights.tsx): H01-… / HL01-… → out/aiinfratools-0.5.2[-linkedin].mp4
 // Music: scripts/make-music.py's track made to the video's length (or --music FILE, e.g. a track you licensed), levelled
 // to −16 LUFS, AAC 48 kHz; the picture is copied, not re-encoded. --github also writes a copy under 10 MB (GitHub's
 // limit for a video in a README on a free plan). --stills renders the busiest frame of each scene to out/stills/.
@@ -27,7 +27,7 @@ const VIDEO = arg('--video', 'promo');
 if (!['promo', 'highlights'].includes(VIDEO)) { console.error('--video promo or highlights'); process.exit(2); }
 const HL = VIDEO === 'highlights';
 const PREFIX = (HL ? 'H' : '') + (FORMAT === 'linkedin' ? 'L' : HL ? '' : 'S'), LEN = s => (FORMAT === 'linkedin' ? s.li : s.frames);
-const NAME = (HL ? 'aiinfratools-0.5.1' : 'aiinfratools-promo') + (FORMAT === 'linkedin' ? '-linkedin' : '');
+const NAME = (HL ? 'aiinfratools-0.5.2' : 'aiinfratools-promo') + (FORMAT === 'linkedin' ? '-linkedin' : '');
 const ff = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: 'inherit' });
 const OUT = path.join(ROOT, 'out');
 

@@ -1,4 +1,4 @@
-// "What's new in 0.5.1" (src/highlights.tsx): scene order and length in frames at 30 fps, as for the promo
+// "What's new in 0.5.2" (src/highlights.tsx): scene order and length in frames at 30 fps, as for the promo
 // (scenes-index.mjs). `frames` is the landscape cut, `li` the LinkedIn cut; both 56.5 s.
 //   Hook 4 s · Intro 7 · Assess 6 · Suggest 7.5 · Where you work 7 · Dry run and gates 7 · In the pages 6 · Stays current 6 · CTA 6
 export const SCENES = [
