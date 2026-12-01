@@ -5,6 +5,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **The collector streams vLLM and LiteLLM too, not only GPU exporters:**
+  - **vLLM:** on a VM it scrapes `:8000`; in Kubernetes it finds vLLM, llm-d and KServe pods by their labels. fleetops
+    turns the counters into `serving` records, one per pool per minute or longer, with the same parser as a `/metrics`
+    file import.
+  - **LiteLLM:** it scrapes `:4000`, which becomes `gateway` records, a new kind, with the prefix breaks counted by
+    AIInfraTools' LiteLLM plugin.
+  - **Privacy:** only the series fleetops reads are sent, and LiteLLM's per-user, per-key and per-team labels are
+    dropped first.
+  - **Dashboard:** Grafana's fleetops dashboard adds TPOT and request rate per pool, and the gateway's TTFT, cached
+    share and prefix breaks. Its pool filter now defaults to every pool.
+  - **Checks:** `check.sh vm` checks the new records, and CI streams from stand-in vLLM and LiteLLM servers.
+- **Grafana could not see serving pools:** infra-scoped tokens, which Grafana reads with, now see every serving pool's
+  and gateway's records. Team-scoped tokens still see only their own pools. Before, the "TTFT p99 by pool" panel stayed
+  empty with the default tokens.
+- **vLLM v1 metrics:** TPOT is read from `request_time_per_output_token_seconds` (or `inter_token_latency_seconds`) when
+  the v0 `time_per_output_token_seconds` histogram is absent, both for imports and for the stream.
 - **Sizer: prefill saturation is flagged.** `operatingPoint` now reports `maxRate` (the most requests/s prefill can
   take) and `saturated`. `advise` caps an instance at that rate, so a self-hosted load past it is reported as saturated
   rather than served. Measured on a Lambda A100 40GB (vLLM, Llama 3.1 8B, 2,000 + 200 tokens offered at 4 req/s): it

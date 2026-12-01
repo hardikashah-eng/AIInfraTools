@@ -10,7 +10,9 @@
 #   pages         the landing page, the Inference Sizer (/sizer/) and FleetScope (/fleetscope/)
 #   collector     its container is running, not restarting, and its log has no errors (permission, remote_write)
 #   gpu exporter  dcgm-exporter (:9400) or AMD's (:5000) answers with GPU series (WARN on a machine without one)
-#   data flowing  fleetops has device records from this site from the last 5 minutes (waits up to --wait)
+#   data flowing  fleetops has device records from this site from the last 5 minutes (waits up to --wait); and when
+#                 vLLM (:8000) or LiteLLM (:4000) answers here, serving and gateway records too (a record covers at
+#                 least a minute of their counters)
 # Reads ports and tokens from fleetops/deploy/compose/.env, which install-docker.sh writes. Changes nothing.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -64,19 +66,27 @@ fi
 EXP=""; for p in 9400 5000; do curl -fsS -m 5 "http://127.0.0.1:$p/metrics" 2>/dev/null | grep -E '^(DCGM_FI_|amd_|gpu_)' >/dev/null && { EXP=$p; break; }; done
 if [ -n "$EXP" ]; then row PASS "gpu exporter" "GPU series on :$EXP"; else row WARN "gpu exporter" "none on :9400 or :5000, so there is no GPU data to send (see up.sh's hint)"; fi
 
-# ---- data flowing
-n=0; VENDORS=-; t0=$(date +%s)
-while :; do
-  since=$(( $(date +%s) - 300 ))
-  n=$(curl -fsS -m 10 -H "Authorization: Bearer $READ" "http://127.0.0.1:$PORT/api/query?kind=device&from=$since&limit=100000&where=site=$SITE" 2>/dev/null \
-      | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s);console.log(r.length+" "+([...new Set(r.map(x=>x.vendor))].sort().join(",")||"-"))}catch{console.log("0 -")}})' 2>/dev/null || echo "0 -")
-  VENDORS=${n#* }; n=${n%% *}
-  if [ "${n:-0}" -gt 0 ] || [ -z "$EXP" ] || [ $(( $(date +%s) - t0 )) -ge "$WAIT" ]; then break; fi
-  sleep 10
-done
-if [ "${n:-0}" -gt 0 ]; then row PASS "data flowing" "$n device records from site $SITE in the last 5 minutes (vendors: $VENDORS)"
-elif [ -z "$EXP" ]; then row WARN "data flowing" "no device records from site $SITE: no GPU exporter to read from"
-else row FAIL "data flowing" "no device records from site $SITE after ${WAIT}s (docker logs aiinfratools-collector)"; fi
+# ---- data flowing: records of KIND from this site in the last 5 minutes, waiting up to --wait for the first
+T0=$(date +%s)
+records() {   # KIND FIELD → "count values-of-FIELD"
+  curl -fsS -m 10 -H "Authorization: Bearer $READ" "http://127.0.0.1:$PORT/api/query?kind=$1&from=$(( $(date +%s) - 300 ))&limit=100000&where=site=$SITE" 2>/dev/null \
+    | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const r=JSON.parse(s);console.log(r.length+" "+([...new Set(r.map(x=>x[process.argv[1]]))].sort().join(",")||"-"))}catch{console.log("0 -")}})' "$2" 2>/dev/null || echo "0 -"
+}
+flowing() {   # KIND FIELD LABEL SOURCE-UP(1/0) WHAT-ANSWERS
+  local kind="$1" field="$2" label="$3" up="$4" what="$5" got n vals
+  while :; do
+    got=$(records "$kind" "$field"); n=${got%% *}; vals=${got#* }
+    if [ "${n:-0}" -gt 0 ] || [ "$up" = 0 ] || [ $(( $(date +%s) - T0 )) -ge "$WAIT" ]; then break; fi
+    sleep 10
+  done
+  if [ "${n:-0}" -gt 0 ]; then row PASS "$label" "$n $kind records from site $SITE in the last 5 minutes ($field: $vals)"
+  elif [ "$up" = 0 ]; then row WARN "$label" "no $kind records from site $SITE: $what"
+  else row FAIL "$label" "no $kind records from site $SITE after ${WAIT}s (docker logs aiinfratools-collector)"; fi
+}
+answers() { curl -fsS -m 5 "$1" 2>/dev/null | grep -E "$2" >/dev/null && echo 1 || echo 0; }
+flowing device vendor "data flowing" "$([ -n "$EXP" ] && echo 1 || echo 0)" "no GPU exporter to read from"
+flowing serving pool "vllm" "$(answers http://127.0.0.1:8000/metrics '^vllm:')" "no vLLM answers on :8000 (up.sh vm --vllm HOST:PORT for another)"
+flowing gateway model "litellm" "$(answers http://127.0.0.1:4000/metrics '^litellm_')" "no LiteLLM answers on :4000 (up.sh vm --litellm HOST:PORT for another)"
 
 echo; [ "$FAILS" = 0 ] && echo "all good" || echo "$FAILS check(s) failed"
 exit $(( FAILS > 0 ))

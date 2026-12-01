@@ -8,7 +8,7 @@ Kubernetes cluster. One script picks the target and does the rest. No GPUs are n
 | **fleetops**: the store, the ingest endpoints (Prometheus remote_write, OTLP) and the read API | one pod, a persistent volume (50Gi by default) |
 | **Grafana**, with the fleetops data source and dashboard provisioned | one pod |
 | **The pages**: the landing page, FleetScope (`/fleetscope/`), the Inference Sizer (`/sizer/`) | one pod (nginx, static files) |
-| **A collector**: Prometheus in agent mode that finds the GPU exporters on the cluster (NVIDIA dcgm-exporter, GKE's managed DCGM, AMD's device metrics exporter) and sends their series to fleetops | one pod |
+| **A collector**: Prometheus in agent mode. It finds the GPU exporters on the cluster (NVIDIA dcgm-exporter, GKE's managed DCGM, AMD's device metrics exporter), vLLM (llm-d's prefill and decode pods, KServe's) and LiteLLM. It sends fleetops only the series it reads, without LiteLLM's per-user, per-key and per-team labels | one pod |
 
 The CLIs and the MCP server stay on your laptop (`npx aiinfra-tools …`); they don't need a deployment.
 
@@ -75,13 +75,23 @@ and it keeps that port; `--port P` picks one yourself.
 The collector reads a GPU exporter on the machine: NVIDIA's dcgm-exporter on `:9400` or AMD's device metrics exporter
 on `:5000`. `up.sh vm` doesn't install one. When none answers, it prints the command that starts dcgm-exporter.
 
+The collector also reads vLLM on `:8000` and LiteLLM on `:4000`. Point it elsewhere with `--vllm HOST:PORT[,…]` and
+`--litellm HOST:PORT[,…]`, or turn either off with `none`. fleetops turns their counters into records, one per minute or
+longer:
+- **`serving` records, from vLLM:** request rate, prompt and output sizes, TTFT and TPOT p50 and p99, KV-cache use.
+- **`gateway` records, from LiteLLM:** rate, failures, token sizes, the share of prompt tokens served from cache,
+  spend, TTFT and latency, and the prefix breaks AIInfraTools' LiteLLM plugin counts.
+
+Grafana's fleetops dashboard shows both.
+
 To check the install end to end, run `deploy/cloud/check.sh vm`. It confirms that:
 - fleetops answers and refuses requests without a token;
 - every Grafana plugin supports the running Grafana, its data source is healthy, and its dashboard is there;
 - the pages load;
 - the collector runs without errors;
 - the GPU exporter answers;
-- GPU records from this machine reached fleetops in the last 5 minutes.
+- GPU records from this machine reached fleetops in the last 5 minutes, and, when vLLM or LiteLLM answers here, their
+  records too.
 
 CI runs the same install and check on every change to the deploy files.
 

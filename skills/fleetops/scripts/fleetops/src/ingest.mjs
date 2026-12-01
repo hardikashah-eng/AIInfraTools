@@ -1,7 +1,8 @@
 // Streaming ingestion: Prometheus remote_write and OTLP/HTTP (JSON) into the store, with a bounded queue,
 // backpressure, idempotent dedupe and the server's own metrics.
 //
-//   POST /api/v1/write   Prometheus remote_write (snappy + protobuf): DCGM, AMD and SambaNova exporter series → device
+//   POST /api/v1/write   Prometheus remote_write (snappy + protobuf): DCGM, AMD and SambaNova exporter series → device;
+//                        vLLM → serving and LiteLLM → gateway, one record per window (src/stream-serving.mjs)
 //   POST /v1/metrics     OTLP metrics (JSON): the same exporter metrics through an OpenTelemetry collector → device
 //   POST /v1/logs        OTLP logs (JSON): kernel and NCCL/PyTorch lines → log (same classifier as the file importers)
 //   POST /v1/traces      OTLP traces (JSON) → span
@@ -20,6 +21,7 @@ import zlib from 'node:zlib';
 import { snappyDecompress, decodeWriteRequest, decodeOtlp } from './proto.mjs';
 import { authenticate, can, redact } from './security.mjs';
 import { handleApi } from './api.mjs';
+import { seriesToServing, seriesToGateway, VLLM_RE, GATEWAY_RE } from './stream-serving.mjs';
 
 const VENDOR_RE = Object.entries(VENDORS).filter(([, p]) => p.detect).map(([k, p]) => [k, new RegExp(p.detect)]);
 const vendorOf = name => (VENDOR_RE.find(([, re]) => re.test(name)) || [])[0];
@@ -189,7 +191,9 @@ export class Pipeline {
 // HTTP server over a pipeline: ingest endpoints, the read API (api.mjs), auth by token when `tokens` is given, every
 // API call audited.
 // extra: optional (req, res, who, send) → true when it answered (the live dashboard's routes); page: HTML served at /live
-export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = null, store = pipe.store, extra = null, page = null } = {}) {
+// streamWindowS: the shortest window a serving or gateway record covers (counters are read as differences over it)
+export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = null, store = pipe.store, extra = null, page = null, streamWindowS = 60 } = {}) {
+  const streams = { vllm: new Map(), gateway: new Map() }; // the last snapshot per stream, to difference against
   const read = req => new Promise((res, rej) => { const parts = []; let n = 0; req.on('data', d => { n += d.length; if (n > maxBody) { rej(Object.assign(new Error('body too large'), { code: 413 })); req.destroy(); } else parts.push(d); }); req.on('end', () => res(Buffer.concat(parts))); req.on('error', rej); });
   const send = (res, code, body = '', type = 'text/plain') => { res.writeHead(code, Object.assign({ 'content-type': type }, code === 429 ? { 'retry-after': '1' } : {})); res.end(body); };
   return http.createServer(async (req, res) => {
@@ -219,7 +223,12 @@ export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = 
       if (req.url === '/api/v1/write') {
         const series = decodeWriteRequest(snappyDecompress(body)), coll = seriesToCollectives(series);
         if (coll.length && !pipe.offer('collective', coll)) return send(res, 429, 'queue full, retry\n');
-        const r = seriesToDevices(series.filter(x => !/^nccl_/.test(x.labels.__name__ || '')), { site: reqSite }); pipe.m.unmapped += r.unmapped; kind = 'device'; recs = r.devices;
+        const serving = seriesToServing(series, { site: reqSite, state: streams.vllm, windowS: streamWindowS });
+        if (serving.length && !pipe.offer('serving', serving)) return send(res, 429, 'queue full, retry\n');
+        const gateway = seriesToGateway(series, { site: reqSite, state: streams.gateway, windowS: streamWindowS });
+        if (gateway.length && !pipe.offer('gateway', gateway)) return send(res, 429, 'queue full, retry\n');
+        const isStream = n => /^nccl_/.test(n) || VLLM_RE.test(n) || GATEWAY_RE.test(n);
+        const r = seriesToDevices(series.filter(x => !isStream(x.labels.__name__ || '')), { site: reqSite }); pipe.m.unmapped += r.unmapped; kind = 'device'; recs = r.devices;
       } else if (/^\/v1\/(metrics|logs|traces)$/.test(req.url)) {
         const ct = req.headers['content-type'] || '', kindOf = req.url.slice(4);
         if (!/json|protobuf/.test(ct)) return send(res, 415, 'OTLP must be application/json or application/x-protobuf\n');

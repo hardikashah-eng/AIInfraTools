@@ -16,6 +16,8 @@
 #          network, for sites reaching the hub over VPN/interconnect; public: an internet-facing load balancer)
 #          --use-existing (never create a cluster; fail if it is missing)  --image-tag TAG (the chart's release)
 #          --values FILE (more Helm values)  --dry-run (print what would run, change nothing)
+#   vm:    --vllm HOST:PORT[,…] (127.0.0.1:8000)  --litellm HOST:PORT[,…] (127.0.0.1:4000): serving engines and gateways
+#          the collector also scrapes ("none": not at all)
 # Remove with deploy/cloud/down.sh (same target and options).
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib.sh
@@ -25,13 +27,13 @@ usage() { sed -n '2,21p' "$0"; exit "${1:-0}"; }
 TARGET="$1"; shift
 case "$TARGET" in gcp|aws|azure|k8s|vm) ;; -h|--help) usage;; *) echo "unknown target $TARGET" >&2; usage 2;; esac
 CLUSTER=aiinfratools; NS=aiinfratools; SITE=""; HUB=""; HUB_TOKEN=""; EXPOSE=private; EXISTING=0; TAG=""; VALUES=()
-PROJECT=""; REGION=""; LOCATION=eastus; RG=aiinfratools-rg; PORT=""
+PROJECT=""; REGION=""; LOCATION=eastus; RG=aiinfratools-rg; PORT=""; VLLM_AT=127.0.0.1:8000; LITELLM_AT=127.0.0.1:4000
 while [ $# -gt 0 ]; do case "$1" in
   --cluster) CLUSTER="$2"; shift 2;; --namespace) NS="$2"; shift 2;; --site) SITE="$2"; shift 2;;
   --hub) HUB="$2"; shift 2;; --hub-token) HUB_TOKEN="$2"; shift 2;; --expose) EXPOSE="$2"; shift 2;;
   --use-existing) EXISTING=1; shift;; --image-tag) TAG="$2"; shift 2;; --values) VALUES+=(-f "$2"); shift 2;;
   --project) PROJECT="$2"; shift 2;; --region) REGION="$2"; shift 2;; --location) LOCATION="$2"; shift 2;;
-  --resource-group) RG="$2"; shift 2;; --port) PORT="$2"; shift 2;; --dry-run) DRY=1; shift;; -h|--help) usage;; *) die "unknown option $1";; esac; done
+  --resource-group) RG="$2"; shift 2;; --port) PORT="$2"; shift 2;; --vllm) VLLM_AT="$2"; shift 2;; --litellm) LITELLM_AT="$2"; shift 2;; --dry-run) DRY=1; shift;; -h|--help) usage;; *) die "unknown option $1";; esac; done
 dns_label "$CLUSTER" --cluster; dns_label "$NS" --namespace
 case "$EXPOSE" in private|internal|public) ;; *) die "--expose private, internal or public";; esac
 [ -z "$HUB" ] || [[ "$HUB" =~ ^https?://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "--hub is the hub's fleetops URL, e.g. https://fleetops.example.com"
@@ -56,11 +58,16 @@ scrape_configs:
   - job_name: gpu-exporters
     fallback_scrape_protocol: PrometheusText0.0.4
     static_configs: [{ targets: ['127.0.0.1:9400', '127.0.0.1:5000'], labels: { Hostname: '$(hostname -s 2>/dev/null || hostname)' } }]
+$(targets_job vllm "$VLLM_AT")
+$(targets_job litellm "$LITELLM_AT")
 remote_write:
   - url: '${hub%/}/api/v1/write'
     authorization: { credentials_file: /etc/collector/token }
     headers: { X-Fleetops-Site: '$SITE' }
-    write_relabel_configs: [{ source_labels: [__name__], regex: '(DCGM_FI_.*|gpu_.*|sambanova_.*|nccl_.*)', action: keep }]
+    # only the series fleetops reads (GPU exporters, NCCL, vLLM, LiteLLM), without who made a request
+    write_relabel_configs:
+      - { source_labels: [__name__], regex: '(DCGM_FI_.*|gpu_.*|sambanova_.*|nccl_.*|vllm:(request_success_total|e2e_request_latency_seconds_count|prompt_tokens_total|generation_tokens_total|num_requests_running|num_requests_waiting|gpu_cache_usage_perc|kv_cache_usage_perc|num_preemptions_total|time_to_first_token_seconds_bucket|time_per_output_token_seconds_bucket|request_time_per_output_token_seconds_bucket|inter_token_latency_seconds_bucket)|litellm_(proxy_total_requests_metric_total|proxy_failed_requests_metric_total|requests_metric_total|input_tokens_metric_total|output_tokens_metric_total|input_cached_tokens_metric_total|spend_metric_total|llm_api_time_to_first_token_metric_bucket|request_total_latency_metric_bucket|llm_api_latency_metric_bucket)|aiinfra_(prefix_breaks_total|prefix_broken_tokens_total|dynamic_in_prefix_total))', action: keep }
+      - { regex: '(hashed_api_key|api_key_hash|api_key_alias|user|user_email|user_id|end_user|team|team_alias|team_id|org_id|organization|customer|route|client_ip|user_agent|tags)', action: labeldrop }
 YML
       mkdir -p "$conf/data" )
   fi
@@ -69,6 +76,13 @@ YML
     --user "$(id -u):$(id -g)" -v "$conf:/etc/collector:ro" -v "$conf/data:/data" prom/prometheus:v3.5.0 \
     --agent --config.file=/etc/collector/prometheus.yml --storage.agent.path=/data --web.listen-address=127.0.0.1:9091
   exporter_hint
+}
+# a scrape job for serving engines on this machine (vLLM on :8000, LiteLLM on :4000 by default; "none" for no job)
+targets_job() {
+  local name="$1" list="$2" t out=""
+  [ "$list" = none ] && return 0
+  for t in ${list//,/ }; do out="$out${out:+, }'$t'"; done
+  printf '  - job_name: %s\n    fallback_scrape_protocol: PrometheusText0.0.4\n    static_configs: [{ targets: [%s], labels: { Hostname: %s } }]' "$name" "$out" "'$(hostname -s 2>/dev/null || hostname)'"
 }
 # say when nothing answers where the collector looks for GPU series, and how to start NVIDIA's exporter
 exporter_hint() {

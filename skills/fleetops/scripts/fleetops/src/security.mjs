@@ -3,8 +3,8 @@
 //
 // Tokens (--tokens FILE, JSON lines or an array): { name, sha256, roles: [ingest|read|admin], tenant }
 //   tenant: '*' (everything), or { namespaces?, owners?, pools?, clusters?, infra? }. infra: true also shows the
-//   shared hardware records (device, log, topology, inventory, health); a team scope sees its own jobs, pools and
-//   incidents. Only the SHA-256 of a token is stored: `fleetops token create` prints the token once.
+//   shared hardware records (device, log, topology, inventory, health) and every serving pool's and gateway's
+//   records (the serving fleet is infrastructure to run); a team scope sees its own jobs, pools and incidents. Only the SHA-256 of a token is stored: `fleetops token create` prints the token once.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,9 +40,12 @@ export const can = (who, role) => !!who && (who.roles.includes(role) || who.role
 
 // Does a record belong to the caller's tenant scope?
 const INFRA = new Set(['device', 'log', 'topology', 'inventory', 'health', 'benchmark', 'calibration', 'drift']);
+// serving pools and LLM gateways: every one to an infra scope, a team's own pools to its scope
+const FLEET = new Set(['serving', 'gateway']);
 export function visible(tenant, kind, r, ctx = {}) {
   if (!tenant || tenant === '*') return true;
   if (INFRA.has(kind)) return !!tenant.infra;
+  if (FLEET.has(kind) && tenant.infra) return true;
   const inList = (list, v) => Array.isArray(list) && v != null && list.includes(v);
   const meta = ctx.jobMeta && r.job ? ctx.jobMeta.get(String(r.job).split('#')[0]) || {} : {};
   const inc = r.incident || {};

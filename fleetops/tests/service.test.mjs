@@ -115,3 +115,12 @@ test('contracts: pinned exporter formats map every field the tools need', () => 
     assert.equal(r.kvUsage, 0.63); assert.equal(r.rate, 10);
   }
 });
+
+test('serving pools and gateways: an infra scope sees them all (Grafana reads with one), a team only its own pools', () => {
+  const infra = { infra: true }, team = { pools: ['chat-70b'] };
+  const mine = { pool: 'chat-70b', rate: 4 }, theirs = { pool: 'code-8b', rate: 2 }, gw = { gateway: 'litellm@h:4000', model: 'gpt-5-mini' };
+  assert.ok(S.visible(infra, 'serving', mine) && S.visible(infra, 'serving', theirs) && S.visible(infra, 'gateway', gw));
+  assert.ok(S.visible(team, 'serving', mine) && !S.visible(team, 'serving', theirs), 'a team sees its own pool only');
+  assert.ok(!S.visible(team, 'gateway', gw), 'and not the shared gateway');
+  assert.ok(!S.visible(infra, 'job', { job: 'train-1', namespace: 'ml' }), "infra still doesn't see teams' jobs");
+});

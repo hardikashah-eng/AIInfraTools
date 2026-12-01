@@ -15,13 +15,16 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const serve = handler => new Promise(res => { const s = http.createServer(handler); s.listen(0, '127.0.0.1', () => res(s)); });
 const json = (res, code, body) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
 
-async function world({ grafana = '11.6.16', pluginDep = '>=11.6.11-0 <12 || >=12.2.5-0', dsOk = true, records = 3, collectorLog = 'level=info msg="Server is ready"', collector = 'running 0', exporter = true } = {}) {
+async function world({ grafana = '11.6.16', pluginDep = '>=11.6.11-0 <12 || >=12.2.5-0', dsOk = true, records = 3, serving = 2, gateway = 1, collectorLog = 'level=info msg="Server is ready"', collector = 'running 0', exporter = true } = {}) {
   const now = () => Math.floor(Date.now() / 1000);
   const fo = await serve((req, res) => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/healthz') return res.end('ok');
     if (!req.headers.authorization) { res.writeHead(401); return res.end(); }
-    if (u.pathname === '/api/query') return json(res, 200, Array.from({ length: records }, (_, i) => ({ t: now(), site: 'ci-vm', node: 'ci-vm', gpu: String(i), vendor: i % 2 ? 'amd' : 'nvidia' })));
+    if (u.pathname === '/api/query') {
+      const k = u.searchParams.get('kind'), n = { device: records, serving, gateway }[k] || 0;
+      return json(res, 200, Array.from({ length: n }, (_, i) => ({ t: now(), site: 'ci-vm', node: 'ci-vm', gpu: String(i), vendor: i % 2 ? 'amd' : 'nvidia', pool: 'llama31-8b', model: 'gpt-5-mini' })));
+    }
     json(res, 200, {});
   });
   const gf = await serve((req, res) => {
@@ -57,7 +60,7 @@ test('check.sh: everything up and data flowing → all PASS, exit 0', async () =
   try {
     const r = await w.run();
     assert.equal(r.code, 0, r.out);
-    for (const s of [/PASS\s+fleetops\s+answers/, /PASS\s+fleetops\s+refuses a request without a token/, /PASS\s+grafana\s+plugins support this Grafana/, /PASS\s+pages\s+.*\/sizer\//, /PASS\s+pages\s+.*\/fleetscope\//, /PASS\s+collector\s+running, no errors/, /PASS\s+data flowing\s+3 device records from site ci-vm .*vendors: amd,nvidia/, /all good/]) assert.match(r.out, s);
+    for (const s of [/PASS\s+fleetops\s+answers/, /PASS\s+fleetops\s+refuses a request without a token/, /PASS\s+grafana\s+plugins support this Grafana/, /PASS\s+pages\s+.*\/sizer\//, /PASS\s+pages\s+.*\/fleetscope\//, /PASS\s+collector\s+running, no errors/, /PASS\s+data flowing\s+3 device records from site ci-vm .*vendor: amd,nvidia/, /PASS\s+vllm\s+2 serving records .*pool: llama31-8b/, /PASS\s+litellm\s+1 gateway records .*model: gpt-5-mini/, /all good/]) assert.match(r.out, s);
     if (w.exporterUp) assert.match(r.out, /PASS\s+gpu exporter/);
   } finally { w.close(); }
 });
@@ -71,6 +74,9 @@ test('check.sh: the failures seen on the Lambda VM each show up as FAIL', async 
   try { const r = await w.run(); assert.match(r.out, /FAIL\s+collector\s+container is restarting/); } finally { w.close(); }
   w = await world({ dsOk: false });
   try { const r = await w.run(); assert.match(r.out, /FAIL\s+grafana\s+.*data source fleetops/); } finally { w.close(); }
+  // no vLLM or LiteLLM on this machine and no records from them: a WARN, not a failure (CI runs both for real)
+  w = await world({ serving: 0, gateway: 0 });
+  try { const r = await w.run(); assert.equal(r.code, 0, r.out); assert.match(r.out, /WARN\s+vllm\s+no serving records .*no vLLM answers on :8000/); assert.match(r.out, /WARN\s+litellm\s+no gateway records/); } finally { w.close(); }
   w = await world({ records: 0 });
   try { const r = await w.run(); if (w.exporterUp) { assert.equal(r.code, 1); assert.match(r.out, /FAIL\s+data flowing\s+no device records from site ci-vm/); } } finally { w.close(); }
 });

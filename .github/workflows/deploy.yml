@@ -154,6 +154,10 @@ jobs:
           docker run -d --name fake-dcgm -p 9400:9400 -v "$PWD/deploy/ci/fake-exporters/dcgm:/www:ro" busybox:1.36 httpd -f -p 9400 -h /www
           docker run -d --name fake-amd -p 5000:5000 -v "$PWD/deploy/ci/fake-exporters/amd:/www:ro" busybox:1.36 httpd -f -p 5000 -h /www
           sleep 2; curl -fsS localhost:9400/metrics | grep -q DCGM_FI_DEV; curl -fsS localhost:5000/metrics | grep -q gpu_gfx_activity
+      - name: Stand-in vLLM (:8000) and LiteLLM (:4000), counters growing under steady load
+        run: |
+          nohup python3 deploy/ci/fake-exporters/serving.py > "$RUNNER_TEMP/serving.log" 2>&1 &
+          sleep 2; curl -fsS localhost:8000/metrics | grep -q '^vllm:'; curl -fsS localhost:4000/metrics | grep -q '^litellm_'
       - name: up.sh vm
         env: { COLLECT_EVERY: 5s }
         run: |
@@ -163,8 +167,17 @@ jobs:
       - name: check.sh (services up, data flowing from both vendors)
         run: |
           set -eo pipefail
-          deploy/cloud/check.sh vm --site ci-vm --wait 180 | tee check.log
-          grep -q 'vendors: amd,nvidia' check.log
+          deploy/cloud/check.sh vm --site ci-vm --wait 240 | tee check.log
+          grep -q 'vendor: amd,nvidia' check.log
+          grep -qE 'PASS +vllm .*pool: llama31-8b' check.log      # vLLM → serving records, streamed
+          grep -qE 'PASS +litellm .*model: gpt-5-mini' check.log  # LiteLLM → gateway records, streamed
+      - name: Streamed records carry the numbers, and nothing about who asked
+        run: |
+          set -eo pipefail
+          READ=$(sed -n 's/^FLEETOPS_READ_TOKEN=//p' fleetops/deploy/compose/.env)
+          q() { curl -fsS -H "Authorization: Bearer $READ" "localhost:9410/api/query?kind=$1&where=site=ci-vm&limit=1000"; }
+          q serving | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s).find(x=>x.rate>0);console.log(r);if(!r||Math.abs(r.rate-4)>0.5||r.islMean!==2000||!(r.ttftP50>0)||!(r.tpotP50>0))process.exit(1)})'
+          q gateway | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const r=JSON.parse(s).find(x=>x.rate>0);console.log(r);if(!r||Math.abs(r.rate-3)>0.5||Math.abs(r.cachedShare-0.8)>0.01||JSON.stringify(r).match(/alice|bob|key-/))process.exit(1)})'
       - name: Running up.sh vm again keeps the hub where it is
         env: { COLLECT_EVERY: 5s }
         run: |

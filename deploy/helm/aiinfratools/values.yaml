@@ -51,7 +51,10 @@ collector:
   enabled: true
   image: prom/prometheus:v3.5.0
   scrapeInterval: 30s
-  scrapeAnnotated: true     # also pods annotated prometheus.io/scrape: "true" (only GPU exporter series are kept by fleetops)
+  scrapeServing: true       # vLLM (llm-d, KServe) and LiteLLM pods by their labels, on ports 8000 and 4000
+  scrapeAnnotated: true     # also pods annotated prometheus.io/scrape: "true"
+  # Only the series fleetops reads are sent (GPU exporters, NCCL, vLLM, LiteLLM), and LiteLLM's per-user, per-key and
+  # per-team labels are dropped first.
   hub:
     url: ""                 # site mode: the hub's fleetops URL, e.g. https://fleetops.example.com. Hub mode: http://fleetops:9400
     token: ""               # site mode: the hub's collector token (or tokenSecret)
