@@ -3392,13 +3392,15 @@ button, select, input { font: inherit; color: inherit; }
     if (!tpot.count) tpot = tpotOf('vllm:inter_token_latency_seconds');
     const reqs = delta('vllm:request_success_total') || delta('vllm:e2e_request_latency_seconds_count') || ttft.count;
     const prompt = delta('vllm:prompt_tokens_total'), gen = delta('vllm:generation_tokens_total');
+    const cachedTok = delta('vllm:prompt_tokens_cached_total'); // the engine's own prefix-cache hits (vLLM v1)
     const windowS = opt.windowS || 3600;
     if (!ttft.count) throw new Error('No vllm:time_to_first_token_seconds histogram found');
     return {
       source: 'vLLM /metrics', requests: reqs, windowS, rate: reqs / windowS,
       islMean: reqs ? prompt / reqs : NaN, oslMean: reqs ? gen / reqs : NaN,
       ttftP50: ttft.q[0.5], ttftP99: ttft.q[0.99], tpotP50: tpot.q[0.5], tpotP99: tpot.q[0.99],
-      running: sum(cur, 'vllm:num_requests_running'), kvUsage: sum(cur, 'vllm:gpu_cache_usage_perc') || sum(cur, 'vllm:kv_cache_usage_perc')
+      running: sum(cur, 'vllm:num_requests_running'), kvUsage: sum(cur, 'vllm:gpu_cache_usage_perc') || sum(cur, 'vllm:kv_cache_usage_perc'),
+      cachedShare: prompt > 0 && cur.some(s => s.name === 'vllm:prompt_tokens_cached_total') ? cachedTok / prompt : undefined
     };
   }
   // vLLM benchmarks/benchmark_serving.py --save-result JSON.
