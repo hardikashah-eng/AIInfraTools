@@ -104,12 +104,13 @@ export function atFleet(s, gpus, lam, cfg = null) {
   if (!c) return { fits: false };
   const N = Math.max(1, Math.floor(gpus / c.g)), li = lam / N, mi = M.memInfo(s, md, c), cap = Math.max(1, Math.floor(M.decodeCap(s, md, c, mi)));
   const thr = B => { const o = M.operatingPoint(s, md, c, B); return { o, lam: B / (s.avgOut * o.tpot + o.ttft) }; };
-  const top = thr(cap);
-  if (!(top.lam >= li)) return { fits: true, saturated: true, util: li / top.lam, N, g: c.g, gpus: N * c.g, maxRps: top.lam * N };
+  // an instance serves at most what prefill can take (the sizer's maxRate), whatever the iteration at full KV says
+  const top = thr(cap), most = Math.min(top.lam, top.o.maxRate || Infinity);
+  if (!(most >= li)) return { fits: true, saturated: true, util: li / most, N, g: c.g, gpus: N * c.g, maxRps: most * N };
   let lo = 1, hi = cap; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (thr(mid).lam >= li) hi = mid; else lo = mid; }
   const B = thr(lo).lam >= li ? lo : hi, { o } = thr(B), ps = M.prefillStats(s, md, c);
   const rho = Math.min(0.85, o.prefillShare), wait = rho * (Math.min(s.avgIn, s.ctx) / ps.cap) / (2 * (1 - rho));
-  return { fits: true, saturated: false, ttft: o.ttft, tpot: o.tpot, e2e: o.ttft + s.avgOut * o.tpot, B, N, g: c.g, gpus: N * c.g, util: li / top.lam, maxRps: top.lam * N, prefillShare: o.prefillShare, wait, step: o.step, label: M.decodeLabel(c) };
+  return { fits: true, saturated: false, ttft: o.ttft, tpot: o.tpot, e2e: o.ttft + s.avgOut * o.tpot, B, N, g: c.g, gpus: N * c.g, util: li / most, maxRps: most * N, prefillShare: o.prefillShare, wait, step: o.step, label: M.decodeLabel(c) };
 }
 // speculative decoding: k drafted tokens verified in one step; E accepted per step at acceptance α. A memory-bound step
 // barely grows with k+1 tokens; a compute-bound one grows with them. The draft itself costs a little (MTP heads: a layer).

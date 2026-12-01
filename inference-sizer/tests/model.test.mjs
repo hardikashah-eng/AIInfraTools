@@ -96,3 +96,18 @@ test('KV: Gemma 4 keeps 4 shared K=V heads of 512 on full-attention layers and 1
   const l = C.MODELS.find(m => m.id === 'llama33-70b'), ml = M.derive(Object.assign({}, M.SETTINGS, C.MODEL_DEFAULTS, l, { kvprec: 'fp8', tfBf16: 1, hbmTBs: 1, scaleUpGBs: 1, nicGbps: 1, hbmGB: 1 }));
   assert.equal(M.kvBytes(ml, 1000), 80 * 1000 * 2 * 8 * 128);
 });
+
+test('measured on a Lambda A100 40GB (2026-11-30): prefill capacity matches, and saturation is flagged', () => {
+  // vLLM, Llama 3.1 8B in bf16, 600 requests of 2,000 prompt + 200 output tokens offered at 4 req/s:
+  // 3.77 req/s served (saturated), median TPOT 102.5 ms, peak concurrency 113
+  const C = require('../src/catalog.js');
+  const s = Object.assign({}, M.SETTINGS, C.MODEL_DEFAULTS, C.MODELS.find(m => m.id === 'llama31-8b'), C.GPUS.find(g => g.id === 'A100'),
+    { hbmGB: 40, wprec: 'bf16', kvprec: 'bf16', avgIn: 2000, peakIn: 2000, avgOut: 200, peakOut: 200, ctx: 8192, prefixHit: 0 });
+  const md = M.derive(s), c = M.configs(s, md).find(x => x.g === 1);
+  const cap = M.prefillStats(s, md, c).cap;
+  assert.ok(Math.abs(cap / (3.77 * 2000) - 1) < 0.05, `prefill capacity ${cap.toFixed(0)} tokens/s vs 7,540 served`);
+  const light = M.operatingPoint(s, md, c, 8), heavy = M.operatingPoint(s, md, c, 82);
+  assert.equal(light.saturated, false);
+  assert.equal(heavy.saturated, true, '82 in flight (Little: 3.77 req/s × ~21.7 s) is past the prefill limit');
+  assert.ok(heavy.maxRate > 3.77 * 0.85 && heavy.maxRate <= 3.77 * 1.05, `the prefill-limited rate ${heavy.maxRate.toFixed(2)} req/s, conservative`);
+});

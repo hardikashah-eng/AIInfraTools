@@ -1241,9 +1241,15 @@ button, select, input { font: inherit; color: inherit; }
     // a prefix-cache hit skips that part of the prompt: only the new tokens are prefilled, attending to the cached ones
     // (as sizeAgg and prefillStats count them; ps.cap is in new tokens per second)
     const hit = Math.min(0.99, Math.max(0, (s.prefixHit || 0) / 100)), Lnew = Math.max(1, isl * (1 - hit)), Lc = isl - Lnew;
-    let tpot = st.t, ttft = ps.Sbatch, fp = 0;
+    // maxRate: the most requests/s prefill can take (95% of compute). When the load reaches it during the iteration,
+    // `saturated` says so: the iteration then swings between answers rather than settling, and its TPOT and
+    // throughput are optimistic (an A100 40GB at 4 req/s of 2,000-token prompts: 21 ms predicted, ~100 ms measured,
+    // and 3.77 req/s served; prefill capacity was right, 7,498 against 7,540 tokens/s measured).
+    const maxRate = 0.95 * ps.cap / Lnew;
+    let tpot = st.t, ttft = ps.Sbatch, fp = 0, saturated = false;
     for (let i = 0; i < 50; i++) {
       const lam = B / (osl * tpot + ttft);              // requests/s through this instance
+      if (lam >= maxRate) saturated = true;
       fp = Math.min(0.95, lam * Lnew / ps.cap);         // share of compute spent on prefill
       const t = Math.max(st.tm, st.tc / (1 - fp)) * 1.1 + st.comm + st.ovh;
       // a new prompt is prefilled in chunks between decode steps: its share of each step is what decode leaves
@@ -1253,7 +1259,7 @@ button, select, input { font: inherit; color: inherit; }
       tpot = t; ttft = tt;
     }
     const outPerGpu = B * osl / (osl * tpot + ttft) / c.g;
-    return { tpot, ttft, outPerGpu, prefillShare: fp, bound: st.bound, step: st };
+    return { tpot, ttft, outPerGpu, prefillShare: fp, bound: st.bound, step: st, saturated, maxRate };
   }
 
   // Nodes (scale-up domains) needed: instances that span domains take whole domains; smaller ones pack first-fit-decreasing.
