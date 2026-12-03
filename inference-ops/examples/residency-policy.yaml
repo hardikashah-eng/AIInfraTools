@@ -1,0 +1,14 @@
+# Which groups carry which data, and where it may be processed.
+classes:
+  eu-personal:
+    allowed: [eu-*, europe-*, fra-dc1, ams-*]
+    groups: [support-agent, embed-eu, embeddings]
+  public:
+    allowed: ["*"]
+    groups: [chat-global]
+regions:
+  hosts:                      # api_base host → region
+    "*.fra-dc1.internal": fra-dc1
+    "*.ams-neocloud.example": ams-neocloud
+  providers:                  # a provider whose endpoint has no region parameter
+    openai: us
