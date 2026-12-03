@@ -1,0 +1,45 @@
+# The hybrid lab: the inference planning commands' predictions checked against stand-in sites and a real LiteLLM
+# gateway on one runner (validation/hybrid-lab/README.md).
+name: Hybrid lab
+on:
+  pull_request:
+    paths:
+      - 'inference-ops/**'
+      - 'validation/hybrid-lab/**'
+      - '.github/workflows/hybrid-lab.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'inference-ops/**'
+      - 'validation/hybrid-lab/**'
+  schedule:
+    - cron: '23 9 * * 1'   # weekly, against the pinned gateway
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: LiteLLM proxy (pinned)
+        run: |
+          python -m venv /tmp/litellm
+          /tmp/litellm/bin/pip install -q 'litellm[proxy]==1.112.1'
+      - name: The stand-ins behave like the engines they replace
+        run: node --test validation/hybrid-lab/*.test.mjs
+      - name: Predictions against the running deployment
+        run: node validation/hybrid-lab/lab.mjs --litellm /tmp/litellm/bin/litellm --out lab-report.json --markdown "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: hybrid-lab-report
+          path: lab-report.json
+          if-no-files-found: ignore
