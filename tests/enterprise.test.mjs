@@ -73,3 +73,28 @@ test('missing and duplicate samples do not imply healthy device', () => {
   assert.equal(maintenance(a, [], { now, hours: 8 }).devices[0].risk, 'insufficient-telemetry');
   assert.throws(() => maintenance([...a, a[0]], [], { now, hours: 8 }), /duplicate/);
 });
+
+test('mixed outcome units cannot produce a pooled unit cost', () => {
+  const m = manifest(), b = structuredClone(m.scopes[0]); b.id = 'report'; b.workload = 'report';
+  m.scopes.push(b);
+  const r = economics(m);
+  assert.equal(r.costPerSuccessUsd, null);
+  assert.equal(r.comparableOutcomeUnits, false);
+  assert.equal(r.scopes[0].costPerSuccessUsd, 150 / 90);
+  assert.equal(compareEconomics(r, r, { matchedCohort: true, sloPassed: true }).verdict, 'SCOPES_COMPARABLE');
+});
+test('no thermal or ECC measurements is partial, not healthy', () => {
+  const a = dataset().map(s => { const x = { ...s }; delete x.tempC; delete x.memTempC; delete x.eccSbeTotal; return x; });
+  const r = maintenance(a, [], { now, hours: 8 });
+  assert.equal(r.totals.insufficientTelemetry, 3);
+  assert.equal(r.devices[0].score, null);
+});
+test('recurrence is separate from a proven lifecycle failure', () => {
+  const a = dataset().filter(s => s.gpu === 0);
+  let count = 0;
+  a.forEach((s, i) => { if (i < 12 || i >= 24 && i < 36) count += 4; s.eccSbeTotal = count; });
+  const r = maintenance(a, [], { now, hours: 8 }).devices[0];
+  assert.equal(r.recurrence.correctedEccEpisodes, 2);
+  assert.equal(r.flakinessScreen, 'recurrent-warning-candidate');
+  assert.notEqual(r.risk, 'confirmed-hardware-fault-signal');
+});
