@@ -1,0 +1,29 @@
+# Llama 3.3 70B behind one gateway. Prices are examples: put in your own contract and list prices.
+group: chat
+isl: 2000            # mean prompt tokens per request
+osl: 400             # mean output tokens per request
+headroom: 0.1        # SLO headroom kept free on-prem
+onprem:
+  rps: 16            # SLO capacity on-prem (aiinfra fleetops serving capacity, or measured)
+  replica_rps: 8     # one more replica (4x H100) would add this
+  replica_cost_per_hour: 11.0   # its amortized cost: hardware over 4 years, power, space, support
+  sites:
+    - name: dc1
+      model: hosted_vllm/meta-llama/Llama-3.3-70B-Instruct
+      api_base: http://vllm.dc1.internal:8000/v1
+gpus:
+  - name: neocloud-h100
+    rps_per_replica: 8
+    gpus_per_replica: 4
+    price_per_gpu_hour: 2.49          # on demand
+    reserved_price_per_gpu_hour: 1.89 # committed
+    startup_min: 8                    # node ready, weights loaded, CUDA graphs captured
+    min_hours: 1
+    model: hosted_vllm/meta-llama/Llama-3.3-70B-Instruct
+    api_base: http://vllm.neocloud.example:8000/v1
+apis:
+  - name: api-provider
+    in_per_mtok: 0.88
+    out_per_mtok: 0.88
+    model: openai/meta-llama/Llama-3.3-70B-Instruct
+    api_base: https://api.provider.example/v1
