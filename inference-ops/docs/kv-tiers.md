@@ -1,0 +1,58 @@
+# kv-tiers: size the KV cache tiers from your own prefix reuse
+
+KV offload (vLLM's native CPU offload, LMCache, llm-d's tiered cache, Mooncake, NIXL-backed stores) lets a replica
+keep prefix KV in host DRAM, local NVMe or a shared store instead of recomputing it. The calculators that exist turn a
+model and a context length into bytes. They don't answer the question you buy hardware for: *on my traffic, how
+much of the prompt each tier would serve, and where adding more stops paying*. That depends on how your requests
+reuse prefixes, how far apart in time they do it (agent tool pauses), and how the router spreads sessions over
+replicas. This command replays a trace of prefix block hashes through an exact LRU model of the tiers and sweeps the
+tier you are sizing.
+
+```bash
+aiinfra inference kv-tiers --trace mooncake.jsonl --model qwen3-32b --gpu H100 --replicas 2 --size cpu
+aiinfra inference kv-tiers --trace trace.jsonl --model llama33-70b --gpu H100 --tp 4 --replicas 8 --routing round-robin --size shared --sizes 0,500,1000,2000
+```
+
+## Input
+
+Requests with the hashes of their prompt's blocks, in order: the Mooncake trace format (`timestamp` in ms,
+`input_length`, `output_length`, `hash_ids` of 512-token blocks) or rows `{ t, hash_ids, input_length,
+output_length, session }`. The FleetScope converters (`aiinfra convert-trace`) and agent traces with `hash_ids`
+produce the same shape. `--block` sets the tokens per hash (512 for Mooncake).
+
+## Method
+
+A request reuses a prefix only while every block of it is cached, so block *j* of a request hits at capacity *C*
+when the LRU stack distances of blocks 0..*j* are all below *C*; the first miss ends the reuse and the rest of the
+prompt is prefilled. Stack distances (the number of distinct blocks touched since the block's last use) are computed
+once per stream with Mattson's algorithm and a Fenwick tree, O(*N* log *N*), so any tier size is a lookup.
+
+- **Node-local tiers** (HBM, host DRAM, NVMe) see their replica's stream. `--routing affinity` sends a session (or,
+  without session ids, a first block) to one replica, as prefix-aware routing does; `round-robin` scatters them.
+  The tiers act as one inclusive LRU: a block at distance *d* is served from HBM when *d* < *C*<sub>HBM</sub>, from
+  DRAM when it is within HBM + DRAM, and so on.
+- **A shared tier** (`--shared-gb`) sees every replica's stream, so it catches the reuse that round-robin routing
+  scatters.
+- **Output tokens** are inserted as fresh blocks: they take room but the trace has no hashes to reuse them by
+  (`--no-output-blocks` leaves them out).
+
+HBM left for KV per replica is HBM × 0.9 − weights − the sizer's reserve, from the Inference Sizer's catalog (override
+with `--gpu-kv-gb`). Per token, the KV bytes come from the model's shape; prefill time from the active parameters and
+attention at the mean prompt length, at the sizer's achieved prefill efficiency; load time from each tier's
+bandwidth into the replica (defaults: 25 GB/s per GPU over PCIe, 12 GB/s NVMe, 12.5 GB/s network; `--bw-*` in GB/s).
+
+## Reading the result
+
+- **Now**: the share of prompt tokens each tier serves at the sizes you gave, and the net time saved per reused token
+  (prefill avoided minus the load). A tier whose load is slower than prefill is reported as such: small models on
+  fast GPUs often prefill faster than a network store can deliver.
+- **Sweep**: hit rate, prefill tokens per second saved, and mean TTFT saved per request (against no prefix cache) for
+  each size of the swept tier. The knee (←) is the smallest size within one point of an unlimited tier.
+- **Recommendation**: the knee, or that the tier isn't where the misses are (an unlimited one gains less than a
+  point), or that it doesn't pay at all.
+
+## Limits
+
+LRU is an approximation of each engine's eviction policy, and tiers are modeled as inclusive. TTFT saved assumes the
+prefill would have run at the achieved rate with no queueing; under load the saving is larger. A trace from a
+different time of day or tenant mix reuses differently: size from your busiest hour.
