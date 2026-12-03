@@ -1,0 +1,36 @@
+# A gateway that looks EU-clean: the EU groups' primaries all run in the EU.
+model_list:
+  - model_name: support-agent
+    litellm_params:
+      model: hosted_vllm/meta-llama/Llama-3.3-70B-Instruct
+      api_base: http://vllm.fra-dc1.internal:8000/v1
+    model_info: { id: support-fra-onprem }
+  - model_name: support-agent
+    litellm_params:
+      model: bedrock/meta.llama3-3-70b-instruct-v1:0
+      aws_region_name: eu-central-1
+    model_info: { id: support-bedrock-fra }
+  - model_name: support-agent-long
+    litellm_params:
+      model: vertex_ai/gemini-2.5-pro
+      vertex_location: europe-west4
+  - model_name: chat-global
+    litellm_params:
+      model: bedrock/meta.llama3-3-70b-instruct-v1:0
+      aws_region_name: us-east-1
+    model_info: { id: chat-bedrock-use1 }
+  - model_name: chat-global
+    litellm_params:
+      model: openai/gpt-4.1
+  - model_name: embed-eu
+    litellm_params:
+      model: hosted_vllm/BAAI/bge-m3
+      api_base: http://embed.ams-neocloud.example:8000/v1
+  - model_name: "openai/*"
+    litellm_params:
+      model: "openai/*"
+router_settings:
+  enable_pre_call_checks: true
+  fallbacks: [{"support-agent": ["chat-global"]}]
+  context_window_fallbacks: [{"support-agent": ["support-agent-long"]}]
+  model_group_alias: {"embeddings": "embed-eu"}
