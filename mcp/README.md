@@ -45,6 +45,28 @@ From a clone instead of npm: `"command": "node", "args": ["/path/to/AIInfraTools
 | `rca_detect` · `rca_diagnose` | incidents in a window; ranked root causes with evidence | `fleetops.rca.diagnose` |
 | `power_report` · `power_plan` | power against budget; a plan of GPU power caps | `fleetops.power.*` |
 | `fix_trace_skew` | clock offsets and ordering violations in OTLP traces | `fix-skew.demo` |
+| `inference_spec_decode` | the draft-token count that is fastest at the measured batch, and when to turn speculation off | – |
+| `inference_kv_tiers` | how much each KV tier (HBM, DRAM, NVMe, shared store) serves, and how big to make it | – |
+| `inference_spill` | where on-prem overflow should go (reserved, on-demand, API) and the LiteLLM config | – |
+| `inference_residency` | gateway paths, fallbacks included, that leave a data class's allowed regions | – |
+| `inference_lora` | LoRA adapter placement and vLLM's LoRA limits | – |
+| `inference_coldstart` | scale-up time per site, and the cheapest way to meet a target | – |
+| `inference_mig` | small models packed onto MIG instances, and the mig-parted config | – |
+| `inference_shift` | deferrable inference scheduled across sites and hours by price and grid carbon | – |
+| `inference_survive` | whether peak demand survives a site, zone or provider going down, and the cheapest fix | – |
+| `inference_drift` | engine settings that differ between sites for one model, and what each changes | – |
+| `run_command` | any other read-only CLI command (imports, demos, goodput, tuning, rollout and admission checks, prompt lint, agentic sizing, live-twin, enterprise finops…), by name and arguments | – |
+
+The `inference_*` tools are listed when their command is installed (`inference-ops/src/commands/`).
+
+## Every command
+
+[catalog.mjs](catalog.mjs) lists every CLI command and how it is reached: a typed tool, `run_command`, or excluded
+with the reason. The test suite reads each tool's `--help` and fails on a command that isn't listed, so a new command
+can't ship without a decision. Excluded are the commands that act on infrastructure or on people (deploy, inject
+faults, send traffic to live endpoints, page, approve, execute, record a person's decision), servers and loops,
+Claude Code hooks, and credential management. `run_command` also refuses `--live`, `--apply`, `--execute`,
+`--record`, `--kubectl` and the Slack, Lark, webhook and Langfuse senders.
 
 Where a tool has an output schema ([../schemas](../schemas/README.md)), it declares it as `outputSchema` and returns
 the result as `structuredContent` too.

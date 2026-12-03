@@ -3,8 +3,9 @@
 //
 //   npx aiinfra-tools mcp            or   node mcp/server.mjs
 //
-// Each tool runs the matching CLI command with --json. Where the output has a schema in schemas/, the tool declares
-// it as its outputSchema and returns the result as structuredContent.
+// Each typed tool runs the matching CLI command with --json; run_command runs any other read-only command (catalog.mjs
+// lists every command and how it is reached). Where the output has a schema in schemas/, the tool declares it as its
+// outputSchema; JSON results come back as structuredContent too.
 //
 // Safety: this server only reads, simulates and plans. Nothing it exposes changes a cluster, pages anyone or
 // approves an action: there is no --live, --apply, approve or execute here. Proposals land in the approval queue for
@@ -15,6 +16,8 @@ import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { TOOLS as CLI } from '../bin/aiinfra.mjs';
+import { inferenceTools } from './inference.mjs';
+import { RUNNABLE, runArgv } from './catalog.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -156,6 +159,16 @@ export const TOOLS = [
     description: 'Estimates each machine\'s clock offset from OTLP/JSON traces and reports the ordering violations before and after correction (dry run: no file written).',
     input: { type: 'object', required: ['traces'], properties: { traces: str('Path to traces (JSON or JSON lines)') } },
     cli: i => ['fix-skew', i.traces, '--dry-run', '--json'] },
+  // the read-only commands without a typed tool of their own (mcp/catalog.mjs lists every command and how it is reached)
+  { name: 'run_command', title: 'Run a read-only AIInfraTools command', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    description: 'Runs one AIInfraTools CLI command that has no typed tool here: imports, demos, data queries, calibration, goodput, tuning recommendations and their verification, rollout and admission checks, power, incidents (read), agentic profiles and sizing, prompt lint, prefix-cache doctor, FleetScope compare and power, live-twin forecasts, enterprise finops. Add --json to args for structured output. ' +
+      'Commands that act on infrastructure or people (deploy, inject, send, page, approve, execute, apply) are not reachable. Commands: ' + RUNNABLE.slice().sort().join(', ') + '.',
+    input: { type: 'object', required: ['command'], properties: {
+      command: str('The command, e.g. "fleetops goodput" or "harness-ledger lint"', { enum: RUNNABLE.slice().sort() }),
+      args: { type: 'array', items: { type: 'string' }, description: 'Its arguments, one per item, e.g. ["--store", "fleet-data", "--days", "7", "--json"]' } } },
+    cli: i => runArgv(i.command, i.args || []) },
+  // aiinfra inference: one typed tool per installed command (mcp/inference.mjs)
+  ...inferenceTools(),
 ];
 
 // nothing reachable from here may act on infrastructure
@@ -178,7 +191,7 @@ export async function callTool(name, input = {}) {
   if (!t) throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
   for (const r of t.input.required || []) if (input[r] === undefined || input[r] === '') return { isError: true, content: [{ type: 'text', text: `missing required argument: ${r}` }] };
   let r;
-  try { r = await runCli(t.cli(input)); } catch (e) { return { isError: true, content: [{ type: 'text', text: e.message }] }; }
+  try { r = await runCli(t.cli(input)); } catch (e) { return { isError: true, content: [{ type: 'text', text: e.message }] }; } // a refused argument, too
   let data = null; try { data = JSON.parse(r.out); } catch { /* not JSON */ }
   if (data && data.error) return { isError: true, content: [{ type: 'text', text: String(data.error) }] };
   if (!data) return { isError: r.code !== 0, content: [{ type: 'text', text: (r.out || r.err || `exit ${r.code}`).trim() }] };
@@ -203,7 +216,7 @@ export async function handle(msg) {
   if (method === 'initialize') {
     const v = PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0];
     return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'aiinfra-tools', title: 'AIInfraTools', version: VERSION },
-      instructions: 'GPU fleet tools: size inference, what fits, capacity, fleet simulation, GPU health, GPU-hour ledger, root cause, power. They read, simulate and plan; any change to infrastructure is approved by a person outside this server.' });
+      instructions: 'GPU fleet and inference tools: size inference, what fits, capacity, fleet simulation, GPU health, GPU-hour ledger, root cause, power, agent economics, and inference optimization for hybrid fleets (inference_*: speculative decoding, KV tiers, LoRA, spillover, residency, cold starts, MIG, carbon-aware batch, failure domains, config drift). run_command reaches the other read-only CLI commands. They read, simulate and plan; any change to infrastructure is approved by a person outside this server.' });
   }
   if (method === 'ping') return ok({});
   if (method === 'tools/list') return ok({ tools: listTools() });
