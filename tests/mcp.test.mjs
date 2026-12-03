@@ -9,6 +9,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { validate } from '../scripts/schemas.mjs';
 import { generate } from '../hybrid-tracing/src/synth.mjs';
+import { inferenceTools, installed } from '../mcp/inference.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-test-'));
@@ -47,9 +48,12 @@ test('handshake: negotiates the protocol, names the server, answers ping; notifi
   assert.equal(c.unsolicited.length, 0);
 });
 
-test('tools/list: 23 tools, valid input and output schemas, nothing that acts on infrastructure', async () => {
+// 23 typed tools, run_command, and one inference_* tool per installed inference command
+const N = 24 + inferenceTools().length;
+
+test(`tools/list: ${N} tools, valid input and output schemas, nothing that acts on infrastructure`, async () => {
   tools = (await c.send('tools/list')).result.tools;
-  assert.equal(tools.length, 23); assert.equal(new Set(tools.map(t => t.name)).size, 23);
+  assert.equal(tools.length, N); assert.equal(new Set(tools.map(t => t.name)).size, N);
   for (const t of tools) {
     assert.match(t.name, /^[a-z_]+$/); assert.ok(t.description.length > 30, t.name);
     assert.equal(t.inputSchema.type, 'object');
@@ -133,4 +137,55 @@ test('errors: unknown tool and method, a missing argument, bad JSON; and a smugg
   assert.ok(sneaky.isError); assert.match(sneaky.content[0].text, /never acts on infrastructure/);
   const sneaky2 = await call('rca_diagnose', { store: 's', symptom: 'latency', from: '1', to: '2', pool: '--apply' });
   assert.ok(sneaky2.isError);
+});
+
+test('run_command: the read-only commands without a typed tool, and nothing else', { timeout: 300000 }, async () => {
+  const run = async (command, args) => call('run_command', { command, args });
+  const f = await run('harness-ledger formats', []);
+  assert.ok(!f.isError, f.content[0].text); assert.match(f.content[0].text, /mooncake|otel|claude/i);
+  const g = await run('fleetops serving gpus', ['--json']);
+  assert.ok(!g.isError && g.structuredContent, g.content[0].text);
+  const lint = await run('harness-ledger lint', [path.join(ROOT, 'harness-ledger/tests/fixtures'), '--json']);
+  assert.ok(lint.structuredContent, lint.content[0].text);
+  const runT = tools.find(t => t.name === 'run_command');
+  assert.ok(runT.inputSchema.properties.command.enum.includes('fleetops goodput'));
+  for (const no of ['fleetops serving deploy', 'gpu-health actions approve', 'fleetops inject', 'fleetops shadow canary', 'mcp', 'rm -rf /']) {
+    assert.ok(!runT.inputSchema.properties.command.enum.includes(no), no);
+    const r = await run(no, []); assert.ok(r.isError); assert.match(r.content[0].text, /not a command run_command may start/);
+  }
+  for (const flag of ['--live', '--apply', '--record', '--slack=https://x', '--kubectl']) {
+    const r = await run('fleetops admit check', ['n1', flag]); assert.ok(r.isError, flag); assert.match(r.content[0].text, /refused/);
+  }
+  const m = await call('run_command', {}); assert.ok(m.isError); assert.match(m.content[0].text, /missing required argument: command/);
+});
+
+// one call per installed inference command, on its example; every installed command has a tool
+const EX = p => path.join(ROOT, 'inference-ops', 'examples', p);
+const INFERENCE_CALLS = {
+  'spec-decode': [{ metrics: [EX('spec-decode-before.prom'), EX('spec-decode-after.prom')], model: 'llama31-8b', method: 'eagle3' }, r => r.measured.positions === 3 && r.rows.length >= 3],
+  'kv-tiers': [{ trace: EX('kv-tiers-trace.jsonl'), model: 'qwen3-32b', gpu: 'H100', replicas: 2, sizes: [0, 32, 64] }, r => r.sweep.rows.length === 3 && r.now.hit > 0],
+  spill: [{ demand: EX('spill-demand.csv'), options: EX('spill-options.yaml') }, r => r.best && r.litellm.model_list.length >= 2],
+  residency: [{ config: EX('residency-litellm.yaml'), policy: EX('residency-policy.yaml') }, r => r.counts.violation === 2],
+  lora: [{ adapters: EX('lora-adapters.csv'), replicas: 4 }, r => ['spread', 'affinity', 'split'].includes(r.recommended)],
+  coldstart: [{ sites: EX('coldstart-sites.yaml'), ready_within: 120 }, r => r.sites.length === 3],
+  mig: [{ workloads: EX('mig-workloads.csv'), gpu: 'H100', price: 2.49 }, r => r.migGpus < r.wholeGpus],
+  shift: [{ slots: EX('shift-slots.csv'), jobs: EX('shift-jobs.csv'), objective: 'carbon' }, r => r.savedKgCO2 > 0],
+  survive: [{ fleet: EX('survive-fleet.yaml') }, r => r.worst.length === 3],
+  drift: [{ sites: { dc1: [EX('drift-dc1.yaml')], neocloud: [EX('drift-neocloud.args')], cloud: [EX('drift-cloud.args'), EX('drift-cloud.prom')] } }, r => r.behaviorDiffs === 4],
+};
+
+test('inference_*: every installed inference command has a tool, and each runs on its example', { timeout: 300000 }, async () => {
+  for (const c of installed()) {
+    const t = tools.find(x => x.name === 'inference_' + c.replace(/-/g, '_'));
+    assert.ok(t, `no MCP tool for aiinfra inference ${c}: add it to mcp/inference.mjs`);
+    assert.ok(INFERENCE_CALLS[c], `no MCP test call for aiinfra inference ${c}: add one to tests/mcp.test.mjs`);
+    const [args, check] = INFERENCE_CALLS[c];
+    const r = await call(t.name, args);
+    assert.ok(!r.isError, `${t.name}: ${r.content[0].text.slice(0, 300)}`);
+    assert.ok(r.structuredContent && check(r.structuredContent), `${t.name}: unexpected result`);
+  }
+  if (installed().length) {
+    const bad = await call(tools.find(x => x.name.startsWith('inference_')).name, {});
+    assert.ok(bad.isError, 'a missing required argument is an error');
+  }
 });

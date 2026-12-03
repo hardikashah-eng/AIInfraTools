@@ -1,0 +1,110 @@
+// MCP tools for `aiinfra inference` (inference-ops/): one typed tool per command. A tool is listed only when its
+// command is installed (inference-ops/src/commands/<name>.mjs), so this file can name commands that arrive later; the
+// coverage test fails when a command has no tool here.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIR = path.join(ROOT, 'inference-ops', 'src', 'commands');
+
+const str = (description, extra = {}) => Object.assign({ type: 'string', description }, extra);
+const num = (description, extra = {}) => Object.assign({ type: 'number', description }, extra);
+const bool = description => ({ type: 'boolean', description });
+const strs = description => ({ type: 'array', items: { type: 'string' }, description });
+const T = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }; // writes a local file only
+const PROM = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }; // may query Prometheus
+
+// --key value for every given input; arrays repeat the flag; true booleans are bare flags
+const flags = (i, map) => Object.entries(map).flatMap(([k, flag]) => {
+  const v = i[k];
+  if (v === undefined || v === null || v === '' || v === false) return [];
+  if (v === true) return [flag];
+  if (Array.isArray(v)) return v.flatMap(x => [flag, String(x)]);
+  return [flag, String(v)];
+});
+const gpuModel = { model: str('Sizer catalog model id, e.g. llama33-70b (list_catalog)'), gpu: str('Sizer catalog GPU id, e.g. H100'), tp: num('GPUs per replica (tensor parallel)') };
+
+export const INFERENCE = {
+  'spec-decode': {
+    name: 'inference_spec_decode', title: 'Tune speculative decoding', annotations: PROM,
+    description: 'The number of draft tokens (num_speculative_tokens) that is fastest at the batch a vLLM server runs, whether to turn speculation off, and the batch above which it stops paying, from vLLM\'s measured per-position acceptance. Give metrics (two /metrics scrapes), prom (a Prometheus URL), or accept (an acceptance curve to plan with).',
+    input: { type: 'object', properties: Object.assign({
+      metrics: strs('Paths to vLLM /metrics scrapes (two: the increase between them)'), prom: str('Prometheus base URL with vLLM metrics'), window: str('Prometheus window, e.g. 1h'),
+      select: str('Label matchers, e.g. model_name="llama-3.3-70b"'), accept: { type: 'array', items: { type: 'number' }, description: 'Cumulative acceptance by position, position 0 first' },
+      batch: num('Running sequences per replica (default: measured)'), ctx: num('Mean context length in tokens'), method: str('Drafter', { enum: ['eagle', 'eagle3', 'mtp', 'ngram', 'suffix', 'draft-model'] }),
+      draft_model: str('Draft model id (method draft-model)'), draft_cost: num('One draft token\'s cost relative to a decode step'), max_k: num('Largest k to consider') }, gpuModel) },
+    cli: i => ['inference', 'spec-decode', ...flags(i, { metrics: '--metrics', prom: '--prom', window: '--window', select: '--select', batch: '--batch', model: '--model', gpu: '--gpu', tp: '--tp', ctx: '--ctx', method: '--method', draft_model: '--draft-model', draft_cost: '--draft-cost', max_k: '--max-k' }),
+      ...(i.accept ? ['--accept', [].concat(i.accept).join(',')] : []), '--json'],
+  },
+  'kv-tiers': {
+    name: 'inference_kv_tiers', title: 'Size KV cache tiers from a trace', annotations: T,
+    description: 'How much of the prompt traffic each KV cache tier (GPU HBM, host DRAM, local NVMe, a shared store) serves, from the prefix reuse in a trace of block hashes (Mooncake format), whether loading beats recomputing, and the tier size past which more stops paying.',
+    input: { type: 'object', required: ['trace'], properties: Object.assign({
+      trace: str('Path to a trace with hash_ids (Mooncake JSON lines)'), replicas: num('Serving replicas'), routing: str('How sessions reach replicas', { enum: ['affinity', 'round-robin'] }),
+      cpu_gb: num('Host DRAM for KV per replica, GB'), nvme_gb: num('NVMe for KV per replica, GB'), shared_gb: num('Shared store, GB'), gpu_kv_gb: num('HBM for KV per replica, GB (default from the catalog)'),
+      size: str('Tier to sweep', { enum: ['gpu', 'cpu', 'nvme', 'shared'] }), sizes: { type: 'array', items: { type: 'number' }, description: 'Sizes to sweep, GB' }, block: num('Tokens per hash block (512 for Mooncake)'),
+      kv_prec: str('KV cache precision', { enum: ['bf16', 'fp8'] }) }, gpuModel) },
+    cli: i => ['inference', 'kv-tiers', ...flags(i, { trace: '--trace', model: '--model', gpu: '--gpu', tp: '--tp', replicas: '--replicas', routing: '--routing', cpu_gb: '--cpu-gb', nvme_gb: '--nvme-gb', shared_gb: '--shared-gb', gpu_kv_gb: '--gpu-kv-gb', size: '--size', block: '--block', kv_prec: '--kv-prec' }),
+      ...(i.sizes ? ['--sizes', [].concat(i.sizes).join(',')] : []), '--json'],
+  },
+  spill: {
+    name: 'inference_spill', title: 'Hybrid spillover plan', annotations: WRITES,
+    description: 'Where the demand on-prem GPUs can\'t carry should go (reserved cloud replicas, on-demand ones, or an API by the token), the cheapest mix over a year, whether one more on-prem replica pays, and the LiteLLM model group that routes that way (written to litellm_out when given).',
+    input: { type: 'object', required: ['demand', 'options'], properties: {
+      demand: str('Path to the demand series: rows { time, rps }'), options: str('Path to the options YAML/JSON (on-prem capacity and sites, GPU and API options)'),
+      onprem_rps: num('On-prem SLO capacity, requests/s'), headroom: num('Share of on-prem capacity kept free'), isl: num('Mean prompt tokens'), osl: num('Mean output tokens'),
+      litellm_out: str('Write the LiteLLM model group to this path') } },
+    cli: i => ['inference', 'spill', ...flags(i, { demand: '--demand', options: '--options', onprem_rps: '--onprem-rps', headroom: '--headroom', isl: '--isl', osl: '--osl', litellm_out: '--litellm-out' }), '--json'],
+  },
+  residency: {
+    name: 'inference_residency', title: 'Data residency of gateway routing', annotations: T,
+    description: 'Every path from each model group a data class covers to every deployment that can serve it (fallbacks, default_fallbacks, aliases, wildcards included), each deployment\'s region, and the paths that leave the regions the class allows. Reads a LiteLLM config and a residency policy.',
+    input: { type: 'object', required: ['config', 'policy'], properties: { config: str('Path to the LiteLLM proxy config'), policy: str('Path to the residency policy (classes, allowed regions, host patterns)') } },
+    cli: i => ['inference', 'residency', '--config', i.config, '--policy', i.policy, '--json'],
+  },
+  lora: {
+    name: 'inference_lora', title: 'Multi-LoRA placement', annotations: T,
+    description: 'Where to place LoRA adapters on replicas of a base model and the vLLM settings (max-loras, max-lora-rank, max-cpu-loras) from their ranks and request rates; how much KV cache the adapter slots take under each placement.',
+    input: { type: 'object', required: ['adapters'], properties: Object.assign({ adapters: str('Path to adapters: rows { name, rank, rps | requests_per_day }'), replicas: num('Replicas of the base model'), duration_s: num('Seconds one request holds its adapter slot') }, gpuModel) },
+    cli: i => ['inference', 'lora', ...flags(i, { adapters: '--adapters', model: '--model', gpu: '--gpu', tp: '--tp', replicas: '--replicas', duration_s: '--duration-s' }), '--json'],
+  },
+  coldstart: {
+    name: 'inference_coldstart', title: 'Scale-up time per site', annotations: T,
+    description: 'How long a new replica takes to serve at each site (node, image, weights, load, engine start) for six ways of keeping capacity ready (cold, peer, prestaged weights, warm node, sleeping engine, hot standby), their standing cost, and the cheapest that meets a target.',
+    input: { type: 'object', required: ['sites'], properties: { sites: str('Path to the sites YAML/JSON'), model: str('Sizer catalog model id'), wprec: str('Weight precision', { enum: ['bf16', 'fp8', 'fp4'] }), ready_within: num('Target seconds to serve'), standby: num('Replicas\' worth to keep ready per site') } },
+    cli: i => ['inference', 'coldstart', ...flags(i, { sites: '--sites', model: '--model', wprec: '--wprec', ready_within: '--ready-within', standby: '--standby' }), '--json'],
+  },
+  mig: {
+    name: 'inference_mig', title: 'Pack small models onto MIG', annotations: WRITES,
+    description: 'Each small model\'s MIG profile (embedders, rerankers, guard and router models) on A100, H100, H200 or B200, the instances packed onto as few GPUs as the placement rules allow, the GPUs saved against whole GPUs, and an NVIDIA mig-parted config (written to mig_parted_out when given).',
+    input: { type: 'object', required: ['workloads'], properties: { workloads: str('Path to workloads: rows { name, replicas, gpu_share, memory_gb | model }'), gpu: str('GPU', { enum: ['A100', 'H100', 'H200', 'B200'] }), price: num('Price per GPU-hour'), mig_parted_out: str('Write the mig-parted config to this path') } },
+    cli: i => ['inference', 'mig', ...flags(i, { workloads: '--workloads', gpu: '--gpu', price: '--price', mig_parted_out: '--mig-parted-out' }), '--json'],
+  },
+  shift: {
+    name: 'inference_shift', title: 'Carbon- and price-aware batch inference', annotations: WRITES,
+    description: 'A schedule for deferrable inference (batch, evals, backfills, synthetic data) across sites and hours inside each job\'s window and allowed sites, by cost, grid carbon, or cost with a carbon price, against running everything at once (written to schedule_out when given).',
+    input: { type: 'object', required: ['slots', 'jobs'], properties: { slots: str('Path to site-hour slots'), jobs: str('Path to jobs'), objective: str('What to minimise', { enum: ['blend', 'cost', 'carbon'] }), carbon_price: num('$ per tCO2e (blend)'), gpu_kw: num('kW per GPU before PUE'), schedule_out: str('Write the hourly schedule CSV to this path') } },
+    cli: i => ['inference', 'shift', ...flags(i, { slots: '--slots', jobs: '--jobs', objective: '--objective', carbon_price: '--carbon-price', gpu_kw: '--gpu-kw', schedule_out: '--schedule-out' }), '--json'],
+  },
+  survive: {
+    name: 'inference_survive', title: 'Failure domains of a serving fleet', annotations: T,
+    description: 'Whether each model\'s peak demand is carried with any site, zone or provider down (and listed correlated failures), and the cheapest replicas to add, where, so that it is.',
+    input: { type: 'object', required: ['fleet'], properties: { fleet: str('Path to the fleet YAML/JSON (models, deployments, scenarios)') } },
+    cli: i => ['inference', 'survive', '--fleet', i.fleet, '--json'],
+  },
+  drift: {
+    name: 'inference_drift', title: 'Engine config drift across sites', annotations: T,
+    description: 'Engine settings for one model that differ between sites (from vLLM command lines, Kubernetes manifests and /metrics), classed by what they change: behavior (answers, context limits, tool-call parsing) or capacity.',
+    input: { type: 'object', required: ['sites'], properties: {
+      sites: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } }, description: 'Site name → paths of its files, e.g. {"dc1": ["deploy.yaml"], "cloud": ["args.txt", "metrics.prom"]}' },
+      model: str('Compare every site as this model'), all: bool('Also list settings that change neither behavior nor capacity') } },
+    cli: i => ['inference', 'drift', ...Object.entries(i.sites || {}).flatMap(([s, f]) => ['--site', `${s}=${[].concat(f).join(',')}`]), ...flags(i, { model: '--model', all: '--all' }), '--json'],
+  },
+};
+
+export const installed = () => (fs.existsSync(DIR) ? fs.readdirSync(DIR).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4)).sort() : []);
+
+// the tools for the installed commands
+export const inferenceTools = () => installed().filter(c => INFERENCE[c]).map(c => INFERENCE[c]);
