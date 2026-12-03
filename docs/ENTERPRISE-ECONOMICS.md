@@ -32,7 +32,7 @@ For a matched experiment:
 
     node bin/aiinfra.mjs enterprise finops --input candidate.json --baseline baseline.json --matched-cohort --slo-passed --out comparison.json
 
-The comparator requires equal duration, scopes, total attempts, complete cost/outcome coverage and no more than 1 percentage point pooled success-rate loss; the flags attest that task cohorts and SLOs were actually matched/validated externally. Review individual scope quality too. Normalized cost reduction is not realized savings; no statistical confidence is asserted. Never add modeled opportunity totals across overlapping optimization proposals.
+The comparator requires equal duration, scopes, total attempts, complete cost/outcome coverage and no more than 1 percentage point pooled success-rate loss; the flags attest that task cohorts and SLOs were actually matched/validated externally. Each scope must independently satisfy the quality gate and equal attempt count. Mixed outcome units suppress pooled cost-per-success; per-scope comparison remains available. Optional scope budgetUsd adds budget variance; outcomeUnit overrides workload as the unit label. Observed invoice delta is shown only when both invoices reconcile and success counts match; not a causal cash-savings claim. Normalized cost reduction is not realized savings; no statistical confidence is asserted. Never add modeled opportunity totals across overlapping optimization proposals.
 
 ## Historical GPU maintenance screening
 
@@ -42,7 +42,7 @@ Use normalized GPU Health samples (JSONL), preferably enriched with physical UUI
 
     node bin/aiinfra.mjs enterprise maintenance --samples samples.jsonl --nccl events.jsonl --now 1700086400 --out maintenance.json
 
-For DCGM text snapshots use a JSON array of entries with t, file, site and node, and optionally vendor. The existing GPU Health exporter adapter converts each snapshot. For historical comparisons, normalized UUID and workload enrichment is recommended. Snapshot mode uses slot identity and cannot infer an absent job or hardware identity.
+For DCGM text snapshots use a JSON array of entries with t, file, site and node, and optionally vendor. The existing GPU Health exporter adapter converts each snapshot. For historical comparisons, normalized UUID and workload enrichment is recommended. Snapshot mode preserves NVIDIA UUID when labels supply one and reconstructs framebuffer total from used plus free if total is absent. It otherwise falls back to slot identity and cannot infer an absent job. MIG snapshots require separately normalized physical-device samples.
 
     node bin/aiinfra.mjs enterprise maintenance --snapshots snapshots.json --now 1700086400
 
@@ -58,7 +58,7 @@ For repeat failure after repair, continue using the existing historical lifecycl
 
     node bin/aiinfra.mjs gpu-health flakiness --state gpu-health-state --days 60 --format html --out flakiness.html
 
-This report measures repeat exits, bounces, repair durability and cohort failure patterns. The new screening report complements it; it does not label a memory-heavy or hot GPU as proven flaky without historical lifecycle evidence.
+Add --state gpu-health-state to the enterprise maintenance command to include its digest in the same JSON report. Optional --health-config config.json sets the native lifecycle configuration. The lifecycle section preserves native node/slot identity; do not blindly merge replacement hardware across histories. The new report also counts distinct recurrent warning episodes (separated by observed normal readings), and reports coverage per signal. This existing lifecycle report measures repeat exits, bounces, repair durability and cohort failure patterns. The new screening report complements it; it does not label a memory-heavy or hot GPU as proven flaky without historical lifecycle evidence.
 
 ## Private qualification plan
 
