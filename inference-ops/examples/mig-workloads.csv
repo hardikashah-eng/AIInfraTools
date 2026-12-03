@@ -1,0 +1,7 @@
+name,replicas,gpu_share,memory_gb,model,concurrency,ctx
+embed-bge-m3,3,0.12,6,,,
+rerank-bge-v2-m3,2,0.10,5,,,
+guard-llama-guard-3-8b,2,0.20,18,,,
+router-qwen3-4b,2,0.25,14,,,
+asr-whisper-large-v3,1,0.15,9,,,
+summarizer-llama-3.1-8b,2,0.40,,llama31-8b,16,4096
