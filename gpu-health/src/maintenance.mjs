@@ -54,17 +54,23 @@ export function maintenance(samples, events = [], options = {}) {
     }
     const k = keyOf(e); if (!faults.has(k)) faults.set(k, []); faults.get(k).push(e);
   }
-  const buckets = new Map();
+  const buckets = new Map(), cohortIndex = new Map();
+  const cohortKey = s => JSON.stringify([s.site || '', s.node, s.job || '', s.sku || '', Math.floor(s.t / HOUR) * HOUR]);
   for (const [k, ss] of groups) {
     ss.sort((a, b) => a.t - b.t);
     const byHour = new Map();
-    for (const s of ss) { const h = Math.floor(s.t / HOUR) * HOUR; if (!byHour.has(h)) byHour.set(h, []); byHour.get(h).push(s); }
+    for (const s of ss) { const h = Math.floor(s.t / HOUR) * HOUR; if (!byHour.has(h)) byHour.set(h, []); byHour.get(h).push(s);
+      if (s.job && s.sku) { const ck = cohortKey(s); if (!cohortIndex.has(ck)) cohortIndex.set(ck, new Map()); const peers = cohortIndex.get(ck); if (!peers.has(k)) peers.set(k, []); peers.get(k).push(s); }
+    }
     buckets.set(k, byHour);
   }
   const rows = [];
   for (const [k, ss] of groups) {
     const windows = [], last = ss.at(-1), stale = now - last.t > cfg.maxGapS + (now - end);
     const byHour = buckets.get(k);
+    // One representative per completed historical hour limits the cost of self-comparison.
+    const historical = [...byHour.values()].filter(a => a.length >= cfg.minSamples && a.at(-1).t - a[0].t >= HOUR * cfg.minHourCoverage)
+      .map(a => a[Math.floor(a.length / 2)]);
     for (let h = from; h < end; h += HOUR) {
       const a = byHour.get(h) || [];
       const observed = a.length >= cfg.minSamples && a.at(-1).t - a[0].t >= HOUR * cfg.minHourCoverage &&
@@ -79,10 +85,10 @@ export function maintenance(samples, events = [], options = {}) {
       const peerDelta = [], hbmDelta = [], selfDelta = [];
       for (const s of a) {
         const peers = [];
-        for (const [pk, pb] of buckets) {
+        for (const [pk, ps] of cohortIndex.get(cohortKey(s)) || []) {
           if (pk === k) continue;
           // Same node, site, workload, SKU and comparable power/memory. Never compare unrelated peers.
-          const p = (pb.get(h) || []).filter(x => x.site === s.site && x.node === s.node && s.job && x.job === s.job &&
+          const p = ps.filter(x => x.site === s.site && x.node === s.node && s.job && x.job === s.job &&
             sameLoad(s, x) && Math.abs(x.t - s.t) <= cfg.maxGapS / 2)
             .sort((x, y) => Math.abs(x.t - s.t) - Math.abs(y.t - s.t))[0];
           if (p) peers.push(p);
@@ -92,16 +98,15 @@ export function maintenance(samples, events = [], options = {}) {
         if (pt.length >= 2 && valid(s.tempC, 0, 150)) peerDelta.push(s.tempC - median(pt));
         if (ph.length >= 2 && valid(s.memTempC, 0, 150)) hbmDelta.push(s.memTempC - median(ph));
         // Historical comparison uses earlier complete hours only, at similar power/memory and same workload.
-        const past = ss.filter(p => p.t < h - 4 * HOUR && p.job && p.job === s.job && sameLoad(s, p) && valid(p.tempC, 0, 150));
+        const past = historical.filter(p => p.t < h - 4 * HOUR && p.job && p.job === s.job && sameLoad(s, p) && valid(p.tempC, 0, 150));
         if (past.length >= cfg.minSamples && valid(s.tempC, 0, 150)) selfDelta.push(s.tempC - median(past.map(p => p.tempC)));
       }
       const peer = median(peerDelta), hbmPeer = median(hbmDelta), rise = median(selfDelta);
       windows.push({ from: h, observed: true, samples: a.length, tempC: temp, memTempC: hbm, memoryFraction: mem,
         correctedEcc: ecc, uncorrectedEcc: db, tempOverPeersC: peer, hbmOverPeersC: hbmPeer, tempRiseC: rise,
         eccHigh: eccObserved ? ecc.rate >= cfg.eccPerHour : null,
-        thermalHigh: peerDelta.length >= cfg.minSamples && peer >= cfg.tempOverPeersC ||
-          hbmDelta.length >= cfg.minSamples && hbmPeer >= cfg.tempOverPeersC ||
-          selfDelta.length >= cfg.minSamples && rise >= cfg.tempRiseC,
+        thermalHigh: peerDelta.length >= cfg.minSamples || hbmDelta.length >= cfg.minSamples || selfDelta.length >= cfg.minSamples ?
+          (peerDelta.length >= cfg.minSamples && peer >= cfg.tempOverPeersC || hbmDelta.length >= cfg.minSamples && hbmPeer >= cfg.tempOverPeersC || selfDelta.length >= cfg.minSamples && rise >= cfg.tempRiseC) : null,
         memoryHigh: a.filter(s => pressure(s) != null).length >= cfg.minSamples ? mem >= cfg.memoryFraction : null });
     }
     const recent = windows.slice(-4), observedHours = windows.filter(w => w.observed).length;
@@ -114,19 +119,27 @@ export function maintenance(samples, events = [], options = {}) {
     const signals = [ecc && 'persistent corrected ECC rate', thermal && 'persistent load-matched thermal anomaly',
       nccl.length >= cfg.ncclRepeat && 'repeated device-correlated NCCL events'].filter(Boolean);
     const confirmed = uncorrected.delta > 0;
+    const signalEpisodes = field => { let n = 0, active = false; for (const w of windows) { if (w[field] === true && !active) { n++; active = true; } else if (w[field] === false) active = false; } return n; };
+    const recurrence = { correctedEccEpisodes: signalEpisodes('eccHigh'), thermalEpisodes: signalEpisodes('thermalHigh'), deviceCorrelatedNcclIncidents: nccl.length };
+    const recurringWarnings = recurrence.correctedEccEpisodes >= 2 || recurrence.thermalEpisodes >= 2 || nccl.length >= cfg.ncclRepeat;
+    const coverage = { correctedEccHours: windows.filter(w => typeof w.eccHigh === 'boolean').length,
+      thermalComparisonHours: windows.filter(w => typeof w.thermalHigh === 'boolean').length,
+      memoryHours: windows.filter(w => typeof w.memoryHigh === 'boolean').length };
     const historicalWatch = nccl.length >= cfg.ncclRepeat;
     const ready = !stale && recent.filter(w => w.observed).length >= cfg.persistence;
     const score = (ecc ? 35 : 0) + (thermal ? 30 : 0) + (historicalWatch ? 25 : 0);
+    const sufficientSignals = recent.filter(w => typeof w.eccHigh === 'boolean').length >= cfg.persistence && recent.filter(w => typeof w.thermalHigh === 'boolean').length >= cfg.persistence;
     const risk = confirmed ? 'confirmed-hardware-fault-signal' : !ready ? 'insufficient-telemetry' :
-      score >= 60 ? 'high' : score >= 25 ? 'watch' : 'no-persistent-signal';
+      score >= 60 ? 'high' : score >= 25 || recurringWarnings ? 'watch' : !sufficientSignals ? 'partial-telemetry' : 'no-persistent-signal';
     rows.push({ key: k, site: last.site || null, node: last.node, gpu: String(last.gpu), uuid: last.uuid || null,
       identityBasis: last.uuid ? 'device-uuid' : 'node-slot; replacement may alias history', sku: last.sku || null,
-      risk, score: confirmed ? 100 : ready ? score : null, signals, observedHours, expectedHours: cfg.hours, stale,
+      risk, score: confirmed ? 100 : ready && (score > 0 || sufficientSignals) ? score : null, signals, observedHours, expectedHours: cfg.hours, stale,
+      metricCoverage: coverage, recurrence, flakinessScreen: recurringWarnings ? 'recurrent-warning-candidate' : 'no-observed-recurrence',
       correctedEcc: sbe, uncorrectedEcc: uncorrected, ncclCorrelatedEvents: nccl.map(e => ({ id: e.id, t: e.t, kind: e.kind, evidenceRef: e.evidenceRef })),
       memoryPressure: memory, memoryInterpretation: memory ? 'capacity/workload pressure; not hardware-failure evidence' : 'no persistent observed pressure',
       recommendation: confirmed ? 'operator review of uncorrectable ECC; follow vendor diagnostic policy' :
         risk === 'high' || risk === 'watch' ? 'schedule diagnostic and inspect cooling/fabric/job evidence; no automatic drain' :
-        !ready ? 'restore telemetry before interpreting risk' : memory ? 'inspect KV cache, allocator and OOM events' : 'continue observation',
+        !ready || risk === 'partial-telemetry' ? 'restore or enrich telemetry before interpreting risk' : memory ? 'inspect KV cache, allocator and OOM events' : 'continue observation',
       windows });
   }
   rows.sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.key.localeCompare(b.key));
@@ -135,6 +148,7 @@ export function maintenance(samples, events = [], options = {}) {
     thresholds: cfg, devices: rows, ambiguousNcclEvents: ambiguous,
     totals: { devices: rows.length, confirmedFaultSignals: rows.filter(r => r.risk === 'confirmed-hardware-fault-signal').length,
       high: rows.filter(r => r.risk === 'high').length, watch: rows.filter(r => r.risk === 'watch').length,
-      insufficientTelemetry: rows.filter(r => r.risk === 'insufficient-telemetry').length, memoryPressure: rows.filter(r => r.memoryPressure).length,
+      insufficientTelemetry: rows.filter(r => ['insufficient-telemetry', 'partial-telemetry'].includes(r.risk)).length,
+      recurrentWarningCandidates: rows.filter(r => r.flakinessScreen === 'recurrent-warning-candidate').length, memoryPressure: rows.filter(r => r.memoryPressure).length,
       ambiguousNccl: ambiguous.length } };
 }
