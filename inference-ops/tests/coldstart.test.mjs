@@ -63,6 +63,10 @@ test('the CLI on the example, and bad input', () => {
   fs.writeFileSync(f, JSON.stringify([{ kind: 'cloud' }]));
   assert.equal(cli(['--sites', f]).status, 2);
   assert.equal(cli(['--sites', 'examples/coldstart-sites.yaml', '--standby', '0']).status, 2);
+  const w = JSON.parse(cli(['--sites', 'examples/coldstart-sites.yaml', '--weights-gb', '1', '--json']).stdout);
+  assert.equal(w.weightBytes, 1e9);
+  assert.match(cli(['--sites', 'examples/coldstart-sites.yaml', '--weights-gb', '1']).stdout, /^Cold starts: a model \(1\.0 GB weights\)/);
+  assert.equal(cli(['--sites', 'examples/coldstart-sites.yaml', '--weights-gb', '0']).status, 2);
   assert.equal(cli(['--sites', 'examples/coldstart-sites.yaml', '--model', 'nope']).status, 2);
   assert.equal(cli([]).status, 2);
 });

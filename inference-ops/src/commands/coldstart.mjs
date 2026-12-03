@@ -6,11 +6,12 @@ export const meta = {
   name: 'coldstart',
   what: 'scale-up time per site (node, image, weights, load, engine start) and the cheapest way to meet a target',
   usage: `
-aiinfra inference coldstart --sites sites.yaml --model llama33-70b [--wprec fp8|bf16|fp4] [--ready-within 120] [--standby 1] [--json]
+aiinfra inference coldstart --sites sites.yaml --model llama33-70b [--wprec fp8|bf16|fp4] [--weights-gb N] [--ready-within 120] [--standby 1] [--json]
 
   --sites         YAML or JSON list of sites: name, kind (onprem|cloud), gpus per replica, gpu_hour, node_ready_s,
                   image_gb, image_cached, registry_gbps, object_store_gbps, peer_gbps, nvme_gbps, pcie_gbps, streaming,
                   init_s, wake_s, storage_per_gb_month (see inference-ops/docs/coldstart.md for defaults)
+  --weights-gb    the weights' size in GB, for a model the catalog doesn't have (or a fine-tune with extra heads)
   --ready-within  seconds from "add a replica" to serving (default 120)
   --standby       replicas' worth to keep ready per site (default 1)`,
 };
@@ -26,10 +27,12 @@ export async function run(o) {
   const f = modelFacts(model, o.wprec && o.wprec !== true ? { wprec: o.wprec } : {});
   const target = num(o, 'ready-within', 120), standby = num(o, 'standby', 1);
   if (!(target > 0) || !(standby >= 1)) throw new UsageError('--ready-within must be positive and --standby at least 1');
-  const r = { model: f.id, wprec: f.wprec, weightBytes: f.weightBytes, readyWithinS: target, standby, sites: plan({ sites, weightBytes: f.weightBytes, readyWithinS: target, standby }) };
+  const weightBytes = o['weights-gb'] !== undefined ? num(o, 'weights-gb') * 1e9 : f.weightBytes;
+  if (!(weightBytes > 0)) throw new UsageError('--weights-gb must be positive');
+  const r = { model: f.id, wprec: f.wprec, weightBytes, readyWithinS: target, standby, sites: plan({ sites, weightBytes, readyWithinS: target, standby }) };
   const st = x => ['node', 'image', 'weights', 'load', 'init'].map(k => (x.stages[k] ? `${k} ${fmt.s(x.stages[k])}` : null)).filter(Boolean).join(' + ') || 'none';
   emit(o, r, x => [
-    `Cold starts: ${f.name} (${fmt.gb(x.weightBytes)} of ${x.wprec} weights); target ${fmt.s(x.readyWithinS)} to serve; ${x.standby > 1 ? `${x.standby} replicas'` : "one replica's"} worth ready per site`,
+    `Cold starts: ${o['weights-gb'] !== undefined ? 'a model' : f.name} (${fmt.gb(x.weightBytes)}${o['weights-gb'] !== undefined ? '' : ` of ${x.wprec}`} weights); target ${fmt.s(x.readyWithinS)} to serve; ${x.standby > 1 ? `${x.standby} replicas'` : "one replica's"} worth ready per site`,
     ...x.sites.flatMap(s => [
       '',
       `${s.site} (${s.kind})`,

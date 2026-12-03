@@ -43,7 +43,7 @@ idle look free.
 | `storage_per_gb_month` | 0.08 | prestaged weights |
 
 Bandwidths are GB/s. Weight bytes come from the Inference Sizer's catalog at the model's precision (`--wprec` to
-change it).
+change it), or from `--weights-gb` for a model the catalog doesn't have.
 
 ## Reading the result
 
