@@ -1,0 +1,20 @@
+# Peak demand and where each model runs. rps: requests/s one replica carries at the SLO; cost_per_hour: one replica.
+models:
+  chat-70b:
+    demand_rps: 40
+    deployments:
+      - { name: dc1-row-a, site: dc1, zone: dc1/row-a, replicas: 3, rps: 8, cost_per_hour: 6.4 }
+      - { name: dc1-row-b, site: dc1, zone: dc1/row-b, replicas: 2, rps: 8, cost_per_hour: 6.4 }
+      - { name: neocloud, site: neocloud-west, zone: neocloud-west/az1, provider: neocloud, replicas: 1, rps: 8, cost_per_hour: 9.96 }
+      - { name: api, site: api-provider, provider: api-provider, kind: api, rps: 15 }   # the account's rate limit
+  support-agent-eu:
+    demand_rps: 12
+    deployments:                       # EU data: only these two
+      - { name: fra-dc, site: fra-dc, zone: fra-dc/hall-1, replicas: 2, rps: 6, cost_per_hour: 7.0 }
+      - { name: fra-bedrock, site: aws-eu-central-1, provider: aws, kind: api, rps: 4 }
+  embed:
+    demand_rps: 300
+    deployments:
+      - { name: dc1-mig, site: dc1, zone: dc1/row-a, replicas: 4, rps: 120, cost_per_hour: 0.4 }
+scenarios:
+  - { name: dc1 row-a and row-b share a power feed, down: [zone:dc1/row-a, zone:dc1/row-b] }
