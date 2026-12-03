@@ -8,6 +8,10 @@ reuse prefixes, how far apart in time they do it (agent tool pauses), and how th
 replicas. This command replays a trace of prefix block hashes through an exact LRU model of the tiers and sweeps the
 tier you are sizing.
 
+For the hit rate by cache size alone, and random against prefix-aware routing, `aiinfra harness-ledger mooncake` answers
+from the same trace. This command maps that reuse onto real tiers: how much HBM the model leaves for KV on your GPUs,
+what each offload tier serves at a size you could buy, whether loading from it beats recomputing, and where the knee is.
+
 ```bash
 aiinfra inference kv-tiers --trace mooncake.jsonl --model qwen3-32b --gpu H100 --replicas 2 --size cpu
 aiinfra inference kv-tiers --trace trace.jsonl --model llama33-70b --gpu H100 --tp 4 --replicas 8 --routing round-robin --size shared --sizes 0,500,1000,2000
