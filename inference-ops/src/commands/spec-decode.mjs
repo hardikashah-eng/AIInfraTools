@@ -1,0 +1,94 @@
+// aiinfra inference spec-decode: tune num_speculative_tokens from the acceptance vLLM measured, at the batch it runs.
+import { parseProm, promDelta, promSum, promQuery, readText, emit, fmt, table, num, modelFacts, UsageError } from '../cli.mjs';
+import { curve, plan, stepModel, draftCost, METHODS } from '../spec-decode.mjs';
+
+export const meta = {
+  name: 'spec-decode',
+  what: 'tune speculative decoding (draft tokens, on/off by load) from the acceptance vLLM measured',
+  multi: ['metrics'],
+  bool: ['fail-on-change'],
+  usage: `
+aiinfra inference spec-decode  (--metrics A.prom [--metrics B.prom] | --prom URL [--window 1h] | --accept 0.8,0.6,0.45)
+       [--select 'model_name="m"'] [--batch N] [--model llama31-8b] [--gpu H100] [--tp 1] [--ctx 4096]
+       [--method eagle|eagle3|mtp|ngram|suffix|draft-model] [--draft-model ID] [--draft-cost D] [--max-k N] [--json]
+
+  --metrics    vLLM /metrics scrapes; two scrapes use the counter increase between them, one uses the totals
+  --prom       a Prometheus with vLLM's metrics: increases over --window (default 1h)
+  --accept     a cumulative acceptance curve to plan with, position 0 first (no server needed)
+  --select     label matchers for one model or pool (in the scrapes: name="value" pairs)
+  --batch      running sequences per replica (default: the mean of vllm:num_requests_running)
+  --method     the drafter, for its cost per draft token (default eagle); --draft-cost overrides (relative to a decode step)
+  --max-k      the largest k to consider (default: measured + 2, extrapolated past the measured positions)
+
+Exit code 0; with --fail-on-change, 3 when the recommendation differs from the current k.`,
+};
+
+const POS = 'vllm:spec_decode_num_accepted_tokens_per_pos';
+
+function matchers(sel) {
+  const m = {};
+  if (!sel || sel === true) return m;
+  for (const x of String(sel).matchAll(/([a-zA-Z_]\w*)\s*=\s*"([^"]*)"/g)) m[x[1]] = x[2];
+  return m;
+}
+
+function fromScrapes(files, sel) {
+  const s = files.map(f => parseProm(readText(f)));
+  const [a, b] = s.length > 1 ? [s[0], s[s.length - 1]] : [[], s[0]];
+  const delta = (name, match = sel) => (s.length > 1 ? promDelta(a, b, name, match) : promSum(b, name, match));
+  const positions = [...new Set(b.filter(x => x.name.startsWith(POS)).map(x => x.labels.position))].map(Number).filter(Number.isFinite).sort((x, y) => x - y);
+  if (!positions.length) throw new Error('no vllm:spec_decode_num_accepted_tokens_per_pos samples in the scrape: is speculative decoding on?');
+  const running = b.filter(x => x.name === 'vllm:num_requests_running' && Object.entries(sel).every(([k, v]) => x.labels[k] === v));
+  return {
+    drafts: delta('vllm:spec_decode_num_drafts'),
+    perPos: positions.map(p => delta(POS, Object.assign({}, sel, { position: String(p) })) || 0),
+    batch: running.length ? running.reduce((t, x) => t + x.value, 0) / running.length : null,
+  };
+}
+
+async function fromProm(url, window, sel) {
+  const lab = Object.entries(sel).map(([k, v]) => `${k}="${v}"`).join(',');
+  const inc = async (q, by) => promQuery(url, `sum${by ? ` by (${by})` : ''}(increase(${q}{${lab}}[${window}]))`);
+  const d = await inc('vllm:spec_decode_num_drafts_total');
+  const pp = (await inc(POS + '_total', 'position')).sort((x, y) => Number(x.metric.position) - Number(y.metric.position));
+  if (!pp.length) throw new Error(`no ${POS} in Prometheus for {${lab}} over ${window}`);
+  const run = await promQuery(url, `avg(avg_over_time(vllm:num_requests_running{${lab}}[${window}]))`);
+  return { drafts: d.length ? d[0].value : 0, perPos: pp.map(x => x.value), batch: run.length && Number.isFinite(run[0].value) ? run[0].value : null };
+}
+
+export async function run(o) {
+  const sel = matchers(o.select);
+  let m;
+  if (o.accept && o.accept !== true) {
+    const acc = String(o.accept).split(',').map(Number);
+    if (acc.some(x => !(x >= 0 && x <= 1))) throw new UsageError('--accept takes probabilities between 0 and 1, position 0 first');
+    m = { drafts: 1, perPos: acc, batch: null };
+  } else if (o.metrics) m = fromScrapes(o.metrics, sel);
+  else if (o.prom && o.prom !== true) m = await fromProm(o.prom, o.window && o.window !== true ? o.window : '1h', sel);
+  else throw new UsageError('give --metrics, --prom or --accept');
+
+  const batch = num(o, 'batch', m.batch ?? 1);
+  if (!(batch >= 1)) throw new UsageError('--batch must be at least 1');
+  const model = o.model && o.model !== true ? o.model : 'llama31-8b';
+  const step = stepModel({ model, gpu: o.gpu && o.gpu !== true ? o.gpu : 'H100', tp: num(o, 'tp', 1), ctx: num(o, 'ctx', 4096), kvprec: o['kv-prec'] || 'bf16' });
+  const method = o.method && o.method !== true ? o.method : 'eagle';
+  if (!(method in METHODS)) throw new UsageError(`--method: one of ${Object.keys(METHODS).join(', ')}`);
+  const d = o['draft-cost'] !== undefined ? num(o, 'draft-cost') : draftCost(method, step.model, o['draft-model'] && o['draft-model'] !== true ? modelFacts(o['draft-model'], { gpu: step.gpu }) : null);
+  const acceptance = curve(m);
+  const r = plan({ acceptance, batch, step, draft: d, maxK: o['max-k'] !== undefined ? num(o, 'max-k') : undefined });
+  r.inputs = { model: step.model.id, gpu: step.gpu, tp: step.tp, ctx: step.ctx, method, batchSource: o.batch !== undefined ? 'given' : m.batch != null ? 'measured' : 'default' };
+
+  emit(o, r, x => [
+    `Speculative decoding: ${x.inputs.model} on ${x.inputs.tp > 1 ? x.inputs.tp + '× ' : ''}${x.inputs.gpu}, ${METHODS[method]}, batch ${x.batch.toFixed(1)} (${x.inputs.batchSource})`,
+    `Measured: ${x.measured.positions} draft positions, mean acceptance length ${x.measured.meanAcceptedLength.toFixed(2)} tokens per step; ridge batch ~${Number.isFinite(x.ridgeBatch) ? x.ridgeBatch.toFixed(0) : '∞'}; draft cost ${(x.draftCost * 100).toFixed(1)}% of a step per token`,
+    '',
+    table(x.rows, [['k', r => r.k + (r.extrapolated ? '*' : ''), 'r'], ['accept@k', r => fmt.pct(r.accept), 'r'], ['tokens/step', r => r.tokensPerStep.toFixed(2), 'r'],
+      ['speedup', r => r.speedup.toFixed(2) + '×', 'r'], ['pays up to batch', r => (Number.isFinite(r.crossoverBatch) ? String(r.crossoverBatch) : 'any'), 'r']]),
+    x.rows.some(r => r.extrapolated) ? '* extrapolated past the measured positions' : '',
+    '',
+    x.recommendation,
+    x.loadNote || '',
+  ].filter((l, i, a) => l !== '' || (a[i - 1] !== '' && i < a.length - 1)).join('\n'));
+  if (o['fail-on-change'] && r.action !== 'keep') return 3;
+  return 0;
+}
