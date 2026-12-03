@@ -46,7 +46,7 @@ export async function run(o) {
     '',
     `Cheapest: ${b.strategy}, ${fmt.usd(b.totalPerYear)} a year` + (x.runs.length > 1 ? `, ${fmt.usd(x.runs[x.runs.length - 1].totalPerYear - b.totalPerYear)} less than the costliest option.` : '.'),
     x.oneMoreOnprem ? `One more on-prem replica would cut spill by ${fmt.usd(x.oneMoreOnprem.savedPerYear)} a year for ${fmt.usd(x.oneMoreOnprem.costPerYear)}: ${x.oneMoreOnprem.worthIt ? 'worth buying' : 'not worth it at this demand'}.` : null,
-    o['litellm-out'] && o['litellm-out'] !== true ? `LiteLLM config: ${o['litellm-out']} (on-prem order 1 with rpm limits, enable_pre_call_checks).` : 'Add --litellm-out litellm.yaml for the gateway config.',
+    o['litellm-out'] && o['litellm-out'] !== true ? `LiteLLM config: ${o['litellm-out']} (on-prem order 1 with rpm limits, usage-based routing so the limits spill).` : 'Add --litellm-out litellm.yaml for the gateway config.',
   ].filter(l => l !== null).join('\n'));
   return 0;
 }

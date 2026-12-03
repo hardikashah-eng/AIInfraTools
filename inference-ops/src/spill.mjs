@@ -106,7 +106,10 @@ export function plan({ demand, dt, onpremRps, gpus = [], apis = [], isl, osl, he
 }
 
 // the LiteLLM model group (options in camelCase, as the command reads them): on-prem at order 1 with rpm limits at its SLO capacity, the cloud GPU replicas at order 2,
-// the API last. With pre-call checks on, a deployment over its rpm is skipped, so the limits are the spillover.
+// the API last. The rpm limits only filter deployments under usage-based routing: with the default simple-shuffle,
+// LiteLLM sends everything to order 1 whatever its rpm (measured in validation/hybrid-lab). Under usage-based-v2, a
+// deployment over its rpm for the minute is skipped, the order filter falls through to the next order, and the limits
+// are the spillover.
 export function litellmConfig({ group, onprem, capacityRps, best, gpus, apis }) {
   const rpm = x => Math.max(1, Math.floor(x * 60));
   const sites = onprem.length ? onprem : [{ name: 'onprem', model: 'hosted_vllm/MODEL', apiBase: 'http://onprem-gateway/v1' }];
@@ -116,5 +119,5 @@ export function litellmConfig({ group, onprem, capacityRps, best, gpus, apis }) 
   if (g) list.push({ model_name: group, litellm_params: { model: g.model || 'hosted_vllm/MODEL', api_base: g.apiBase || `http://${g.name}/v1`, rpm: rpm(g.rpsPerReplica * Math.max(1, best.reserved + best.peakOnDemand)), order: 2 }, model_info: { id: `${group}-${g.name}` } });
   const api = apis.find(a => a.name === best.api) || apis[0];
   list.push({ model_name: group, litellm_params: Object.assign({ model: api.model || `openai/${group}` }, api.apiBase ? { api_base: api.apiBase } : {}, { api_key: api.apiKey || `os.environ/${api.name.toUpperCase().replace(/\W+/g, '_')}_API_KEY`, order: g ? 3 : 2 }), model_info: { id: `${group}-${api.name}` } });
-  return { model_list: list, router_settings: { enable_pre_call_checks: true } };
+  return { model_list: list, router_settings: { routing_strategy: 'usage-based-routing-v2', enable_pre_call_checks: true } };
 }

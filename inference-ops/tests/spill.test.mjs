@@ -72,7 +72,7 @@ test('the LiteLLM group: on-prem order 1 with rpm at capacity, cloud order 2, th
   assert.deepEqual(c.model_list.slice(0, 2).map(d => d.litellm_params.rpm), [900, 300]);
   assert.equal(c.model_list[2].litellm_params.rpm, 1800);
   assert.equal(c.model_list[3].litellm_params.api_key, 'os.environ/API_API_KEY');
-  assert.equal(c.router_settings.enable_pre_call_checks, true);
+  assert.deepEqual(c.router_settings, { routing_strategy: 'usage-based-routing-v2', enable_pre_call_checks: true }, 'rpm limits only spill under usage-based routing');
   const noGpu = litellmConfig({ group: 'g', onprem: [], capacityRps: 1, best: { gpu: null, api: 'api' }, gpus: [], apis: [Object.assign({ apiBase: 'https://x/v1', apiKey: 'os.environ/K' }, api)] });
   assert.deepEqual(noGpu.model_list.map(d => d.litellm_params.order), [1, 2]);
   assert.equal(noGpu.model_list[1].litellm_params.api_base, 'https://x/v1');

@@ -48,10 +48,17 @@ for itself: the yearly spill cost it removes against its yearly cost.
 ## The gateway config
 
 `--litellm-out` writes one LiteLLM model group: the on-prem deployments at `order: 1` with `rpm` at their SLO
-capacity, the cloud replicas at `order: 2`, the API last, and `router_settings.enable_pre_call_checks: true`. With
-pre-call checks, a deployment over its rpm limit is skipped, so the rpm limits are the spillover; give every
-deployment of the group an order, as LiteLLM requires for order-based priority. The API key is referenced as
-`os.environ/<NAME>_API_KEY`; nothing secret is written.
+capacity, the cloud replicas at `order: 2`, the API last, and `router_settings` with `routing_strategy:
+usage-based-routing-v2` and `enable_pre_call_checks: true`. Under usage-based routing a deployment over its rpm for
+the current minute is skipped and the order filter falls through to the next order, so the rpm limits are the
+spillover. The routing strategy matters: with LiteLLM's default (`simple-shuffle`) the rpm limits don't filter, and
+every request goes to order 1 however far past its limit (measured with LiteLLM 1.112 in
+[validation/hybrid-lab](../../validation/hybrid-lab/README.md)). Give every deployment of the group an order, as
+LiteLLM requires for order-based priority. The API key is referenced as `os.environ/<NAME>_API_KEY`; nothing secret
+is written.
+
+The rpm count is kept per proxy process unless the proxy has Redis (`router_settings.redis_host`): with several
+gateway replicas and no Redis, divide each limit by the number of replicas.
 
 On-demand replicas still need something to start them: scale the cloud pool on the gateway's overflow (requests
 served by `order: 2` and above), for example with KEDA on the LiteLLM Prometheus metrics.
