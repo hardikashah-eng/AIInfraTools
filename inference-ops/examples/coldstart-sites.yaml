@@ -1,0 +1,28 @@
+# Where a Llama 3.3 70B replica (4 GPUs) can be added. Bandwidths in GB/s, prices are examples.
+sites:
+  - name: dc1                 # on-prem: nodes are up and paid for; weights can live on local NVMe
+    kind: onprem
+    gpus: 4
+    gpu_hour: 1.60            # amortized: what a GPU held idle costs
+    object_store_gbps: 1.2    # an on-prem S3-compatible store
+    nvme_gbps: 12
+    peer_gbps: 20             # another replica's host over the RDMA fabric
+    storage_per_gb_month: 0.02
+  - name: neocloud-h100
+    kind: cloud
+    gpus: 4
+    gpu_hour: 2.49
+    node_ready_s: 240         # node provisioned and joined
+    image_gb: 14
+    registry_gbps: 0.5
+    object_store_gbps: 2.5
+    init_s: 75
+  - name: aws-us-east-1
+    kind: cloud
+    gpus: 4
+    gpu_hour: 4.10
+    node_ready_s: 420
+    image_gb: 14
+    image_cached: true        # baked into the node image
+    object_store_gbps: 5      # S3 with a streaming loader
+    init_s: 75
