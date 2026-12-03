@@ -1,0 +1,9 @@
+vllm serve meta-llama/Llama-3.3-70B-Instruct \
+  --served-model-name llama-3.3-70b \
+  --tensor-parallel-size 4 \
+  --max-model-len 32768 \
+  --kv-cache-dtype fp8 \
+  --gpu-memory-utilization 0.95 \
+  --enable-prefix-caching \
+  --max-num-seqs 512 \
+  --port 8080
