@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 IMAGE = "vllm/vllm-openai:v0.32.0"
 DCGM = "nvcr.io/nvidia/k8s/dcgm-exporter:4.2.3-4.1.3-ubuntu22.04"
 MODELS = {
-    "qwen": ("Qwen/Qwen2.5-1.5B-Instruct", "qwen25-1.5b"),
+    "qwen": ("Qwen/Qwen2.5-1.5B-Instruct", None),
     "llama": ("meta-llama/Llama-3.1-8B-Instruct", "llama31-8b"),
 }
 PROFILES = {"chat": (512, 128), "coding": (2000, 200), "report": (4096, 512)}
@@ -37,11 +37,11 @@ def classify(data, offered, prediction=None):
     if not all(finite(x) for x in (completed, throughput, median)) or completed <= 0 or throughput <= 0 or median <= 0:
         return {"status": "FAIL", "reason": "missing/invalid measurement"}
     result = {"status": "MEASURED", "completed": completed, "request_throughput": throughput,
-              "median_tpot_ms": median, "p99_ttft_ms": data.get("p99_ttft_ms"),
-              "p99_tpot_ms": data.get("p99_tpot_ms"),
+              "median_tpot_ms": median, "p99_ttft_ms": data.get("p99_ttft_ms") if finite(data.get("p99_ttft_ms")) else None,
+              "p99_tpot_ms": data.get("p99_tpot_ms") if finite(data.get("p99_tpot_ms")) else None,
               "offered_rps": offered, "throughput_ratio": throughput / offered,
               "saturation_signal": throughput / offered < 0.9}
-    if prediction and finite(prediction.get("tpot")) and prediction["tpot"] > 0:
+    if prediction and all(finite(prediction.get(k)) for k in ("tpot", "ttft", "maxRate")) and finite(prediction.get("tpot")) and prediction["tpot"] > 0:
         error = abs(prediction["tpot"] * 1000 / median - 1)
         result.update(prediction=prediction, tpot_relative_error=error,
                       accuracy_gate="PASS" if error <= 0.20 else "FAIL")
@@ -71,7 +71,7 @@ def parser():
 
 def plan(a):
     rates = [float(x) for x in a.rates.split(",")]
-    if not rates or any(not math.isfinite(r) or r <= 0 for r in rates):
+    if not rates or len(set(rates)) != len(rates) or any(not math.isfinite(r) or r <= 0 for r in rates):
         raise ValueError("rates must be positive finite numbers")
     if not 1 <= a.requests <= 10000 or not 1 <= a.repeats <= 10 or not 1 <= a.max_minutes <= 720:
         raise ValueError("requests/repeats/max-minutes outside supported bounds")
@@ -147,6 +147,8 @@ class Run:
                 raise RuntimeError("missing prerequisite: " + exe)
         self.cmd(["docker", "info"], timeout=20)
         self.cmd(["docker", "compose", "version"], timeout=20)
+        if self.cmd(["docker", "ps", "-q"], capture=True).stdout.strip():
+            raise RuntimeError("existing running containers: use a disposable VM with no active Docker workloads")
         version = self.cmd(["node", "-p", "process.versions.node"], capture=True).stdout.strip()
         if int(version.split(".")[0]) < 22:
             raise RuntimeError("Node.js >=22 required")
@@ -164,8 +166,8 @@ class Run:
         gpu = self.cmd(["nvidia-smi", "-i", self.a.gpu_id, "--query-gpu=name,memory.total,driver_version",
                         "--format=csv,noheader"], capture=True).stdout.strip()
         (self.out / "gpu.txt").write_text(gpu + "\n")
-        self.cmd(["nvidia-smi", "-i", self.a.gpu_id, "--query-compute-apps=pid", "--format=csv,noheader"],
-                 capture=True, timeout=10)
+        if self.a.model == "llama" and (self.a.sizer_gpu.lower() not in gpu.split(",")[0].lower() or abs(float(gpu.split(",")[1].strip().split()[0]) / 1024 - self.a.hbm_gb) > 2):
+            raise RuntimeError("physical GPU differs from sizer GPU/HBM settings; specify matching values")
         active = self.cmd(["nvidia-smi", "-i", self.a.gpu_id, "--query-compute-apps=pid", "--format=csv,noheader"],
                           capture=True, timeout=10).stdout.strip()
         if active:
@@ -212,8 +214,8 @@ class Run:
         args = ["docker", "exec", self.engine, "vllm", "bench", "serve", "--backend", "vllm",
                 "--base-url", "http://127.0.0.1:8000", "--model", self.model, "--served-model-name", "validation",
                 "--dataset-name", "random", "--random-input-len", str(isl), "--random-output-len", str(osl),
-                "--random-range-ratio", "1", "--num-prompts", str(n), "--request-rate", str(rate),
-                "--ignore-eos", "--seed", "42", "--save-result", "--result-dir", "/results",
+                "--random-range-ratio", "0.0", "--num-prompts", str(n), "--request-rate", str(rate),
+                "--ignore-eos", "--seed", "42", "--percentile-metrics", "ttft,tpot,itl,e2el", "--metric-percentiles", "50,95,99", "--save-result", "--result-dir", "/results",
                 "--result-filename", name + ".json"]
         try:
             self.cmd(args, log=name + ".log")
@@ -222,7 +224,7 @@ class Run:
             # Little's-law concurrency from observed mean E2E; diagnostic fit, not a blind prediction.
             e2e = data.get("mean_e2el_ms")
             achieved = data.get("request_throughput")
-            if profile == "coding" and finite(e2e) and finite(achieved) and e2e > 0 and achieved > 0:
+            if self.catalog_model and name.startswith("sweep-") and finite(e2e) and finite(achieved) and e2e > 0 and achieved > 0:
                 config = {"model": self.catalog_model, "gpu": self.a.sizer_gpu, "hbmGB": self.a.hbm_gb,
                           "avgIn": isl, "avgOut": osl, "B": max(1, round(e2e * achieved / 1000))}
                 try:
@@ -233,6 +235,8 @@ class Run:
             row = classify(data, rate, pred)
             if row.get("completed") != n:
                 row.update(status="FAIL", reason="not all requested completions succeeded")
+            if name.startswith("sweep-") and self.catalog_model and row.get("accuracy_gate") == "NOT_EVALUATED":
+                row.update(status="FAIL", reason="catalog prediction unavailable")
             return dict(row, name=name, profile=profile, requested=n, input_tokens=isl, output_tokens=osl)
         except (OSError, ValueError, subprocess.SubprocessError, TimeoutError) as e:
             return {"name": name, "profile": profile, "status": "FAIL", "reason": type(e).__name__}
@@ -343,6 +347,13 @@ def main():
                           "shadow_context": a.context}, indent=2))
         return 0
     os.umask(0o077)
+    import fcntl
+    lock = open(Path.home() / ".aiinfra-validation.lock", "a")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("another validation run is active", file=sys.stderr)
+        return 2
     r = Run(a)
     failure = None
     def interrupted(signum, frame):
