@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+// Read-only enterprise reports. Existing ledger and GPU health tools remain authoritative.
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { economics, compareEconomics } from '../gpu-ledger/src/enterprise-economics.mjs';
+import { maintenance } from '../gpu-health/src/maintenance.mjs';
+import { samplesFromExporter } from '../gpu-health/src/ingest.mjs';
+
+const help = 'aiinfra enterprise finops --input manifest.json [--baseline manifest.json --matched-cohort --slo-passed]\n' +
+  'aiinfra enterprise maintenance --samples samples.jsonl [--nccl events.jsonl] --now EPOCH [--config config.json]\n' +
+  'aiinfra enterprise maintenance --snapshots manifest.json --now EPOCH [--nccl events.jsonl]\n' +
+  'Both commands output JSON; --out FILE writes the report. No actions or cloud requests.';
+const json = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+const lines = f => fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l));
+function manifest(f) {
+  const m = json(f), dir = path.dirname(path.resolve(f));
+  for (const s of m.scopes || []) {
+    for (const [field, ref] of [['gpu', 'gpuReport'], ['api', 'apiReport']]) {
+      if (s[ref]) {
+        if (s[field]) throw new Error('specify inline report or report file, not both');
+        s[field] = json(path.resolve(dir, s[ref]));
+      }
+    }
+  }
+  return m;
+}
+function main() {
+  const { values: o, positionals: p } = parseArgs({ allowPositionals: true, options: {
+    help: { type: 'boolean' }, input: { type: 'string' }, baseline: { type: 'string' },
+    'matched-cohort': { type: 'boolean' }, 'slo-passed': { type: 'boolean' },
+    samples: { type: 'string' }, snapshots: { type: 'string' }, nccl: { type: 'string' },
+    now: { type: 'string' }, config: { type: 'string' }, out: { type: 'string' }
+  } });
+  if (o.help || !p.length) { console.log(help); return; }
+  if (p.length !== 1) throw new Error(help);
+  let report;
+  if (p[0] === 'finops') {
+    if (!o.input) throw new Error('--input required');
+    report = economics(manifest(o.input));
+    if (o.baseline) report.comparison = compareEconomics(economics(manifest(o.baseline)), report,
+      { matchedCohort: o['matched-cohort'] === true, sloPassed: o['slo-passed'] === true });
+  } else if (p[0] === 'maintenance') {
+    if (!!o.samples === !!o.snapshots || !o.now) throw new Error('one of --samples or --snapshots and explicit --now required');
+    let samples;
+    if (o.samples) samples = lines(o.samples);
+    else {
+      const dir = path.dirname(path.resolve(o.snapshots)), m = json(o.snapshots);
+      samples = m.flatMap(x => {
+        if (!Number.isFinite(x.t) || !x.file || !x.site || !x.node) throw new Error('snapshot requires t, file, site, node');
+        const records = samplesFromExporter(fs.readFileSync(path.resolve(dir, x.file), 'utf8'), x);
+        // Existing exporter adapter identifies slots; UUID-enriched normalized samples preferred.
+        return records;
+      });
+    }
+    report = maintenance(samples, o.nccl ? lines(o.nccl) : [], { ...(o.config ? json(o.config) : {}), now: Number(o.now) });
+  } else throw new Error(help);
+  const out = JSON.stringify(report, null, 2) + '\n';
+  if (o.out) fs.writeFileSync(o.out, out, { mode: 0o600, flag: 'wx' });
+  else process.stdout.write(out);
+}
+try { main(); } catch (e) { console.error('enterprise: ' + e.message); process.exitCode = 1; }
