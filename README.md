@@ -179,3 +179,8 @@ node fleetops/tools/workload-profile.mjs inspect --input gateway.jsonl --type co
 
 [Apache License 2.0](LICENSE). Test data from other projects keeps its own license; see [NOTICE](NOTICE).
 To report a security problem, see [SECURITY.md](SECURITY.md); to contribute, [CONTRIBUTING.md](CONTRIBUTING.md).
+
+
+### Private GPU validation
+
+Run the [Lambda private qualification lab](validation/lambda/README.md) on a disposable GPU VM: a plan-only default, real vLLM load sweep, mixed synthetic traffic, and an optional three-node shadow test. No cloud instances are provisioned automatically. Results distinguish measured behavior, failed predictions and outstanding validation.
