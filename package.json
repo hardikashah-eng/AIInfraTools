@@ -39,8 +39,7 @@
     "fleetscope": "fleetscope/tools/fleetscope.mjs",
     "fix-skew": "hybrid-tracing/tools/fix-skew.mjs",
     "aiinfra-mcp": "mcp/server.mjs",
-    "harness-ledger": "harness-ledger/tools/harness-ledger.mjs",
-    "inference-ops": "inference-ops/tools/inference.mjs"
+    "harness-ledger": "harness-ledger/tools/harness-ledger.mjs"
   },
   "files": [
     "bin/",
@@ -57,7 +56,6 @@
     "fleetscope/",
     "hybrid-tracing/",
     "harness-ledger/",
-    "inference-ops/",
     "!**/tests/**",
     "!**/node_modules/**",
     "!fleetops/fleet-data/**",
@@ -75,7 +73,7 @@
     "test": "node --test tests/*.test.mjs",
     "lint": "eslint .",
     "check:formats": "node scripts/check-formats.mjs",
-    "test:all": "for t in fleetops gpu-health fleetscope inference-sizer hybrid-tracing gpu-ledger harness-ledger inference-ops; do (cd $t && npm test) || exit 1; done"
+    "test:all": "for t in fleetops gpu-health fleetscope inference-sizer hybrid-tracing gpu-ledger harness-ledger; do (cd $t && npm test) || exit 1; done"
   },
   "publishConfig": {
     "access": "public",
