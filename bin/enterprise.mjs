@@ -7,7 +7,7 @@ import { economics, compareEconomics } from '../gpu-ledger/src/enterprise-econom
 import { maintenance } from '../gpu-health/src/maintenance.mjs';
 import { flakinessFromState, flakinessDigest } from '../gpu-health/src/flakiness.mjs';
 import { loadConfig } from '../gpu-health/src/config.mjs';
-import { samplesFromExporter } from '../gpu-health/src/ingest.mjs';
+import { samplesFromExporter, parsePrometheus } from '../gpu-health/src/ingest.mjs';
 
 const help = 'aiinfra enterprise finops --input manifest.json [--baseline manifest.json --matched-cohort --slo-passed]\n' +
   'aiinfra enterprise maintenance --samples samples.jsonl [--nccl events.jsonl] --now EPOCH [--config config.json] [--state gpu-health-state]\n' +
@@ -50,8 +50,29 @@ function main() {
       const dir = path.dirname(path.resolve(o.snapshots)), m = json(o.snapshots);
       samples = m.flatMap(x => {
         if (!Number.isFinite(x.t) || !x.file || !x.site || !x.node) throw new Error('snapshot requires t, file, site, node');
-        const records = samplesFromExporter(fs.readFileSync(path.resolve(dir, x.file), 'utf8'), x);
-        // Existing exporter adapter identifies slots; UUID-enriched normalized samples preferred.
+        const raw = fs.readFileSync(path.resolve(dir, x.file), 'utf8');
+        const series = parsePrometheus(raw);
+        if (series.some(s => s.labels.GPU_I_ID != null || s.labels.GPU_I_PROFILE != null)) throw new Error('MIG exporter snapshots require normalized physical-device samples');
+        const records = samplesFromExporter(raw, x);
+        const bySlot = new Map();
+        for (const s of series) {
+          if (!s.name.startsWith('DCGM_FI_')) continue;
+          const l = s.labels, slot = l.gpu ?? l.device;
+          if (slot == null) continue;
+          const node = String(l.Hostname || l.hostname || l.instance || x.node).replace(/:\d+$/, '');
+          const k = JSON.stringify([node, String(slot)]);
+          if (!bySlot.has(k)) bySlot.set(k, { uuids: new Set(), free: new Set() });
+          const entry = bySlot.get(k);
+          if (l.UUID || l.uuid) entry.uuids.add(l.UUID || l.uuid);
+          if (s.name === 'DCGM_FI_DEV_FB_FREE' && Number.isFinite(s.value) && s.value >= 0 && s.value <= 1e8) entry.free.add(s.value / 1024);
+        }
+        for (const r of records) {
+          const e = bySlot.get(JSON.stringify([r.node, r.gpu]));
+          if (!e) continue;
+          if (e.uuids.size > 1) throw new Error('ambiguous UUID for GPU slot in snapshot');
+          if (e.uuids.size === 1) r.uuid = [...e.uuids][0];
+          if (r.memTotalGB == null && e.free.size === 1 && Number.isFinite(r.memUsedGB)) r.memTotalGB = r.memUsedGB + [...e.free][0];
+        }
         return records;
       });
     }
