@@ -52,8 +52,8 @@ capacity, the cloud replicas at `order: 2`, the API last, and `router_settings` 
 usage-based-routing-v2` and `enable_pre_call_checks: true`. Under usage-based routing a deployment over its rpm for
 the current minute is skipped and the order filter falls through to the next order, so the rpm limits are the
 spillover. The routing strategy matters: with LiteLLM's default (`simple-shuffle`) the rpm limits don't filter, and
-every request goes to order 1 however far past its limit (measured with LiteLLM 1.112 in
-[validation/hybrid-lab](../../validation/hybrid-lab/README.md)). Give every deployment of the group an order, as
+every request goes to order 1 however far past its limit (measured with LiteLLM 1.112 by the hybrid lab,
+`validation/hybrid-lab/`). Give every deployment of the group an order, as
 LiteLLM requires for order-based priority. The API key is referenced as `os.environ/<NAME>_API_KEY`; nothing secret
 is written.
 
