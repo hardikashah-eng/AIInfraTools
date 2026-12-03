@@ -1,0 +1,9 @@
+# HELP vllm:spec_decode_num_drafts_total Number of spec decoding drafts.
+# TYPE vllm:spec_decode_num_drafts_total counter
+vllm:spec_decode_num_drafts_total{engine="0",model_name="llama-3.1-8b"} 520000
+vllm:spec_decode_num_draft_tokens_total{engine="0",model_name="llama-3.1-8b"} 1560000
+vllm:spec_decode_num_accepted_tokens_total{engine="0",model_name="llama-3.1-8b"} 919000
+vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="llama-3.1-8b",position="0"} 405000
+vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="llama-3.1-8b",position="1"} 301000
+vllm:spec_decode_num_accepted_tokens_per_pos_total{engine="0",model_name="llama-3.1-8b",position="2"} 213000
+vllm:num_requests_running{engine="0",model_name="llama-3.1-8b"} 18
