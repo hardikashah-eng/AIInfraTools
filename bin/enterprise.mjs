@@ -5,10 +5,12 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { economics, compareEconomics } from '../gpu-ledger/src/enterprise-economics.mjs';
 import { maintenance } from '../gpu-health/src/maintenance.mjs';
+import { flakinessFromState, flakinessDigest } from '../gpu-health/src/flakiness.mjs';
+import { loadConfig } from '../gpu-health/src/config.mjs';
 import { samplesFromExporter } from '../gpu-health/src/ingest.mjs';
 
 const help = 'aiinfra enterprise finops --input manifest.json [--baseline manifest.json --matched-cohort --slo-passed]\n' +
-  'aiinfra enterprise maintenance --samples samples.jsonl [--nccl events.jsonl] --now EPOCH [--config config.json]\n' +
+  'aiinfra enterprise maintenance --samples samples.jsonl [--nccl events.jsonl] --now EPOCH [--config config.json] [--state gpu-health-state]\n' +
   'aiinfra enterprise maintenance --snapshots manifest.json --now EPOCH [--nccl events.jsonl]\n' +
   'Both commands output JSON; --out FILE writes the report. No actions or cloud requests.';
 const json = f => JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -30,7 +32,7 @@ function main() {
     help: { type: 'boolean' }, input: { type: 'string' }, baseline: { type: 'string' },
     'matched-cohort': { type: 'boolean' }, 'slo-passed': { type: 'boolean' },
     samples: { type: 'string' }, snapshots: { type: 'string' }, nccl: { type: 'string' },
-    now: { type: 'string' }, config: { type: 'string' }, out: { type: 'string' }
+    now: { type: 'string' }, state: { type: 'string' }, 'health-config': { type: 'string' }, config: { type: 'string' }, out: { type: 'string' }
   } });
   if (o.help || !p.length) { console.log(help); return; }
   if (p.length !== 1) throw new Error(help);
@@ -54,6 +56,12 @@ function main() {
       });
     }
     report = maintenance(samples, o.nccl ? lines(o.nccl) : [], { ...(o.config ? json(o.config) : {}), now: Number(o.now) });
+    if (o.state) {
+      if (!fs.existsSync(path.join(o.state, 'analysis.json')) && !fs.existsSync(path.join(o.state, 'events.jsonl'))) throw new Error('GPU Health state has no analysis or event history');
+      report.lifecycleFlakiness = flakinessDigest(flakinessFromState(o.state,
+        loadConfig(o['health-config'] ? json(o['health-config']) : {}), { now: Number(o.now) }));
+      report.lifecycleNote = 'Separate lifecycle evidence uses existing GPU Health node/slot identity; do not automatically join replacement hardware or duplicate site names.';
+    }
   } else throw new Error(help);
   const out = JSON.stringify(report, null, 2) + '\n';
   if (o.out) fs.writeFileSync(o.out, out, { mode: 0o600, flag: 'wx' });
