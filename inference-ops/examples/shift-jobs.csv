@@ -1,0 +1,5 @@
+name,gpu_hours,release,deadline,max_gpus,sites
+nightly-evals,240,0,10,32,*
+embedding-backfill,900,0,48,24,*
+synthetic-data,600,6,36,32,*
+eu-contracts-batch,150,0,24,16,dc1
