@@ -184,3 +184,8 @@ To report a security problem, see [SECURITY.md](SECURITY.md); to contribute, [CO
 ### Private GPU validation
 
 Run the [Lambda private qualification lab](validation/lambda/README.md) on a disposable GPU VM: a plan-only default, real vLLM load sweep, mixed synthetic traffic, and an optional three-node shadow test. No cloud instances are provisioned automatically. Results distinguish measured behavior, failed predictions and outstanding validation.
+
+
+### Enterprise economics and GPU reliability
+
+The experimental [enterprise reports](docs/ENTERPRISE-ECONOMICS.md) consolidate GPU and API costs with successful outcomes and invoice reconciliation, and screen historical GPU telemetry for persistent thermal/ECC anomalies, device-correlated NCCL incidents and memory pressure. Read-only, with explicit coverage and attribution limits.
