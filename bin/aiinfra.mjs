@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const TOOLS = {
+  enterprise: { file: 'bin/enterprise.mjs', what: 'unified GPU/API outcome economics, reconciliation, and historical GPU maintenance screening' },
   sizer: { file: 'inference-sizer/tools/size.mjs', what: 'GPU count, layout and cost for a model at TTFT/TPOT targets' },
   fleetscope: { file: 'fleetscope/tools/fleetscope.mjs', what: 'replay LLM traffic on a modelled hybrid GPU fleet; what-ifs and stress suites' },
   'fleetscope-plan': { file: 'fleetscope/tools/fleetscope-plan.mjs', what: 'capacity plans from FleetScope scenarios' },
