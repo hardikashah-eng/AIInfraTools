@@ -1,0 +1,23 @@
+# dc1: the on-prem deployment (llm-d / plain Kubernetes)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-70b
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.11.2
+          command: ["vllm", "serve", "meta-llama/Llama-3.3-70B-Instruct"]
+          args:
+            - --served-model-name=llama-3.3-70b
+            - --tensor-parallel-size=4
+            - --max-model-len=131072
+            - --gpu-memory-utilization=0.92
+            - --enable-prefix-caching
+            - --enable-auto-tool-choice
+            - --tool-call-parser=llama3_json
+            - --max-num-seqs=256
+            - --port=8000
