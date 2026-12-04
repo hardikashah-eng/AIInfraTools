@@ -23,6 +23,9 @@ The collector configs implement the rest of the design:
 - one tail-sampling decision per trace, which keeps every cross-site trace.
 
 
+The [Hybrid Path Doctor](docs/PATH-DOCTOR.md) uses attempt-level serving evidence to distinguish
+engine, delivery, and fallback delays, and includes separate KV, fabric, and fallback cost reports.
+
 ## Quick look
 
 ```bash
