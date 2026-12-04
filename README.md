@@ -7,6 +7,10 @@ Built on top of the tools you already run, not a replacement.
 
 [![What's new in 0.5.2: a 56-second video](docs/img/video-0.5.2.jpg)](https://github.com/hardikashah-eng/AIInfraTools/releases/download/v0.5.2/aiinfratools-0.5.2.mp4)
 
+**New in 0.6:** `aiinfra inference`, ten planning commands for inference on hybrid fleets. They are checked against a
+real LiteLLM gateway by the [hybrid lab](validation/hybrid-lab/README.md), and every command is reachable over MCP
+([changes](CHANGELOG.md)).
+
 **Try it in a minute.** You need Node.js 22 or later, and nothing else:
 
 ```bash
@@ -53,6 +57,7 @@ Each tool lives in its own folder with its own README. What has been checked aga
 | [hybrid-tracing](hybrid-tracing/) | One trace view across on-prem and neocloud: shared clock reference (PTP/chrony), collector tiers, and clock-skew correction for traces |
 | [gpu-ledger](gpu-ledger/) | GPU billing and waste for any cluster: GPU-hours and cost by org, team, person and use case, split into useful, idle and lost; where to save, with an owner; serving cost per token; FOCUS export. Runs on its own against Kubernetes, DCGM, vLLM, Slurm, OpenCost or CSV |
 | [harness-ledger](harness-ledger/) | Where agent harnesses waste model resources, across harnesses: reads Claude Code and Codex logs, OpenTelemetry GenAI and OpenInference spans and Langfuse exports into one record per model call, then finds cache misses, bloated and repeated tool output, retry loops and unused tools, in tokens, dollars and (with vLLM traces) GPU time; cost per resolved task, fixes ranked by what they save per resolved task, and where self-hosting an open model beats the API. Keeps counts only, never prompt or tool text |
+| [inference-ops](inference-ops/) | `aiinfra inference`: speculative decoding, KV cache tiers, LoRA placement, hybrid spillover, data residency, cold starts, MIG packing, carbon-aware batch, failure domains and config drift, for fleets that span on-prem, neoclouds and APIs |
 | [fleetops](fleetops/) | The shared data layer under the tools: one store of device telemetry, inventory, jobs, serving metrics and changes, with adapters for exporters, Kubernetes, Slurm, change feeds and public traces. On top of it: root-cause analysis, incidents, and a live agent and dashboard that mitigate training and inference issues in real time within approval guardrails |
 
 Where this is going, from four utilities to one Observe → Diagnose → Simulate → Approve → Optimize → Verify loop: [ROADMAP.md](ROADMAP.md).
@@ -115,7 +120,7 @@ Each tool is also packaged as an [Agent Skill](https://agentskills.io/specificat
 | [harness-ledger](skills/harness-ledger/SKILL.md) | Where Claude Code, Codex and OTel- or Langfuse-traced agents waste tokens and money, by cause, harness, tool and session, with fixes; GPU time for self-hosted models |
 | [fleetops](skills/fleetops/SKILL.md) | Root-cause analysis of job failures, latency and training slowdowns; a live agent that mitigates within approval guardrails, with a live dashboard; incidents, postmortems, accuracy backtests and game days; installers |
 
-**MCP.** Every tool is also an MCP tool, for Claude Desktop, Cursor and any other MCP client:
+**MCP.** Every tool is also reachable over MCP, as a typed tool or through `run_command`, for Claude Desktop, Cursor and any other MCP client:
 `claude mcp add aiinfra -- npx -y aiinfra-tools mcp`. It only reads, simulates and plans. See [mcp/README.md](mcp/README.md).
 
 **Claude Code.** The repo is a plugin marketplace:
