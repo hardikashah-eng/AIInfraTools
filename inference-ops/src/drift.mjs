@@ -71,9 +71,11 @@ export function fromArgs(list, image) {
   return s;
 }
 
-// a Kubernetes manifest (Deployment, StatefulSet, LeaderWorkerSet, Pod, KServe/llm-d resources): the first container
-// whose image or command mentions vllm, or the first container
-export function fromManifest(doc) {
+// Kubernetes manifests (Deployment, StatefulSet, LeaderWorkerSet, Pod, KServe/llm-d resources, or a `kubectl get -o yaml`
+// List of them): every container whose image or command mentions vLLM, one settings object each; a manifest with no
+// such container gives its first container
+const argv = c => [].concat(c.command || [], c.args || []).flatMap(w => (/\s/.test(String(w).trim()) && String(w).trim().startsWith('--') ? words(w) : [String(w)]));
+export function fromManifests(doc) {
   const found = [];
   const walk = x => {
     if (!x || typeof x !== 'object') return;
@@ -81,10 +83,11 @@ export function fromManifest(doc) {
     for (const v of Object.values(x)) walk(v);
   };
   walk(doc);
-  const c = found.find(k => /vllm/i.test(String(k.image || '') + ' ' + [].concat(k.command || [], k.args || []).join(' '))) || found[0];
-  if (!c) throw new Error('no container in the manifest');
-  return fromArgs([].concat(c.command || [], c.args || []).flatMap(w => (/\s/.test(String(w).trim()) && String(w).trim().startsWith('--') ? words(w) : [String(w)])), c.image || null);
+  if (!found.length) throw new Error('no container in the manifest');
+  const engines = found.filter(k => /vllm/i.test(String(k.image || '') + ' ' + [].concat(k.command || [], k.args || []).join(' ')));
+  return (engines.length ? engines : [found[0]]).map(c => fromArgs(argv(c), c.image || null));
 }
+export const fromManifest = doc => fromManifests(doc)[0];
 
 // vllm:cache_config_info labels from a /metrics scrape, per model
 export function fromMetrics(text) {
@@ -101,30 +104,49 @@ export function fromFile(text, name) {
   if (/\.(prom|metrics|txt)$/i.test(name) || /^# (HELP|TYPE) /m.test(text) || /^vllm:/m.test(text)) return { kind: 'metrics', perModel: fromMetrics(text) };
   if (/\.(ya?ml|json)$/i.test(name)) {
     const docs = /\.json$/i.test(name) ? [JSON.parse(text)] : text.split(/^---\s*$/m).filter(d => d.trim()).map(parseYaml);
-    return { kind: 'manifest', settings: fromManifest(docs.length === 1 ? docs[0] : docs) };
+    const list = fromManifests(docs.length === 1 ? docs[0] : docs);
+    return { kind: 'manifest', list, settings: list[0] };
   }
   return { kind: 'args', settings: fromArgs(words(text)) };
 }
 
-// one site's files merged: engine args and/or manifests, and metrics; the model is the served name when known
-export function siteSettings(site, parsed, pick = null) {
-  const s = {}, reported = new Set();
-  let model = null;
+// one site's files merged into one entry per model it serves: engine args and manifests (explicit settings), and
+// metrics (reported). A scrape's served name joins the args that name the repo when the site has one of each.
+export function siteEntries(site, parsed, pick = null) {
+  const by = new Map(); // model → { settings, reported }
+  const keyOf = st => st.served_model_name || st.model || 'model';
+  const slot = k => { if (!by.has(k)) by.set(k, { settings: {}, reported: new Set() }); return by.get(k); };
+  for (const p of parsed) if (p.kind !== 'metrics') for (const st of p.list || [p.settings]) { const e = slot(keyOf(st)); for (const [k, v] of Object.entries(st)) { e.settings[k] = v; e.reported.delete(k); } }
   for (const p of parsed) {
-    if (p.kind === 'metrics') {
-      const ms = Object.keys(p.perModel);
-      const m = pick ? ms.find(x => x === pick || x.endsWith('/' + pick)) : ms.length === 1 ? ms[0] : null;
-      if (!m && ms.length > 1) throw new Error(`${site}: the scrape serves ${ms.join(', ')}; pick one with --model`);
-      if (m) {
-        for (const [k, v] of Object.entries(p.perModel[m])) if (!(k in s)) { s[k] = v; reported.add(k); }
-        model = model || m;
-        if (!('served_model_name' in s)) { s.served_model_name = m; reported.add('served_model_name'); }
-      }
-    } else for (const [k, v] of Object.entries(p.settings)) { s[k] = v; reported.delete(k); }
+    if (p.kind !== 'metrics') continue;
+    const ms = Object.keys(p.perModel);
+    for (const m of ms) {
+      // the entry this scrape's model belongs to: the same served name, else the only explicit entry when the scrape
+      // serves one model, else its own
+      let k = [...by.keys()].find(x => x === m || by.get(x).settings.served_model_name === m || String(x).endsWith('/' + m));
+      if (!k && by.size === 1 && ms.length === 1) k = [...by.keys()][0];
+      const e = slot(k || m);
+      for (const [key, v] of Object.entries(p.perModel[m])) if (!(key in e.settings)) { e.settings[key] = v; e.reported.add(key); }
+      if (!('served_model_name' in e.settings)) { e.settings.served_model_name = m; e.reported.add('served_model_name'); }
+    }
   }
-  // the image is known or not; it has no default
-  if ('image' in s) reported.add('image');
-  return { site, model: s.served_model_name || model || s.model || pick || 'model', settings: s, reported };
+  let entries = [...by.values()].map(e => {
+    if ('image' in e.settings) e.reported.add('image'); // the image is known or not; it has no default
+    return { site, model: e.settings.served_model_name || e.settings.model || 'model', settings: e.settings, reported: e.reported };
+  });
+  if (pick) {
+    const hit = entries.filter(e => e.model === pick || e.settings.model === pick || String(e.model).endsWith('/' + pick) || String(e.settings.model || '').endsWith('/' + pick));
+    if (hit.length) entries = hit;
+    else if (entries.length > 1) throw new Error(`${site} serves ${entries.map(e => e.model).join(', ')}, not ${pick}`);
+  }
+  return entries;
+}
+
+// one site serving one model (the common case)
+export function siteSettings(site, parsed, pick = null) {
+  const e = siteEntries(site, parsed, pick);
+  if (e.length > 1) throw new Error(`${site} serves ${e.map(x => x.model).join(', ')}; pick one with --model`);
+  return e[0] || { site, model: pick || 'model', settings: {}, reported: new Set() };
 }
 
 // compare sites model by model (with --model, every site is that model)

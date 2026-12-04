@@ -8,12 +8,13 @@ export const meta = {
   multi: ['metrics'],
   bool: ['fail-on-change'],
   usage: `
-aiinfra inference spec-decode  (--metrics A.prom [--metrics B.prom] | --prom URL [--window 1h] | --accept 0.8,0.6,0.45)
+aiinfra inference spec-decode  (--metrics A.prom [--metrics B.prom] | --prom URL [--window 1h] [--prom-token-env VAR] | --accept 0.8,0.6,0.45)
        [--select 'model_name="m"'] [--batch N] [--model llama31-8b] [--gpu H100] [--tp 1] [--ctx 4096]
        [--method eagle|eagle3|mtp|ngram|suffix|draft-model] [--draft-model ID] [--draft-cost D] [--max-k N] [--json]
 
   --metrics    vLLM /metrics scrapes; two scrapes use the counter increase between them, one uses the totals
-  --prom       a Prometheus with vLLM's metrics: increases over --window (default 1h)
+  --prom       a Prometheus with vLLM's metrics: increases over --window (default 1h); --prom-token-env names the
+               environment variable holding a bearer token for it (managed Prometheus, a proxy with auth)
   --accept     a cumulative acceptance curve to plan with, position 0 first (no server needed)
   --select     label matchers for one model or pool (in the scrapes: name="value" pairs)
   --batch      running sequences per replica (default: the mean of vllm:num_requests_running)
@@ -46,13 +47,13 @@ function fromScrapes(files, sel) {
   };
 }
 
-async function fromProm(url, window, sel) {
+async function fromProm(url, window, sel, headers) {
   const lab = Object.entries(sel).map(([k, v]) => `${k}="${v}"`).join(',');
-  const inc = async (q, by) => promQuery(url, `sum${by ? ` by (${by})` : ''}(increase(${q}{${lab}}[${window}]))`);
+  const inc = async (q, by) => promQuery(url, `sum${by ? ` by (${by})` : ''}(increase(${q}{${lab}}[${window}]))`, { headers });
   const d = await inc('vllm:spec_decode_num_drafts_total');
   const pp = (await inc(POS + '_total', 'position')).sort((x, y) => Number(x.metric.position) - Number(y.metric.position));
   if (!pp.length) throw new Error(`no ${POS} in Prometheus for {${lab}} over ${window}`);
-  const run = await promQuery(url, `avg(avg_over_time(vllm:num_requests_running{${lab}}[${window}]))`);
+  const run = await promQuery(url, `avg(avg_over_time(vllm:num_requests_running{${lab}}[${window}]))`, { headers });
   return { drafts: d.length ? d[0].value : 0, perPos: pp.map(x => x.value), batch: run.length && Number.isFinite(run[0].value) ? run[0].value : null };
 }
 
@@ -64,7 +65,11 @@ export async function run(o) {
     if (acc.some(x => !(x >= 0 && x <= 1))) throw new UsageError('--accept takes probabilities between 0 and 1, position 0 first');
     m = { drafts: 1, perPos: acc, batch: null };
   } else if (o.metrics) m = fromScrapes(o.metrics, sel);
-  else if (o.prom && o.prom !== true) m = await fromProm(o.prom, o.window && o.window !== true ? o.window : '1h', sel);
+  else if (o.prom && o.prom !== true) {
+    const env = o['prom-token-env'];
+    if (env !== undefined && (env === true || !process.env[env])) throw new UsageError(`--prom-token-env: environment variable ${env === true ? '' : env + ' '}is not set`);
+    m = await fromProm(o.prom, o.window && o.window !== true ? o.window : '1h', sel, env ? { authorization: `Bearer ${process.env[env]}` } : {});
+  }
   else throw new UsageError('give --metrics, --prom or --accept');
 
   const batch = num(o, 'batch', m.batch ?? 1);

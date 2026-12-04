@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { canon, classOf, words, fromArgs, fromManifest, fromMetrics, fromFile, siteSettings, compare, why } from '../src/drift.mjs';
+import { canon, classOf, words, fromArgs, fromManifest, fromManifests, fromMetrics, fromFile, siteSettings, siteEntries, compare, why } from '../src/drift.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cli = args => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'inference.mjs'), 'drift', ...args], { encoding: 'utf8', cwd: ROOT });
@@ -82,4 +82,35 @@ test('the CLI on the example, as a CI gate', () => {
   assert.match(cli(['--site', `a=${f}`, '--site', `b=${f}`]).stdout, /no drift/);
   assert.equal(cli(['--site', `a=${f}`]).status, 2);
   assert.equal(cli(['--site', f, '--site', f]).status, 2);
+});
+
+test('a kubectl List with several engines: one entry per model, scrapes joined by served name', () => {
+  const dep = (name, image, args) => ({ kind: 'Deployment', metadata: { name }, spec: { template: { spec: { containers: [{ name: 'c', image, args }] } } } });
+  const list = { kind: 'List', items: [dep('embed', 'ghcr.io/hf/tei:1', ['--model-id', 'bge']), dep('small', 'vllm/vllm-openai:v1', ['--model', 'org/small', '--max-model-len', '8192']),
+    dep('big', 'vllm/vllm-openai:v1', ['--model', 'org/big', '--served-model-name', 'big', '--max-model-len', '131072'])] };
+  assert.deepEqual(fromManifests(list).map(x => x.model), ['org/small', 'org/big'], 'the vLLM containers, not the embedder');
+  assert.equal(fromManifests({ spec: { containers: [{ image: 'tgi', args: ['--port', '1'] }] } })[0].port, 1, 'no vLLM container: the first one');
+  const m = { kind: 'metrics', perModel: { big: { kv_cache_dtype: 'fp8' }, other: { kv_cache_dtype: 'auto' } } };
+  const e = siteEntries('a', [{ kind: 'manifest', list: fromManifests(list), settings: null }, m]);
+  assert.deepEqual(e.map(x => x.model).sort(), ['big', 'org/small', 'other']);
+  assert.equal(e.find(x => x.model === 'big').settings.kv_cache_dtype, 'fp8', 'the scrape joins the deployment with its served name');
+  assert.ok(e.find(x => x.model === 'big').reported.has('kv_cache_dtype'));
+  assert.deepEqual(siteEntries('a', [{ kind: 'manifest', list: fromManifests(list) }], 'big').map(x => x.model), ['big']);
+  assert.deepEqual(siteEntries('a', [{ kind: 'manifest', list: fromManifests(list) }], 'small').map(x => x.model), ['org/small'], 'a repo suffix picks too');
+  assert.throws(() => siteEntries('a', [{ kind: 'manifest', list: fromManifests(list) }], 'nope'), /serves org\/small, big, not nope/);
+  assert.throws(() => siteSettings('a', [{ kind: 'manifest', list: fromManifests(list) }]), /pick one with --model/);
+  const b = siteEntries('b', [{ kind: 'args', settings: fromArgs(words('vllm serve org/big --served-model-name big --max-model-len 32768')) }]);
+  const [big] = compare(e.concat(b)).filter(x => x.model === 'big');
+  assert.deepEqual(big.diffs.map(d => d.key), ['max_model_len']);
+});
+
+test('the CLI on a kubectl List', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'drift-list-')), list = path.join(d, 'all.yaml'), other = path.join(d, 'other.args');
+  fs.writeFileSync(list, ['apiVersion: v1', 'kind: List', 'items:',
+    '  - kind: Deployment', '    spec: { template: { spec: { containers: [ { name: v, image: vllm/vllm-openai:v1, args: ["--model", "org/a", "--max-model-len", "8192"] } ] } } }',
+    '  - kind: Deployment', '    spec: { template: { spec: { containers: [ { name: v, image: vllm/vllm-openai:v1, args: ["--model", "org/b", "--max-model-len", "131072"] } ] } } }', ''].join('\n'));
+  fs.writeFileSync(other, 'vllm serve org/b --max-model-len 32768');
+  const r = cli(['--site', `dc1=${list}`, '--site', `cloud=${other}`, '--fail']);
+  assert.equal(r.status, 3, 'the second deployment in the list drifts');
+  assert.match(r.stdout, /org\/b: 2 sites \(dc1, cloud\)[\s\S]*max_model_len +behavior +131072 +32768/);
 });
