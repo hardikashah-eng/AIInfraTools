@@ -45,6 +45,23 @@ node scripts/render-scenes.mjs --video highlights --format linkedin  # out/aiinf
 node scripts/render-scenes.mjs --video highlights --stills           # each scene's busiest frame, to check layout
 ```
 
+### What's new in 0.6 (79 s)
+
+About the gap between the sites of a hybrid fleet: each engine and the gateway optimize inside their own box, and
+nobody plans across on-prem, neoclouds, cloud regions and API providers. It opens with that, says what AIInfraTools
+is, draws the gap, then walks through spillover, data residency, failure domains, cold starts, config drift and the
+Hybrid Path Doctor, the settings inside each site (speculative decoding, KV tiers, LoRA, MIG, carbon-aware batch), and
+the hybrid lab's predicted-against-measured results, including the bug it caught. Scenes are in `src/release06.tsx`,
+their order and lengths in `src/release06-index.mjs`, and the compositions are `Release06`, `Release06LinkedIn`,
+`R01-…` and `RL01-…`. Every figure comes from running the commands at v0.6.0 on their bundled examples, and the lab's
+from its CI run on main; a line on screen says which.
+
+```
+node scripts/render-scenes.mjs --video release06 --github           # out/aiinfratools-0.6.0.mp4 and -github.mp4
+node scripts/render-scenes.mjs --video release06 --format linkedin  # out/aiinfratools-0.6.0-linkedin.mp4
+node scripts/render-scenes.mjs --video release06 --stills           # each scene's busiest frame, to check layout
+```
+
 `scripts/screenshots.py` also takes the screenshots this cut uses (`sizer-suggest*.jpg`, `fleetscope-try*.jpg`).
 
 Each scene renders to its own file and the files are joined without re-encoding, so a change re-renders only that

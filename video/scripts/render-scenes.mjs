@@ -6,6 +6,7 @@
 //   landscape: out/scenes/S01-Hook.mp4 … → out/aiinfratools-promo.mp4 (1920×1080)
 //   linkedin:  out/scenes/L01-Hook.mp4 … → out/aiinfratools-promo-linkedin.mp4 (1080×1350, 4:5)
 //   --video highlights: "What's new in 0.5.2" (src/highlights.tsx): H01-… / HL01-… → out/aiinfratools-0.5.2[-linkedin].mp4
+//   --video release06: "What's new in 0.6" (src/release06.tsx): R01-… / RL01-… → out/aiinfratools-0.6.0[-linkedin].mp4
 // Music: scripts/make-music.py's track made to the video's length (or --music FILE, e.g. a track you licensed), levelled
 // to −16 LUFS, AAC 48 kHz; the picture is copied, not re-encoded. --github also writes a copy under 10 MB (GitHub's
 // limit for a video in a README on a free plan). --stills renders the busiest frame of each scene to out/stills/.
@@ -24,15 +25,20 @@ const browserExecutable = arg('--browser', process.env.REMOTION_BROWSER || null)
 const FORMAT = arg('--format', 'landscape');
 if (!['landscape', 'linkedin'].includes(FORMAT)) { console.error('--format landscape or linkedin'); process.exit(2); }
 const VIDEO = arg('--video', 'promo');
-if (!['promo', 'highlights'].includes(VIDEO)) { console.error('--video promo or highlights'); process.exit(2); }
-const HL = VIDEO === 'highlights';
-const PREFIX = (HL ? 'H' : '') + (FORMAT === 'linkedin' ? 'L' : HL ? '' : 'S'), LEN = s => (FORMAT === 'linkedin' ? s.li : s.frames);
-const NAME = (HL ? 'aiinfratools-0.5.2' : 'aiinfratools-promo') + (FORMAT === 'linkedin' ? '-linkedin' : '');
+const VIDEOS = {
+  promo: { prefix: '', base: 'S', name: 'aiinfratools-promo', index: '../src/scenes-index.mjs' },
+  highlights: { prefix: 'H', base: '', name: 'aiinfratools-0.5.2', index: '../src/highlights-index.mjs' },
+  release06: { prefix: 'R', base: '', name: 'aiinfratools-0.6.0', index: '../src/release06-index.mjs' },
+};
+if (!VIDEOS[VIDEO]) { console.error(`--video ${Object.keys(VIDEOS).join(' | ')}`); process.exit(2); }
+const V = VIDEOS[VIDEO];
+const PREFIX = V.prefix + (FORMAT === 'linkedin' ? 'L' : V.base), LEN = s => (FORMAT === 'linkedin' ? s.li : s.frames);
+const NAME = V.name + (FORMAT === 'linkedin' ? '-linkedin' : '');
 const ff = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: 'inherit' });
 const OUT = path.join(ROOT, 'out');
 
 const serveUrl = await bundle({ entryPoint: path.join(ROOT, 'src/index.ts') });
-const { SCENES } = await import(HL ? '../src/highlights-index.mjs' : '../src/scenes-index.mjs');
+const { SCENES } = await import(V.index);
 
 if (process.argv.includes('--stills')) {
   fs.mkdirSync(path.join(OUT, 'stills'), { recursive: true });
