@@ -4,12 +4,16 @@ name: Hybrid lab
 on:
   pull_request:
     paths:
+      - 'hybrid-tracing/**'
+      - 'bin/aiinfra.mjs'
       - 'inference-ops/**'
       - 'validation/hybrid-lab/**'
       - '.github/workflows/hybrid-lab.yml'
   push:
     branches: [main]
     paths:
+      - 'hybrid-tracing/**'
+      - 'bin/aiinfra.mjs'
       - 'inference-ops/**'
       - 'validation/hybrid-lab/**'
   schedule:

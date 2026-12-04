@@ -31,6 +31,17 @@ Each scenario runs only when its command is installed (`inference-ops/src/comman
 prediction misses: 10% (or 3 points) for spill shares, 15% for rates and times. CI runs it on every change to
 `inference-ops/` and weekly, against a pinned LiteLLM, and puts the table in the job summary.
 
+## Streaming path evidence
+
+The [Hybrid Path Doctor](../../hybrid-tracing/docs/PATH-DOCTOR.md) has a separate CPU-only SSE experiment:
+
+```bash
+node validation/hybrid-lab/path-lab.mjs --out /tmp/path-evidence.json
+node bin/aiinfra.mjs hybrid diagnose --input /tmp/path-evidence.json
+```
+
+It uses local synthetic HTTP services, not LiteLLM or a live WAN.
+
 ## What it has found
 
 - **`spill` wrote a config that never spilled.** The rpm limits on the on-prem deployment were meant to push the
