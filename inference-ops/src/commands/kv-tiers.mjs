@@ -42,7 +42,11 @@ export async function run(o) {
   const loadBeatsPrefill = c.loadS[tier] < c.prefillS;
   let rec;
   if (!loadBeatsPrefill) rec = `Don't use a ${tier} tier for this model: loading a token's KV (${(c.loadS[tier] * 1e6).toFixed(1)} µs) is slower than prefilling it (${(c.prefillS * 1e6).toFixed(1)} µs).`;
-  else if (!sw.knee || sw.unlimited - now.hit < 0.01) rec = `The ${tier} tier is not where the misses are: an unlimited one would raise the hit rate by ${fmt.pct(Math.max(0, sw.unlimited - now.hit), 1)}.`;
+  else if (sw.unlimited - now.hit < 0.01) rec = `The ${tier} tier is not where the misses are: an unlimited one would raise the hit rate by ${fmt.pct(Math.max(0, sw.unlimited - now.hit), 1)}.`;
+  else if (!sw.knee) {
+    const top = sw.rows[sw.rows.length - 1];
+    rec = `The reuse needs more than the largest ${tier} size tried: ${fmt.gb(top.size)} reaches ${fmt.pct(top.hit, 1)}, an unlimited tier ${fmt.pct(sw.unlimited, 1)} (now ${fmt.pct(now.hit, 1)}). Sweep larger sizes (--sizes), or put the rest in a tier all replicas share (--size shared).`;
+  }
   else rec = `Size the ${tier} tier at ${fmt.gb(sw.knee.size)} per ${tier === 'shared' ? 'fleet' : 'replica'}: ${fmt.pct(sw.knee.hit, 1)} of prompt tokens from cache (now ${fmt.pct(now.hit, 1)}, unlimited ${fmt.pct(sw.unlimited, 1)}), ${fmt.n(sw.knee.prefillTokensSavedPerS)} prefill tokens/s saved, ${fmt.n(sw.knee.ttftSavedMsPerRequest - now.ttftSavedMsPerRequest)} ms more off the mean TTFT than now.`;
   const r = {
     inputs: { requests: reqs.length, blockAccesses: acc.n, block, replicas, routing, meanPromptTokens: Math.round(meanIsl), model: c.model, gpu: c.gpu, tp: c.tp, kvprec: c.kvprec },

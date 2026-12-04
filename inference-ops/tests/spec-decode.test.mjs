@@ -79,16 +79,17 @@ test('the CLI on two scrapes, one scrape, a selector, and --fail-on-change', () 
 });
 
 test('the CLI against a Prometheus API', async () => {
-  const seen = [];
+  const seen = [], auths = [];
   const srv = http.createServer((req, res) => {
-    const q = new URL(req.url, 'http://x').searchParams.get('query'); seen.push(q);
+    const q = new URL(req.url, 'http://x').searchParams.get('query'); seen.push(q); auths.push(req.headers.authorization || null);
     const result = q.includes('by (position)') ? [0, 1].map(p => ({ metric: { position: String(p) }, value: [0, String([700, 400][p])] }))
       : q.includes('num_drafts') ? [{ metric: {}, value: [0, '1000'] }] : [{ metric: {}, value: [0, '12'] }];
     res.end(JSON.stringify({ status: 'success', data: { resultType: 'vector', result } }));
   });
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
   try {
-    const p = spawn(process.execPath, [path.join(ROOT, 'tools', 'inference.mjs'), 'spec-decode', '--prom', `http://127.0.0.1:${srv.address().port}`, '--select', 'model_name="m"', '--window', '30m', '--json']);
+    const p = spawn(process.execPath, [path.join(ROOT, 'tools', 'inference.mjs'), 'spec-decode', '--prom', `http://127.0.0.1:${srv.address().port}`, '--select', 'model_name="m"', '--window', '30m', '--prom-token-env', 'LAB_PROM_TOKEN', '--json'],
+      { env: Object.assign({}, process.env, { LAB_PROM_TOKEN: 'tok' }) });
     let out = ''; p.stdout.on('data', d => { out += d; });
     const code = await new Promise(r => p.on('close', r));
     assert.equal(code, 0, out);
@@ -96,5 +97,8 @@ test('the CLI against a Prometheus API', async () => {
     assert.deepEqual(j.measured.acceptance, [0.7, 0.4]);
     assert.equal(j.batch, 12);
     assert.ok(seen.every(q => q.includes('model_name="m"')) && seen.some(q => q.includes('[30m]')));
+    assert.ok(auths.length === 3 && auths.every(a => a === 'Bearer tok'), 'the token goes on every query');
+    const missing = cli(['--prom', `http://127.0.0.1:${srv.address().port}`, '--prom-token-env', 'NO_SUCH_VAR_SET']);
+    assert.equal(missing.status, 2); assert.match(missing.stderr, /NO_SUCH_VAR_SET is not set/);
   } finally { srv.close(); }
 });

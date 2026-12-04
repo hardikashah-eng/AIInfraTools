@@ -52,8 +52,9 @@ bandwidth into the replica (defaults: 25 GB/s per GPU over PCIe, 12 GB/s NVMe, 1
   fast GPUs often prefill faster than a network store can deliver.
 - **Sweep**: hit rate, prefill tokens per second saved, and mean TTFT saved per request (against no prefix cache) for
   each size of the swept tier. The knee (←) is the smallest size within one point of an unlimited tier.
-- **Recommendation**: the knee, or that the tier isn't where the misses are (an unlimited one gains less than a
-  point), or that it doesn't pay at all.
+- **Recommendation**: the knee; or that the reuse needs more than the largest size tried (sweep larger with
+  `--sizes`, or share a tier across replicas); or that the tier isn't where the misses are (an unlimited one gains
+  less than a point); or that it doesn't pay at all.
 
 ## Limits
 

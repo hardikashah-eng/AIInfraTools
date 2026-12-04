@@ -32,10 +32,11 @@ export const INFERENCE = {
     description: 'The number of draft tokens (num_speculative_tokens) that is fastest at the batch a vLLM server runs, whether to turn speculation off, and the batch above which it stops paying, from vLLM\'s measured per-position acceptance. Give metrics (two /metrics scrapes), prom (a Prometheus URL), or accept (an acceptance curve to plan with).',
     input: { type: 'object', properties: Object.assign({
       metrics: strs('Paths to vLLM /metrics scrapes (two: the increase between them)'), prom: str('Prometheus base URL with vLLM metrics'), window: str('Prometheus window, e.g. 1h'),
+      prom_token_env: str('Name of the environment variable holding a bearer token for the Prometheus'),
       select: str('Label matchers, e.g. model_name="llama-3.3-70b"'), accept: { type: 'array', items: { type: 'number' }, description: 'Cumulative acceptance by position, position 0 first' },
       batch: num('Running sequences per replica (default: measured)'), ctx: num('Mean context length in tokens'), method: str('Drafter', { enum: ['eagle', 'eagle3', 'mtp', 'ngram', 'suffix', 'draft-model'] }),
       draft_model: str('Draft model id (method draft-model)'), draft_cost: num('One draft token\'s cost relative to a decode step'), max_k: num('Largest k to consider') }, gpuModel) },
-    cli: i => ['inference', 'spec-decode', ...flags(i, { metrics: '--metrics', prom: '--prom', window: '--window', select: '--select', batch: '--batch', model: '--model', gpu: '--gpu', tp: '--tp', ctx: '--ctx', method: '--method', draft_model: '--draft-model', draft_cost: '--draft-cost', max_k: '--max-k' }),
+    cli: i => ['inference', 'spec-decode', ...flags(i, { metrics: '--metrics', prom: '--prom', window: '--window', prom_token_env: '--prom-token-env', select: '--select', batch: '--batch', model: '--model', gpu: '--gpu', tp: '--tp', ctx: '--ctx', method: '--method', draft_model: '--draft-model', draft_cost: '--draft-cost', max_k: '--max-k' }),
       ...(i.accept ? ['--accept', [].concat(i.accept).join(',')] : []), '--json'],
   },
   'kv-tiers': {
@@ -98,7 +99,7 @@ export const INFERENCE = {
     name: 'inference_drift', title: 'Engine config drift across sites', annotations: T,
     description: 'Engine settings for one model that differ between sites (from vLLM command lines, Kubernetes manifests and /metrics), classed by what they change: behavior (answers, context limits, tool-call parsing) or capacity.',
     input: { type: 'object', required: ['sites'], properties: {
-      sites: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } }, description: 'Site name → paths of its files, e.g. {"dc1": ["deploy.yaml"], "cloud": ["args.txt", "metrics.prom"]}' },
+      sites: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } }, description: 'Site name → paths of its files (vLLM command lines, Kubernetes manifests or a kubectl list, /metrics scrapes), e.g. {"dc1": ["deploy.yaml"], "cloud": ["args.txt", "metrics.prom"]}' },
       model: str('Compare every site as this model'), all: bool('Also list settings that change neither behavior nor capacity') } },
     cli: i => ['inference', 'drift', ...Object.entries(i.sites || {}).flatMap(([s, f]) => ['--site', `${s}=${[].concat(f).join(',')}`]), ...flags(i, { model: '--model', all: '--all' }), '--json'],
   },

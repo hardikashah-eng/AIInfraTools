@@ -14,6 +14,9 @@ aiinfra inference spec-decode --metrics before.prom --metrics after.prom --model
 # or from Prometheus, over the last hour, for one model
 aiinfra inference spec-decode --prom http://prometheus:9090 --select 'model_name="llama-3.3-70b"' --window 1h --model llama33-70b --gpu H100 --tp 4
 
+# a Prometheus behind auth (managed Prometheus, an auth proxy): the bearer token from an environment variable
+PROM_TOKEN=… aiinfra inference spec-decode --prom https://prometheus.example --prom-token-env PROM_TOKEN --select 'model_name="llama-3.3-70b"'
+
 # or plan before deploying, from an acceptance curve (position 0 first)
 aiinfra inference spec-decode --accept 0.8,0.6,0.45 --batch 64 --model llama33-70b --gpu H100 --tp 4
 ```

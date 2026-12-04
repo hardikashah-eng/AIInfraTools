@@ -20,12 +20,15 @@ aiinfra inference drift … --fail     # exit 3 when a behavior setting differs:
 
 - a **command line** (`vllm serve MODEL --flag value …`, or the `python -m vllm.entrypoints.openai.api_server` form),
   split as a shell would;
-- a **Kubernetes manifest** (Deployment, StatefulSet, LeaderWorkerSet, Pod, or an llm-d / KServe resource): the
-  container whose image or command mentions vLLM, its command, args and image;
+- **Kubernetes manifests** (Deployment, StatefulSet, LeaderWorkerSet, Pod, an llm-d / KServe resource, several in one
+  file, or a whole `kubectl get deploy -A -o yaml` list): every container whose image or command mentions vLLM, its
+  command, args and image;
 - a **`/metrics` scrape**: vLLM reports its effective cache config as the labels of `vllm:cache_config_info` (KV cache
   dtype, prefix caching, block size, memory utilization, served model name).
 
-A site can have several files (`NAME=args.txt,metrics.prom`): the command line wins where both say something. Flags and
+A site can have several files (`NAME=args.txt,metrics.prom`): the command line wins where both say something. A site
+can serve several models: each is compared with the same model at the other sites (by served name, or by `--model`),
+and a scrape joins the deployment with its served model name. Flags and
 metric labels are put on one name (`--kv-cache-dtype` and `cache_dtype` are the same setting).
 
 ## Classes

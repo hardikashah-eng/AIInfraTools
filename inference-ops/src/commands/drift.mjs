@@ -1,6 +1,6 @@
 // aiinfra inference drift: the same model, different engine settings across sites.
 import { readText, emit, table, UsageError } from '../cli.mjs';
-import { fromFile, siteSettings, compare } from '../drift.mjs';
+import { fromFile, siteEntries, compare } from '../drift.mjs';
 
 export const meta = {
   name: 'drift',
@@ -10,8 +10,9 @@ export const meta = {
   usage: `
 aiinfra inference drift --site NAME=FILE[,FILE…] --site NAME=FILE… [--model NAME] [--all] [--fail] [--json]
 
-  --site    a site and its files: a vLLM command line (vllm serve …), a Kubernetes manifest (.yaml/.json: the
-            container's args and image), and/or a /metrics scrape (.prom: vllm:cache_config_info). Two or more sites.
+  --site    a site and its files: a vLLM command line (vllm serve …), Kubernetes manifests (.yaml/.json, one or a
+            \`kubectl get deploy -o yaml\` list: each vLLM container's args and image), and/or a /metrics scrape
+            (.prom: vllm:cache_config_info). Two or more sites; a site may serve several models.
   --model   compare every site as this model (when served names differ), or pick it from multi-model scrapes
   --all     also list settings that change neither behavior nor capacity
   --fail    exit 3 when a setting that changes behavior differs (a CI check on manifests)`,
@@ -23,11 +24,11 @@ export async function run(o) {
   const specs = [].concat(o.site || []);
   if (specs.length < 2) throw new UsageError('give at least two --site NAME=FILE');
   const pick = o.model && o.model !== true ? o.model : null;
-  const sites = specs.map(sp => {
+  const sites = specs.flatMap(sp => {
     const eq = String(sp).indexOf('=');
     if (eq < 1) throw new UsageError(`--site ${sp}: expected NAME=FILE[,FILE…]`);
     const name = sp.slice(0, eq);
-    return siteSettings(name, sp.slice(eq + 1).split(',').map(f => fromFile(readText(f), f)), pick);
+    return siteEntries(name, sp.slice(eq + 1).split(',').map(f => fromFile(readText(f), f)), pick);
   });
   const r = compare(sites, { model: pick, includeOther: !!o.all });
   const bad = r.reduce((a, m) => a + m.behavior, 0);

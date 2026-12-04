@@ -85,6 +85,9 @@ test('the CLI: recommendation, JSON, a tier slower than prefill, usage errors', 
   // an 8B model prefills fast: a slow network store is not worth it
   assert.match(cli(['--trace', 'examples/kv-tiers-trace.jsonl', '--model', 'llama31-8b', '--gpu', 'B200', '--size', 'shared', '--bw-shared', '0.5']).stdout, /Don't use a shared tier/);
   assert.match(cli(['--trace', 'examples/kv-tiers-trace.jsonl', '--gpu-kv-gb', '1000']).stdout, /not where the misses are/);
+  const small = cli(['--trace', 'examples/kv-tiers-trace.jsonl', '--model', 'qwen3-32b', '--gpu', 'H100', '--gpu-kv-gb', '1', '--sizes', '0,1']).stdout;
+  assert.match(small, /The reuse needs more than the largest cpu size tried: 1\.0 GB reaches [\d.]+%, an unlimited tier [\d.]+%/);
+  assert.doesNotMatch(small, /not where the misses are/);
   assert.equal(cli([]).status, 2);
   assert.equal(cli(['--trace', 'examples/kv-tiers-trace.jsonl', '--size', 'disk']).status, 2);
   assert.equal(cli(['--trace', 'examples/kv-tiers-trace.jsonl', '--routing', 'random']).status, 2);
