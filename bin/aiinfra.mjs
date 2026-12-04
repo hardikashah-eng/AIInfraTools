@@ -21,6 +21,7 @@ export const TOOLS = {
   inference: { file: 'inference-ops/tools/inference.mjs', what: 'inference optimization for hybrid fleets: spec decoding, KV tiers, LoRA, spillover, residency, cold starts, MIG, carbon, failure domains, drift' },
   fleetops: { file: 'fleetops/tools/fleetops.mjs', what: 'shared data layer, root-cause analysis, incidents, tuning, power, admission, serving' },
   'workload-profile': { file: 'fleetops/tools/workload-profile.mjs', what: 'profile and synthesize application workloads (agents, chat, RAG…)' },
+  hybrid: { file: 'hybrid-tracing/tools/hybrid.mjs', what: 'diagnose hybrid request paths, KV economics, fabric evidence and fallbacks' },
   'fix-skew': { file: 'hybrid-tracing/tools/fix-skew.mjs', what: 'estimate and remove clock skew from OTLP traces' },
   'skew-corrector': { file: 'hybrid-tracing/tools/skew-corrector.mjs', what: 'run the skew-corrector service' },
   'claude-code-hook': { file: 'harness-ledger/integrations/claude-code/aiinfra-hook.mjs', what: 'Claude Code hook: cache misses and tool-output waste shown in Claude Code (--print-settings)' },

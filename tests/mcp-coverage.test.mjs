@@ -21,6 +21,7 @@ const FROM_HELP = () => [
   ...pick(help('ledger'), /^\s+gpu-ledger ([a-z][a-z-]*)(?: (k8s|slurm|opencost|csv|aws-cur|gcp-billing|acme|philly))?/gm, 'ledger'),
   ...pick(help('agentic'), /tools\/agentic\.mjs ([a-z]+)/gm, 'agentic'),
   ...pick(help('fleetscope'), /tools\/fleetscope\.mjs ([a-z]+)/gm, 'fleetscope'),
+  ...pick(help('hybrid'), /aiinfra hybrid ([a-z]+)/gm, 'hybrid'),
   ...pick(help('enterprise'), /aiinfra enterprise ([a-z]+)/gm, 'enterprise'),
   ...pick(help('workload-profile'), /workload-profile\.mjs ([a-z]+)/gm, 'workload-profile'),
 ];
