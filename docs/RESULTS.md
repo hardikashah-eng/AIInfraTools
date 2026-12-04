@@ -63,12 +63,31 @@ The five install bugs:
 - the VM install had no pages;
 - re-running the install refused its own port.
 
+## Checked against a running hybrid gateway
+
+The hybrid lab ([validation/hybrid-lab](../validation/hybrid-lab/README.md)) runs stand-in sites, a real LiteLLM proxy
+(1.112.1) and a throttled weights store on one machine. CI runs it on every inference change and weekly. The
+stand-ins share the commands' model of an engine, so this checks the plumbing and the gateway's behavior, not engine
+numbers.
+
+| Claim | Run | Predicted | Measured | Changed because of it |
+| --- | --- | --- | --- | --- |
+| `spill`'s LiteLLM group spills the planned share | 5 req/s against an on-prem capacity of 2 req/s, counted over whole minutes | 60.0% to the API | 60.3% | The first run spilled nothing: LiteLLM's default routing ignores rpm limits. `spill` now writes `usage-based-routing-v2` |
+| `residency` flags a leak that happens | An EU group with a fallback to a US group; the EU site killed | a leak with the fallback, none without | 10/10 EU requests reached the US site with it, 0/10 without | – |
+| `survive`'s capacity left with a site down | 8 req/s through the gateway over two sites of 5 and 4 req/s; one killed | 8.0, then 4.0 req/s | 8.0, then 4.0 req/s | `least-busy` routing put the load on one site and didn't retry its 429s; the lab uses `simple-shuffle` |
+| `drift` flags the settings that change answers | A manifest, a command line and a live `/metrics` scrape for three sites; each probed with an auto tool call and a 40k-token prompt | 4 behavior settings differ | the probes differ exactly there | `drift` read only the first engine of a `kubectl` list (found checking for a cluster run, fixed) |
+| `coldstart`'s cold start | A replica downloading 200 MB at 40 MB/s, then a 3 s engine start | 8.0 s | 8.1 s | `--weights-gb`, for models the catalog doesn't have |
+
 ## Not checked yet
 
 - **Across a Kubernetes GPU cluster:** a node admitted, a rollout judged across nodes, a power cap applied and its
   slowdown measured, and fault injection through the collectors. These need several GPU nodes; one server, as above, is
   checked. The cheapest setup that covers most of it is a Kubernetes cluster of three 1-GPU NVIDIA L4 nodes (about
   $1–2 an hour on spot), plus two InfiniBand CPU nodes for an hour for the fabric counters.
+- **The inference commands on real engines:** the measured numbers behind `spec-decode` (acceptance against a k
+  sweep), `lora` (KV blocks given up for adapter slots, from vLLM's `num_gpu_blocks`), `kv-tiers` (hit rates with CPU
+  offload on), `coldstart` (time to healthy from the hub, S3 and NVMe) and `mig` (on nodes that allow MIG). The hybrid
+  lab checks their plumbing; these need real GPUs.
 - **Shadow upgrades on live engines:** `fleetops/deploy/shadow-live/run.sh --yes` on three 1-GPU L4 nodes runs paired
   replay, an in-cluster canary judged from Prometheus, and the judge, against two vLLM deployments that differ by one
   known change. The statistics are tested; the end-to-end run isn't.

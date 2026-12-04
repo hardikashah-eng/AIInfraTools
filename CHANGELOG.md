@@ -5,6 +5,94 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+## 0.6.0 (2026-12-04)
+
+Inference optimization for hybrid fleets. A new tool, `aiinfra inference`, answers ten questions the serving stack
+(vLLM, llm-d, KServe, LiteLLM) leaves to you, from data you already collect. Every command is now reachable over MCP,
+or excluded with a stated reason. A hybrid lab checks the planning commands' predictions against a real LiteLLM
+gateway on every change. Its first run found that `spill`'s gateway config would never have spilled, which is fixed
+before release. Also new: the Hybrid Path Doctor, enterprise FinOps economics with GPU maintenance screening, and a
+reproducible Lambda GPU qualification lab.
+
+No `--json` changes to existing commands.
+
+### New: `aiinfra inference` (inference-ops/)
+
+Read-only: each command reads files or queries Prometheus and prints a plan. Method, inputs and limits are in
+`inference-ops/docs/<command>.md`, with an example the tests run.
+
+- **`spec-decode`:** the number of draft tokens that is fastest at the batch a replica actually runs, from vLLM's
+  per-position acceptance counters (two `/metrics` scrapes, or Prometheus with `--prom-token-env` for auth). It also
+  says when to turn speculation off, and the batch above which it stops paying.
+- **`kv-tiers`:** how much of the prompt traffic each KV tier (HBM, host DRAM, NVMe, a shared store) serves, from a
+  trace of prefix block hashes (Mooncake format), whether loading beats recomputing, and where more stops paying.
+  `harness-ledger mooncake` still gives the plain hit-rate curve.
+- **`spill`:** where on-prem overflow should go (reserved cloud replicas, on-demand ones, or an API), the cheapest mix
+  over a year, whether one more on-prem replica pays, and the LiteLLM model group that routes that way.
+- **`residency`:** every gateway path from a model group to a deployment (fallbacks, `default_fallbacks`, aliases,
+  wildcards), checked against the regions its data class allows. `--fail` makes it a CI check.
+- **`lora`:** LoRA adapter placement and vLLM's `--max-loras`, `--max-lora-rank` and `--max-cpu-loras`, from the
+  adapters' ranks and traffic, and the KV cache the adapter slots take.
+- **`coldstart`:** time for a new replica to serve at each site (node, image, weights, load, engine start), six ways of
+  keeping capacity ready and their standing cost, and the cheapest that meets a target. `--weights-gb` covers models
+  the catalog doesn't have.
+- **`mig`:** small models (embedders, rerankers, guard and router models) packed onto MIG instances on A100, H100,
+  H200 and B200, with an exact placement search, the GPUs saved, and an NVIDIA mig-parted config.
+- **`shift`:** deferrable inference scheduled across sites and hours by price, grid carbon, or both, within each job's
+  deadline and allowed sites.
+- **`survive`:** whether each model's peak survives any site, zone or provider going down, and the cheapest replicas to
+  add. `--fail` makes it a CI check.
+- **`drift`:** engine settings that differ between sites for the same model, read from vLLM command lines, Kubernetes
+  manifests (a `kubectl get -o yaml` list included) and `/metrics`, and classed by what each changes: answers,
+  context limits, tool calls, or capacity. `--fail` makes it a CI check.
+
+### New: every command over MCP
+
+- **`inference_*`:** one typed MCP tool per inference command.
+- **`run_command`:** the read-only CLI commands with no typed tool, about 80 of them. It takes commands from an
+  allowlist, and refuses `--record`, `--kubectl` and the Slack, Lark, webhook and Langfuse senders, on top of the
+  existing `--live`, `--apply`, approve and execute refusals.
+- **`mcp/catalog.mjs`:** classes every CLI command as a typed tool, `run_command`, or excluded with a reason (acts on
+  infrastructure or people, servers, hooks, credentials). A test reads every tool's `--help` and fails on a command
+  nobody has classed.
+
+### New: the hybrid lab (validation/hybrid-lab/)
+
+- **Predictions checked against a running hybrid gateway on one machine, no GPU needed.** Sites are stand-in engines
+  with vLLM's capacity, context, tool-call and cold-start behavior. The gateway is a real LiteLLM proxy (pinned at
+  1.112.1). An outage is a killed site. Five scenarios compare a command's prediction with what happens: the spill
+  share, a residency leak through a fallback, the capacity left with a site down, drift against direct probes, and
+  cold-start time. CI runs it on every inference change and weekly.
+- **Found before release:**
+  - `spill` wrote rpm limits that LiteLLM's default routing ignores, so nothing would have spilled. It now writes
+    `usage-based-routing-v2`; measured spill 60.3% against 60.0% planned.
+  - `openai/…` deployments without an API key silently send everything to the fallback: use `hosted_vllm/…` for vLLM.
+- **Streaming path evidence:** `path-lab.mjs` records real loopback SSE timings for the Path Doctor.
+
+### New: Hybrid Path Doctor (`aiinfra hybrid diagnose`)
+
+- **A read-only report for hybrid inference and GPU fabric incidents.** It takes exported observations with opaque
+  identifiers (no request or response content) and reports:
+  - where a request's time to first content went: engine, queue, delivery, or unknown;
+  - colocate vs move vs recompute KV economics over matched pairs;
+  - fabric evidence;
+  - fallback paths, including disallowed fallbacks and combined gateway rpm overages.
+- **Missing evidence is reported as unknown, never as a pass.** See
+  [hybrid-tracing/docs/PATH-DOCTOR.md](hybrid-tracing/docs/PATH-DOCTOR.md).
+
+### New: enterprise economics and GPU reliability (experimental)
+
+- **`aiinfra enterprise finops`:** GPU and API spend combined per team and workload, over a declared window and
+  disjoint scopes, with cost per successful task and optional reconciliation with an invoice.
+- **`aiinfra enterprise maintenance`:** explainable GPU maintenance and flakiness screening. Read-only, with no
+  automatic quarantine. See [docs/ENTERPRISE-ECONOMICS.md](docs/ENTERPRISE-ECONOMICS.md).
+
+### New: private GPU qualification on Lambda
+
+- **`validation/lambda/run.py`:** smoke, full and saturation-sweep suites on a disposable GPU VM, with explicit
+  failure and unknown states and a time bound. Without `--yes` it only plans; it never creates or terminates
+  instances. See [validation/lambda/README.md](validation/lambda/README.md).
+
 ## 0.5.2 (2026-11-30)
 
 Live serving data, and a GPU-server install that works end to end, checked on a real A100. The collector now streams
