@@ -5,7 +5,7 @@
 Your AI agents are costing more than they should: **find the waste, identify the fix, validate the impact.**                                                                                                                
 Built on top of the tools you already run, not a replacement.
 
-[![What's new in 0.5.2: a 56-second video](docs/img/video-0.5.2.jpg)](https://github.com/hardikashah-eng/AIInfraTools/releases/download/v0.5.2/aiinfratools-0.5.2.mp4)
+[![What's new in 0.6: a 79-second video](docs/img/video-0.6.0.jpg)](https://github.com/hardikashah-eng/AIInfraTools/releases/download/v0.6.0/aiinfratools-0.6.0.mp4)
 
 **New in 0.6:** `aiinfra inference`, ten planning commands for inference on hybrid fleets. They are checked against a
 real LiteLLM gateway by the [hybrid lab](validation/hybrid-lab/README.md), and every command is reachable over MCP

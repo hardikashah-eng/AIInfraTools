@@ -10,6 +10,9 @@ import { Composition, Series, continueRender, delayRender } from 'remotion';
 import { FormatCtx } from './components';
 import { AgentNative, CTA, Hook, Intro, Optimize, Plan, Verify } from './scenes';
 import { HAdvise, HAssess, HCTA, HCurrent, HHook, HIntro, HPages, HSuggest, HWhere } from './highlights';
+import { RChecked, RColdstart, RCTA, RDoctor, RDrift, REngines, RGap, RHook, RIntro, RResidency, RSpill, RSurvive } from './release06';
+// @ts-expect-error plain JS module shared with the render script
+import { SCENES as RELEASE06_LIST } from './release06-index.mjs';
 // @ts-expect-error plain JS module shared with the render script
 import { SCENES as HIGHLIGHT_LIST } from './highlights-index.mjs';
 import { FPS, H, W } from './theme';
@@ -25,6 +28,9 @@ export const TOTAL_LI = SCENES.reduce((n, s) => n + s.li, 0);
 // "What's new in 0.5": its own scenes (src/highlights.tsx), compositions Highlights / HighlightsLinkedIn, H01-… / HL01-…
 const H_COMPONENTS: Record<string, React.FC> = { HHook, HIntro, HAssess, HSuggest, HWhere, HAdvise, HPages, HCurrent, HCTA };
 export const HIGHLIGHTS = (HIGHLIGHT_LIST as { id: string; frames: number; li: number }[]).map(s => ({ ...s, component: H_COMPONENTS[s.id] }));
+// "What's new in 0.6": src/release06.tsx, compositions Release06 / Release06LinkedIn, R01-… / RL01-…
+const R_COMPONENTS: Record<string, React.FC> = { RHook, RIntro, RGap, RSpill, RResidency, RSurvive, RColdstart, RDrift, RDoctor, REngines, RChecked, RCTA };
+export const RELEASE06 = (RELEASE06_LIST as { id: string; frames: number; li: number }[]).map(s => ({ ...s, component: R_COMPONENTS[s.id] }));
 
 // Wait for the fonts before the first frame is captured.
 const fontsReady = typeof document !== 'undefined' ? delayRender('fonts') : 0;
@@ -70,6 +76,8 @@ const Reel: React.FC<{ list: typeof SCENES; portrait?: boolean }> = ({ list, por
 };
 const Highlights: React.FC = () => <Reel list={HIGHLIGHTS} />;
 const HighlightsLinkedIn: React.FC = () => <Reel list={HIGHLIGHTS} portrait />;
+const Release06: React.FC = () => <Reel list={RELEASE06} />;
+const Release06LinkedIn: React.FC = () => <Reel list={RELEASE06} portrait />;
 
 export const Root: React.FC = () => (
   <>
@@ -82,6 +90,16 @@ export const Root: React.FC = () => (
       const C2 = s.component;
       const P: React.FC = () => <Portrait><C2 /></Portrait>;
       return <Composition key={`HL${s.id}`} id={`HL${String(i + 1).padStart(2, '0')}-${s.id}`} component={P} durationInFrames={s.li} fps={FPS} width={1080} height={1350} />;
+    })}
+    <Composition id="Release06" component={Release06} durationInFrames={RELEASE06.reduce((n, s) => n + s.frames, 0)} fps={FPS} width={W} height={H} />
+    <Composition id="Release06LinkedIn" component={Release06LinkedIn} durationInFrames={RELEASE06.reduce((n, s) => n + s.li, 0)} fps={FPS} width={1080} height={1350} />
+    {RELEASE06.map((s, i) => (
+      <Composition key={`R${s.id}`} id={`R${String(i + 1).padStart(2, '0')}-${s.id}`} component={s.component} durationInFrames={s.frames} fps={FPS} width={W} height={H} />
+    ))}
+    {RELEASE06.map((s, i) => {
+      const C3 = s.component;
+      const P: React.FC = () => <Portrait><C3 /></Portrait>;
+      return <Composition key={`RL${s.id}`} id={`RL${String(i + 1).padStart(2, '0')}-${s.id}`} component={P} durationInFrames={s.li} fps={FPS} width={1080} height={1350} />;
     })}
     <Composition id="Promo" component={Promo} durationInFrames={TOTAL} fps={FPS} width={W} height={H} />
     <Composition id="PromoLinkedIn" component={PromoLinkedIn} durationInFrames={TOTAL_LI} fps={FPS} width={1080} height={1350} />
