@@ -82,3 +82,31 @@ fallback or cancellation. The input format is not a claim that vendor defaults e
 3. For fabric validation, use multiple nodes and known topology. Compare benign collective runs with
    incident evidence and preserve absent NIC or switch visibility. Compare observed network costs with
    same-window invoices before using them for cost claims. Don't infer production adoption from this lab.
+
+### Native LiteLLM v2 preflight
+
+For [LiteLLM OTel v2](https://docs.litellm.ai/docs/observability/opentelemetry_v2),
+export saved OTLP/JSON (one envelope or an array) with message capture disabled.
+A local site map is optional: e.g. `{"gpu-a.internal:443":"on-prem","provider.example":"cloud"}`.
+
+```bash
+aiinfra hybrid doctor --input trace.json --sites sites.json
+aiinfra hybrid diagnose --preset litellm-v2 --input trace.json --sites sites.json
+```
+
+Use `--service NAME` if the resource’s `service.name` is not `litellm`. Doctor
+prints attempt visibility, timing coverage and next steps; add `--json` for
+machine-readable output. This preset retains ordered, nonoverlapping retry and
+fallback spans under one gateway HTTP server span. It exports mapped site names,
+not destination hostnames, prompts, arguments or error messages.
+Identical span retransmissions are deduplicated; a conflicting record for the
+same trace/span ID makes that trace ambiguous and excludes it from diagnosis. An unmapped
+attempt remains visible. The adapter will not infer success from a missing
+error, use gateway duration as client TTFT, or call missing delivery time WAN
+delay. Optional existing evidence markers still provide client/engine timing.
+
+Qualification: a local CPU-only LiteLLM 1.112.1 run used two stand-in
+providers (503, then 200) and a local OTLP receiver. The native export yielded
+one gateway request and two ordered, mapped attempts; client, engine, and
+delivery timing were all correctly reported as missing. This verifies the
+metadata mapping for that proxy version and setup, not live serving timings.
