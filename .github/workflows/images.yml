@@ -3,7 +3,7 @@
 name: images
 on:
   pull_request:
-    paths: ['fleetops/**', 'gpu-health/src/**', 'fleetscope/**', 'inference-sizer/**', 'site/**', 'scripts/build-site.mjs', 'deploy/web/**', '.github/workflows/images.yml']
+    paths: ['fleetops/**', 'gpu-health/src/**', 'fleetscope/**', 'inference-sizer/**', 'hybrid-tracing/dist/**', 'hybrid-tracing/docs/img/**', 'site/**', 'scripts/build-site.mjs', 'deploy/web/**', '.github/workflows/images.yml']
   push:
     branches: [main]
     tags: ['v*']

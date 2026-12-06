@@ -1,4 +1,5 @@
-# The static pages (landing page, FleetScope at /fleetscope/, Inference Sizer at /sizer/), as on GitHub Pages, served
+# The static pages (landing page, FleetScope at /fleetscope/, Inference Sizer at /sizer/, Hybrid Path Doctor at
+# /pathdoctor/), as on GitHub Pages, served
 # by unprivileged nginx on 8080.   docker build -f deploy/web/Dockerfile -t aiinfratools-web .   (from the repo root)
 FROM node:22-slim AS site
 WORKDIR /src
@@ -8,6 +9,8 @@ COPY inference-sizer/dist inference-sizer/dist
 COPY inference-sizer/docs/img inference-sizer/docs/img
 COPY fleetscope/dist fleetscope/dist
 COPY fleetscope/docs/img fleetscope/docs/img
+COPY hybrid-tracing/dist hybrid-tracing/dist
+COPY hybrid-tracing/docs/img hybrid-tracing/docs/img
 RUN node scripts/build-site.mjs /out && rm -f /out/.nojekyll
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
