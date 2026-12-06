@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { diagnosePaths, requestsFromPathOtlp } from '../src/path-diagnose.mjs';
 import { importLiteLLM } from '../src/path-litellm.mjs';
 import { analyzeKv } from '../src/path-kv.mjs';
+import { analyzeKvCurves } from '../src/path-kv-curves.mjs';
 import { analyzeFabric } from '../src/path-fabric.mjs';
 import { analyzeFallback } from '../src/path-fallback.mjs';
 
@@ -46,6 +47,7 @@ function main() {
     fabric: data.fabric ? analyzeFabric(data.fabric, data.fabric.options) : null,
     fallback: data.fallback ? analyzeFallback(data.fallback, data.fallback.options) : null,
   };
+  if (data.kvCurve !== undefined) result.kvCurve = analyzeKvCurves(data.kvCurve.samples, data.kvCurve.options);
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 try { main(); } catch (e) {
