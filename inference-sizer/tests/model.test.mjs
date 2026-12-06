@@ -97,17 +97,35 @@ test('KV: Gemma 4 keeps 4 shared K=V heads of 512 on full-attention layers and 1
   assert.equal(M.kvBytes(ml, 1000), 80 * 1000 * 2 * 8 * 128);
 });
 
-test('measured on a Lambda A100 40GB (2026-11-30): prefill capacity matches, and saturation is flagged', () => {
+test('measured on a Lambda A100 40GB (2026-11-30): prefill capacity and the saturated operating point match', () => {
   // vLLM, Llama 3.1 8B in bf16, 600 requests of 2,000 prompt + 200 output tokens offered at 4 req/s:
   // 3.77 req/s served (saturated), median TPOT 102.5 ms, peak concurrency 113
   const C = require('../src/catalog.js');
   const s = Object.assign({}, M.SETTINGS, C.MODEL_DEFAULTS, C.MODELS.find(m => m.id === 'llama31-8b'), C.GPUS.find(g => g.id === 'A100'),
     { hbmGB: 40, wprec: 'bf16', kvprec: 'bf16', avgIn: 2000, peakIn: 2000, avgOut: 200, peakOut: 200, ctx: 8192, prefixHit: 0 });
-  const md = M.derive(s), c = M.configs(s, md).find(x => x.g === 1);
+  const md = M.derive(s), cfgs = M.configs(s, md), c = cfgs.find(x => x.g === 1);
   const cap = M.prefillStats(s, md, c).cap;
   assert.ok(Math.abs(cap / (3.77 * 2000) - 1) < 0.05, `prefill capacity ${cap.toFixed(0)} tokens/s vs 7,540 served`);
   const light = M.operatingPoint(s, md, c, 8), heavy = M.operatingPoint(s, md, c, 82);
   assert.equal(light.saturated, false);
   assert.equal(heavy.saturated, true, '82 in flight (Little: 3.77 req/s × ~21.7 s) is past the prefill limit');
   assert.ok(heavy.maxRate > 3.77 * 0.85 && heavy.maxRate <= 3.77 * 1.05, `the prefill-limited rate ${heavy.maxRate.toFixed(2)} req/s, conservative`);
+  assert.ok(Math.abs(heavy.tpot / 0.1025 - 1) < 0.20, `predicted TPOT ${(1000 * heavy.tpot).toFixed(1)} ms vs measured 102.5 ms`);
+  assert.ok(Math.abs(heavy.outPerGpu / 200 / 3.77 - 1) < 0.20, `predicted requests/s ${heavy.outPerGpu / 200}`);
+  for (const g of [1, 2, 4]) {
+    const layout = cfgs.find(x => x.g === g);
+    assert.equal(M.operatingPoint(s, md, layout, 8).capacityLimited, false);
+    for (const inFlight of [24, 82, 113, 160, 256]) {
+      const pt = M.operatingPoint(s, md, layout, inFlight), rate = pt.outPerGpu * g / s.avgOut;
+      assert.ok(rate <= pt.maxRate * (1 + 1e-10), 'instance throughput cannot exceed its prefill cap');
+      assert.ok(Math.abs(rate * (s.avgOut * pt.tpot + pt.ttft) - inFlight) < 1e-8);
+    }
+  }
+  const sharded = cfgs.find(x => x.g === 2);
+  const tp2 = M.operatingPoint(s, md, sharded, 160), tp2Lower = M.operatingPoint(s, md, sharded, 82);
+  assert.equal(tp2.capacityLimited, true);
+  assert.equal(tp2.saturated, true);
+  assert.ok(tp2.maxRate > 6.9 && tp2.maxRate < 7.1);
+  assert.ok(Math.abs(tp2.outPerGpu * 2 / s.avgOut - tp2.maxRate) < 1e-10);
+  assert.ok(tp2.ttft > tp2Lower.ttft, 'excess load queues rather than increasing throughput');
 });
