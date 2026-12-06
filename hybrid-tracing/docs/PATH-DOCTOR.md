@@ -4,12 +4,12 @@
 probe networks, collect payloads, reroute traffic, read provider invoices, or quarantine devices. Export observations
 with opaque identifiers and no request or response content.
 
-Start with the [enterprise offering and two-site pilot](ENTERPRISE-PILOT.md), or replay the packaged
-synthetic example (no cloud or network access):
+Start with the packaged synthetic example (no cloud or network access), or read the
+[two-site pilot plan](ENTERPRISE-PILOT.md):
 
 ```bash
-node bin/aiinfra.mjs hybrid demo
-node bin/aiinfra.mjs hybrid demo --json
+npx aiinfra-tools hybrid demo
+npx aiinfra-tools hybrid demo --json
 ```
 
 Use the low-level commands when inspecting a specific local export or exercising the loopback lab:

@@ -1,13 +1,13 @@
-# Hybrid Path Doctor: enterprise pilot
+# Hybrid Path Doctor: two-site pilot plan
 
 **Know where hybrid inference lost time, where it actually ran, and whether changing placement helped.**
 
-The first buyer is the AI platform owner who has to explain a missed SLO or a failed spillover to SRE, security,
+This plan is for the AI platform owner who has to explain a missed SLO or a failed spillover to SRE, security,
 and FinOps. Start with one high-value decision: **should this workload stay on-prem, spill to the neocloud,
 or use a public-cloud pool when local capacity is constrained?** Don't ask the customer to replace its gateway,
 scheduler, telemetry backend, or billing system to find out.
 
-## The product to build
+## Proposed: the Inference Path Receipt
 
 An **Inference Path Receipt** is the proposed review artifact for both an incident and a placement decision:
 
@@ -21,8 +21,8 @@ An **Inference Path Receipt** is the proposed review artifact for both an incide
   evidence for a human decision, not a controller or a compliance certificate.
 
 The initial evidence bundle is local JSON plus a human review sheet. The versioned receipt schema, automatic
-evidence joining, and comparative decision report are **proposed**, not shipped. This PR introduces the front door
-and the validation contract, not the receipt implementation.
+evidence joining, and comparative decision report are **proposed**, not shipped. Today the repository ships the
+synthetic demo, the diagnosis commands and this validation plan, not the receipt.
 
 | Environment | What the pilot can measure | What must remain unknown unless provided |
 |---|---|---|
@@ -39,7 +39,7 @@ already exposes LLM span performance and cost. [DCGM](https://docs.nvidia.com/da
 exports device telemetry. [llm-d](https://docs.vllm.ai/en/latest/deployment/integrations/llm-d/) and
 [NVIDIA Dynamo](https://developer.nvidia.com/dynamo) include serving, routing, and optimization capabilities.
 [AIPerf](https://docs.nvidia.com/dynamo/latest/digest/aiperf-benchmarking) is a source of load-test evidence.
-The product bet is narrower: combine those signals into a portable, read-only decision record that ties actual
+Path Doctor's aim is narrower: combine those signals into a portable, read-only decision record that ties actual
 cross-site dispatch, evidence gaps, policy, and independently measured SLO economics together.
 This is a differentiated workflow to validate, not a claim that no other vendor can assemble it.
 
@@ -80,15 +80,15 @@ work. Verify supported versions rather than asserting compatibility with every g
 | Recommend or withhold | As a starting target, require no lower SLO attainment beyond an agreed non-inferiority margin, plus at least 10% better p95 first-content or cost per SLO-meeting request. Use uncertainty from independent paired windows, not individual correlated requests. Require enough windows and a confirming holdout; inconclusive is a valid outcome. |
 | Review and rollback | Customer reviewers sign off on versioned policy, completeness and timestamp uncertainty. Run read-only with customer-owned storage, scoped credentials and retention. Verify access and isolation before sharing data. Exercise the customer's rollback in staging before promotion. |
 
-Measure wall-clock time to isolate the cause against the team's existing dashboards on blinded cases. Treat this
-as the commercial proof point alongside the SLO/cost decision, not an assumed saving. The evidence package should
+Measure wall-clock time to isolate the cause against the team's existing dashboards on blinded cases. Report it
+alongside the SLO/cost decision, as a measurement rather than an assumed saving. The evidence package should
 include versions, workload cohorts, scenario labels after unblinding, sample counts and missing-field rates, plus
 raw/normalized artifact hashes and a machine-readable scorecard. Keep sensitive inputs in the customer boundary.
 No compliance, residency guarantee, support SLA, or vendor certification is implied by this pilot.
 
 ## Build order
 
-1. **Front door:** synthetic demo and LiteLLM preflight. The demo illustrates a failed attempt consuming the
+1. **Demo and preflight:** synthetic demo and LiteLLM preflight. The demo illustrates a failed attempt consuming the
    budget, an explicit policy finding, and an abstention on thin KV evidence.
 2. **Receipt v1:** correlate attempts with versioned source provenance, cohort fingerprints, clock uncertainty,
    typed missing reasons, and retention controls. Produce stable Markdown and JSON from the same evidence.
