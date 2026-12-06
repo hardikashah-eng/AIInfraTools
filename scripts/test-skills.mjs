@@ -56,6 +56,17 @@ test('fleetscope: templates, run, ask, compare, and a graph from inference-sizer
   if (fs.existsSync(g)) assert.ok(json(d, [cli, 'run', '--graph', g, '--json']).fleet.length >= 1);
 });
 
+test('hybrid-path-doctor: evidence report and LiteLLM preflight, site names only', () => {
+  const d = isolate('hybrid-path-doctor'), cli = 'scripts/hybrid-tracing/tools/hybrid.mjs';
+  const rep = json(d, [cli, 'diagnose', '--input', 'assets/path-evidence.json', '--json']);
+  assert.ok(rep.paths.length && rep.kv && rep.fabric && rep.fallback, 'all four sections, fabric included');
+  const doc = json(d, [cli, 'doctor', '--input', 'assets/litellm-v2-trace.json', '--sites', 'assets/litellm-sites.json', '--json']);
+  assert.deepEqual(doc.paths[0].attempts.map(a => a.site), ['on-prem', 'neocloud']);
+  assert.equal(doc.paths[0].diagnosis, 'unknown');
+  assert.doesNotMatch(JSON.stringify(doc), /internal|example/);
+  run(d, 'node', [cli, 'diagnose', '--input', 'assets/path-evidence.json', '--sites', 'assets/litellm-sites.json'], { code: 1 });
+});
+
 test('hybrid-tracing: demo skew fix and clock check help', () => {
   const d = isolate('hybrid-tracing');
   const rep = json(d, ['scripts/hybrid-tracing/tools/fix-skew.mjs', '--demo', '--json']);

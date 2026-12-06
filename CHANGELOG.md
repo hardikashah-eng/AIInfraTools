@@ -5,6 +5,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Hybrid Path Doctor over MCP and as a skill:** typed read-only tools `hybrid_diagnose` and `hybrid_doctor`
+  (previously reachable only through `run_command`), and a `hybrid-path-doctor` Agent Skill with a synthetic
+  LiteLLM OTel v2 export and site map in `hybrid-tracing/examples/`. No `--json` changes.
+
 ## 0.6.0 (2026-12-04)
 
 Inference optimization for hybrid fleets. A new tool, `aiinfra inference`, answers ten questions the serving stack

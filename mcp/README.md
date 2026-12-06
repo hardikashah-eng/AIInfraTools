@@ -45,6 +45,7 @@ From a clone instead of npm: `"command": "node", "args": ["/path/to/AIInfraTools
 | `rca_detect` · `rca_diagnose` | incidents in a window; ranked root causes with evidence | `fleetops.rca.diagnose` |
 | `power_report` · `power_plan` | power against budget; a plan of GPU power caps | `fleetops.power.*` |
 | `fix_trace_skew` | clock offsets and ordering violations in OTLP traces | `fix-skew.demo` |
+| `hybrid_diagnose` · `hybrid_doctor` | Hybrid Path Doctor: which attempt cost first-content time, where each attempt ran, dispatch-policy and quota findings, whether KV placement evidence supports a call; preflight of a LiteLLM OTel v2 export | – |
 | `inference_spec_decode` | the draft-token count that is fastest at the measured batch, and when to turn speculation off | – |
 | `inference_kv_tiers` | how much each KV tier (HBM, DRAM, NVMe, shared store) serves, and how big to make it | – |
 | `inference_spill` | where on-prem overflow should go (reserved, on-demand, API) and the LiteLLM config | – |
