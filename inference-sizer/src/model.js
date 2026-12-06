@@ -321,7 +321,7 @@
     // (as sizeAgg and prefillStats count them; ps.cap is in new tokens per second)
     const hit = Math.min(0.99, Math.max(0, (s.prefixHit || 0) / 100)), Lnew = Math.max(1, isl * (1 - hit)), Lc = isl - Lnew;
     // maxRate: the most requests/s prefill can take (95% of compute). The legacy iteration probes this limit;
-    // it can oscillate for prefill-heavy workloads. The single-GPU fallback below is scoped to the validated case.
+    // it can oscillate for prefill-heavy workloads, including sharded instances.
     const maxRate = 0.95 * ps.cap / Lnew;
     const newPromptTime = prefillTime(s, md, c, Lnew, Lc, 1);
     const point = share => {
@@ -356,8 +356,18 @@
       [tpot, ttft] = point(fp);
       ttft = Math.max(ttft, B / rate - osl * tpot);
     }
-    const outPerGpu = B * osl / (osl * tpot + ttft) / c.g;
-    return { tpot, ttft, outPerGpu, prefillShare: fp, bound: st.bound, step: st, saturated, maxRate };
+    const estimatedRate = B / (osl * tpot + ttft);
+    const capacityLimited = Number.isFinite(maxRate) && maxRate > 0 && estimatedRate > maxRate;
+    if (capacityLimited) {
+      // Enforce the instance prefill limit for any layout. Until sharded saturation has independent
+      // GPU measurements, keep its decode estimate and account for excess occupancy as prefill queue time.
+      saturated = true;
+      ttft = Math.max(ttft, B / maxRate - osl * tpot);
+      fp = 0.95;
+    }
+    const rate = capacityLimited ? maxRate : estimatedRate;
+    const outPerGpu = rate * osl / c.g;
+    return { tpot, ttft, outPerGpu, prefillShare: fp, bound: st.bound, step: st, saturated, maxRate, capacityLimited };
   }
 
   // Nodes (scale-up domains) needed: instances that span domains take whole domains; smaller ones pack first-fit-decreasing.

@@ -11,7 +11,7 @@ Error is how far off the prediction is either way, as a ratio: 40% means 1.4× t
 | Datasheet roofline (100% of spec, no overhead) | 198 | 141% | 263% | 0.41× | 148% | 279% | 2.48× |
 | Sizer defaults | 198 | 46% | 116% | 0.70× | 47% | 128% | 1.47× |
 | Sizer defaults, held-out runs only | 128 | 51% | 122% | 0.68× | 53% | 133% | 1.53× |
-| **Calibrated per GPU on 1k/1k, scored on 8k/1k and 1k/8k** | 128 | 17% | 79% | 1.04× | 18% | 75% | 0.95× |
+| **Calibrated per GPU on 1k/1k, scored on 8k/1k and 1k/8k** | 128 | 17% | 79% | 1.04× | 20% | 90% | 0.90× |
 | Calibrated, on the runs it was fitted to | 70 | 9% | 32% | 1.02× | 8% | 33% | 1.03× |
 
 ## By GPU (sizer defaults; calibrated on held-out runs)
@@ -21,8 +21,8 @@ Error is how far off the prediction is either way, as a ratio: 40% means 1.4× t
 | MI355X | 58 | 35% | 45% | 1.44× | 38% | 35% | 0.9, 0.02, 6, 0.03 |
 | B200 | 60 | 39% | 43% | 1.41× | 14% | 16% | 0.6, 0.08, 4.5, 0.05 |
 | MI325X | 15 | 89% | 97% | 1.97× | 25% | 20% | 0.8, 0.02, 10, 0.08 |
-| H200 | 30 | 22% | 19% | 1.16× | 12% | 14% | 0.8, 0.15, 6, 0.05 |
-| MI300X | 15 | 90% | 99% | 1.99× | 14% | 11% | 0.7, 0.02, 10, 0.03 |
+| H200 | 30 | 22% | 19% | 1.16× | 12% | 15% | 0.8, 0.15, 6, 0.05 |
+| MI300X | 15 | 90% | 99% | 1.99× | 14% | 27% | 0.7, 0.02, 10, 0.03 |
 | B300 | 20 | 37% | 42% | 1.42× | 6% | 7% | 0.7, 0.06, 4.5, 0.08 |
 
 ## By framework and concurrency (sizer defaults)
