@@ -1,22 +1,25 @@
 # AIInfraTools
 
-**The open-source optimization toolkit for AI infrastructure.**
+**Hybrid Path Doctor: explain slow or policy-breaking AI inference across your own data centers, neoclouds, and public clouds.**
 
-Your AI agents are costing more than they should: **find the waste, identify the fix, validate the impact.**                                                                                                                
-Built on top of the tools you already run, not a replacement.
+When a request spills to another site, a healthy GPU dashboard does not tell you which attempt cost the user time,
+where the request actually went, or whether a different placement would meet your SLO. Start with your existing
+gateway, serving engine, and telemetry. Path Doctor reads local evidence without changing routes or infrastructure.
 
-[![What's new in 0.6: a 79-second video](docs/img/video-0.6.0.jpg)](https://github.com/hardikashah-eng/AIInfraTools/releases/download/v0.6.0/aiinfratools-0.6.0.mp4)
-
-**New in 0.6:** `aiinfra inference`, ten planning commands for inference on hybrid fleets. They are checked against a
-real LiteLLM gateway by the [hybrid lab](validation/hybrid-lab/README.md), and every command is reachable over MCP
-([changes](CHANGELOG.md)).
-
-**Try it in a minute.** You need Node.js 22 or later, and nothing else:
+**Try the synthetic incident from a checkout** (Node.js 22+, no GPU or credentials):
 
 ```bash
-npx aiinfra-tools suggest --demo                 # the changes worth making, on a sample agent workload
-npx aiinfra-tools assess ~/.claude/projects      # your own Claude Code logs: where the tokens and the time go
+node bin/aiinfra.mjs hybrid demo
 ```
+
+It shows a failed on-prem attempt that consumed most of the first-content budget, an out-of-policy fallback, and
+a placement recommendation withheld for lack of evidence. [Path Doctor quickstart](hybrid-tracing/docs/PATH-DOCTOR.md) ·
+[Enterprise offering and two-site pilot](hybrid-tracing/docs/ENTERPRISE-PILOT.md) · [Measured results and limits](docs/RESULTS.md)
+
+The rest of AIInfraTools helps you size the serving pool, model alternatives, and account for GPU and agent spend.
+Start with `npx aiinfra-tools suggest --demo` or `npx aiinfra-tools assess ~/.claude/projects` for agent cost analysis.
+
+[![What's new in 0.6: a 79-second video](docs/img/video-0.6.0.jpg)](https://github.com/hardikashah-eng/AIInfraTools/releases/download/v0.6.0/aiinfratools-0.6.0.mp4)
 
 **In your browser:** [Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) ·
 [What fits on my GPUs](https://hardikashah-eng.github.io/AIInfraTools/sizer/#fit) ·
