@@ -27,6 +27,8 @@ The collector configs implement the rest of the design:
 The [Hybrid Path Doctor](docs/PATH-DOCTOR.md) uses attempt-level serving evidence to distinguish
 engine, delivery, and fallback delays, and includes separate KV, fabric, and fallback cost reports. For measured route
 break-even brackets, see [KV payload-size curves](docs/KV-CURVES.md).
+It also runs [in the browser](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample) on a local file;
+nothing is uploaded.
 
 ## Quick look
 

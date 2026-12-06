@@ -1,0 +1,84 @@
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "litellm"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "litellm"
+          },
+          "spans": [
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "00f067aa0ba902b7",
+              "parentSpanId": "a2fb4a1d1a96d312",
+              "startTimeUnixNano": "1765000000002000000",
+              "endTimeUnixNano": "1765000000190000000",
+              "kind": "SPAN_KIND_SERVER",
+              "name": "POST /v1/chat/completions"
+            },
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "b7ad6b7169203331",
+              "parentSpanId": "00f067aa0ba902b7",
+              "startTimeUnixNano": "1765000000004000000",
+              "endTimeUnixNano": "1765000000154000000",
+              "name": "chat llama-3.3-70b",
+              "status": {
+                "code": "STATUS_CODE_ERROR"
+              },
+              "attributes": [
+                {
+                  "key": "server.address",
+                  "value": {
+                    "stringValue": "vllm-a.onprem.internal"
+                  }
+                },
+                {
+                  "key": "server.port",
+                  "value": {
+                    "intValue": "443"
+                  }
+                }
+              ]
+            },
+            {
+              "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+              "spanId": "c1d2e3f4a5b6c7d8",
+              "parentSpanId": "00f067aa0ba902b7",
+              "startTimeUnixNano": "1765000000156000000",
+              "endTimeUnixNano": "1765000000186000000",
+              "name": "chat llama-3.3-70b",
+              "status": {
+                "code": "STATUS_CODE_OK"
+              },
+              "attributes": [
+                {
+                  "key": "server.address",
+                  "value": {
+                    "stringValue": "gpu.neocloud.example"
+                  }
+                },
+                {
+                  "key": "server.port",
+                  "value": {
+                    "intValue": "443"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

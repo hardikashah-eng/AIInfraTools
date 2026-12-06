@@ -5,6 +5,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Hybrid Path Doctor in the browser:** `hybrid-tracing/dist/index.html`, published at `pathdoctor/` on the Pages
+  site. It runs the CLI's analysis modules (assembled in `hybrid-tracing/src/path-report.mjs`, tested to match the
+  CLI's output) on a local evidence file or LiteLLM OTel v2 export; nothing is uploaded, and its Content-Security-Policy blocks network requests.
+- **A shared side menu across the browser tools:** the Inference Sizer, What fits, FleetScope and Path Doctor link to
+  each other from a tab on the left edge of each page on the Pages site. The tools' own `dist/` pages are unchanged.
+
 ## 0.6.0 (2026-12-04)
 
 Inference optimization for hybrid fleets. A new tool, `aiinfra inference`, answers ten questions the serving stack

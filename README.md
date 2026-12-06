@@ -21,6 +21,7 @@ npx aiinfra-tools assess ~/.claude/projects      # your own Claude Code logs: wh
 **In your browser:** [Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) ·
 [What fits on my GPUs](https://hardikashah-eng.github.io/AIInfraTools/sizer/#fit) ·
 [FleetScope](https://hardikashah-eng.github.io/AIInfraTools/fleetscope/) ·
+[Hybrid Path Doctor](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample) ·
 **New here?** [Getting started](docs/GETTING-STARTED.md), ten minutes from nothing to the first change worth making on
 your own agent logs.
 

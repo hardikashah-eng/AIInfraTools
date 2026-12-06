@@ -1,0 +1,4 @@
+{
+  "vllm-a.onprem.internal:443": "on-prem",
+  "gpu.neocloud.example": "neocloud"
+}

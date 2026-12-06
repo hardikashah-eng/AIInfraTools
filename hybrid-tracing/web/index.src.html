@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Hybrid Path Doctor · AIInfraTools</title>
+<meta name="description" content="Why a cross-site AI inference request was slow or out of policy, from local evidence. Runs in your browser; files never leave it.">
+<style>
+  :root { --ink: #16181d; --muted: #5b616e; --line: #e3e5ea; --bg: #fafaf8; --card: #fff; --accent: #2457d6; --chip: #eef2fc;
+    --good: #1d7a46; --good-bg: #e4f4ea; --bad: #b42318; --bad-bg: #fde8e6; --warn: #8a5a00; --warn-bg: #fdf1d8; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e9eaee; --muted: #a0a6b3; --line: #2b2f38; --bg: #111317; --card: #181b21; --accent: #7ea2ff; --chip: #1d2433;
+    --good: #6fd39a; --good-bg: #13291d; --bad: #ff8f84; --bad-bg: #331714; --warn: #f2c063; --warn-bg: #2f250f; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 40px 0 18px; }
+  .kicker { font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  h1 { font-size: clamp(24px, 3.4vw, 34px); line-height: 1.15; margin: 12px 0 10px; letter-spacing: -.01em; }
+  .lede { color: var(--muted); max-width: 70ch; margin: 0; }
+  .private { display: inline-block; margin-top: 12px; background: var(--chip); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 16px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button, select, input[type=text] { font: inherit; color: inherit; }
+  button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-weight: 600; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { button.primary { color: #0d1220; } }
+  button:focus-visible, select:focus-visible, input:focus-visible, .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .drop { margin-top: 12px; border: 1.5px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); }
+  .drop.over { border-color: var(--accent); background: var(--chip); }
+  details.opts { margin-top: 12px; } details.opts summary { cursor: pointer; font-weight: 600; }
+  .opts .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  select, input[type=text] { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+  #status { min-height: 1.4em; margin: 6px 2px; color: var(--muted); }
+  #status.error { color: var(--bad); font-weight: 600; }
+  h2 { font-size: 18px; margin: 0 0 4px; } .sub { color: var(--muted); margin: 0 0 12px; font-size: 14px; }
+  .banner { border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; font-weight: 600; background: var(--warn-bg); color: var(--warn); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 4px; }
+  .fact { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .fact b { display: block; font-size: 20px; } .fact span { color: var(--muted); font-size: 13px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.id code { overflow-wrap: anywhere; } td.id { min-width: 120px; max-width: 170px; } td.gaps { min-width: 220px; }
+  .tag { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; background: var(--chip); white-space: nowrap; }
+  .tag.good { background: var(--good-bg); color: var(--good); } .tag.bad { background: var(--bad-bg); color: var(--bad); } .tag.warn { background: var(--warn-bg); color: var(--warn); }
+  .chain { white-space: nowrap; } .chain .arrow { color: var(--muted); margin: 0 4px; }
+  ul.notes { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 13px; }
+  .muted { color: var(--muted); }
+  pre { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; max-height: 420px; }
+  footer { padding: 24px 0 56px; color: var(--muted); font-size: 13px; }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  @media print { .panel.input, #status { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">AIInfraTools · Hybrid Path Doctor</div>
+  <h1>Why was this cross-site request slow or out of policy?</h1>
+  <p class="lede">See which attempt cost first-content time, where each attempt actually ran, policy and quota findings,
+    and whether KV placement evidence supports a decision. Missing evidence is reported as unknown, never as a pass.</p>
+  <span class="private">Runs in this page. Your files never leave the browser.</span>
+</header>
+
+<section class="panel input" aria-label="Evidence">
+  <div class="row">
+    <button type="button" class="primary" id="sample-incident">Try a synthetic incident</button>
+    <button type="button" id="sample-litellm">Try a synthetic LiteLLM export</button>
+  </div>
+  <div class="drop" id="drop">
+    Drop a JSON file here, or <label><input type="file" id="file" accept=".json,application/json"></label>
+    <div class="muted" style="font-size:13px;margin-top:6px">Path Doctor evidence, or a saved LiteLLM OTel v2 export (OTLP/JSON, message capture off)</div>
+  </div>
+  <details class="opts">
+    <summary>Options</summary>
+    <div class="grid">
+      <label class="f">Read the file as
+        <select id="mode"><option value="auto">Detect automatically</option><option value="evidence">Path Doctor evidence</option><option value="litellm">LiteLLM OTel v2 export</option></select>
+      </label>
+      <label class="f">Site map, LiteLLM only (JSON: host[:port] → site)
+        <input type="file" id="sites" accept=".json,application/json">
+      </label>
+      <label class="f">Gateway service.name, LiteLLM only
+        <input type="text" id="service" placeholder="litellm" autocomplete="off">
+      </label>
+    </div>
+  </details>
+</section>
+<div id="status" role="status" aria-live="polite"></div>
+<main id="out"></main>
+
+<footer>
+  The same analysis as <code>aiinfra hybrid diagnose</code> and <code>aiinfra hybrid doctor</code>, read-only.
+  Input format and limits: <a href="https://github.com/hardikashah-eng/AIInfraTools/blob/main/hybrid-tracing/docs/PATH-DOCTOR.md">PATH-DOCTOR.md</a>.
+</footer>
+</div>
+<script id="pd-engine">
+/*ENGINE*/
+</script>
+<script id="pd-examples">
+/*EXAMPLES*/
+</script>
+<script id="pd-ui">
+/*UI*/
+</script>
+</body>
+</html>
