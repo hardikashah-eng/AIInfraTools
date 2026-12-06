@@ -30,8 +30,6 @@ test('native OTLP keeps retries and fallback separate without fabricating timing
 });
 test('only accept successful attempt evidence, detect overlap, no retroactive attribution',()=>{
   const unknown = call('unknown',24,60,'unmapped.example');
-  const out=importLiteLLM([envelope([gateway,failure,unknown]),envelope([gateway],'another')],{sites});
-  assert.equal(out.requests.length,0); // identical span id exported with conflicting service is ambiguous/unusable
   const result=importLiteLLM([envelope([gateway,failure,unknown])],{sites});
   assert.equal(result.requests[0].ordered,false);
   assert.equal(result.requests[0].attempts[1].outcome,'unknown');
@@ -41,6 +39,23 @@ test('only accept successful attempt evidence, detect overlap, no retroactive at
   assert.equal(importLiteLLM([envelope([{...gateway,spanId:'other'},gateway])]).checks.ambiguousTraces,1);
   assert.equal(importLiteLLM([envelope([gateway])]).checks.gatewayRequests,1);
   assert.throws(()=>importLiteLLM([], {sites:{x:1}}),/map/);
+});
+test('cross-batch duplicate span IDs are idempotent or ambiguous, independent of batch order',()=>{
+  const base = envelope([gateway,success,failure]);
+  const duplicate = importLiteLLM([base,structuredClone(base)],{sites});
+  assert.deepEqual(duplicate,importLiteLLM([base],{sites}));
+  const unrelated = envelope([{...gateway,traceId:'unrelated'}]);
+  for (const conflict of [
+    envelope([gateway],'another'),
+    envelope([{...success,parentSpanId:'different'}]),
+    envelope([{...success,status:{code:2}}]),
+  ]) for (const batches of [[base,conflict],[conflict,base]]) {
+    const out = importLiteLLM([...batches,unrelated],{sites});
+    assert.deepEqual(out.requests.map(r=>r.id),['unrelated']);
+    assert.equal(out.checks.ambiguousTraces,1);
+    assert.equal(out.checks.ignoredTraces,0);
+    assert.match(out.next.join(' '),/conflicting records/);
+  }
 });
 test('explicit streaming observations preserve measured partial timings',()=>{
   const observed = name => [{name:'aiinfra.first_content',timeUnixNano:'62000000'}];

@@ -98,7 +98,9 @@ Use `--service NAME` if the resource’s `service.name` is not `litellm`. Doctor
 prints attempt visibility, timing coverage and next steps; add `--json` for
 machine-readable output. This preset retains ordered, nonoverlapping retry and
 fallback spans under one gateway HTTP server span. It exports mapped site names,
-not destination hostnames, prompts, arguments or error messages. An unmapped
+not destination hostnames, prompts, arguments or error messages.
+Identical span retransmissions are deduplicated; a conflicting record for the
+same trace/span ID makes that trace ambiguous and excludes it from diagnosis. An unmapped
 attempt remains visible. The adapter will not infer success from a missing
 error, use gateway duration as client TTFT, or call missing delivery time WAN
 delay. Optional existing evidence markers still provide client/engine timing.

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 // Metadata-only adapter for the documented LiteLLM OTel v2 gateway span tree.
 const ROUTES = /^POST \/(?:v1\/)?(?:chat\/completions|completions|responses)(?:\/)?$/;
 const OP = new Set(['chat', 'text_completion', 'generate_content', 'responses']);
@@ -18,18 +20,25 @@ const finished = e => e.s.attributes?.some(a => a.key === 'gen_ai.response.finis
 export function importLiteLLM(batches, { service = 'litellm', sites = {} } = {}) {
   if (!Array.isArray(batches) || !text(service) || !sites || typeof sites !== 'object' || Array.isArray(sites) ||
       !Object.values(sites).every(text)) throw new Error('expected OTLP envelopes, gateway service name and destination-to-site map');
-  const traces = new Map();
+  const traces = new Map(), conflictingTraces = new Set();
   for (const b of batches) for (const resource of b?.resourceSpans ?? []) for (const scope of resource.scopeSpans ?? []) {
     const tags = attrs(resource.resource?.attributes);
     for (const s of scope.spans ?? []) {
       if (!text(s.traceId) || !text(s.spanId)) continue;
       if (!traces.has(s.traceId)) traces.set(s.traceId, new Map());
-      traces.get(s.traceId).set(s.spanId, { s, tags, a: attrs(s.attributes), start: nano(s.startTimeUnixNano), end: nano(s.endTimeUnixNano) });
+      const index = traces.get(s.traceId), prior = index.get(s.spanId);
+      if (prior) {
+        // Retransmission is harmless; contradictory evidence makes the entire trace unsafe to attribute.
+        if (!isDeepStrictEqual(prior.s, s) || !isDeepStrictEqual(prior.tags, tags)) conflictingTraces.add(s.traceId);
+        continue;
+      }
+      index.set(s.spanId, { s, tags, a: attrs(s.attributes), start: nano(s.startTimeUnixNano), end: nano(s.endTimeUnixNano) });
     }
   }
   const requests = [];
   let ambiguousTraces = 0, ignoredTraces = 0;
   for (const [id,index] of traces) {
+    if (conflictingTraces.has(id)) { ambiguousTraces++; continue; }
     const entries = [...index.values()];
     const roots = entries.filter(e => e.tags['service.name'] === service &&
       [2, '2', 'SPAN_KIND_SERVER'].includes(e.s.kind) && ROUTES.test(e.s.name));
@@ -89,7 +98,7 @@ export function importLiteLLM(batches, { service = 'litellm', sites = {} } = {})
   if (checks.gatewayRequests && !checks.attempts) next.push('Check that the export includes provider-call descendants.');
   if (checks.unmappedAttempts) next.push('Add missing gateway destinations to the local --sites map.');
   if (checks.attempts > checks.knownAttemptOutcomes) next.push('Export explicit attempt status or finish reasons; do not infer success from missing errors.');
-  if (checks.ambiguousTraces) next.push('Export a single gateway request per trace.');
+  if (checks.ambiguousTraces) next.push('Export a single gateway request per trace and remove conflicting records for repeated span IDs.');
   if (!checks.clientFirstContent) next.push('Capture client first-content timing; gateway request duration is not client TTFT.');
   if (!checks.engineFirstContent) next.push('Capture engine first-content timing; provider-call duration is not engine TTFT.');
   if (!checks.deliveryTiming) next.push('Capture delivery timing independently; a trace cannot prove WAN delay by subtraction.');
