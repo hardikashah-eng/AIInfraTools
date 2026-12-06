@@ -34,6 +34,8 @@ test('real data (InferenceX): defaults beat the datasheet roofline; calibrating 
   assert.ok(o.defaults.tpot.median < 0.6 && o.defaults.thr.median < 0.6, JSON.stringify(o.defaults));
   // fitted on the 1k/1k runs, scored only on 8k/1k and 1k/8k
   assert.ok(R.test >= 60);
-  assert.ok(o.calibratedTest.tpot.median < 0.2 && o.calibratedTest.thr.median < 0.2, JSON.stringify(o.calibratedTest));
+  // v0.6.0 baseline on the pinned 128 held-out rows; 0.001 numerical tolerance.
+  assert.equal(o.calibratedTest.n, 128);
+  assert.ok(o.calibratedTest.tpot.median <= 0.171101 && o.calibratedTest.thr.median <= 0.181379, JSON.stringify(o.calibratedTest));
   assert.ok(o.calibratedTest.thr.median < o.defaultsTest.thr.median / 2);
 });

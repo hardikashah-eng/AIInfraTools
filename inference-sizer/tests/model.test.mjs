@@ -97,7 +97,7 @@ test('KV: Gemma 4 keeps 4 shared K=V heads of 512 on full-attention layers and 1
   assert.equal(M.kvBytes(ml, 1000), 80 * 1000 * 2 * 8 * 128);
 });
 
-test('measured on a Lambda A100 40GB (2026-11-30): prefill capacity matches, and saturation is flagged', () => {
+test('measured on a Lambda A100 40GB (2026-11-30): prefill capacity and the saturated operating point match', () => {
   // vLLM, Llama 3.1 8B in bf16, 600 requests of 2,000 prompt + 200 output tokens offered at 4 req/s:
   // 3.77 req/s served (saturated), median TPOT 102.5 ms, peak concurrency 113
   const C = require('../src/catalog.js');
@@ -110,4 +110,12 @@ test('measured on a Lambda A100 40GB (2026-11-30): prefill capacity matches, and
   assert.equal(light.saturated, false);
   assert.equal(heavy.saturated, true, '82 in flight (Little: 3.77 req/s × ~21.7 s) is past the prefill limit');
   assert.ok(heavy.maxRate > 3.77 * 0.85 && heavy.maxRate <= 3.77 * 1.05, `the prefill-limited rate ${heavy.maxRate.toFixed(2)} req/s, conservative`);
+  assert.ok(Math.abs(heavy.tpot / 0.1025 - 1) < 0.20, `predicted TPOT ${(1000 * heavy.tpot).toFixed(1)} ms vs measured 102.5 ms`);
+  assert.ok(Math.abs(heavy.outPerGpu / 200 / 3.77 - 1) < 0.20, `predicted requests/s ${heavy.outPerGpu / 200}`);
+  for (const inFlight of [24, 82, 113, 160]) {
+    const pt = M.operatingPoint(s, md, c, inFlight);
+    assert.ok(pt.outPerGpu / s.avgOut <= pt.maxRate * (1 + 1e-10), 'model cannot exceed the prefill cap');
+    assert.ok(Math.abs((pt.outPerGpu / s.avgOut) * (s.avgOut * pt.tpot + pt.ttft) - inFlight) < 1e-8);
+  }
+
 });
