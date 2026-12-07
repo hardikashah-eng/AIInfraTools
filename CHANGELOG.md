@@ -5,6 +5,11 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **AI bill of materials (`aiinfra inference bom`):** what each site serves (model repository and revision, engine
+  version, image digest, precision, LoRA adapters) and what the gateway routes to, from the manifests, command lines
+  and configs the sites already have. It flags model or engine skew behind one served name, unpinned revisions and
+  images, and engine versions matched against OSV advisories, and writes a CycloneDX 1.6 BOM. New `--json` kind
+  `aiinfra.inference.bom`; no changes to existing commands' `--json`.
 - **Hybrid Path Doctor in the browser:** `hybrid-tracing/dist/index.html`, published at `pathdoctor/` on the Pages
   site. It runs the CLI's analysis modules (assembled in `hybrid-tracing/src/path-report.mjs`, tested to match the
   CLI's output) on a local evidence file or LiteLLM OTel v2 export; nothing is uploaded, and its Content-Security-Policy blocks network requests.

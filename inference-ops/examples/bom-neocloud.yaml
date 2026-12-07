@@ -1,0 +1,13 @@
+# neocloud: the same served name, an older engine by tag, no model revision, FP8 weights.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-70b
+spec:
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.10.1
+          command: ["vllm", "serve", "meta-llama/Llama-3.3-70B-Instruct"]
+          args: ["--served-model-name", "llama-3.3-70b", "--tensor-parallel-size", "4", "--quantization", "fp8"]
