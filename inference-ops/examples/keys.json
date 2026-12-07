@@ -1,0 +1,14 @@
+{
+  "keys": [
+    { "token": "88dc28d0f030c55ed4ab77ed8faf098196cb1c05df778539800c9f1243fe6b4b", "key_alias": "support-bot-prod", "team_id": "support", "models": ["support-agent", "embeddings"],
+      "max_budget": 2000, "budget_duration": "30d", "spend": 412.7, "created_at": "2026-09-01T00:00:00Z", "expires": "2027-03-01T00:00:00Z", "blocked": false },
+    { "token": "2b7e3c5a9f1d4e6b8a0c2d4f6e8a1b3c5d7f9e1a3b5c7d9f1e3a5b7c9d1f3e5a", "key_alias": "growth-experiments", "team_id": "growth", "models": [],
+      "max_budget": null, "spend": 88.1, "created_at": "2026-10-15T00:00:00Z", "expires": null, "blocked": false },
+    { "token": "9c1e5a7b3d9f1e3a5c7b9d1f3a5e7c9b1d3f5a7c9e1b3d5f7a9c1e3b5d7f9a1c", "key_alias": "notebook-alice", "user_id": "alice", "models": ["chat-global"],
+      "max_budget": 50, "spend": 0, "created_at": "2026-05-02T00:00:00Z", "expires": "2027-05-02T00:00:00Z", "blocked": false },
+    { "token": "4f6a8c0e2b4d6f8a0c2e4b6d8f0a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a", "key_alias": "ci-smoke", "models": ["all-proxy-models"],
+      "max_budget": 5, "spend": 1.2, "created_at": "2026-11-20T00:00:00Z", "expires": "2026-12-20T00:00:00Z", "blocked": false },
+    { "token": "7d9f1b3e5a7c9e1d3f5b7a9c1e3d5f7b9a1c3e5d7f9b1a3c5e7d9f1b3a5c7e9d", "key_alias": "old-vendor-poc", "team_id": "growth", "models": ["chat-global"],
+      "max_budget": 100, "spend": 0, "created_at": "2025-11-01T00:00:00Z", "expires": null, "blocked": true }
+  ]
+}

@@ -65,6 +65,33 @@ export const INFERENCE = {
     input: { type: 'object', required: ['config', 'policy'], properties: { config: str('Path to the LiteLLM proxy config'), policy: str('Path to the residency policy (classes, allowed regions, host patterns)') } },
     cli: i => ['inference', 'residency', '--config', i.config, '--policy', i.policy, '--json'],
   },
+  policy: {
+    name: 'inference_policy', title: 'Policy gate for gateway config and serving manifests', annotations: WRITES,
+    description: 'Checks a LiteLLM gateway config and Kubernetes serving manifests against one policy before they deploy: residency leaks through fallbacks, unapproved models, missing limits or fallbacks, image registries and digests, forbidden engine flags (such as --trust-remote-code), required labels, region pinning for a data class. Each finding has a rule id, a file and a line; sarif writes SARIF 2.1.0 for code scanning.',
+    input: { type: 'object', required: ['policy'], properties: {
+      policy: str('Path to the policy YAML/JSON (classes, regions, gateway, workloads)'), config: str('Path to the LiteLLM proxy config'),
+      manifests: strs('Paths to Kubernetes manifests (multi-document YAML, JSON, or a kubectl List)'), sarif: str('Write SARIF 2.1.0 to this path'),
+      strict: bool('Count warnings as failures') } },
+    cli: i => ['inference', 'policy', ...flags(i, { policy: '--policy', config: '--config', manifests: '--manifests', sarif: '--sarif', strict: '--strict' }), '--json'],
+  },
+  keys: {
+    name: 'inference_keys', title: 'Gateway key and access governance', annotations: T,
+    description: 'Audits LiteLLM virtual keys (/key/list export) and teams: keys with no owner, budget or expiry, long-lived or stale keys, keys that reach every model, and keys whose models serve a data class their team is not allowed to use.',
+    input: { type: 'object', required: ['keys', 'policy'], properties: {
+      keys: str('Path to the /key/list?return_full_object=true export (JSON)'), teams: str('Path to the /team/list export (JSON)'),
+      policy: str('Path to the policy (classes with teams, keys thresholds)'), config: str('Path to the LiteLLM proxy config (to resolve model groups)'),
+      now: str('Audit as of this ISO time (default: now)'), strict: bool('Count warnings as failures') } },
+    cli: i => ['inference', 'keys', ...flags(i, { keys: '--keys', teams: '--teams', policy: '--policy', config: '--config', now: '--now', strict: '--strict' }), '--json'],
+  },
+  evidence: {
+    name: 'inference_evidence', title: 'Evidence pack mapped to controls', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    description: 'Gathers the tools\' JSON reports (policy, residency, keys, bom, drift, exit, survive, trace lint, Path Doctor, gpu-health approvals and audit log) into a new directory with a SHA-256 per file, a root digest chained to the previous pack, and a map to ISO/IEC 42001, SOC 2, NIST AI RMF and EU AI Act control families; or verifies an existing pack. A starting point for an assessor, not a certification.',
+    input: { type: 'object', properties: {
+      in: strs('Report files or directories of them'), pack: str('A new directory for the pack'), previous: str('The previous pack\'s manifest.json, to chain'),
+      sign: str('Ed25519 private key (PEM) to sign the root'), controls: str('YAML/JSON to extend or replace the control mapping'), at: str('Creation time (ISO)'),
+      verify: str('A pack directory to verify instead of building one'), pubkey: str('The signer\'s public key (PEM), with verify') } },
+    cli: i => ['inference', 'evidence', ...flags(i, { in: '--in', pack: '--pack', previous: '--previous', sign: '--sign', controls: '--controls', at: '--at', verify: '--verify', pubkey: '--pubkey' }), '--json'],
+  },
   lora: {
     name: 'inference_lora', title: 'Multi-LoRA placement', annotations: T,
     description: 'Where to place LoRA adapters on replicas of a base model and the vLLM settings (max-loras, max-lora-rank, max-cpu-loras) from their ranks and request rates; how much KV cache the adapter slots take under each placement.',

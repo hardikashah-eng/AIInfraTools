@@ -57,7 +57,7 @@ The example advisory file is synthetic and labelled as such.
 | `bom/unknown-engine-version` | note | The version can't be read, so advisories can't be matched |
 
 `--fail` exits 3 on an error finding; with `--strict`, on a warning too. `--json` prints the report
-(`kind: aiinfra.inference.bom`), which `evidence` packs. Behavior settings beyond precision (context
+(`kind: aiinfra.inference.bom`), which [evidence](evidence.md) packs. Behavior settings beyond precision (context
 length, parsers, chat template) are [drift](drift.md)'s job.
 
 ## CycloneDX

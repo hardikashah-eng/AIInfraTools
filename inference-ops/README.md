@@ -12,9 +12,22 @@ npx aiinfra-tools inference <command> --help  # one command's options
 
 Every command:
 
-- is read-only. It reads files or queries Prometheus, and prints a plan. Nothing is changed, deployed or sent.
+- is read-only toward your systems. It reads files or queries Prometheus and prints a plan or a report; the files it
+  writes (`--out`, `policy --sarif`, an `evidence` pack) are local. Nothing is changed, deployed or sent.
 - takes `--json` for machine-readable output and `--out FILE` (`.json`, `.yaml`, or text).
 - has its method, inputs and limits written up in [docs/](docs/), one page per command, with an example in
   [examples/](examples/) that the tests run.
 - uses the Inference Sizer's catalog for model and GPU facts (KV bytes per token, weight size, HBM), so its numbers
   agree with `aiinfra sizer` and FleetScope.
+
+## Governance
+
+These commands check a hybrid fleet's rules rather than its performance, from the same policy file as
+[residency](docs/residency.md):
+
+- [policy](docs/policy.md): a pre-deploy gate for the gateway config and serving manifests, with SARIF for CI.
+- [keys](docs/keys.md): who can call which model through the gateway, and what caps them.
+- [bom](docs/bom.md): what each site serves, where sites differ, what is unpinned, which engines match an advisory;
+  CycloneDX 1.6.
+- [evidence](docs/evidence.md): the reports gathered into a hashed, chained, optionally signed pack mapped to
+  control families, for an assessor.
