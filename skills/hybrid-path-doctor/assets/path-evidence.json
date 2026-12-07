@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "pathOptions": { "thresholdMs": 100, "sloMs": 175 },
+  "requests": [{
+    "id": "example-1", "clientFirstContentMs": 190,
+    "attempts": [
+      { "id": "a", "site": "onprem", "outcome": "failed", "elapsedMs": 150 },
+      { "id": "b", "site": "cloud", "replica": "cloud-2", "outcome": "succeeded",
+        "engineFirstContentMs": 20, "deliveryMs": 10, "queueMs": 8,
+        "transport": { "pathId": "private-link", "source": "tcp-info", "rttMs": 5, "retransmits": 0 } }
+    ]
+  }],
+  "kv": {
+    "options": { "sloMs": 175, "minPairs": 1 },
+    "samples": [
+      { "cohort": "chat-4k-fixed-load", "pairId": "pair-1", "strategy": "colocate", "outcome": "success", "ttftMs": 125, "costUsd": 0.006 },
+      { "cohort": "chat-4k-fixed-load", "pairId": "pair-1", "strategy": "move", "outcome": "success", "ttftMs": 185, "costUsd": 0.004,
+        "transferMs": 85, "transferBytes": 200000000, "transferOutcome": "hit" },
+      { "cohort": "chat-4k-fixed-load", "pairId": "pair-1", "strategy": "recompute", "outcome": "success", "ttftMs": 140, "costUsd": 0.005, "recomputed": true }
+    ]
+  },
+  "fabric": {
+    "topology": [{ "job": "train-1", "rank": 0, "node": "gpu-1", "site": "onprem", "gpuUuid": "GPU-a", "nic": "mlx5_0", "rail": "rail-0" }],
+    "incidents": [{ "t": 100, "job": "train-1", "rank": 0, "site": "onprem", "kind": "timeout" }],
+    "ports": [
+      { "t": 95, "switch": "gpu-1", "port": "mlx5_0", "site": "onprem", "source": "ethtool", "pfcPause": 20 },
+      { "t": 105, "switch": "gpu-1", "port": "mlx5_0", "site": "onprem", "source": "ethtool", "pfcPause": 41 }
+    ]
+  },
+  "fallback": {
+    "policy": { "classes": { "eu-only": { "allowed": ["eu-*"] } }, "sites": { "onprem": "eu-private", "cloud": "us-east-1" } },
+    "pricing": { "currency": "USD", "rates": [{ "fromSite": "onprem", "toSite": "cloud", "perGb": 0.05 }] },
+    "requests": [{
+      "id": "example-1", "dataClass": "eu-only",
+      "attempts": [
+        { "id": "a", "site": "onprem", "dispatched": true, "outcome": "failed", "computeGpuMs": 28, "networkTransfers": [] },
+        { "id": "b", "site": "cloud", "region": "us-east-1", "dispatched": true, "outcome": "succeeded",
+          "networkTransfers": [{ "fromSite": "onprem", "toSite": "cloud", "bytes": 100000000 }] }
+      ]
+    }],
+    "proxyWindows": [{
+      "scope": "primary-chat", "startMs": 60000, "windowMs": 60000, "limitRpm": 100, "expectFullUse": true,
+      "expectedProxies": ["p1", "p2"], "proxies": [{ "id": "p1", "offered": 80, "primaryAdmitted": 70 }, { "id": "p2", "offered": 80, "primaryAdmitted": 45 }]
+    }]
+  }
+}
