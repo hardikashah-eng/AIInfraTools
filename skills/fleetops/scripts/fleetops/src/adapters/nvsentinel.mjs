@@ -9,8 +9,9 @@
 //   - datastore documents: { createdAt, healthEvent, healthEventStatus } (nodeQuarantined, faultRemediated, …)
 //   - HealthEventResource objects (healthevents.dgxc.nvidia.com): { spec: HealthEvent, status: HealthEventStatus }
 //   - bare HealthEvent objects (protobuf JSON: camelCase; enums as names or numbers; timestamps RFC 3339 or {seconds})
-// Fields as in NVSentinel v1.34.0's data-models/protobufs/health_event.proto and event-exporter (v1.33.0 had the same
-// fields). HealthEvent.id is not read: it is set by producers and is not unique (v1.34.0's proto says so).
+// Fields as in NVSentinel v1.35.0's data-models/protobufs/health_event.proto and event-exporter (v1.33.0 and v1.34.0 had
+// the same fields). HealthEvent.id is not read: it is set by producers and is not unique (the proto says so). Which
+// healthy event clears which fault follows the rules v1.35.0's proto writes down for the platform connector.
 import { xidClass, DEVICE_CLASSES } from './logs.mjs';
 
 const ACTIONS = { 0: 'NONE', 2: 'COMPONENT_RESET', 5: 'CONTACT_SUPPORT', 6: 'RUN_FIELDDIAG', 15: 'RESTART_VM', 24: 'RESTART_BM', 25: 'REPLACE_VM', 26: 'RUN_DCGMEUD', 27: 'CUSTOM', 99: 'UNKNOWN' };
@@ -50,11 +51,24 @@ export function toLog(e, status = null, { cluster = null } = {}) {
   if (status) {
     if (status.nodeQuarantined) r.quarantine = status.nodeQuarantined;
     const fr = status.faultRemediated; if (fr != null) r.remediated = typeof fr === 'object' ? !!fr.value : !!fr;
-    if (status.remediationDecision && status.remediationDecision.action) r.remediationAction = status.remediationDecision.action;
+    const rd = status.remediationDecision || {};
+    if (rd.action) r.remediationAction = rd.action;
+    // a stopped decision has no action: NVSentinel will not remediate this event, so nothing waits on it
+    if (rd.stopped) { r.remediating = false; r.remediationStopped = true; }
   }
+  r.nvsentinel = faultOf(e, ents);
   if (!DEVICE_CLASSES.has(r.class)) delete r.gpu;
   for (const k of Object.keys(r)) if (r[k] === undefined) delete r[k];
   return r;
+}
+
+// What the platform connector identifies an event's faults by (v1.35.0's health_event.proto): the check entry (agent,
+// checkName, componentClass, version), each error code, and the identity entities: entitiesImpacted except the types the
+// detailEntities metadata key lists, the first 8 kept, in any order. `any`: the event named entities at all.
+function faultOf(e, ents) {
+  const detail = new Set(String((e.metadata || {}).detailEntities || '').split(',').map(x => x.trim()).filter(Boolean));
+  return { check: [e.agent, e.checkName, e.componentClass, e.version].map(x => (x == null ? '' : String(x))).join('|'), codes: (e.errorCode || []).map(String),
+    ids: ents.filter(x => x && !detail.has(x.entityType)).slice(0, 8).map(x => `${x.entityType}=${x.entityValue}`).sort(), any: ents.length > 0 };
 }
 
 function* objects(text) {
@@ -79,16 +93,23 @@ export function nvsentinelEvents(text) {
   return { logs: logs.sort((a, b) => a.t - b.t), unmatched };
 }
 
-// Nodes NVSentinel is remediating now: the latest unhealthy, remediating event per node (and GPU) that no later healthy
-// event for the same check has cleared and NVSentinel hasn't marked remediated.
+// A healthy event clears an open fault when it has the fault's check entry, the fault's error code or no error code, and
+// no entities or every identity entity of the fault (so only an event with no entities clears a fault with none).
+export const clears = (ev, f) => ev.check === f.check && (!ev.codes.length || ev.codes.includes(f.code)) && (!ev.any || (f.ids.length > 0 && f.ids.every(i => ev.ids.includes(i))));
+
+// Nodes NVSentinel is remediating now: the open faults (latest unhealthy event per fault) that no later healthy event has
+// cleared and NVSentinel hasn't marked remediated, from a remediating event. Records imported before the fault identity
+// was kept fall back to the check name, which a healthy event of the same check clears.
 export function remediating(logs, { now = Infinity, withinS = 24 * 3600 } = {}) {
-  const last = new Map();
+  const open = new Map(); // node → fault key → { f, l }
   for (const l of logs.filter(x => x.source === 'nvsentinel' && x.t <= now).sort((a, b) => a.t - b.t)) {
-    const k = `${l.node}|${l.check || l.code}`;
-    if (l.healthy) last.delete(k); else last.set(k, l);
+    const n = l.nvsentinel || { check: String(l.check || l.code), codes: [], ids: [], any: false };
+    const faults = open.get(l.node) || new Map(); open.set(l.node, faults);
+    if (l.healthy) { for (const [k, x] of faults) if (clears(n, x.f)) faults.delete(k); continue; }
+    for (const code of n.codes.length ? n.codes : [null]) faults.set(JSON.stringify([n.check, code, n.ids]), { f: { check: n.check, code, ids: n.ids }, l });
   }
   const out = new Map();
-  for (const l of last.values()) if (l.remediating && !l.remediated && now - l.t <= withinS) {
+  for (const faults of open.values()) for (const { l } of faults.values()) if (l.remediating && !l.remediated && now - l.t <= withinS) {
     const k = l.gpu != null ? `${l.node}/${l.gpu}` : l.node;
     out.set(k, { by: 'nvsentinel', action: l.remediationAction || l.recommendedAction, check: l.check || l.code, t: l.t, quarantine: l.quarantine || null });
   }

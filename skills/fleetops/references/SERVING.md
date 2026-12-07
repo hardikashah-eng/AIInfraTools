@@ -150,7 +150,7 @@ The shape follows llm-d's P/D guide (`guides/pd-disaggregation` at commit `a3ae4
 
 `tests/llmd-real.test.mjs` checks the rendered manifests against the real thing, not against our own expectations:
 
-- **The DisaggregatedSet CRD schema** from LeaderWorkerSet v1.0.0, with the strict field checks `kubectl apply`
+- **The DisaggregatedSet CRD schema** from LeaderWorkerSet v1.1.0, with the strict field checks `kubectl apply`
   makes: our manifest passes with no unknown fields, as llm-d's guide manifest does, and a typo fails. The CLI's dry
   run output is checked the same way.
 - **llm-d's P/D guide:** the same KV connector settings per role, routing sidecar, ports, probes, keep-alive and
