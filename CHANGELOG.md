@@ -5,6 +5,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Trace lint (`aiinfra hybrid lint`):** conformance and privacy checks on an OTLP/JSON export from a hybrid inference
+  stack: `service.name` and site attributes, GenAI semantic-convention attributes (required, deprecated, usage,
+  `error.type`), mixed `schemaUrl` versions, cross-machine clock order, duplicate and orphan spans, and captured
+  prompt or completion content, values that look like personal data or credentials (reported masked). `--fail`
+  exits 3. Also as the MCP tool `hybrid_lint`. New `--json` kind `aiinfra.hybrid.lint`; no changes to existing
+  commands' `--json`.
 - **Hybrid Path Doctor in the browser:** `hybrid-tracing/dist/index.html`, published at `pathdoctor/` on the Pages
   site. It runs the CLI's analysis modules (assembled in `hybrid-tracing/src/path-report.mjs`, tested to match the
   CLI's output) on a local evidence file or LiteLLM OTel v2 export; nothing is uploaded, and its Content-Security-Policy blocks network requests.
