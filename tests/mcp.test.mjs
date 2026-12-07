@@ -194,6 +194,7 @@ const INFERENCE_CALLS = {
   shift: [{ slots: EX('shift-slots.csv'), jobs: EX('shift-jobs.csv'), objective: 'carbon' }, r => r.savedKgCO2 > 0],
   survive: [{ fleet: EX('survive-fleet.yaml') }, r => r.worst.length === 3],
   drift: [{ sites: { dc1: [EX('drift-dc1.yaml')], neocloud: [EX('drift-neocloud.args')], cloud: [EX('drift-cloud.args'), EX('drift-cloud.prom')] } }, r => r.behaviorDiffs === 4],
+  bom: [{ sites: { dc1: [EX('bom-dc1.yaml')], neocloud: [EX('bom-neocloud.yaml')] }, advisories: [EX('bom-advisories.json')], cyclonedx: path.join(dir, 'bom.cdx.json') }, r => r.counts.skew === 1 && r.counts.advisories === 1 && fs.existsSync(path.join(dir, 'bom.cdx.json'))],
 };
 
 test('inference_*: every installed inference command has a tool, and each runs on its example', { timeout: 300000 }, async () => {

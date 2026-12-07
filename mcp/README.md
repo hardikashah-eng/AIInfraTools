@@ -60,6 +60,7 @@ From a clone instead of npm: `"command": "node", "args": ["/path/to/AIInfraTools
 | `inference_shift` | deferrable inference scheduled across sites and hours by price and grid carbon | – |
 | `inference_survive` | whether peak demand survives a site, zone or provider going down, and the cheapest fix | – |
 | `inference_drift` | engine settings that differ between sites for one model, and what each changes | – |
+| `inference_bom` | an AI bill of materials across sites: model revisions, engines, images, adapters, gateway routes; skew, unpinned parts, OSV advisories; CycloneDX 1.6 | – |
 | `run_command` | any other read-only CLI command (imports, demos, goodput, tuning, rollout and admission checks, prompt lint, agentic sizing, live-twin, enterprise finops…), by name and arguments | – |
 
 The `inference_*` tools are listed when their command is installed (`inference-ops/src/commands/`).

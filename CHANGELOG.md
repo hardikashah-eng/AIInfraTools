@@ -11,6 +11,11 @@ change the `--json` output, and when it does the change is listed here (see [sch
   prompt or completion content, values that look like personal data or credentials (reported masked). `--fail`
   exits 3. Also as the MCP tool `hybrid_lint`. New `--json` kind `aiinfra.hybrid.lint`; no changes to existing
   commands' `--json`.
+- **AI bill of materials (`aiinfra inference bom`):** what each site serves (model repository and revision, engine
+  version, image digest, precision, LoRA adapters) and what the gateway routes to, from the manifests, command lines
+  and configs the sites already have. It flags model or engine skew behind one served name, unpinned revisions and
+  images, and engine versions matched against OSV advisories, and writes a CycloneDX 1.6 BOM. New `--json` kind
+  `aiinfra.inference.bom`; no changes to existing commands' `--json`.
 - **Governance for hybrid inference (`aiinfra inference policy`, `keys`, `evidence`):** `policy` checks a LiteLLM
   config and Kubernetes serving manifests against one policy file before they deploy (residency leaks through
   fallbacks, approved models, rate limits, required fallbacks, image registries and digests, forbidden engine flags,
