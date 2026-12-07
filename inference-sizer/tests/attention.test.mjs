@@ -88,3 +88,31 @@ test('a Hugging Face config with Inkling-style local layers imports both KV shap
     sliding_window_size: 1024, local_layer_ids: Array.from({ length: 48 }, (_, i) => i).filter(i => i % 6 !== 5), vocab_size: 1000 }).model;
   assert.deepEqual([same.kvHeads, same.globalKvHeads, same.swaFrac], [8, 0, 0.833], 'one KV shape when the two match (Inkling 2 Small)');
 });
+
+// #140: Kimi K3.1 Pro and MiniMax M3 moved their sparse-attention settings into nested objects (the weekly check then read
+// a top-k of 0); Qwen4 calls it an indexer budget; Gemma 4's MoE names its top-k top_k_experts. Shapes as in each repo's
+// config.json (2026-12-07), with the fields the importer reads.
+test('sparse attention nested in dsa_config or sparse_attention_config, an indexer budget, and Gemma 4\'s top_k_experts import', () => {
+  const kimi = C.fromHFConfig({ model_type: 'kimi_k3', text_config: { num_hidden_layers: 93, hidden_size: 7168, num_attention_heads: 96, num_key_value_heads: 96, num_experts: 896,
+    num_experts_per_token: 16, max_position_embeddings: 1048576, vocab_size: 163840, dsa_config: { index_topk: 2048, index_head_dim: 128, index_num_heads: 32 } } }).model;
+  assert.deepEqual([kimi.sparseTopK, kimi.experts, kimi.topk], [2048, 896, 16]);
+  const msa = { use_sparse_attention: true, sparse_topk_blocks: 16, sparse_block_size: 128 };
+  const m3 = cfg => C.fromHFConfig({ model_type: 'minimax_m3', text_config: Object.assign({ num_hidden_layers: 60, hidden_size: 6144, num_attention_heads: 64, num_key_value_heads: 4, head_dim: 128,
+    num_local_experts: 128, num_experts_per_tok: 4, max_position_embeddings: 1048576, vocab_size: 200064 }, cfg) }).model;
+  assert.equal(m3({ sparse_attention_config: msa }).sparseTopK, 2048, 'nested');
+  assert.equal(m3(msa).sparseTopK, 2048, 'top level, as before');
+  assert.equal(m3({ sparse_attention_config: Object.assign({}, msa, { use_sparse_attention: false }) }).sparseTopK, 0, 'turned off');
+  for (const id of ['kimi-k31-pro', 'minimax-m3']) assert.equal(C.MODELS.find(x => x.id === id).sparseTopK, 2048, id);
+  const qwen4 = C.fromHFConfig({ model_type: 'qwen4_moe', text_config: { num_hidden_layers: 40, hidden_size: 2048, num_attention_heads: 16, num_key_value_heads: 2, head_dim: 256,
+    layer_types: Array.from({ length: 40 }, (_, i) => (i % 4 === 3 ? 'full_attention' : 'linear_attention')), linear_num_value_heads: 32, linear_key_head_dim: 128, linear_value_head_dim: 128,
+    indexer_budget: 2048, ngram_vocab_size_base: 10000000, num_experts: 256, num_experts_per_tok: 8, moe_intermediate_size: 512, max_position_embeddings: 1048576, vocab_size: 248320 } });
+  const q4 = C.MODELS.find(x => x.id === 'qwen4-35b-a3b');
+  for (const f of ['layers', 'hidden', 'qHeads', 'kvHeads', 'experts', 'topk', 'linFrac', 'linStateMB', 'sparseTopK', 'maxCtx']) assert.equal(qwen4.model[f], q4[f], f);
+  assert.ok(qwen4.notes.some(n => /n-gram embedding tables/.test(n)), 'the n-gram tables are not in the shapes: said so');
+  const gemma = C.fromHFConfig({ model_type: 'gemma4', text_config: { num_hidden_layers: 30, hidden_size: 2816, num_attention_heads: 16, num_key_value_heads: 8, num_global_key_value_heads: 2,
+    head_dim: 256, global_head_dim: 512, attention_k_eq_v: true, num_experts: 128, top_k_experts: 8, enable_moe_block: true, sliding_window: 1024,
+    layer_types: Array.from({ length: 30 }, (_, i) => (i % 6 === 5 ? 'full_attention' : 'sliding_attention')), max_position_embeddings: 262144, vocab_size: 262144 } }).model;
+  const g26 = C.MODELS.find(x => x.id === 'gemma4-26b-a4b');
+  for (const f of ['layers', 'hidden', 'qHeads', 'kvHeads', 'globalKvHeads', 'globalHeadDim', 'kvShared', 'experts', 'topk', 'swaWindow']) assert.equal(gemma[f], g26[f], f);
+  assert.equal(gemma.swaFrac, +g26.swaFrac.toFixed(3));
+});

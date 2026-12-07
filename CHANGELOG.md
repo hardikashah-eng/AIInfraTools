@@ -5,6 +5,13 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Model catalog (#140):** the Hugging Face importer reads sparse attention where newer configs nest it
+  (`dsa_config.index_topk` in Kimi K3.1 Pro, `sparse_attention_config` in MiniMax M3, Qwen4's `indexer_budget`) and
+  Gemma 4's `top_k_experts`, so the weekly check no longer reports Kimi K3.1 Pro and MiniMax M3 as drift; their
+  catalog values were right. An import that has n-gram embedding tables says their parameters aren't counted. New
+  models: Qwen4 35B-A3B (Gated DeltaNet hybrid with sparse attention, 1M context; the 20B n-gram table counts in
+  total), Qwen3.5 35B-A3B (also standing for Tencent's WeMM-Ecom-35B-A3B fine-tune) and Gemma 4 26B-A4B (also
+  standing for MedGemma 2 26B-A4B). TML d24 varloop and MedGemma 2 E4B are reviewed and left out, with why.
 - **Provider exit readiness (`aiinfra inference exit`):** for each neocloud, cloud or API provider in a fleet, its
   share of each model's capacity and of spend (with an HHI), how far each model falls short without it, the cheapest
   additions from existing deployments and allowed alternatives (kept to each model's `allowed_regions`), whether they
@@ -49,6 +56,14 @@ change the `--json` output, and when it does the change is listed here (see [sch
   `--json`). It labels the evidence as synthetic and withholds a KV placement recommendation when the sample is too
   small. Excluded from MCP as onboarding, not a diagnostic. A two-site pilot plan is in
   `hybrid-tracing/docs/ENTERPRISE-PILOT.md`. No `--json` changes to existing commands.
+- **Upstream formats (#139):** the vendored DisaggregatedSet CRD schema is now LeaderWorkerSet v1.1.0's (additions
+  only: placement, rollout and scaling policies, canary status); the manifests fleetops emits still pass it with no
+  unknown fields. The NVSentinel adapter is checked against v1.35.0: the fields it reads are unchanged, and which
+  healthy event clears which fault now follows the rules v1.35.0's proto sets out (same check entry and version, the
+  fault's error code or none, and every identity entity of the fault, leaving out `detailEntities` types). Before,
+  a healthy event cleared every fault of its check on the node, and a fault on one GPU hid an older one on another.
+  An event whose remediation decision is `stopped` no longer makes gpu-health defer. Log records from NVSentinel
+  carry the fault identity as `nvsentinel`; records imported earlier keep the old clearing. No `--json` changes.
 - **Catalog refresh (2026-12-07):** new models Amazon Ergo 1.1T-A55B, Step 5 Preview 600B-A27B (sliding-window and
   region-sparse layers), Reflection Beam 1.0 501B-A23B, Inkling-Small 276B-A12B and MiniCPM5 15B-A2.5B; Beam and
   Inkling-Small move in from "not in the lists yet" now that their configs are citable. New chip: AMD Instinct MI450X

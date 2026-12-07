@@ -28,6 +28,8 @@ export const REVIEWED = {
   'deepseek-ai/DeepSeek-V4.1-Flash-1017': 'a causal encoder-decoder with a separate 196B Engram memory, KV compressed on 4 layers and shared by the rest, and different active parameters for prefill (8B) and decode (16B): not a shape the sizer models yet; see inference-sizer/docs/CATALOG.md',
   'thinkingmachines/Inkling-2-Mini': 'a looped model (24 stored layers run as 48): the sizer has no field for layers that share weights, and the KV kept per loop pass is not published',
   'ricursiveAI/Ripple-65B-Preview-DFlash2': "a 5-layer speculative-decoding draft for Ripple-65B Preview, not a model of its own",
+  'thinkingmachines/TML-d24-varloop-research': "Inkling 2 Mini's variable-loop research counterpart (24 stored layers, the middle 12 run 1 to 5 times, chosen at inference): no field for layers that share weights, and its card says not for production",
+  'google/medgemma-2-E4B-it': 'Gemma 4 E4B with medical training, for edge and mobile (4.5B effective, about 8B with per-layer embeddings): the sizer has no field for per-layer embeddings',
 };
 // quantized, converted and adapter repos re-publish a model: not new models
 const DERIVED = /(gguf|awq|gptq|mlx|exl2|bnb|int4|int8|-fp8|-fp4|nvfp4|mxfp4|-4bit|-8bit|lora|adapter|onnx|eagle|-mtp|draft)/i;

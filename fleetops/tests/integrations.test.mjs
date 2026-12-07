@@ -52,6 +52,40 @@ test('NVSentinel: every event shape becomes a log record, XIDs through gpu-healt
   assert.equal(remediating(r.logs, { now: 1795172400 + 3 * 86400 }).size, 0, 'old events expire');
 });
 
+// Which healthy event clears which fault: the rules NVSentinel v1.35.0's health_event.proto writes down for its platform connector
+test('NVSentinel: a healthy event clears only the faults it names (check entry, error code, identity entities)', () => {
+  const t0 = Date.parse('2026-12-01T00:00:00Z') / 1000;
+  const ev = (min, o) => JSON.stringify(Object.assign({ version: 1, agent: 'gpu-health-monitor', componentClass: 'GPU', checkName: 'GpuMemWatch', nodeName: 'n1', isFatal: true, isHealthy: false,
+    recommendedAction: 'COMPONENT_RESET', processingStrategy: 'EXECUTE_REMEDIATION', generatedTimestamp: new Date((t0 + min * 60) * 1000).toISOString() }, o));
+  const gpu = (...g) => g.map(v => ({ entityType: 'GPU', entityValue: String(v) }));
+  const open = (...lines) => [...remediating(nvsentinelEvents(lines.join('\n')).logs, { now: t0 + 3600 }).keys()].sort();
+  const bad = (min, g, o) => ev(min, Object.assign({ errorCode: ['DBE'], entitiesImpacted: gpu(g) }, o)), ok = (min, o) => ev(min, Object.assign({ isHealthy: true, isFatal: false, recommendedAction: 'NONE' }, o));
+  assert.deepEqual(open(bad(0, 3), bad(1, 5)), ['n1/3', 'n1/5'], 'two GPUs, two open faults (the same check no longer overwrites the other)');
+  assert.deepEqual(open(bad(0, 3), bad(1, 5), ok(2, { entitiesImpacted: gpu(5) })), ['n1/3'], 'healthy on GPU 5 clears GPU 5 only');
+  assert.deepEqual(open(bad(0, 3), ok(2, {})), [], 'no entities, no error code: clears every fault of the check');
+  assert.deepEqual(open(bad(0, 3), ok(2, { errorCode: ['SBE'] })), ['n1/3'], 'another error code clears nothing');
+  assert.deepEqual(open(bad(0, 3), ok(2, { checkName: 'GpuNvlinkWatch' })), ['n1/3'], 'another check clears nothing');
+  assert.deepEqual(open(bad(0, 3), ok(2, { version: 2 })), ['n1/3'], 'the check entry includes the version');
+  // detailEntities: types that are not part of a fault's identity, on the unhealthy and the healthy event
+  const withRow = (g, row) => [...gpu(g), { entityType: 'ROW', entityValue: String(row) }];
+  assert.deepEqual(open(bad(0, 3, { entitiesImpacted: withRow(3, 7), metadata: { detailEntities: 'ROW' } }), ok(2, { entitiesImpacted: gpu(3) })), [], 'the row was detail: GPU 3 alone names the fault');
+  assert.deepEqual(open(bad(0, 3, { entitiesImpacted: withRow(3, 7) }), ok(2, { entitiesImpacted: gpu(3) })), ['n1/3'], 'without detailEntities the row is identity, and GPU 3 alone does not name it');
+  assert.deepEqual(open(bad(0, 3), ok(2, { entitiesImpacted: [{ entityType: 'ROW', entityValue: '7' }], metadata: { detailEntities: 'ROW' } })), ['n1/3'], 'only detail entities: no identity entity matches');
+  // a fault with no entities clears only with an event that has none
+  const node = (min, o) => ev(min, Object.assign({ errorCode: ['DBE'], entitiesImpacted: [] }, o));
+  assert.deepEqual(open(node(0), ok(2, { entitiesImpacted: gpu(0) })), ['n1']);
+  assert.deepEqual(open(node(0), ok(2, {})), []);
+  // one fault per error code: a healthy event for one code leaves the other
+  assert.deepEqual(open(bad(0, 3, { errorCode: ['DBE', 'ROW_REMAP'] }), ok(2, { errorCode: ['DBE'], entitiesImpacted: gpu(3) })), ['n1/3']);
+  assert.deepEqual(open(bad(0, 3, { errorCode: ['DBE', 'ROW_REMAP'] }), ok(2, { errorCode: ['DBE', 'ROW_REMAP'], entitiesImpacted: gpu(3) })), []);
+  // a stopped remediation decision: NVSentinel will not act, so nothing defers to it
+  const stopped = nvsentinelEvents(JSON.stringify({ healthEvent: JSON.parse(bad(0, 3)), healthEventStatus: { remediationDecision: { ruleSet: 'gpu', stopped: true } } })).logs;
+  assert.deepEqual([stopped[0].remediating, stopped[0].remediationStopped, remediating(stopped, { now: t0 + 60 }).size], [false, true, 0]);
+  // records imported before the fault identity was kept: a healthy event of the same check clears, as before
+  const legacy = nvsentinelEvents([bad(0, 3), ok(2, { entitiesImpacted: gpu(5) })].join('\n')).logs.map(({ nvsentinel, ...l }) => l);
+  assert.equal(remediating(legacy, { now: t0 + 3600 }).size, 0);
+});
+
 test('NVSentinel through fleetops into gpu-health: faults arrive, and the remediating nodes are deferred', () => {
   const store = tmp('nvs-'), out = tmp('nvs-gh-');
   cli(['data', 'import', 'nvsentinel', path.join(FX, 'nvsentinel-events.jsonl'), '--store', store], { stdio: ['ignore', 'pipe', 'pipe'] });

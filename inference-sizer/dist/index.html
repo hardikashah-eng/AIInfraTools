@@ -535,6 +535,14 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     // Qwen3.5-397B and Qwen3.8 27B: three Gated DeltaNet layers per gated-attention layer (64 / 48 value heads × 128 × 128 fp32 state)
     Object.assign({}, G, { id: 'qwen35-397b', name: 'Qwen3.5 397B-A17B (MoE, Gated DeltaNet hybrid)', total: 397, active: 17, layers: 60, hidden: 4096, qHeads: 32, kvHeads: 2, headDim: 256, linFrac: 0.75, linStateMB: 4.19, experts: 512, topk: 10, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.5-397B-A17B' }),
     Object.assign({}, G, { id: 'qwen38-27b', name: 'Qwen3.8 27B (Gated DeltaNet hybrid)', total: 27, active: 27, layers: 64, hidden: 5120, qHeads: 24, kvHeads: 4, headDim: 256, linFrac: 0.75, linStateMB: 3.15, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.8-27B' }),
+    // Qwen3.5-35B-A3B: three Gated DeltaNet layers (32 value heads × 128 × 128) per gated-attention layer, 8 routed + 1 shared
+    // of 256 experts (card: 35B total, 3B activated). Tencent's WeMM-Ecom-35B-A3B is a fine-tune of it with the same layout.
+    Object.assign({}, G, { id: 'qwen35-35b-a3b', name: 'Qwen3.5 35B-A3B (MoE, Gated DeltaNet hybrid)', total: 35, active: 3, layers: 40, hidden: 2048, qHeads: 16, kvHeads: 2, headDim: 256, linFrac: 0.75, linStateMB: 2.097, experts: 256, topk: 8, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.5-35B-A3B', alsoRepos: ['tencent/WeMM-Ecom-35B-A3B'] }),
+    // Qwen4 35B-A3B: that layout with Qwen Sparse Attention on the full-attention layers (an indexer budget of 2048 tokens)
+    // and a 1M native context. total includes the 20B n-gram embedding table (card: "35B with 3B activated, plus 20B n-gram
+    // embedding and 2B MTP"): it is held with the weights but looked up, not multiplied, so it isn't active. The MTP layer
+    // is left out, as for the other models.
+    Object.assign({}, G, { id: 'qwen4-35b-a3b', name: 'Qwen4 35B-A3B (MoE, Gated DeltaNet hybrid, sparse)', total: 55, active: 3, layers: 40, hidden: 2048, qHeads: 16, kvHeads: 2, headDim: 256, linFrac: 0.75, linStateMB: 2.097, sparseTopK: 2048, experts: 256, topk: 8, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen4-35B-A3B' }),
     // Qwen3.8 2.4T-A95B (model card): 23 × (3 Gated DeltaNet + 1 gated attention) layers; 128 linear value heads × 128 ×
     // 128 fp32 state; 10 routed experts + 1 shared. 262K native context (1M with YaRN); released in BF16, FP8 repos exist.
     Object.assign({}, G, { id: 'qwen38-2.4t', name: 'Qwen3.8 2.4T-A95B (MoE, Gated DeltaNet hybrid)', total: 2400, active: 95, layers: 92, hidden: 8192, qHeads: 64, kvHeads: 4, headDim: 256, linFrac: 0.75, linStateMB: 8.39, experts: 512, topk: 10, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.8-2.4T-A95B' }),
@@ -546,6 +554,10 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     // Gemma 4 31B: 50 sliding-window layers (1024 tokens) and 10 global layers with 4 KV heads of 512 and keys reused as
     // values (the KV of 4 × 256 K+V pairs). The sliding layers' 16 heads are sized as 4: their KV is capped at 1024 tokens.
     Object.assign({}, G, { id: 'gemma4-31b', name: 'Gemma 4 31B', total: 30.7, active: 30.7, layers: 60, hidden: 5376, qHeads: 32, kvHeads: 16, headDim: 256, globalKvHeads: 4, globalHeadDim: 512, kvShared: 1, swaFrac: 50 / 60, swaWindow: 1024, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/google/gemma-4-31B' }),
+    // Gemma 4 26B-A4B: Gemma 4 31B's attention (25 sliding-window layers of 8 KV heads × 256, 5 global layers of 2 shared
+    // K=V heads × 512) with 128 experts, 8 active and 1 shared (card: 25.2B total, 3.8B active). MedGemma 2 26B-A4B is built
+    // on it "with no modifications to the Gemma 4 base architecture" (its card).
+    Object.assign({}, G, { id: 'gemma4-26b-a4b', name: 'Gemma 4 26B-A4B (MoE)', total: 25.2, active: 3.8, layers: 30, hidden: 2816, qHeads: 16, kvHeads: 8, headDim: 256, globalKvHeads: 2, globalHeadDim: 512, kvShared: 1, swaFrac: 25 / 30, swaWindow: 1024, experts: 128, topk: 8, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/google/gemma-4-26B-A4B-it', alsoRepos: ['google/medgemma-2-26B-A4B-it'] }),
     // Tencent Hy4 (final release of Hy4-preview, same backbone per its card): gated DeepSeek Sparse Attention on MLA in all
     // 78 layers (index top-2048), dims from Hy4-preview's config.json (kv_lora_rank 512, rope 64, nope 192, v 256);
     // 8 of 256 routed experts + 1 shared. Released in BF16, with FP8 repos. 770B/49B is the language backbone.
@@ -679,7 +691,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     const V = +first(c, ['vocab_size', 'padded_vocab_size'], 32000);
     const inter = +first(c, ['intermediate_size', 'ffn_hidden_size', 'n_inner'], 4 * hidden);
     const experts = +first(c, ['num_local_experts', 'n_routed_experts', 'num_experts', 'moe_num_experts'], 0) || 0;
-    const topk = experts ? +first(c, ['num_experts_per_tok', 'experts_per_token', 'moe_top_k', 'num_experts_per_token', 'top_k'], 2) : 0;
+    const topk = experts ? +first(c, ['num_experts_per_tok', 'experts_per_token', 'moe_top_k', 'num_experts_per_token', 'top_k_experts', 'top_k'], 2) : 0;
     const moeInter = +first(c, ['moe_intermediate_size', 'expert_intermediate_size'], inter);
     const denseInter = +first(c, ['intermediate_size_mlp'], inter);
     const mla = c.kv_lora_rank != null;
@@ -736,10 +748,15 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
       linStateMB = +(vh * kd * vd * 4 / 1e6).toFixed(3);
       notes.push(`${linN} linear-attention layers: a ${linStateMB} MB state per layer per sequence (fp32), no KV per token.`);
     }
-    // sparse attention: an index picks the tokens each query attends (DeepSeek Sparse Attention and its descendants)
-    // MiniMax M3: block-sparse, sparse_topk_blocks blocks of sparse_block_size tokens
-    const sparseTopK = c.index_topk ? +c.index_topk : c.use_sparse_attention && c.sparse_topk_blocks ? +c.sparse_topk_blocks * +first(c, ['sparse_block_size'], 128) : 0;
+    // sparse attention: an index picks the tokens each query attends (DeepSeek Sparse Attention and its descendants:
+    // index_topk, nested as dsa_config.index_topk in Kimi K3.1, indexer_budget in Qwen4). MiniMax M3: block-sparse,
+    // sparse_topk_blocks blocks of sparse_block_size tokens, at the top level or nested as sparse_attention_config.
+    const dsa = c.dsa_config || {}, msa = Object.assign({}, c, c.sparse_attention_config);
+    const sparseTopK = +(c.index_topk || dsa.index_topk || c.indexer_budget || 0)
+      || (msa.use_sparse_attention && msa.sparse_topk_blocks ? +msa.sparse_topk_blocks * +first(msa, ['sparse_block_size'], 128) : 0);
     if (sparseTopK) notes.push(`Sparse attention: each query attends ${sparseTopK} selected tokens.`);
+    // n-gram embedding tables (Qwen4): looked up, not multiplied, so not active, but held with the weights
+    if (c.ngram_vocab_size_base) notes.push('The config has n-gram embedding tables: their parameters are not counted in total. Add them from the model card.');
     // context
     let maxCtx = +first(c, ['max_position_embeddings', 'n_positions', 'seq_length', 'max_sequence_length', 'model_max_length'], 4096);
     const rs = c.rope_scaling;

@@ -1,5 +1,5 @@
 // Disaggregated serving on llm-d, checked against the real thing instead of our own expectations:
-//  - the DisaggregatedSet CRD's v1 schema from LeaderWorkerSet v1.0.0 (what the API server validates against): our
+//  - the DisaggregatedSet CRD's v1 schema from LeaderWorkerSet v1.1.0 (what the API server validates against): our
 //    manifest must pass it with no unknown fields, as llm-d's own guide manifest does;
 //  - llm-d's P/D guide (commit a3ae49a): the KV connector, routing sidecar, ports, probes and labels it depends on;
 //  - the router values and the EPP plugins the guide uses;
@@ -25,8 +25,9 @@ const plan = () => planDeployment({ model: 'llama33-70b', gpu: 'H100', rate: 20,
 const ours = () => { const d = plan(); return { d, ds: YAML.parseAllDocuments(d.yaml).map(x => x.toJSON()).find(x => x.kind === 'DisaggregatedSet') }; };
 const guide = () => YAML.parse(fs.readFileSync(path.join(REAL, 'pd-disaggregation.disaggregatedset.yaml'), 'utf8'));
 
-test('the real DisaggregatedSet CRD schema (LWS v1.0.0) accepts our manifest and llm-d\'s, and catches a typo', { skip: !YAML && 'yaml not installed' }, () => {
+test('the real DisaggregatedSet CRD schema (LWS v1.1.0) accepts our manifest and llm-d\'s, and catches a typo', { skip: !YAML && 'yaml not installed' }, () => {
   const c = crd('disaggregatedset.crd-v1.schema.json.gz'), s = c.openAPIV3Schema;
+  assert.ok(s.properties.spec.properties.rolloutStrategy && s.properties.spec.properties.scalingPolicy, 'the v1.1.0 schema (rolloutStrategy and scalingPolicy are new there)');
   const { ds } = ours();
   assert.equal(ds.apiVersion, `${c.group}/${c.version}`); assert.equal(ds.kind, c.kind);
   assert.deepEqual(validate(s, guide()), [], 'the validator accepts llm-d\'s own guide manifest');
