@@ -5,6 +5,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Change control in gpu-health's approval queue:** `policy.approvals` sets how many different people must approve
+  an action kind (default 1, so nothing changes unless set). It also covers fleetops rollout and optimize stages and
+  the approval page, which then needs per-person tokens. `audit.jsonl` is now hash-chained: each line carries `seq`,
+  `prev` and `hash`, and lines written before the chain stay valid. `gpu-health audit verify [--head HASH]` finds
+  edited, removed or reordered lines (exit 3). `gpu-health audit export` writes a window of the log for an auditor or
+  an evidence pack. Existing audit entries keep their fields.
 - **Trace lint (`aiinfra hybrid lint`):** conformance and privacy checks on an OTLP/JSON export from a hybrid inference
   stack: `service.name` and site attributes, GenAI semantic-convention attributes (required, deprecated, usage,
   `error.type`), mixed `schemaUrl` versions, cross-machine clock order, duplicate and orphan spans, and captured

@@ -129,7 +129,12 @@ Safety rails:
   - Fixes already applied for the current fault are not proposed again.
   - Rejected actions stay quiet for 7 days.
   - Proposals that the latest analysis no longer supports become `superseded`.
-- **Audit log.** `STATE/audit.jsonl` records who proposed, approved, rejected and ran what, with the commands and their output.
+- **Audit log.** `STATE/audit.jsonl` records who proposed, approved, rejected and ran what, with the commands and their output. Each line is hash-chained to the ones before it:
+  - `gpu-health audit verify` says where a line was edited, removed or reordered, and exits 3.
+  - `--head HASH` checks a head you recorded earlier, which also catches a truncated log.
+  - `gpu-health audit export --from … --to … --out F` gives an auditor a window of the log.
+  - Lines written by an older version stay readable and are covered by the first chained line.
+- **Two-person approval.** `policy.approvals` sets how many different people approve an action kind (for example two for `node-reboot` or fleetops `rollout-stage`); see [CONFIG.md](CONFIG.md#policy).
 
 ### Approval page
 

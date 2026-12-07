@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Store } from './actions.mjs';
+import { approvalsFor } from './config.mjs';
 import { flakinessFromState, flakinessHtml, flakinessDigest } from './flakiness.mjs';
 
 const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
@@ -51,7 +52,12 @@ export function createServer({ stateDir, cfg, tokens = parseTokens(), allowLive 
         const id = decodeURIComponent(m[1]), b = await body(req);
         const by = u.named ? u.name : String(b.by || '').trim().slice(0, 64);
         if (!by) return send(res, 400, { error: 'your name is required' });
-        if (m[2] === 'approve') return send(res, 200, store.approve(id, by));
+        if (m[2] === 'approve') {
+          // with one shared token anyone can type any name, so an approval that needs several people needs per-person tokens
+          const x = store.get(id);
+          if (x && !u.named && Math.max(x.approvalsRequired || 1, approvalsFor(cfg, x.kind, x.class)) > 1) return send(res, 403, { error: `${x.id} needs approval from several people: set GPU_HEALTH_TOKENS (one token per person) so each approver is known` });
+          return send(res, 200, store.approve(id, by, undefined, { cfg }));
+        }
         if (m[2] === 'reject') return send(res, 200, store.reject(id, by, String(b.reason || '').slice(0, 500)));
         const a = store.get(id);
         if (!a || a.status !== 'approved') return send(res, 409, { error: 'only approved actions can be executed' });
@@ -88,7 +94,7 @@ async function load(){token=$('tok').value.trim();try{sessionStorage.setItem('gh
   $('info').textContent=(d.you?'signed in as '+d.you+' · ':'')+(s?'$'+Math.round(s.weeklySavings).toLocaleString()+'/week potential · ':'')+(live?'LIVE execution enabled':'dry-run');
   const f=$('st').value;const open=['proposed','approved','suggested'];
   const rows=d.actions.filter(a=>!f||(f==='open'?open.includes(a.status):a.status===f));
-  $('list').innerHTML=rows.map(a=>'<div class="card"><div class="top"><div><b>'+esc(a.kind)+'</b> <code>'+esc(a.target)+'</code><span class="pill '+esc(a.severity)+'">'+esc(a.status)+'</span> <span class="mut">'+esc(a.mode)+(a.weekly?' · ≈$'+Math.round(a.weekly)+'/wk':'')+(a.approvedBy?' · approved by '+esc(a.approvedBy):'')+'</span></div><div>'+
+  $('list').innerHTML=rows.map(a=>'<div class="card"><div class="top"><div><b>'+esc(a.kind)+'</b> <code>'+esc(a.target)+'</code><span class="pill '+esc(a.severity)+'">'+esc(a.status)+'</span> <span class="mut">'+esc(a.mode)+(a.weekly?' · ≈$'+Math.round(a.weekly)+'/wk':'')+(a.approvedBy?' · approved by '+esc(a.approvedBy):'')+(a.status==='proposed'&&a.approvalsRequired>1?' · '+(a.approvals||[]).length+' of '+a.approvalsRequired+' approvals'+((a.approvals||[]).length?' ('+esc(a.approvals.map(function(x){return x.by}).join(', '))+')':''):'')+'</span></div><div>'+
    (a.status==='proposed'?'<button class="go" data-a="approve" data-id="'+esc(a.id)+'">Approve</button> ':'')+
    (a.status==='approved'?'<button class="go" data-a="execute" data-id="'+esc(a.id)+'">'+(live?'Execute':'Dry-run')+'</button> ':'')+
    (['proposed','approved','suggested'].includes(a.status)?'<button class="no" data-a="reject" data-id="'+esc(a.id)+'">Reject</button>':'')+

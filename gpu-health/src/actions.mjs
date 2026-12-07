@@ -6,10 +6,15 @@
 //   approve  waits in the queue for a person
 //   never    shown as a suggestion only; cannot be approved
 // Lifecycle: proposed → approved | rejected → executed | failed. A proposed action that the next analysis no longer
-// suggests becomes `superseded`. Every change is appended to audit.jsonl.
+// suggests becomes `superseded`. Every change is appended to audit.jsonl, hash-chained (audit.mjs).
+//
+// Change control: policy.approvals sets how many different people must approve an action kind (default 1). Until
+// they have, it stays proposed and each approval is recorded; one person can't approve twice, and nobody can approve
+// as "policy". Any one person can reject.
 import fs from 'node:fs';
 import path from 'node:path';
-import { modeFor } from './config.mjs';
+import { modeFor, approvalsFor } from './config.mjs';
+import { append } from './audit.mjs';
 import { run } from './executors.mjs';
 import { ladderFor, supports, noun } from './vendors.mjs';
 
@@ -111,7 +116,7 @@ export function suggest(analysis, cfg) {
 export class Store {
   constructor(dir) { this.dir = dir; fs.mkdirSync(dir, { recursive: true }); this.file = path.join(dir, 'actions.json'); this.auditFile = path.join(dir, 'audit.jsonl'); this.data = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : { actions: [] }; }
   save() { const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(this.data, null, 1)); fs.renameSync(tmp, this.file); }
-  audit(a, event, extra = {}) { fs.appendFileSync(this.auditFile, JSON.stringify(Object.assign({ t: Math.floor(Date.now() / 1000), id: a.id, kind: a.kind, target: a.target, event }, extra)) + '\n'); }
+  audit(a, event, extra = {}) { return append(this.auditFile, Object.assign({ t: Math.floor(Date.now() / 1000), id: a.id, kind: a.kind, target: a.target, event }, extra)); }
   get(id) { return this.data.actions.find(a => a.id === id) || this.data.actions.find(a => a.id.startsWith(id) && OPEN.has(a.status)); }
   list(status) { return this.data.actions.filter(a => !status || (status === 'open' ? OPEN.has(a.status) : a.status === status)); }
 
@@ -129,6 +134,7 @@ export class Store {
       if (last && ['executed', 'failed'].includes(last.status) && (s.since != null ? last.executedAt >= s.since : now - last.updatedAt < cd.executed)) continue;
       const a = Object.assign({}, s, { id: prior.length ? `${s.id}#${prior.length + 1}` : s.id, status: s.mode === 'never' ? 'suggested' : s.mode === 'auto' ? 'approved' : 'proposed', createdAt: now, updatedAt: now, lastSeen: now, analyzedAt: now });
       if (s.mode === 'auto') a.approvedBy = 'policy';
+      else if (s.mode === 'approve') { const n = approvalsFor(cfg, s.kind, s.class); if (n > 1) a.approvalsRequired = n; }
       this.data.actions.push(a);
       this.audit(a, 'created', { status: a.status, mode: a.mode, reason: a.reason });
     }
@@ -138,13 +144,23 @@ export class Store {
     this.save();
   }
 
-  approve(id, by, now = Math.floor(Date.now() / 1000)) {
+  // one person's approval; the action is approved once it has as many different approvers as its kind requires
+  // (the action's approvalsRequired, set when it was queued, or the given config's policy.approvals)
+  approve(id, by, now = Math.floor(Date.now() / 1000), { cfg = null } = {}) {
     const a = this.get(id);
     if (!a) throw new Error(`no action ${id}`);
     if (a.status !== 'proposed') throw new Error(`${a.id} is ${a.status}, not proposed`);
     if (!by) throw new Error('approver name required (--by)');
-    Object.assign(a, { status: 'approved', approvedBy: by, approvedAt: now, updatedAt: now });
-    this.audit(a, 'approved', { by }); this.save(); return a;
+    if (String(by).trim().toLowerCase() === 'policy') throw new Error('"policy" is reserved for automatic approval: approve under your own name');
+    const required = Math.max(a.approvalsRequired || 1, cfg ? approvalsFor(cfg, a.kind, a.class) : 1);
+    const approvals = (a.approvals || []).slice();
+    if (approvals.some(x => x.by === by)) throw new Error(`${a.id} is already approved by ${by}; it needs ${required - approvals.length} more approval(s) from someone else`);
+    approvals.push({ by, at: now });
+    Object.assign(a, { approvals, updatedAt: now });
+    if (required > 1) a.approvalsRequired = required;
+    if (approvals.length < required) { this.audit(a, 'approval', { by, count: approvals.length, required }); this.save(); return a; }
+    Object.assign(a, { status: 'approved', approvedBy: approvals.map(x => x.by).join(' + '), approvedAt: now });
+    this.audit(a, 'approved', { by, approvers: approvals.map(x => x.by), required }); this.save(); return a;
   }
   reject(id, by, why = '', now = Math.floor(Date.now() / 1000)) {
     const a = this.get(id);
