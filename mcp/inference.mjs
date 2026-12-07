@@ -130,6 +130,19 @@ export const INFERENCE = {
       model: str('Compare every site as this model'), all: bool('Also list settings that change neither behavior nor capacity') } },
     cli: i => ['inference', 'drift', ...Object.entries(i.sites || {}).flatMap(([s, f]) => ['--site', `${s}=${[].concat(f).join(',')}`]), ...flags(i, { model: '--model', all: '--all' }), '--json'],
   },
+  bom: {
+    name: 'inference_bom', title: 'AI bill of materials across sites', annotations: WRITES,
+    description: 'What each site serves (model repository and revision, engine and version, image and digest, precision, LoRA adapters) and what the gateway routes to; where sites sharing a model name differ, what is unpinned, and which engine versions match security advisories (OSV). cyclonedx writes a CycloneDX 1.6 BOM.',
+    input: { type: 'object', required: ['sites'], properties: {
+      sites: { type: 'object', additionalProperties: { type: 'array', items: { type: 'string' } }, description: 'Site name → paths of its files (vLLM command lines, Kubernetes manifests, /metrics scrapes)' },
+      gateway: str('Path to a LiteLLM config: its routes join the BOM'), policy: str('Path to a residency policy, for route regions'),
+      advisories: strs('Paths to OSV advisories (an OSV query response, a list, or one advisory)'),
+      engine_versions: { type: 'object', additionalProperties: { type: 'string' }, description: 'Site → engine version, for images pinned by digest only' },
+      cyclonedx: str('Write a CycloneDX 1.6 JSON BOM to this path'), at: str('The BOM timestamp (ISO)'), strict: bool('Count warnings as failures') } },
+    cli: i => ['inference', 'bom', ...Object.entries(i.sites || {}).flatMap(([s, f]) => ['--site', `${s}=${[].concat(f).join(',')}`]),
+      ...Object.entries(i.engine_versions || {}).flatMap(([s, v]) => ['--engine-version', `${s}=${v}`]),
+      ...flags(i, { gateway: '--gateway', policy: '--policy', advisories: '--advisories', cyclonedx: '--cyclonedx', at: '--at', strict: '--strict' }), '--json'],
+  },
 };
 
 export const installed = () => (fs.existsSync(DIR) ? fs.readdirSync(DIR).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4)).sort() : []);
