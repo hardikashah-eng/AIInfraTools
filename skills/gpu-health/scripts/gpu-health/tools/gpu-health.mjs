@@ -9,6 +9,7 @@ import { readSamples, samplesFromExporter, samplesFromCloudMonitoring } from '..
 import { analyze } from '../src/analyze.mjs';
 import { persistable } from '../src/health.mjs';
 import { Store } from '../src/actions.mjs';
+import { verify as verifyAudit, exportLog as exportAudit } from '../src/audit.mjs';
 import { markdown, html, receipt } from '../src/report.mjs';
 import { createServer } from '../src/server.mjs';
 import { demoSamples, demoJobs, demoSteps, demoProbes, demoCluster, demoResults, demoMixed, demoHistory, toJsonl } from '../src/synth.mjs';
@@ -22,9 +23,11 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
         [--prom F[,F]] [--cloud-monitoring F[,F]] [--vendor nvidia|amd|sambanova] [--steps F] [--probes F] [--results F] [--cluster F] [--config F] [--days 7] [--now EPOCH]
         [--execute [--live]]                       also run actions the policy approves automatically
   gpu-health actions list [--status open|all|proposed|approved|executed|rejected]
-  gpu-health actions approve ID... --by NAME
+  gpu-health actions approve ID... --by NAME      one approval; kinds in policy.approvals need that many different people
   gpu-health actions reject ID --by NAME [--reason TEXT]
   gpu-health actions execute [ID...] [--live]      run approved actions (dry-run unless --live AND policy.dryRun=false)
+  gpu-health audit verify [--head HASH]            check the audit log's hash chain (exit 3 if broken)
+  gpu-health audit export [--from T] [--to T] [--out F]   audit entries (JSON lines) in a window, with the chain head
   gpu-health report [--format md|html] [--out F]   report from the last analysis
   gpu-health receipt JOB                           what one job was given vs what it used
   gpu-health flakiness [--days 60] [--format html|md] [--out F] [--results F]
@@ -164,10 +167,19 @@ async function main() {
       const rows = store.list(st);
       if (J) { OUT.actions = rows; return; }
       if (!rows.length) return console.log('no actions');
-      for (const x of rows) console.log(`${x.status.padEnd(10)} ${x.mode.padEnd(7)} ${x.id}${x.weekly ? `  ≈${$(x.weekly)}/wk` : ''}${x.approvedBy ? `  (approved by ${x.approvedBy})` : ''}\n           ${x.reason}`);
+      const pending = x => (x.status === 'proposed' && x.approvalsRequired > 1 ? `  (${(x.approvals || []).length} of ${x.approvalsRequired} approvals${(x.approvals || []).length ? `: ${x.approvals.map(p => p.by).join(', ')}` : ''})` : '');
+      for (const x of rows) console.log(`${x.status.padEnd(10)} ${x.mode.padEnd(7)} ${x.id}${x.weekly ? `  ≈${$(x.weekly)}/wk` : ''}${x.approvedBy ? `  (approved by ${x.approvedBy})` : ''}${pending(x)}\n           ${x.reason}`);
       return;
     }
-    if (sub === 'approve') { OUT.approved = []; for (const id of o._.slice(2)) { const x = store.approve(id, o.by === true ? '' : o.by); OUT.approved.push(x); say(`approved ${x.id} by ${x.approvedBy}`); } return; }
+    if (sub === 'approve') {
+      OUT.approved = [];
+      for (const id of o._.slice(2)) {
+        const x = store.approve(id, o.by === true ? '' : o.by, o.now ? +o.now : undefined, { cfg });
+        OUT.approved.push(x);
+        say(x.status === 'approved' ? `approved ${x.id} by ${x.approvedBy}` : `recorded ${o.by}'s approval of ${x.id}: ${x.approvals.length} of ${x.approvalsRequired}; it waits for ${x.approvalsRequired - x.approvals.length} more from someone else`);
+      }
+      return;
+    }
     if (sub === 'reject') { const x = store.reject(o._[2], o.by === true ? '' : o.by, o.reason === true ? '' : o.reason); OUT.rejected = x; say(`rejected ${x.id}`); return; }
     if (sub === 'execute') {
       const f = path.join(stateDir(o), 'analysis.json');
@@ -177,6 +189,33 @@ async function main() {
       return;
     }
     throw new Error(`unknown: actions ${sub}`);
+  }
+
+  if (cmd === 'audit') {
+    const sub = o._[1] || 'verify', file = path.join(stateDir(o), 'audit.jsonl');
+    if (sub === 'verify') {
+      const r = verifyAudit(file, { head: o.head && o.head !== true ? String(o.head) : null });
+      if (J) Object.assign(OUT, r);
+      else {
+        console.log(r.ok ? `audit log verifies: ${r.lines} lines (${r.chained} chained${r.legacy ? `, ${r.legacy} older lines covered by the chain` : ''}); head ${r.head || '(none)'}` : `audit log does NOT verify (${r.problems.length} problems):`);
+        for (const p of r.problems) console.log(`  ✗ ${p}`);
+        if (r.ok && r.head) console.log('keep the head somewhere else (a ticket, an evidence pack) and check it later with --head');
+      }
+      if (!r.ok) process.exitCode = 3;
+      return;
+    }
+    if (sub === 'export') {
+      const t = v => (v && v !== true ? (/^\d+$/.test(String(v)) ? +v : Math.floor(Date.parse(v) / 1000)) : null);
+      const from = t(o.from), to = t(o.to);
+      if ((o.from && !Number.isFinite(from)) || (o.to && !Number.isFinite(to))) throw new Error('--from and --to take unix seconds or an ISO time');
+      const entries = exportAudit(file, { from, to }), v = verifyAudit(file);
+      const lines = entries.map(e => JSON.stringify(e)).join('\n') + (entries.length ? '\n' : '');
+      if (o.out && o.out !== true) { fs.writeFileSync(o.out, lines); say(`wrote ${entries.length} entries to ${o.out}; chain ${v.ok ? 'verifies' : 'does NOT verify'}, head ${v.head || '(none)'}`); }
+      else if (!J) process.stdout.write(lines);
+      if (J) Object.assign(OUT, { entries: entries.length, verified: v.ok, head: v.head, out: o.out && o.out !== true ? o.out : undefined });
+      return;
+    }
+    throw new Error(`unknown: audit ${sub}`);
   }
 
   if (cmd === 'report' || cmd === 'receipt') {

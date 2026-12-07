@@ -60,6 +60,9 @@ export const DEFAULTS = {
     dryRun: true,             // commands run only with this false AND --live
     limits: { maxQuarantineShare: 0.1, minQuarantinePerRun: 2, maxNodeRebootsPerRun: 1, maxNodeCordonsPerRun: 2, maxScaleOutStep: 4, maxActionAgeSec: 3600 },
     cooldownSec: { rejected: 7 * 86400, executed: 86400 },
+    // how many different people approve an action kind before it can run (change control); e.g. { 'rollout-stage': 2,
+    // 'node-reboot': 2, default: 1 }. Per workload class: classes.<class>.approvals
+    approvals: { default: 1 },
     actions: {
       'quarantine': 'auto', 'release': 'approve', 'notify-owner': 'auto', 'run-diag': 'auto', 'config-reset': 'auto',
       'gpu-reset': 'approve', 'node-reboot': 'approve', 'fabric-restart': 'approve', 'firmware-align': 'approve',
@@ -151,6 +154,14 @@ export function merge(base, over) {
 export const loadConfig = (over) => merge(DEFAULTS, over || {});
 
 // Mode for an action kind in a workload class: auto | approve | never
+// how many different people must approve an action of this kind: policy.approvals { kind: n, default: n } (default 1)
+export function approvalsFor(cfg, kind, cls) {
+  const ap = (cfg && cfg.policy && cfg.policy.approvals) || {};
+  const c = (((cfg && cfg.policy && cfg.policy.classes) || {})[cls] || {}).approvals || {};
+  const n = Number(c[kind] ?? ap[kind] ?? c.default ?? ap.default ?? 1);
+  return Number.isInteger(n) && n >= 1 ? n : 1;
+}
+
 export function modeFor(cfg, kind, cls) {
   const c = (cfg.policy.classes || {})[cls] || {};
   return c[kind] || cfg.policy.actions[kind] || 'approve';

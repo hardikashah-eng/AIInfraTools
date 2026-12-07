@@ -5,6 +5,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Change control in gpu-health's approval queue:** `policy.approvals` sets how many different people must approve
+  an action kind (default 1, so nothing changes unless set). It also covers fleetops rollout and optimize stages and
+  the approval page, which then needs per-person tokens. `audit.jsonl` is now hash-chained: each line carries `seq`,
+  `prev` and `hash`, and lines written before the chain stay valid. `gpu-health audit verify [--head HASH]` finds
+  edited, removed or reordered lines (exit 3). `gpu-health audit export` writes a window of the log for an auditor or
+  an evidence pack. Existing audit entries keep their fields.
 - **Governance for hybrid inference (`aiinfra inference policy`, `keys`, `evidence`):** `policy` checks a LiteLLM
   config and Kubernetes serving manifests against one policy file before they deploy (residency leaks through
   fallbacks, approved models, rate limits, required fallbacks, image registries and digests, forbidden engine flags,

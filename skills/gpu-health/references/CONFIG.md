@@ -57,13 +57,23 @@ Pass `--config my.json`. The file is deep-merged over the defaults in `src/confi
     "actions": { "gpu-reset": "auto" },
     "classes": { "training": { "reclaim-idle": "never" }, "interactive": { "reclaim-idle": "auto" } },
     "limits": { "maxQuarantineShare": 0.1, "minQuarantinePerRun": 2, "maxNodeRebootsPerRun": 1, "maxActionAgeSec": 3600 },
-    "cooldownSec": { "rejected": 604800, "executed": 86400 } } }
+    "cooldownSec": { "rejected": 604800, "executed": 86400 },
+    "approvals": { "node-reboot": 2, "rollout-stage": 2, "default": 1 } } }
 ```
 
 - **`actions`** sets the mode per action kind: `auto`, `approve` or `never`. Kinds that aren't listed need approval.
 - **`classes`** overrides the mode per workload class. The class comes from `class` in your jobs file.
 - **`dryRun: false`** is the second lock for real execution. Commands also need `--live` on the CLI, or `--allow-live` on the approval server.
 - **`limits`** caps the blast radius of one run and refuses disruptive actions whose analysis is older than `maxActionAgeSec`.
+- **`approvals`** sets how many *different* people must approve an action kind before it can run (default 1). This is
+  change control: two-person approval for reboots, fleetops rollout stages or anything else that changes production.
+  - Until the count is reached, the action stays `proposed`, and each approval is recorded with its name and time.
+    The same person can't approve twice, and nobody can approve as `policy`. Any one person can reject.
+  - A class can set its own with `classes.<class>.approvals`.
+  - The count is stored on an action when it is queued. Approving with a config that asks for more raises it, which
+    covers actions that fleetops queues.
+  - On the approval page, an action that needs several people can only be approved with per-person tokens
+    (`GPU_HEALTH_TOKENS`). With one shared token, anyone could type two names.
 
 Action kinds:
 
