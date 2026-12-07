@@ -27,6 +27,7 @@ These commands check a hybrid fleet's rules rather than its performance, from th
 
 - [policy](docs/policy.md): a pre-deploy gate for the gateway config and serving manifests, with SARIF for CI.
 - [keys](docs/keys.md): who can call which model through the gateway, and what caps them.
+- [exit](docs/exit.md): whether each provider could be left on its notice, and what would replace it.
 - [bom](docs/bom.md): what each site serves, where sites differ, what is unpinned, which engines match an advisory;
   CycloneDX 1.6.
 - [evidence](docs/evidence.md): the reports gathered into a hashed, chained, optionally signed pack mapped to

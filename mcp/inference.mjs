@@ -122,6 +122,13 @@ export const INFERENCE = {
     input: { type: 'object', required: ['fleet'], properties: { fleet: str('Path to the fleet YAML/JSON (models, deployments, scenarios)') } },
     cli: i => ['inference', 'survive', '--fleet', i.fleet, '--json'],
   },
+  exit: {
+    name: 'inference_exit', title: 'Provider exit readiness', annotations: T,
+    description: 'For each provider (neocloud, cloud, API vendor): its share of each model\'s capacity and of spend, how short each model falls without it, the cheapest additions from existing deployments and allowed alternatives, whether they are in place before the provider\'s notice runs out, and a verdict (ready, ready-with-adds, at-risk, not-ready). Reads the survive fleet with notice_days, lead_time_days, alternatives and allowed_regions.',
+    input: { type: 'object', required: ['fleet'], properties: { fleet: str('Path to the fleet YAML/JSON (models, deployments, providers with notice_days, alternatives)'),
+      provider: str('Only this provider'), notice_days: num('Notice in days for providers that set none') } },
+    cli: i => ['inference', 'exit', ...flags(i, { fleet: '--fleet', provider: '--provider', notice_days: '--notice-days' }), '--json'],
+  },
   drift: {
     name: 'inference_drift', title: 'Engine config drift across sites', annotations: T,
     description: 'Engine settings for one model that differ between sites (from vLLM command lines, Kubernetes manifests and /metrics), classed by what they change: behavior (answers, context limits, tool-call parsing) or capacity.',

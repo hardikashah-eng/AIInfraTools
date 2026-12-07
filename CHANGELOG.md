@@ -5,6 +5,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Provider exit readiness (`aiinfra inference exit`):** for each neocloud, cloud or API provider in a fleet, its
+  share of each model's capacity and of spend (with an HHI), how far each model falls short without it, the cheapest
+  additions from existing deployments and allowed alternatives (kept to each model's `allowed_regions`), whether they
+  are in place before the provider's notice runs out, and a verdict: ready, ready-with-adds, at-risk or not-ready
+  (lock-in). Reads the `survive` fleet with `notice_days`, `lead_time_days` and `alternatives`. New `--json` kind
+  `aiinfra.inference.exit`; no changes to existing commands' `--json`.
 - **Change control in gpu-health's approval queue:** `policy.approvals` sets how many different people must approve
   an action kind (default 1, so nothing changes unless set). It also covers fleetops rollout and optimize stages and
   the approval page, which then needs per-person tokens. `audit.jsonl` is now hash-chained: each line carries `seq`,

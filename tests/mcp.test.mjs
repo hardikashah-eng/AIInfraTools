@@ -193,6 +193,7 @@ const INFERENCE_CALLS = {
   mig: [{ workloads: EX('mig-workloads.csv'), gpu: 'H100', price: 2.49 }, r => r.migGpus < r.wholeGpus],
   shift: [{ slots: EX('shift-slots.csv'), jobs: EX('shift-jobs.csv'), objective: 'carbon' }, r => r.savedKgCO2 > 0],
   survive: [{ fleet: EX('survive-fleet.yaml') }, r => r.worst.length === 3],
+  exit: [{ fleet: EX('exit-fleet.yaml') }, r => r.counts.notReady === 1 && r.providers[0].verdict === 'not-ready'],
   drift: [{ sites: { dc1: [EX('drift-dc1.yaml')], neocloud: [EX('drift-neocloud.args')], cloud: [EX('drift-cloud.args'), EX('drift-cloud.prom')] } }, r => r.behaviorDiffs === 4],
   bom: [{ sites: { dc1: [EX('bom-dc1.yaml')], neocloud: [EX('bom-neocloud.yaml')] }, advisories: [EX('bom-advisories.json')], cyclonedx: path.join(dir, 'bom.cdx.json') }, r => r.counts.skew === 1 && r.counts.advisories === 1 && fs.existsSync(path.join(dir, 'bom.cdx.json'))],
 };
