@@ -49,6 +49,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
   `--json`). It labels the evidence as synthetic and withholds a KV placement recommendation when the sample is too
   small. Excluded from MCP as onboarding, not a diagnostic. A two-site pilot plan is in
   `hybrid-tracing/docs/ENTERPRISE-PILOT.md`. No `--json` changes to existing commands.
+- **Catalog refresh (2026-12-07):** new models Amazon Ergo 1.1T-A55B, Step 5 Preview 600B-A27B (sliding-window and
+  region-sparse layers), Reflection Beam 1.0 501B-A23B, Inkling-Small 276B-A12B and MiniCPM5 15B-A2.5B; Beam and
+  Inkling-Small move in from "not in the lists yet" now that their configs are citable. New chip: AMD Instinct MI450X
+  (Helios, 72-GPU rack; board power approximated from MI455X, which AMD gives the same core compute). The Hugging Face
+  importer reads Ergo's `local_attention_window` and `global_attention_every_n_layers`. GLM-5.4, MiniMax M4,
+  Ling-3.2-flash, CellGemma and AWS Trainium3SR are listed as not in yet, with why. `sizer list` gains the new rows.
 
 ## 0.6.0 (2026-12-04)
 
