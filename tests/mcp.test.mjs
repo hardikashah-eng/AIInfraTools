@@ -48,8 +48,8 @@ test('handshake: negotiates the protocol, names the server, answers ping; notifi
   assert.equal(c.unsolicited.length, 0);
 });
 
-// 23 typed tools, run_command, and one inference_* tool per installed inference command
-const N = 26 + inferenceTools().length;
+// 26 typed tools, run_command, and one inference_* tool per installed inference command
+const N = 27 + inferenceTools().length;
 
 test(`tools/list: ${N} tools, valid input and output schemas, nothing that acts on infrastructure`, async () => {
   tools = (await c.send('tools/list')).result.tools;
@@ -120,6 +120,11 @@ test('calls: Hybrid Path Doctor on evidence and on a LiteLLM export', { timeout:
   checked('hybrid_diagnose', await call('hybrid_diagnose', Object.assign({ preset: 'litellm-v2' }, lite)));
   const bad = await call('hybrid_diagnose', { input: EXH('path-evidence.json'), sites: EXH('litellm-sites.json') });
   assert.ok(bad.isError, 'sites without the preset is refused');
+  const lint = checked('hybrid_lint', await call('hybrid_lint', { input: EXH('lint-trace.json') }));
+  assert.ok(lint.counts.error > 0 && lint.findings.some(f => f.rule === 'privacy/pii'));
+  assert.doesNotMatch(JSON.stringify(lint), /jane\.doe|4111 1111|example0not0a0real/, 'flagged values are masked');
+  const allowed = checked('hybrid_lint', await call('hybrid_lint', { input: EXH('lint-trace.json'), allowContent: true }));
+  assert.ok(!allowed.findings.some(f => f.rule === 'privacy/content-captured'));
 });
 
 test('calls for the loop: a shadow verdict (store and Prometheus), a canary\'s status, agent economics', { timeout: 300000 }, async () => {

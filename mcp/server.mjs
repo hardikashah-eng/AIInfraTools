@@ -175,6 +175,13 @@ export const TOOLS = [
       sites: str('Path to a JSON map from destination host[:port] to site name'),
       service: str('The gateway\'s service.name, if not litellm') } },
     cli: i => opt(opt(['hybrid', 'doctor', '--input', i.input], '--sites', i.sites), '--service', i.service).concat('--json') },
+  { name: 'hybrid_lint', title: 'Trace conformance and privacy lint', annotations: T,
+    description: 'Lints an OTLP/JSON trace export from a hybrid inference stack: resources without service.name or a site, GenAI spans missing required or using deprecated semantic-convention attributes, mixed schemaUrl versions, spans out of clock order across machines, and privacy findings (prompt or completion content captured, values that look like personal data or credentials). Flagged values are masked, never returned. Reads files only.',
+    input: { type: 'object', required: ['input'], properties: {
+      input: str('Path to the OTLP/JSON export (one request, an array, or JSON lines)'),
+      rules: str('Path to a JSON rules file: site_keys, allow_content, pii, secrets, ignore_keys'),
+      allowContent: { type: 'boolean', description: 'Do not report captured prompt or completion content' } } },
+    cli: i => opt(['hybrid', 'lint', '--input', i.input], '--rules', i.rules).concat(i.allowContent ? ['--allow-content'] : [], '--json') },
   // the read-only commands without a typed tool of their own (mcp/catalog.mjs lists every command and how it is reached)
   { name: 'run_command', title: 'Run a read-only AIInfraTools command', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     description: 'Runs one AIInfraTools CLI command that has no typed tool here: imports, demos, data queries, calibration, goodput, tuning recommendations and their verification, rollout and admission checks, power, incidents (read), agentic profiles and sizing, prompt lint, prefix-cache doctor, FleetScope compare and power, live-twin forecasts, enterprise finops. Add --json to args for structured output. ' +

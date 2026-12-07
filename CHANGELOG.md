@@ -11,6 +11,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
   `prev` and `hash`, and lines written before the chain stay valid. `gpu-health audit verify [--head HASH]` finds
   edited, removed or reordered lines (exit 3). `gpu-health audit export` writes a window of the log for an auditor or
   an evidence pack. Existing audit entries keep their fields.
+- **Trace lint (`aiinfra hybrid lint`):** conformance and privacy checks on an OTLP/JSON export from a hybrid inference
+  stack: `service.name` and site attributes, GenAI semantic-convention attributes (required, deprecated, usage,
+  `error.type`), mixed `schemaUrl` versions, cross-machine clock order, duplicate and orphan spans, and captured
+  prompt or completion content, values that look like personal data or credentials (reported masked). `--fail`
+  exits 3. Also as the MCP tool `hybrid_lint`. New `--json` kind `aiinfra.hybrid.lint`; no changes to existing
+  commands' `--json`.
 - **AI bill of materials (`aiinfra inference bom`):** what each site serves (model repository and revision, engine
   version, image digest, precision, LoRA adapters) and what the gateway routes to, from the manifests, command lines
   and configs the sites already have. It flags model or engine skew behind one served name, unpinned revisions and
