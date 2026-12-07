@@ -112,6 +112,10 @@ aiinfra hybrid doctor --input trace.json --sites sites.json
 aiinfra hybrid diagnose --preset litellm-v2 --input trace.json --sites sites.json
 ```
 
+A synthetic export and site map to try it on are in `hybrid-tracing/examples/` (`litellm-v2-trace.json`,
+`litellm-sites.json`). Over MCP, the same commands are the `hybrid_doctor` and `hybrid_diagnose` tools; as an
+Agent Skill, [hybrid-path-doctor](../../skills/hybrid-path-doctor/SKILL.md).
+
 Use `--service NAME` if the resource’s `service.name` is not `litellm`. Doctor
 prints attempt visibility, timing coverage and next steps; add `--json` for
 machine-readable output. This preset retains ordered, nonoverlapping retry and

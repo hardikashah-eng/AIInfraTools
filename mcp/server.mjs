@@ -159,6 +159,22 @@ export const TOOLS = [
     description: 'Estimates each machine\'s clock offset from OTLP/JSON traces and reports the ordering violations before and after correction (dry run: no file written).',
     input: { type: 'object', required: ['traces'], properties: { traces: str('Path to traces (JSON or JSON lines)') } },
     cli: i => ['fix-skew', i.traces, '--dry-run', '--json'] },
+  { name: 'hybrid_diagnose', title: 'Why a hybrid inference request was slow or out of policy', annotations: T,
+    description: 'Hybrid Path Doctor: from local, payload-free evidence, which attempt cost the request its first-content time, where each attempt actually ran, policy violations on observed dispatch, combined gateway quota overruns, fabric correlations, and whether KV placement evidence is strong enough for a recommendation. ' +
+      'Input is a Path Doctor evidence JSON (requests or otlp, kv, fabric, fallback sections), or a saved LiteLLM OTel v2 export with preset litellm-v2. Missing evidence comes back as unknown or withheld, never as a pass. Reads files only.',
+    input: { type: 'object', required: ['input'], properties: {
+      input: str('Path to the evidence JSON (hybrid-tracing/docs/PATH-DOCTOR.md) or, with preset, a LiteLLM OTLP/JSON export'),
+      preset: str('Import a native gateway trace', { enum: ['litellm-v2'] }),
+      sites: str('With preset: path to a JSON map from destination host[:port] to site name'),
+      service: str('With preset: the gateway\'s service.name, if not litellm') } },
+    cli: i => opt(opt(opt(['hybrid', 'diagnose', '--input', i.input], '--preset', i.preset), '--sites', i.sites), '--service', i.service).concat('--json') },
+  { name: 'hybrid_doctor', title: 'Check a LiteLLM trace export for path evidence', annotations: T,
+    description: 'Hybrid Path Doctor preflight on a saved LiteLLM OTel v2 export (OTLP/JSON, message capture off): how many attempts are visible and mapped to sites, which timings are present, the per-request path and diagnosis, and what to capture next. Returns site names, never hostnames, prompts or error messages. Reads files only.',
+    input: { type: 'object', required: ['input'], properties: {
+      input: str('Path to the LiteLLM OTLP/JSON export (one envelope or an array)'),
+      sites: str('Path to a JSON map from destination host[:port] to site name'),
+      service: str('The gateway\'s service.name, if not litellm') } },
+    cli: i => opt(opt(['hybrid', 'doctor', '--input', i.input], '--sites', i.sites), '--service', i.service).concat('--json') },
   // the read-only commands without a typed tool of their own (mcp/catalog.mjs lists every command and how it is reached)
   { name: 'run_command', title: 'Run a read-only AIInfraTools command', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     description: 'Runs one AIInfraTools CLI command that has no typed tool here: imports, demos, data queries, calibration, goodput, tuning recommendations and their verification, rollout and admission checks, power, incidents (read), agentic profiles and sizing, prompt lint, prefix-cache doctor, FleetScope compare and power, live-twin forecasts, enterprise finops. Add --json to args for structured output. ' +

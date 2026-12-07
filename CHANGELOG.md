@@ -10,6 +10,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
   CLI's output) on a local evidence file or LiteLLM OTel v2 export; nothing is uploaded, and its Content-Security-Policy blocks network requests.
 - **A shared side menu across the browser tools:** the Inference Sizer, What fits, FleetScope and Path Doctor link to
   each other from a tab on the left edge of each page on the Pages site. The tools' own `dist/` pages are unchanged.
+- **Hybrid Path Doctor over MCP and as a skill:** typed read-only tools `hybrid_diagnose` and `hybrid_doctor`
+  (previously reachable only through `run_command`), and a `hybrid-path-doctor` Agent Skill with a synthetic
+  LiteLLM OTel v2 export and site map in `hybrid-tracing/examples/`. No `--json` changes.
 - **`aiinfra hybrid demo`:** a packaged, offline Hybrid Path Doctor walkthrough on synthetic evidence (text or
   `--json`). It labels the evidence as synthetic and withholds a KV placement recommendation when the sample is too
   small. Excluded from MCP as onboarding, not a diagnostic. A two-site pilot plan is in

@@ -49,7 +49,7 @@ test('handshake: negotiates the protocol, names the server, answers ping; notifi
 });
 
 // 23 typed tools, run_command, and one inference_* tool per installed inference command
-const N = 24 + inferenceTools().length;
+const N = 26 + inferenceTools().length;
 
 test(`tools/list: ${N} tools, valid input and output schemas, nothing that acts on infrastructure`, async () => {
   tools = (await c.send('tools/list')).result.tools;
@@ -106,6 +106,20 @@ test('calls on data: GPU health, the ledger, root cause, power, trace skew', { t
   const g = generate({ requests: 60 }); fs.writeFileSync(path.join(dir, 'traces.json'), JSON.stringify(g.request));
   const sk = checked('fix_trace_skew', await call('fix_trace_skew', { traces: path.join(dir, 'traces.json') }));
   assert.ok(sk.after.startBeforeParent <= sk.before.startBeforeParent);
+});
+
+test('calls: Hybrid Path Doctor on evidence and on a LiteLLM export', { timeout: 300000 }, async () => {
+  const EXH = p => path.join(ROOT, 'hybrid-tracing', 'examples', p);
+  const dx = checked('hybrid_diagnose', await call('hybrid_diagnose', { input: EXH('path-evidence.json') }));
+  assert.ok(dx.paths.length && dx.fallback && dx.fabric && dx.kv);
+  const lite = { input: EXH('litellm-v2-trace.json'), sites: EXH('litellm-sites.json') };
+  const doc = checked('hybrid_doctor', await call('hybrid_doctor', lite));
+  assert.deepEqual(doc.paths[0].attempts.map(a => [a.site, a.outcome]), [['on-prem', 'failed'], ['neocloud', 'succeeded']]);
+  assert.equal(doc.paths[0].diagnosis, 'unknown', 'no client or engine timing: no verdict');
+  assert.doesNotMatch(JSON.stringify(doc), /internal|example/, 'site names only, no hostnames');
+  checked('hybrid_diagnose', await call('hybrid_diagnose', Object.assign({ preset: 'litellm-v2' }, lite)));
+  const bad = await call('hybrid_diagnose', { input: EXH('path-evidence.json'), sites: EXH('litellm-sites.json') });
+  assert.ok(bad.isError, 'sites without the preset is refused');
 });
 
 test('calls for the loop: a shadow verdict (store and Prometheus), a canary\'s status, agent economics', { timeout: 300000 }, async () => {
