@@ -18,6 +18,15 @@ npx aiinfra-tools suggest --demo                 # the changes worth making, on 
 npx aiinfra-tools assess ~/.claude/projects      # your own Claude Code logs: where the tokens and the time go
 ```
 
+**New: Hybrid Path Doctor.** When a request spills to another site, it shows which attempt cost the user time, where
+the request actually ran, and whether the evidence supports a different placement. It reads local, payload-free
+evidence and changes nothing. Start with a synthetic incident, then run `hybrid doctor` on your own LiteLLM trace
+export ([Path Doctor](hybrid-tracing/docs/PATH-DOCTOR.md) · [two-site pilot plan](hybrid-tracing/docs/ENTERPRISE-PILOT.md)):
+
+```bash
+npx aiinfra-tools hybrid demo                    # a failed attempt, an out-of-policy fallback, a withheld placement call
+```
+
 **In your browser:** [Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) ·
 [What fits on my GPUs](https://hardikashah-eng.github.io/AIInfraTools/sizer/#fit) ·
 [FleetScope](https://hardikashah-eng.github.io/AIInfraTools/fleetscope/) ·
@@ -55,7 +64,7 @@ Each tool lives in its own folder with its own README. What has been checked aga
 | [fleetscope](fleetscope/) | Node editor for replaying LLM traffic on a modelled hybrid (on-prem + neocloud) GPU fleet |
 | [inference-sizer](inference-sizer/) | How many GPUs, in what layout, serve a model at TTFT/TPOT targets; exports to FleetScope |
 | [gpu-health](gpu-health/) | Health checks, utilization and savings for GPU fleets, with suggested fixes that run once approved |
-| [hybrid-tracing](hybrid-tracing/) | One trace view across on-prem and neocloud: shared clock reference (PTP/chrony), collector tiers, and clock-skew correction for traces |
+| [hybrid-tracing](hybrid-tracing/) | One trace view across on-prem and neocloud: shared clock reference (PTP/chrony), collector tiers, and clock-skew correction for traces. Hybrid Path Doctor explains slow or out-of-policy requests across sites from local evidence |
 | [gpu-ledger](gpu-ledger/) | GPU billing and waste for any cluster: GPU-hours and cost by org, team, person and use case, split into useful, idle and lost; where to save, with an owner; serving cost per token; FOCUS export. Runs on its own against Kubernetes, DCGM, vLLM, Slurm, OpenCost or CSV |
 | [harness-ledger](harness-ledger/) | Where agent harnesses waste model resources, across harnesses: reads Claude Code and Codex logs, OpenTelemetry GenAI and OpenInference spans and Langfuse exports into one record per model call, then finds cache misses, bloated and repeated tool output, retry loops and unused tools, in tokens, dollars and (with vLLM traces) GPU time; cost per resolved task, fixes ranked by what they save per resolved task, and where self-hosting an open model beats the API. Keeps counts only, never prompt or tool text |
 | [inference-ops](inference-ops/) | `aiinfra inference`: speculative decoding, KV cache tiers, LoRA placement, hybrid spillover, data residency, cold starts, MIG packing, carbon-aware batch, failure domains and config drift, for fleets that span on-prem, neoclouds and APIs |

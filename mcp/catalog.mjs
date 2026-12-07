@@ -48,6 +48,7 @@ export const CATALOG = {
   'agentic fit': RUN, 'agentic synth': RUN, 'agentic stats': RUN, 'agentic size': RUN, 'agentic validate': RUN,
   'hybrid diagnose': RUN, 'hybrid doctor': RUN,
   'enterprise finops': RUN, 'enterprise maintenance': RUN,
+  'hybrid demo': ex('interactive onboarding with synthetic evidence, not an operational diagnostic'),
   'workload-profile list': RUN, 'workload-profile synth': RUN, 'workload-profile inspect': RUN,
   // single-command tools
   sizer: 'size_inference', 'live-twin': RUN, 'convert-trace': RUN, 'fix-skew': 'fix_trace_skew', 'fleetscope-plan': RUN, report: 'infra_report',

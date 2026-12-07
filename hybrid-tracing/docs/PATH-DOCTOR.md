@@ -4,6 +4,16 @@
 probe networks, collect payloads, reroute traffic, read provider invoices, or quarantine devices. Export observations
 with opaque identifiers and no request or response content.
 
+Start with the packaged synthetic example (no cloud or network access), or read the
+[two-site pilot plan](ENTERPRISE-PILOT.md):
+
+```bash
+npx aiinfra-tools hybrid demo
+npx aiinfra-tools hybrid demo --json
+```
+
+Use the low-level commands when inspecting a specific local export or exercising the loopback lab:
+
 ```bash
 node bin/aiinfra.mjs hybrid diagnose --input hybrid-tracing/examples/path-evidence.json
 node validation/hybrid-lab/path-lab.mjs --out /tmp/path-evidence.json
