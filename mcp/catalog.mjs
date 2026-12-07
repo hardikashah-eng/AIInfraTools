@@ -46,7 +46,7 @@ export const CATALOG = {
   // fleetscope and its tools
   'fleetscope templates': 'fleetscope_templates', 'fleetscope template': RUN, 'fleetscope run': 'fleetscope_run', 'fleetscope ask': 'fleetscope_ask', 'fleetscope compare': RUN, 'fleetscope examples': RUN, 'fleetscope power': RUN,
   'agentic fit': RUN, 'agentic synth': RUN, 'agentic stats': RUN, 'agentic size': RUN, 'agentic validate': RUN,
-  'hybrid diagnose': RUN, 'hybrid doctor': RUN,
+  'hybrid diagnose': 'hybrid_diagnose', 'hybrid doctor': 'hybrid_doctor',
   'enterprise finops': RUN, 'enterprise maintenance': RUN,
   'hybrid demo': ex('interactive onboarding with synthetic evidence, not an operational diagnostic'),
   'workload-profile list': RUN, 'workload-profile synth': RUN, 'workload-profile inspect': RUN,
