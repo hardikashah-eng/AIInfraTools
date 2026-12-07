@@ -27,6 +27,14 @@ at the client and uses first nonempty text content, not headers, a role-only chu
 **not** exercise live LiteLLM, Redis, WAN or GPU behavior. The original CPU lab still tests its existing
 routing scenarios against pinned LiteLLM.
 
+## In the browser
+
+[hybrid-tracing/dist/index.html](../dist/index.html), published as
+[Hybrid Path Doctor](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample), runs the same analysis
+(`src/path-report.mjs`, tested to match the CLI's output) on a file you pick or drop: Path Doctor evidence, or a LiteLLM OTel v2 export with an optional
+site map. Files are read locally and never sent anywhere; the page's Content-Security-Policy blocks network requests.
+`#sample` and `#sample-litellm` open the synthetic examples. Rebuild with `node build.mjs` in `hybrid-tracing/`.
+
 ## Inputs and interpretation
 
 All sections are optional. The input's optional `schemaVersion` is `1`. The JSON output preserves missing sections

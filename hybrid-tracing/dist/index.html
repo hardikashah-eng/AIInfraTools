@@ -1,0 +1,1279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Hybrid Path Doctor · AIInfraTools</title>
+<meta name="description" content="Why a cross-site AI inference request was slow or out of policy, from local evidence. Runs in your browser; files never leave it.">
+<style>
+  :root { --ink: #16181d; --muted: #5b616e; --line: #e3e5ea; --bg: #fafaf8; --card: #fff; --accent: #2457d6; --chip: #eef2fc;
+    --good: #1d7a46; --good-bg: #e4f4ea; --bad: #b42318; --bad-bg: #fde8e6; --warn: #8a5a00; --warn-bg: #fdf1d8; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e9eaee; --muted: #a0a6b3; --line: #2b2f38; --bg: #111317; --card: #181b21; --accent: #7ea2ff; --chip: #1d2433;
+    --good: #6fd39a; --good-bg: #13291d; --bad: #ff8f84; --bad-bg: #331714; --warn: #f2c063; --warn-bg: #2f250f; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  header { padding: 40px 0 18px; }
+  .kicker { font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  h1 { font-size: clamp(24px, 3.4vw, 34px); line-height: 1.15; margin: 12px 0 10px; letter-spacing: -.01em; }
+  .lede { color: var(--muted); max-width: 70ch; margin: 0; }
+  .private { display: inline-block; margin-top: 12px; background: var(--chip); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin: 16px 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button, select, input[type=text] { font: inherit; color: inherit; }
+  button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font-weight: 600; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { button.primary { color: #0d1220; } }
+  button:focus-visible, select:focus-visible, input:focus-visible, .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .drop { margin-top: 12px; border: 1.5px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); }
+  .drop.over { border-color: var(--accent); background: var(--chip); }
+  details.opts { margin-top: 12px; } details.opts summary { cursor: pointer; font-weight: 600; }
+  .opts .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
+  label.f { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+  select, input[type=text] { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+  #status { min-height: 1.4em; margin: 6px 2px; color: var(--muted); }
+  #status.error { color: var(--bad); font-weight: 600; }
+  h2 { font-size: 18px; margin: 0 0 4px; } .sub { color: var(--muted); margin: 0 0 12px; font-size: 14px; }
+  .banner { border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; font-weight: 600; background: var(--warn-bg); color: var(--warn); }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 4px; }
+  .fact { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .fact b { display: block; font-size: 20px; } .fact span { color: var(--muted); font-size: 13px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.id code { overflow-wrap: anywhere; } td.id { min-width: 120px; max-width: 170px; } td.gaps { min-width: 220px; }
+  .tag { display: inline-block; border-radius: 999px; padding: 1px 9px; font-size: 12px; font-weight: 700; background: var(--chip); white-space: nowrap; }
+  .tag.good { background: var(--good-bg); color: var(--good); } .tag.bad { background: var(--bad-bg); color: var(--bad); } .tag.warn { background: var(--warn-bg); color: var(--warn); }
+  .chain { white-space: nowrap; } .chain .arrow { color: var(--muted); margin: 0 4px; }
+  ul.notes { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 13px; }
+  .muted { color: var(--muted); }
+  pre { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px; overflow: auto; max-height: 420px; }
+  footer { padding: 24px 0 56px; color: var(--muted); font-size: 13px; }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  @media print { .panel.input, #status { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div class="kicker">AIInfraTools · Hybrid Path Doctor</div>
+  <h1>Why was this cross-site request slow or out of policy?</h1>
+  <p class="lede">See which attempt cost first-content time, where each attempt actually ran, policy and quota findings,
+    and whether KV placement evidence supports a decision. Missing evidence is reported as unknown, never as a pass.</p>
+  <span class="private">Runs in this page. Your files never leave the browser.</span>
+</header>
+
+<section class="panel input" aria-label="Evidence">
+  <div class="row">
+    <button type="button" class="primary" id="sample-incident">Try a synthetic incident</button>
+    <button type="button" id="sample-litellm">Try a synthetic LiteLLM export</button>
+  </div>
+  <div class="drop" id="drop">
+    Drop a JSON file here, or <label><input type="file" id="file" accept=".json,application/json"></label>
+    <div class="muted" style="font-size:13px;margin-top:6px">Path Doctor evidence, or a saved LiteLLM OTel v2 export (OTLP/JSON, message capture off)</div>
+  </div>
+  <details class="opts">
+    <summary>Options</summary>
+    <div class="grid">
+      <label class="f">Read the file as
+        <select id="mode"><option value="auto">Detect automatically</option><option value="evidence">Path Doctor evidence</option><option value="litellm">LiteLLM OTel v2 export</option></select>
+      </label>
+      <label class="f">Site map, LiteLLM only (JSON: host[:port] → site)
+        <input type="file" id="sites" accept=".json,application/json">
+      </label>
+      <label class="f">Gateway service.name, LiteLLM only
+        <input type="text" id="service" placeholder="litellm" autocomplete="off">
+      </label>
+    </div>
+  </details>
+</section>
+<div id="status" role="status" aria-live="polite"></div>
+<main id="out"></main>
+
+<footer>
+  The same analysis as <code>aiinfra hybrid diagnose</code> and <code>aiinfra hybrid doctor</code>, read-only.
+  Input format and limits: <a href="https://github.com/hardikashah-eng/AIInfraTools/blob/main/hybrid-tracing/docs/PATH-DOCTOR.md">PATH-DOCTOR.md</a>.
+</footer>
+</div>
+<script id="pd-engine">
+(() => {
+const __shim0 = (() => {
+  const isDeepStrictEqual = (a, b) => {
+    if (Object.is(a, b)) return true;
+    if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+    if (Array.isArray(a) !== Array.isArray(b) || Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+    const ka = Object.keys(a), kb = Object.keys(b);
+    return ka.length === kb.length && ka.every(k => Object.prototype.hasOwnProperty.call(b, k) && isDeepStrictEqual(a[k], b[k]));
+  };
+  return { isDeepStrictEqual };
+})();
+// fleetops/src/adapters/fabric.mjs
+const __m0 = (() => {
+// Switch and NIC port counters → `port` records { switch, port, peer?, …counters } (totals, as the hardware counts).
+// Root-cause analysis looks at how much each counter grew in a window, so totals from any source compare.
+//
+//   symbolErrors  linkRecovery  linkDowned  rcvErrors  xmitDiscards  fecUncorrected   → a bad cable, transceiver or port
+//   xmitWait      pfcPause      ecnMarked   cnpSent    outOfBuffer                    → congestion
+//   rxBytes       txBytes                                                             → load
+//
+// Sources: `perfquery` (InfiniBand, one block per port), `ibqueryerrors`, `ethtool -S` on a node (RoCE NIC counters),
+// Prometheus query_range of whatever exports switch counters (UFM telemetry, SONiC, SNMP), and JSON lines.
+const FIELD = [
+  [/^SymbolErrorCounter/i, 'symbolErrors'], [/^LinkErrorRecoveryCounter/i, 'linkRecovery'], [/^LinkDownedCounter/i, 'linkDowned'],
+  [/^PortRcvErrors/i, 'rcvErrors'], [/^PortXmitDiscards/i, 'xmitDiscards'], [/^PortXmitWait/i, 'xmitWait'], [/^PortRcvRemotePhysicalErrors/i, 'rcvErrors'],
+  [/^LocalLinkIntegrityErrors/i, 'linkRecovery'], [/^ExcessiveBufferOverrunErrors/i, 'rcvErrors'], [/^PortXmitData/i, 'txBytes', 4], [/^PortRcvData/i, 'rxBytes', 4],
+];
+const fieldOf = name => { for (const [re, f, scale] of FIELD) if (re.test(name)) return [f, scale || 1]; return null; };
+const add = (r, f, v, scale = 1) => { if (Number.isFinite(v)) r[f] = (r[f] || 0) + v * scale; };
+
+// `perfquery [-x] LID PORT` (or `perfquery -a`), one or more blocks. switch: the name of the LID's switch (ibswitches).
+function perfquery(text, { switch: sw, t = Math.floor(Date.now() / 1000), names = {} } = {}) {
+  const out = []; let cur = null;
+  for (const line of String(text).split(/\r?\n/)) {
+    const h = line.match(/^#\s*Port (?:extended )?counters:\s*Lid\s+(\d+)\s+port\s+(\d+)/i);
+    if (h) { cur = { t, switch: names[h[1]] || sw || `lid:${h[1]}`, port: +h[2], source: 'perfquery' }; out.push(cur); continue; }
+    const m = line.match(/^(\w+):\.*\s*(\d+)/); if (!m || !cur) continue;
+    if (m[1] === 'PortSelect') { cur.port = +m[2]; continue; }
+    const f = fieldOf(m[1]); if (f) add(cur, f[0], +m[2], f[1]);
+  }
+  return out.map(r => Object.assign(r, { switch: String(r.switch).replace(/^switch:/, '') }));
+}
+
+// `ibqueryerrors`: 'Errors for 0x… "leaf-03"' then '   GUID 0x… port 17: [SymbolErrorCounter == 12] [LinkDownedCounter == 1]'
+function ibqueryerrors(text, { t = Math.floor(Date.now() / 1000) } = {}) {
+  const out = []; let sw = null;
+  for (const line of String(text).split(/\r?\n/)) {
+    const h = line.match(/^Errors for\s+(0x[0-9a-f]+)\s+"([^"]+)"/i); if (h) { sw = h[2].trim().split(/\s+/)[0]; continue; }
+    const p = line.match(/port\s+(\d+):\s*(.*)$/i); if (!p || !sw) continue;
+    const r = { t, switch: sw, port: +p[1], source: 'ibqueryerrors' };
+    for (const m of p[2].matchAll(/\[(\w+)\s*==\s*(\d+)\]/g)) { const f = fieldOf(m[1]); if (f) add(r, f[0], +m[2], f[1]); }
+    out.push(r);
+  }
+  return out;
+}
+
+// `ethtool -S IFACE` on a node: the NIC side of a RoCE link. switch = the node, port = the interface.
+function ethtool(text, { node, iface = 'eth0', t = Math.floor(Date.now() / 1000) } = {}) {
+  if (!node) throw new Error('ethtool needs --node');
+  const r = { t, switch: node, port: iface, nic: true, source: 'ethtool' };
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = line.match(/^\s*([\w.-]+):\s*(\d+)\s*$/); if (!m) continue;
+    const k = m[1], v = +m[2];
+    if (/^(rx|tx)_prio\d+_pause$|^(rx|tx)_pause_ctrl_phy$|^(rx|tx)_global_pause$/.test(k)) add(r, 'pfcPause', v);
+    else if (/^rx_discards_phy$|^tx_discards_phy$/.test(k)) add(r, 'xmitDiscards', v);
+    else if (/^rx_out_of_buffer$|out_of_buffer$/.test(k)) add(r, 'outOfBuffer', v);
+    else if (/^np_cnp_sent$/.test(k)) add(r, 'cnpSent', v);
+    else if (/^rp_cnp_handled$|^np_ecn_marked_roce_packets$/.test(k)) add(r, 'ecnMarked', v);
+    else if (/^rx_crc_errors_phy$|^rx_symbol_err_phy$|^rx_corrected_bits_phy$/.test(k) && !/corrected/.test(k)) add(r, 'symbolErrors', v);
+    else if (/^rx_pcs_symbol_err_phy$/.test(k)) add(r, 'symbolErrors', v);
+    else if (/^link_down_events_phy$/.test(k)) add(r, 'linkDowned', v);
+    else if (/^rx_bytes_phy$|^rx_vport_rdma_unicast_bytes$/.test(k)) add(r, 'rxBytes', v);
+    else if (/^tx_bytes_phy$|^tx_vport_rdma_unicast_bytes$/.test(k)) add(r, 'txBytes', v);
+  }
+  return [r];
+}
+
+// The host side of an InfiniBand or RoCE port from sysfs: `grep -H . /sys/class/infiniband/*/ports/*/{counters,hw_counters}/*`,
+// one "PATH:VALUE" per line. counters/ are the standard IB port counters (data in 4-byte words, like perfquery);
+// hw_counters/ hold the RoCE congestion counters (CNPs, ECN marks) that ethtool -S does not show. On AWS, EFA devices
+// (rdmap*, efa_*) sit in the same tree with their own hw_counters: SRD retransmits, retransmit timeouts (a network path
+// change), impaired and unresponsive remote connections (Nitro v4 and later), and RDMA work-request errors
+// (docs.aws.amazon.com/AWSEC2/latest/UserGuide/efa-working-monitor.html).
+const IBSYS = { symbol_error: 'symbolErrors', link_error_recovery: 'linkRecovery', link_downed: 'linkDowned', port_rcv_errors: 'rcvErrors', port_xmit_discards: 'xmitDiscards',
+  port_xmit_wait: 'xmitWait', port_rcv_data: 'rxBytes', port_xmit_data: 'txBytes', np_cnp_sent: 'cnpSent', np_ecn_marked_roce_packets: 'ecnMarked', rp_cnp_handled: 'cnpHandled',
+  out_of_buffer: 'outOfBuffer', local_ack_timeout_err: 'ackTimeouts', out_of_sequence: 'outOfSequence', packet_seq_err: 'packetSeqErrors',
+  // EFA
+  tx_bytes: 'txBytes', rx_bytes: 'rxBytes', rx_drops: 'rxDrops', retrans_pkts: 'retransPkts', retrans_timeout_events: 'retransTimeouts',
+  impaired_remote_conn_events: 'impairedConns', unresponsive_remote_events: 'unresponsiveRemote', rdma_read_wr_err: 'rdmaErrors', rdma_write_wr_err: 'rdmaErrors' };
+const EFA_ONLY = new Set(['retrans_pkts', 'retrans_timeout_events', 'impaired_remote_conn_events', 'unresponsive_remote_events', 'rdma_read_wr_err', 'rdma_write_wr_err', 'rx_drops']);
+function ibSysfs(text, { node, t = Math.floor(Date.now() / 1000) } = {}) {
+  if (!node) throw new Error('ib-sysfs needs --node');
+  const by = new Map();
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = line.match(/\/class\/infiniband\/([\w.-]+)\/ports\/(\d+)\/(?:hw_)?counters\/(\w+):\s*(\d+)\s*$/); if (!m) continue;
+    const f = IBSYS[m[3]]; if (!f) continue;
+    const k = `${m[1]}/${m[2]}`; if (!by.has(k)) by.set(k, { t, switch: node, port: k, nic: true, source: 'ib-sysfs' });
+    const r = by.get(k), v = /^port_(rcv|xmit)_data$/.test(m[3]) ? +m[4] * 4 : +m[4];
+    r[f] = f === 'rdmaErrors' ? (r[f] || 0) + v : v; // read and write errors add up
+    if (EFA_ONLY.has(m[3]) || /^(rdmap|efa_)/.test(m[1])) r.efa = true;
+  }
+  return [...by.values()];
+}
+
+// Prometheus query_range JSON from any switch exporter. Metric names map by pattern (override with `map`), the
+// switch and port from common label names.
+const PROM = [
+  [/xmit_?wait/i, 'xmitWait'], [/symbol_?err/i, 'symbolErrors'], [/link_?(error_)?recovery/i, 'linkRecovery'], [/link_?down/i, 'linkDowned'],
+  [/rcv_?err|rx_?err|ifInErrors/i, 'rcvErrors'], [/xmit_?discard|tx_?discard|ifOutDiscards|ifInDiscards/i, 'xmitDiscards'], [/pfc|pause/i, 'pfcPause'], [/ecn/i, 'ecnMarked'],
+  [/fec.*uncorrect/i, 'fecUncorrected'], [/ifHCInOctets|rx_?bytes|rcv_?data/i, 'rxBytes'], [/ifHCOutOctets|tx_?bytes|xmit_?data/i, 'txBytes'],
+];
+function fabricProm(json, { map = {} } = {}) {
+  const out = new Map();
+  for (const s of ((json.data || json).result || [])) {
+    const m = s.metric || {}, name = m.__name__ || '';
+    const f = map[name] || (PROM.find(([re]) => re.test(name)) || [])[1]; if (!f) continue;
+    const sw = m.switch || m.node_desc || m.device || m.hostname || m.instance || m.sysName, port = m.port || m.port_num || m.ifName || m.interface || m.ifDescr;
+    if (!sw || port == null) continue;
+    for (const [ts, v] of s.values || (s.value ? [s.value] : [])) {
+      const k = `${sw}|${port}|${ts}`; if (!out.has(k)) out.set(k, { t: +ts, switch: String(sw).replace(/:\d+$/, ''), port: /^\d+$/.test(port) ? +port : port, source: 'prometheus' });
+      add(out.get(k), f, +v);
+    }
+  }
+  return [...out.values()];
+}
+
+// How much each counter grew over [from, to] for one port, from its records (counters can reset: a drop restarts).
+const COUNTERS = ['symbolErrors', 'linkRecovery', 'linkDowned', 'rcvErrors', 'xmitDiscards', 'fecUncorrected', 'xmitWait', 'pfcPause', 'ecnMarked', 'cnpSent', 'outOfBuffer', 'rxBytes', 'txBytes',
+  'rxDrops', 'rdmaErrors', 'unresponsiveRemote', 'retransPkts', 'retransTimeouts', 'impairedConns'];
+// EFA: dropped receives, failed RDMA work requests and unresponsive peers are errors; SRD retransmits, retransmit
+// timeouts and impaired connections are the fabric pushing back (congestion or a bad path), as ECN and CNPs are on RoCE
+const ERROR_COUNTERS = ['symbolErrors', 'linkRecovery', 'linkDowned', 'rcvErrors', 'xmitDiscards', 'fecUncorrected', 'rxDrops', 'rdmaErrors', 'unresponsiveRemote'];
+const CONGESTION_COUNTERS = ['xmitWait', 'pfcPause', 'ecnMarked', 'cnpSent', 'outOfBuffer', 'retransPkts', 'retransTimeouts', 'impairedConns'];
+function growth(records, from, to) {
+  const rs = records.filter(r => r.t >= from && r.t <= to).sort((a, b) => a.t - b.t), out = { seconds: rs.length > 1 ? rs[rs.length - 1].t - rs[0].t : 0, samples: rs.length };
+  for (const c of COUNTERS) {
+    let g = 0, prev = null, seen = false;
+    for (const r of rs) { const v = r[c]; if (!Number.isFinite(v)) continue; seen = true; if (prev != null) g += v >= prev ? v - prev : v; prev = v; }
+    if (seen) out[c] = g;
+  }
+  return out;
+}
+
+return { perfquery, ibqueryerrors, ethtool, ibSysfs, fabricProm, COUNTERS, ERROR_COUNTERS, CONGESTION_COUNTERS, growth };
+})();
+// hybrid-tracing/src/path-kv.mjs
+const __m1 = (() => {
+// Evidence-only comparison of matched KV placement experiments. One row per logical
+// request per arm; charge all work (including retries) to its logical request row.
+const ARMS = Object.freeze(['colocate', 'move', 'recompute']);
+const TRANSFER_OUTCOMES = ['hit', 'miss', 'timeout', 'error'];
+const measured = value => Number.isFinite(value) && value >= 0;
+const identifier = value => typeof value === 'string' && value.trim() !== '';
+const fraction = value => Number.isFinite(value) && value > 0 && value <= 1;
+
+function p99(values) {
+  if (!values.length) return null;
+  const sorted = values.toSorted((a, b) => a - b);
+  return sorted[Math.ceil(sorted.length * 0.99) - 1];
+}
+
+function summarize(rows, sloMs) {
+  const latencies = [], transfers = [];
+  const transferOutcomes = { hit: 0, miss: 0, timeout: 0, error: 0, unknown: 0 };
+  let requestsMeetingSlo = 0, knownCosts = 0, costUsd = 0, transferBytes = 0;
+  let knownBytes = 0, knownRecompute = 0, recomputed = 0, validOutcomes = 0, missingSuccessfulTtft = 0;
+  for (const r of rows) {
+    if (r.outcome === 'success') {
+      validOutcomes++;
+      if (measured(r.ttftMs)) {
+        latencies.push(r.ttftMs);
+        if (r.ttftMs <= sloMs) requestsMeetingSlo++;
+      } else missingSuccessfulTtft++;
+    } else if (r.outcome === 'failed') {
+      validOutcomes++;
+    }
+    if (measured(r.costUsd)) { knownCosts++; costUsd += r.costUsd; }
+    if (measured(r.transferMs)) transfers.push(r.transferMs);
+    if (measured(r.transferBytes)) { knownBytes++; transferBytes += r.transferBytes; }
+    transferOutcomes[TRANSFER_OUTCOMES.includes(r.transferOutcome) ? r.transferOutcome : 'unknown']++;
+    if (typeof r.recomputed === 'boolean') {
+      knownRecompute++;
+      if (r.recomputed) recomputed++;
+    }
+  }
+  const outcomeCoverage = rows.length > 0 && validOutcomes === rows.length && missingSuccessfulTtft === 0;
+  const costCoverage = rows.length > 0 && knownCosts === rows.length && Number.isFinite(costUsd);
+  return {
+    requests: rows.length, validOutcomes, missingSuccessfulTtft, requestsMeetingSlo,
+    sloAttainment: outcomeCoverage ? requestsMeetingSlo / rows.length : null,
+    successfulTtftSamples: latencies.length,
+    p99SuccessfulTtftMs: p99(latencies),
+    costSamples: knownCosts,
+    totalCostUsd: costCoverage ? costUsd : null,
+    costPerSloRequestUsd: costCoverage && outcomeCoverage && requestsMeetingSlo ? costUsd / requestsMeetingSlo : null,
+    transfer: {
+      timeSamples: transfers.length, p99Ms: p99(transfers), byteSamples: knownBytes,
+      observedBytes: knownBytes && Number.isFinite(transferBytes) ? transferBytes : null,
+      outcomes: transferOutcomes, recomputeSamples: knownRecompute, recomputed,
+    },
+  };
+}
+
+/**
+ * Samples: { cohort, pairId, strategy, outcome, ttftMs?, costUsd?, transferMs?,
+ * transferBytes?, transferOutcome?, recomputed? }. Use opaque cohort/pair IDs, no
+ * request payloads. Cohort must hold revision, prompt shape, load, cache setup,
+ * and timing definition fixed. Include failed requests and their full incurred cost.
+ * Pairing is checked structurally; the caller must establish experimental controls.
+ */
+function analyzeKv(samples, { sloMs, minPairs = 100, minSloRate = 0.99 } = {}) {
+  if (!Array.isArray(samples)) throw new TypeError('KV samples must be an array');
+  if (!Number.isFinite(sloMs) || sloMs <= 0) throw new RangeError('sloMs must be positive');
+  if (!Number.isSafeInteger(minPairs) || minPairs < 1) throw new RangeError('minPairs must be a positive integer');
+  if (!fraction(minSloRate)) throw new RangeError('minSloRate must be in (0, 1]');
+  const cohorts = new Map();
+  for (const [index, row] of samples.entries()) {
+    if (!row || !identifier(row.cohort) || !identifier(row.pairId) || !ARMS.includes(row.strategy)) {
+      throw new TypeError(`KV sample ${index}: expected cohort, pairId and valid strategy`);
+    }
+    if (!cohorts.has(row.cohort)) cohorts.set(row.cohort, new Map());
+    const pairs = cohorts.get(row.cohort);
+    if (!pairs.has(row.pairId)) pairs.set(row.pairId, new Map());
+    const arms = pairs.get(row.pairId);
+    // Keep duplicates visible as an ambiguity; do not silently replace an observation.
+    arms.set(row.strategy, arms.has(row.strategy) ? null : row);
+  }
+
+  const reports = [];
+  for (const [cohort, pairs] of cohorts) {
+    const byArm = Object.fromEntries(ARMS.map(arm => [arm, []]));
+    let matchedPairs = 0, incompletePairs = 0, duplicatePairs = 0;
+    for (const arms of pairs.values()) {
+      if ([...arms.values()].includes(null)) duplicatePairs++;
+      else if (arms.size !== ARMS.length) incompletePairs++;
+      else {
+        matchedPairs++;
+        for (const arm of ARMS) byArm[arm].push(arms.get(arm));
+      }
+    }
+    const strategies = Object.fromEntries(ARMS.map(arm => [arm, summarize(byArm[arm], sloMs)]));
+    const notes = [];
+    if (incompletePairs || duplicatePairs) notes.push('incomplete_or_duplicate_pairs');
+    if (matchedPairs < minPairs) notes.push('insufficient_matched_pairs');
+    if (matchedPairs && Object.values(strategies).some(s => s.sloAttainment === null)) notes.push('missing_outcome_or_successful_ttft');
+    if (matchedPairs && Object.values(strategies).some(s => s.totalCostUsd === null)) notes.push('missing_or_invalid_cost');
+    let recommendation = null;
+    if (!notes.length) {
+      const eligible = ARMS.filter(arm => {
+        const s = strategies[arm];
+        return s.sloAttainment >= minSloRate && s.p99SuccessfulTtftMs !== null
+          && s.p99SuccessfulTtftMs <= sloMs && s.costPerSloRequestUsd !== null;
+      });
+      eligible.sort((a, b) =>
+        strategies[a].costPerSloRequestUsd - strategies[b].costPerSloRequestUsd
+        || strategies[a].p99SuccessfulTtftMs - strategies[b].p99SuccessfulTtftMs);
+      recommendation = eligible[0] ?? null;
+      if (!recommendation) notes.push('no_strategy_meets_slo');
+    }
+    reports.push({ cohort, matchedPairs, incompletePairs, duplicatePairs, strategies, recommendation, notes });
+  }
+  return {
+    schemaVersion: 1, sloMs, minPairs, minSloRate, cohorts: reports,
+    limitations: [
+      'Observed matched experiment only; not a forecast, significance test, or routing action.',
+      'p99 is nearest-rank over successful requests with TTFT; failures still count against SLO attainment and cost.',
+      'Cost requires non-overlapping metered or allocated USD per logical request, including failed work.',
+      'Optional transfer evidence has separate coverage and is not required to compare measured outcomes.',
+    ],
+  };
+}
+
+return { analyzeKv };
+})();
+// hybrid-tracing/src/path-kv-curves.mjs
+const __m2 = (() => {
+// Produce observed brackets, not an interpolated latency model or a router policy.
+const { analyzeKv } = __m1;
+const key = (route, bytes, split) => JSON.stringify([route,bytes,split]);
+const id = x => typeof x === 'string' && x.trim().length > 0;
+const arms = ['move','recompute'];
+
+function readPoint(report, options) {
+  if (!report) return { winner: null, gaps: ['missing_split'], strategies: null, pairs: 0 };
+  const {strategies,notes,matchedPairs} = report;
+  const gaps = notes.filter(n=>n !== 'no_strategy_meets_slo');
+  const compatible = arms.filter(arm => {
+    const s=strategies[arm];
+    return s.sloAttainment >= options.minSloRate && s.p99SuccessfulTtftMs !== null &&
+      s.p99SuccessfulTtftMs <= options.sloMs && s.costPerSloRequestUsd !== null;
+  });
+  compatible.sort((a,b)=>strategies[a].costPerSloRequestUsd - strategies[b].costPerSloRequestUsd
+    || strategies[a].p99SuccessfulTtftMs - strategies[b].p99SuccessfulTtftMs);
+  const tied = compatible.length === 2 &&
+    strategies.move.costPerSloRequestUsd === strategies.recompute.costPerSloRequestUsd &&
+    strategies.move.p99SuccessfulTtftMs === strategies.recompute.p99SuccessfulTtftMs;
+  if (tied) gaps.push('equal_cost_and_latency');
+  if (compatible.length === 0) gaps.push('neither_strategy_meets_slo');
+  return {winner:gaps.length ? null : compatible[0],pairs:matchedPairs,gaps,strategies};
+}
+
+function analyzeKvCurves(samples, options={}) {
+  const config={minSloRate:0.99,...options};
+  if (!Array.isArray(samples)) throw new TypeError('KV curve samples must be an array');
+  const routeBins=new Map(), pairCohort=new Map();
+  const rows=samples.map(r=>{
+    if (!id(r?.route) || !Number.isSafeInteger(r.bytes) || r.bytes < 0 ||
+      !['discovery','heldout'].includes(r.split) || !id(r.pairId) || !id(r.cohort)) {
+      throw new Error('KV curve rows require route, nonnegative bytes, discovery|heldout, pairId, and cohort');
+    }
+    const group=key(r.route,r.bytes,r.split);
+    // Keep discovery and held-out samples truly disjoint; require globally unique logical pair IDs.
+    const fingerprint=JSON.stringify([group,r.cohort]);
+    if (pairCohort.has(r.pairId) && pairCohort.get(r.pairId)!==fingerprint) {
+      throw new Error('KV curve pairId reused across cohorts, routes, bins or splits');
+    }
+    pairCohort.set(r.pairId,fingerprint);
+    if (!routeBins.has(r.route)) routeBins.set(r.route,new Map());
+    const bins=routeBins.get(r.route);
+    if (!bins.has(r.bytes)) bins.set(r.bytes,new Map());
+    const split=bins.get(r.bytes);
+    if (split.has(r.split) && split.get(r.split)!==r.cohort) {
+      throw new Error('KV curve bin has multiple input cohorts for the same split; keep workload conditions fixed');
+    }
+    split.set(r.split,r.cohort);
+    return {...r,cohort:group};
+  });
+  const observed=analyzeKv(rows, config);
+  const byGroup=new Map(observed.cohorts.map(c=>[c.cohort,c]));
+  const curves=[...routeBins].map(([route,bins])=>{
+    const points=[...bins.keys()].sort((a,b)=>a-b).map(bytes=>{
+      const discovery=readPoint(byGroup.get(key(route,bytes,'discovery')),config);
+      const heldout=readPoint(byGroup.get(key(route,bytes,'heldout')),config);
+      const agrees=discovery.winner!==null && discovery.winner===heldout.winner;
+      return {bytes, discovery, heldout, confirmedWinner: agrees ? discovery.winner : null,
+        note:agrees ? null : discovery.winner && heldout.winner ? 'heldout_disagrees' : 'incomplete_or_no_eligible_winner'};
+    });
+    const switches=[];
+    for (let i=1;i<points.length;i++) {
+      const lower=points[i-1], upper=points[i];
+      if (lower.confirmedWinner && upper.confirmedWinner && lower.confirmedWinner!==upper.confirmedWinner) {
+        switches.push({lowerBytes:lower.bytes,upperBytes:upper.bytes,lowerWinner:lower.confirmedWinner,upperWinner:upper.confirmedWinner});
+      }
+    }
+    const bracket=points.every(p=>p.confirmedWinner) && switches.length===1 &&
+      switches[0].lowerWinner==='move' && switches[0].upperWinner==='recompute' ? switches[0] : null;
+    return {route,points,bracket,verdict: bracket ? 'confirmed_observed_bracket' :
+      points.some(p=>!p.confirmedWinner) ? 'withheld_incomplete_or_disagreement' :
+      switches.length ? 'withheld_nonmonotone_or_reversed' : 'no_observed_crossover'};
+  });
+  return {schemaVersion:1,sloMs:observed.sloMs,minPairs:observed.minPairs,minSloRate:observed.minSloRate,curves,
+    limits:['Each route must represent matching model, load, cache state, timing definition and pricing across bins and splits.',
+      'A bracket reports adjacent observed payload sizes; no interpolation, causal claim, or extrapolation.',
+      'Use disjoint logical pairs in discovery and heldout; placement verdicts are not routing instructions.']};
+}
+
+return { analyzeKvCurves };
+})();
+// hybrid-tracing/src/path-diagnose.mjs
+const __m3 = (() => {
+const nonnegative = x => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+const ms = x => nonnegative(x) ? x : null;
+const numeric = x => typeof x === 'number' || (typeof x === 'string' && x.trim()) ? ms(Number(x)) : null;
+const str = x => typeof x === 'string' && x.length ? x : null;
+
+function attributes(items) {
+  return Object.fromEntries((items ?? []).map(({ key, value }) =>
+    [key, value?.stringValue ?? value?.doubleValue ?? value?.intValue]));
+}
+function interval(start, end) {
+  if (typeof start !== 'string' || typeof end !== 'string' || !/^\d+$/.test(start) || !/^\d+$/.test(end)) return null;
+  return ms(Number(BigInt(end) - BigInt(start)) / 1e6);
+}
+function eventTime(span, name) {
+  return span.events?.find(e => e.name === name)?.timeUnixNano;
+}
+
+// Walk span ancestry rather than merging all attributes in a trace. Timing differences below use
+// timestamps from the same span/host. Delivery needs an explicit measurement, not a residual.
+function requestsFromPathOtlp(batches) {
+  if (!Array.isArray(batches)) throw new Error('otlp must be an array of OTLP/JSON envelopes');
+  const traces = new Map();
+  for (const batch of batches) for (const resource of batch?.resourceSpans ?? []) for (const scope of resource.scopeSpans ?? []) {
+    const tags = attributes(resource.resource?.attributes);
+    for (const span of scope.spans ?? []) {
+      if (!str(span.traceId) || !str(span.spanId)) continue;
+      if (!traces.has(span.traceId)) traces.set(span.traceId, new Map());
+      traces.get(span.traceId).set(span.spanId, { span, tags, attrs: attributes(span.attributes) });
+    }
+  }
+
+  const requests = [];
+  const role = entry => entry.attrs['aiinfra.path.role'];
+  for (const [traceId, index] of traces) {
+    const entries = [...index.values()];
+    const roots = entries.filter(e => role(e) === 'request');
+    if (roots.length !== 1) continue;
+    const root = roots[0].span;
+    const descends = (entry, ancestor, stopAtAttempt = false) => {
+      const seen = new Set();
+      for (let id = entry.span.parentSpanId; id && !seen.has(id);) {
+        if (id === ancestor) return true;
+        seen.add(id);
+        const parent = index.get(id);
+        if (!parent || (stopAtAttempt && role(parent) === 'attempt')) return false;
+        id = parent.span.parentSpanId;
+      }
+      return false;
+    };
+    const attempts = entries.filter(e => role(e) === 'attempt' && descends(e, root.spanId, true)).map(e => {
+      const span = e.span;
+      const engines = entries.filter(x => role(x) === 'engine' && descends(x, span.spanId, true));
+      const engine = engines.length === 1 ? engines[0] : null;
+      return {
+        id: span.spanId,
+        order: numeric(e.attrs['aiinfra.path.attempt_order']),
+        site: e.attrs['aiinfra.path.site'] ?? engine?.tags['site'] ?? null,
+        replica: engine?.tags['k8s.pod.name'] ?? engine?.attrs['k8s.pod.name'] ?? null,
+        outcome: e.attrs['aiinfra.path.outcome'],
+        elapsedMs: interval(span.startTimeUnixNano, span.endTimeUnixNano),
+        engineFirstContentMs: engine ? interval(engine.span.startTimeUnixNano, eventTime(engine.span, 'aiinfra.first_content')) : null,
+        queueMs: numeric(engine?.attrs['aiinfra.path.queue_ms']),
+        deliveryMs: numeric(e.attrs['aiinfra.path.delivery_ms']),
+        transport: {
+          pathId: e.attrs['aiinfra.path.transport.path_id'],
+          rttMs: numeric(e.attrs['aiinfra.path.transport.rtt_ms']),
+          retransmits: numeric(e.attrs['aiinfra.path.transport.retransmits']),
+          source: e.attrs['aiinfra.path.transport.source'],
+        },
+      };
+    });
+    const ordered = attempts.every(a => Number.isSafeInteger(a.order) && a.order >= 0)
+      && new Set(attempts.map(a => a.order)).size === attempts.length;
+    if (ordered) attempts.sort((a, b) => a.order - b.order);
+    requests.push({
+      id: traceId, ordered: ordered || attempts.length <= 1,
+      clientFirstContentMs: interval(root.startTimeUnixNano, eventTime(root, 'aiinfra.first_content')),
+      attempts,
+    });
+  }
+  return requests;
+}
+
+// No request or response bodies. Unknown is deliberate when critical evidence is absent.
+function diagnosePaths(requests, { thresholdMs = 100, sloMs = null } = {}) {
+  if (!Array.isArray(requests)) throw new Error('requests must be an array');
+  if (!nonnegative(thresholdMs) || thresholdMs === 0 || (sloMs !== null && (!nonnegative(sloMs) || sloMs === 0))) {
+    throw new Error('thresholdMs and sloMs must be positive numbers');
+  }
+  const ids = new Set();
+  return requests.map(r => {
+    if (!str(r?.id) || ids.has(r.id)) throw new Error('request IDs must be nonempty and unique');
+    ids.add(r.id);
+    const attempts = (Array.isArray(r.attempts) ? r.attempts : []).map(a => ({
+      id: str(a?.id), site: str(a?.site), replica: str(a?.replica),
+      outcome: ['failed', 'succeeded', 'canceled'].includes(a?.outcome) ? a.outcome : 'unknown',
+      elapsedMs: ms(a?.elapsedMs), engineFirstContentMs: ms(a?.engineFirstContentMs), deliveryMs: ms(a?.deliveryMs),
+      queueMs: ms(a?.queueMs),
+      transport: a?.transport ? {
+        pathId: str(a.transport.pathId), source: str(a.transport.source),
+        rttMs: ms(a.transport.rttMs), retransmits: ms(a.transport.retransmits),
+      } : null,
+    }));
+    const clientFirstContentMs = ms(r.clientFirstContentMs);
+    const successes = attempts.filter(a => a.outcome === 'succeeded');
+    const valid = attempts.length > 0 && attempts.every(a => a.id && a.site)
+      && new Set(attempts.map(a => a.id)).size === attempts.length && r.ordered !== false;
+    const winner = valid && successes.length === 1 && attempts.at(-1) === successes[0] ? successes[0] : null;
+    const failed = winner && attempts.slice(0, -1).every(a => a.outcome === 'failed' && a.elapsedMs !== null)
+      ? attempts.slice(0, -1).reduce((sum, a) => sum + a.elapsedMs, 0) : null;
+    const candidates = [];
+    const gaps = [];
+    if (clientFirstContentMs === null) gaps.push('missing client first-content observation');
+    if (!winner) gaps.push('missing, ambiguous or unordered serving attempt evidence');
+    if (winner && winner.engineFirstContentMs === null) gaps.push('missing engine first-content observation');
+    if (winner && winner.deliveryMs === null) gaps.push('missing independently measured delivery timing');
+    if (winner && failed === null) gaps.push('missing ordered failed-attempt timing');
+    const known = winner && failed !== null && winner.engineFirstContentMs !== null && winner.deliveryMs !== null;
+    if (known && clientFirstContentMs !== null) {
+      const measuredMs = failed + winner.engineFirstContentMs + winner.deliveryMs;
+      if (measuredMs > clientFirstContentMs + 5) gaps.push('timings overlap or disagree with the client clock');
+      else {
+        if (winner.engineFirstContentMs >= thresholdMs) candidates.push({ layer: 'engine', ms: winner.engineFirstContentMs });
+        if (winner.deliveryMs >= thresholdMs) candidates.push({ layer: 'delivery', ms: winner.deliveryMs });
+        if (failed >= thresholdMs) candidates.push({ layer: 'fallback', ms: failed });
+        if (clientFirstContentMs - measuredMs >= thresholdMs) gaps.push('unexplained time before client first content');
+      }
+    }
+    candidates.sort((a, b) => b.ms - a.ms);
+    return {
+      id: r.id, clientFirstContentMs,
+      slo: sloMs === null || clientFirstContentMs === null ? 'unknown' : clientFirstContentMs <= sloMs ? 'met' : 'missed',
+      diagnosis: gaps.length ? 'unknown' : candidates.length > 1 ? 'multiple' : candidates[0]?.layer ?? 'no-large-component',
+      candidates, gaps, attempts, failedAttemptMs: failed,
+    };
+  });
+}
+
+return { requestsFromPathOtlp, diagnosePaths };
+})();
+// hybrid-tracing/src/path-litellm.mjs
+const __m4 = (() => {
+const { isDeepStrictEqual } = __shim0;
+
+// Metadata-only adapter for the documented LiteLLM OTel v2 gateway span tree.
+const ROUTES = /^POST \/(?:v1\/)?(?:chat\/completions|completions|responses)(?:\/)?$/;
+const OP = new Set(['chat', 'text_completion', 'generate_content', 'responses']);
+const text = x => typeof x === 'string' && x.length > 0;
+const attrs = a => Object.fromEntries((a ?? []).map(({key, value}) =>
+  [key, value?.stringValue ?? value?.intValue ?? value?.doubleValue]));
+const nano = x => typeof x === 'string' && /^\d{1,21}$/.test(x) ? BigInt(x) : null;
+const duration = (a,b) => a !== null && b !== null && b >= a ? Number(b-a)/1e6 : null;
+const role = e => e.a['aiinfra.path.role'];
+const marker = (e, name) => nano(e.s.events?.find(event => event.name === name)?.timeUnixNano);
+const timing = x => (typeof x === 'number' || (text(x) && x.trim())) && Number.isFinite(Number(x)) && Number(x) >= 0
+  ? Number(x) : null;
+const failed = e => [2, '2', 'STATUS_CODE_ERROR'].includes(e.s.status?.code) || text(e.a['error.type']);
+const ok = e => [1, '1', 'STATUS_CODE_OK'].includes(e.s.status?.code);
+const finished = e => e.s.attributes?.some(a => a.key === 'gen_ai.response.finish_reasons' &&
+  a.value?.arrayValue?.values?.some(v => ['stop','length','tool_calls','content_filter','function_call'].includes(v.stringValue)));
+
+function importLiteLLM(batches, { service = 'litellm', sites = {} } = {}) {
+  if (!Array.isArray(batches) || !text(service) || !sites || typeof sites !== 'object' || Array.isArray(sites) ||
+      !Object.values(sites).every(text)) throw new Error('expected OTLP envelopes, gateway service name and destination-to-site map');
+  const traces = new Map(), conflictingTraces = new Set();
+  for (const b of batches) for (const resource of b?.resourceSpans ?? []) for (const scope of resource.scopeSpans ?? []) {
+    const tags = attrs(resource.resource?.attributes);
+    for (const s of scope.spans ?? []) {
+      if (!text(s.traceId) || !text(s.spanId)) continue;
+      if (!traces.has(s.traceId)) traces.set(s.traceId, new Map());
+      const index = traces.get(s.traceId), prior = index.get(s.spanId);
+      if (prior) {
+        // Retransmission is harmless; contradictory evidence makes the entire trace unsafe to attribute.
+        if (!isDeepStrictEqual(prior.s, s) || !isDeepStrictEqual(prior.tags, tags)) conflictingTraces.add(s.traceId);
+        continue;
+      }
+      index.set(s.spanId, { s, tags, a: attrs(s.attributes), start: nano(s.startTimeUnixNano), end: nano(s.endTimeUnixNano) });
+    }
+  }
+  const requests = [];
+  let ambiguousTraces = 0, ignoredTraces = 0;
+  for (const [id,index] of traces) {
+    if (conflictingTraces.has(id)) { ambiguousTraces++; continue; }
+    const entries = [...index.values()];
+    const roots = entries.filter(e => e.tags['service.name'] === service &&
+      [2, '2', 'SPAN_KIND_SERVER'].includes(e.s.kind) && ROUTES.test(e.s.name));
+    if (!roots.length) { ignoredTraces++; continue; }
+    if (roots.length > 1) { ambiguousTraces++; continue; }
+    const root = roots[0];
+    const below = (e, ancestor, stop = new Set()) => {
+      const seen = new Set();
+      for (let p=e.s.parentSpanId; p && !seen.has(p); p=index.get(p)?.s.parentSpanId) {
+        if (p === ancestor.s.spanId) return true;
+        if (stop.has(p)) return false;
+        seen.add(p);
+      }
+      return false;
+    };
+    const isCall = e => e.tags['service.name'] === service &&
+      (OP.has(e.a['gen_ai.operation.name']) || /^(chat|text_completion|generate_content|responses) /.test(e.s.name));
+    // Do not duplicate nested provider SDK spans as separate attempts.
+    const calls = entries.filter(e => isCall(e) && below(e,root))
+      .filter((e,_,all) => !all.some(other => other !== e && below(e,other)))
+      .sort((a,b) => a.start === b.start ? 0 : a.start === null ? 1 : b.start === null || a.start < b.start ? -1 : 1);
+    const callIds = new Set(calls.map(e => e.s.spanId));
+    const sequential = calls.every((e,i) => duration(e.start,e.end) !== null &&
+      (i === 0 || calls[i-1].end <= e.start && calls[i-1].start < e.start));
+    // Client timing exists only if its own span actually observed first content.
+    const clients = entries.filter(e => role(e) === 'request' && below(root,e));
+    const client = clients.length === 1 ? clients[0] : null;
+    const attempts = calls.map(e => {
+      const host = e.a['server.address'];
+      const endpoint = text(host) && e.a['server.port'] != null ? host + ':' + e.a['server.port'] : null;
+      const site = e.a['aiinfra.path.site'] ??
+        (endpoint && Object.hasOwn(sites,endpoint) ? sites[endpoint] : null) ??
+        (text(host) && Object.hasOwn(sites,host) ? sites[host] : null);
+      const engines = entries.filter(x => role(x) === 'engine' && below(x,e,callIds));
+      const engine = engines.length === 1 ? engines[0] : null;
+      return {
+        id: e.s.spanId, site, outcome: failed(e) ? 'failed' : ok(e) || finished(e) ? 'succeeded' : 'unknown',
+        elapsedMs: duration(e.start,e.end), engineFirstContentMs: engine ? duration(engine.start,marker(engine,'aiinfra.first_content')) : null,
+        queueMs: timing(engine?.a['aiinfra.path.queue_ms']), deliveryMs: timing(e.a['aiinfra.path.delivery_ms']),
+      };
+    });
+    requests.push({id, ordered: sequential, clientFirstContentMs: client ? duration(client.start,marker(client,'aiinfra.first_content')) : null, attempts});
+  }
+  const attempts = requests.flatMap(r => r.attempts);
+  const checks = {
+    gatewayRequests: requests.length, attempts: attempts.length, unmappedAttempts: attempts.filter(a=>!a.site).length,
+    knownAttemptOutcomes: attempts.filter(a=>a.outcome !== 'unknown').length,
+    orderedFallbacks: requests.filter(r=>r.ordered && r.attempts.length > 1 && r.attempts.at(-1).outcome === 'succeeded' &&
+      r.attempts.slice(0,-1).every(a=>a.outcome === 'failed')).length,
+    clientFirstContent: requests.filter(r=>r.clientFirstContentMs !== null).length,
+    engineFirstContent: attempts.filter(a=>a.engineFirstContentMs !== null).length,
+    deliveryTiming: attempts.filter(a=>a.deliveryMs !== null).length,
+    ignoredTraces, ambiguousTraces,
+  };
+  const next = [];
+  if (!checks.gatewayRequests) next.push('Check gateway service.name, OTel v2 setting and OTLP/JSON export.');
+  if (checks.gatewayRequests && !checks.attempts) next.push('Check that the export includes provider-call descendants.');
+  if (checks.unmappedAttempts) next.push('Add missing gateway destinations to the local --sites map.');
+  if (checks.attempts > checks.knownAttemptOutcomes) next.push('Export explicit attempt status or finish reasons; do not infer success from missing errors.');
+  if (checks.ambiguousTraces) next.push('Export a single gateway request per trace and remove conflicting records for repeated span IDs.');
+  if (!checks.clientFirstContent) next.push('Capture client first-content timing; gateway request duration is not client TTFT.');
+  if (!checks.engineFirstContent) next.push('Capture engine first-content timing; provider-call duration is not engine TTFT.');
+  if (!checks.deliveryTiming) next.push('Capture delivery timing independently; a trace cannot prove WAN delay by subtraction.');
+  return {requests, checks, next};
+}
+
+return { importLiteLLM };
+})();
+// hybrid-tracing/src/path-fabric.mjs
+const __m5 = (() => {
+// Read-only incident correlation. Accepts FleetOps port and NCCL Inspector records directly.
+const { CONGESTION_COUNTERS, ERROR_COUNTERS } = __m0;
+
+const PATH_COUNTERS = [...new Set([...ERROR_COUNTERS, ...CONGESTION_COUNTERS,
+  'cnpHandled', 'ackTimeouts', 'outOfSequence', 'packetSeqErrors'])];
+const DEVICE_KINDS = new Set(['xid', 'uncorrectable-ecc', 'diagnostic-failed', 'pcie-error', 'nvlink-error']);
+const INCIDENT_KINDS = new Set(['timeout', 'failed', 'slow']);
+const minPeers = 2;
+const str = v => typeof v === 'string' && v.trim() !== '';
+const rankOk = n => Number.isSafeInteger(n) && n >= 0;
+const portOk = p => str(p) || (Number.isSafeInteger(p) && p >= 0);
+const goodTime = t => Number.isFinite(t) && t >= 0;
+const matching = (a, b) => a == null || b == null || a === b;
+const key = (...p) => JSON.stringify(p);
+const push = (index, k, value) => {
+  if (!index.has(k)) index.set(k, []);
+  index.get(k).push(value);
+};
+const pick = (row, fields) => Object.fromEntries(fields.filter(f => row[f] != null).map(f => [f, row[f]]));
+
+function rows(input, name) {
+  const value = input[name] ?? [];
+  if (!Array.isArray(value)) throw new TypeError(`fabric.${name} must be an array`);
+  return value;
+}
+
+// Without an incident-time bracket, a counter was not observed changing *around* the incident.
+// Keep physical counter streams separate; don't treat overlaps, resets, or missing values as zero.
+function endpointEvidence(candidates, site, t, windowS, maxGapS) {
+  const eligible = candidates.filter(r => goodTime(r.t) && Math.abs(r.t - t) <= windowS);
+  const scoped = eligible.filter(r => site != null && r.site === site);
+  const scopes = new Set(eligible.map(r => r.site ?? null));
+  const relevant = scoped.length ? scoped : scopes.size > 1 ? [] :
+    eligible.filter(r => matching(site, r.site));
+  const sources = new Map();
+  for (const r of relevant) push(sources, r.source ?? 'unspecified', r);
+  const deltas = [], measured = new Set(), resets = [];
+  for (const [source, records] of sources) {
+    for (const field of PATH_COUNTERS) {
+      const series = new Map();
+      let conflict = false;
+      for (const r of records) {
+        const v = r[field];
+        if (!Number.isFinite(v) || v < 0) continue;
+        if (series.has(r.t) && series.get(r.t) !== v) conflict = true;
+        series.set(r.t, v);
+      }
+      if (conflict) continue;
+      const ts = [...series.keys()].sort((a, b) => a - b);
+      const from = ts.findLast(x => x < t), to = ts.find(x => x >= t);
+      if (from == null || to == null || to - from > maxGapS) continue;
+      const delta = series.get(to) - series.get(from);
+      if (delta < 0) {
+        resets.push({ source, field, from, to });
+        continue;
+      }
+      measured.add(field);
+      if (delta > 0) deltas.push({ source, field, delta, from, to });
+    }
+  }
+  return { coverage: measured.size ? 'observed' : 'unknown',
+    fields: [...measured], deltas, resets };
+}
+
+function inferredIncidents(collectives, windowS, slowRatio, minSlowMs) {
+  const groups = new Map();
+  for (const c of collectives) {
+    if (!c || !goodTime(c.t) || !str(c.job) || !rankOk(c.rank) || c.comm == null || c.peer != null ||
+      c.sn == null || !str(c.op) || /^(send|recv|sendrecv|p2p)$/i.test(c.op) || !Number.isFinite(c.bytes) || c.bytes < 0 ||
+      !Number.isFinite(c.execS) || c.execS <= 0) continue;
+    push(groups, key(c.job, c.comm, c.op, c.sn, c.bytes), c);
+  }
+  const out = [];
+  for (const group of groups.values()) {
+    if (group.length < minPeers + 1 || new Set(group.map(c => c.rank)).size !== group.length) continue;
+    // Duplicate ranks or skewed completion clocks make this communicator/sequence ambiguous.
+    const sortedByTime = [...group].sort((a, b) => a.t - b.t);
+    if (sortedByTime.at(-1).t - sortedByTime[0].t > windowS) continue;
+    const byDuration = [...group].sort((a, b) => a.execS - b.execS);
+    const peers = group.length - 1, mid = Math.floor(peers / 2);
+    for (const [index, target] of byDuration.entries()) {
+      const other = i => byDuration[i < index ? i : i + 1].execS;
+      const median = peers % 2 ? other(mid) : (other(mid - 1) + other(mid)) / 2;
+      if (target.execS / median < slowRatio || (target.execS - median) * 1000 < minSlowMs) continue;
+      out.push({ ...pick(target, ['t', 'job', 'comm', 'rank', 'node', 'site']),
+        kind: 'slow', collective: { op: target.op, sn: target.sn, bytes: target.bytes,
+          execS: target.execS, peerMedianS: median, peers } });
+    }
+  }
+  return out;
+}
+
+function locate(mappings, incident) {
+  const eligible = mappings.filter(m => matching(m.comm, incident.comm) &&
+    matching(m.site, incident.site) && matching(m.node, incident.node));
+  if (!eligible.length) return { mapping: null, coverage: 'missing' };
+  // Prefer maps for the exact communicator/site, but never guess between multiple candidate rails.
+  const specificity = m => Number(m.comm != null && m.comm === incident.comm) +
+    Number(m.site != null && m.site === incident.site);
+  const best = Math.max(...eligible.map(specificity));
+  const unique = new Map();
+  for (const m of eligible.filter(m => specificity(m) === best)) {
+    const path = pick(m, ['node', 'site', 'gpuUuid', 'nic', 'rail', 'switch', 'port']);
+    unique.set(key(...['node', 'site', 'gpuUuid', 'nic', 'rail', 'switch', 'port'].map(f => path[f])), path);
+  }
+  return unique.size === 1 ? { mapping: unique.values().next().value, coverage: 'observed' } :
+    { mapping: null, coverage: 'ambiguous' };
+}
+
+function recurrence(incidents, windowS) {
+  const pathGroups = new Map(), deviceGroups = new Map();
+  for (const i of incidents) {
+    const m = i.mapping;
+    if (!m) continue;
+    const paths = [];
+    // An explicitly named site scopes rail names. Don't conflate arbitrary rails from unrelated sites.
+    if (m.rail && i.site) paths.push({ site: i.site, rail: m.rail });
+    if (i.site && m.switch && m.port != null) paths.push({ site: i.site, switch: m.switch, port: String(m.port) });
+    if (i.pathSignals && m.gpuUuid) for (const path of paths) {
+      // Only switch evidence can support switch-port recurrence; NIC counters alone
+      // support the explicitly mapped rail, not a specific switch port.
+      if (path.switch && !i.switchPort.deltas.length) continue;
+      push(pathGroups, JSON.stringify(path), i);
+    }
+    if (i.deviceSignals.length && m.gpuUuid && paths.length) {
+      // Compare one canonical identity type per row, not the rail and port of the same path.
+      push(deviceGroups, m.gpuUuid, { incident: i, path: paths[0] });
+    }
+  }
+  return {
+    paths: [...pathGroups].flatMap(([id, group]) => {
+      const gpuUuids = [...new Set(group.map(i => i.mapping.gpuUuid))].sort();
+      return gpuUuids.length >= 2 ? [{ ...JSON.parse(id), gpuUuids, incidents: group.length }] : [];
+    }),
+    devices: [...deviceGroups].flatMap(([gpuUuid, group]) => {
+      // Require distinct incident windows as well as distinct paths; a single device event
+      // cannot be reused as two independent observations. Don't compare a switch port to a rail.
+      const supported = group.filter(a => group.some(b => Math.abs(a.incident.t - b.incident.t) > 2 * windowS &&
+        Boolean(a.path.rail) === Boolean(b.path.rail) && JSON.stringify(a.path) !== JSON.stringify(b.path)));
+      const paths = [...new Map(supported.map(x => [JSON.stringify(x.path), x.path])).values()];
+      return paths.length >= 2 ? [{ gpuUuid, paths, incidents: supported.length }] : [];
+    }),
+  };
+}
+
+function analyzeFabric(input = {}, { windowS = 60, maxCounterGapS = 60,
+  slowRatio = 2, minSlowMs = 1 } = {}) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('fabric must be an object');
+  if (!Number.isFinite(windowS) || windowS <= 0 || !Number.isFinite(maxCounterGapS) || maxCounterGapS <= 0 ||
+    !Number.isFinite(slowRatio) || slowRatio <= 1 || !Number.isFinite(minSlowMs) || minSlowMs < 0) {
+    throw new RangeError('fabric options require positive windows, slowRatio > 1, and minSlowMs >= 0');
+  }
+  const topology = new Map(), ports = new Map(), devices = new Map();
+  const excluded = { topology: 0, ports: 0, deviceEvents: 0, incidents: 0 };
+  for (const m of rows(input, 'topology')) {
+    if (!m || !str(m.job) || !rankOk(m.rank) || !str(m.node)) { excluded.topology++; continue; }
+    push(topology, key(m.job, m.rank), m);
+  }
+  for (const p of rows(input, 'ports')) {
+    if (!p || !goodTime(p.t) || !str(p.switch) || !portOk(p.port)) { excluded.ports++; continue; }
+    push(ports, key(p.switch, String(p.port)), p);
+  }
+  for (const e of rows(input, 'deviceEvents')) {
+    if (!e || !goodTime(e.t) || !str(e.gpuUuid) || !DEVICE_KINDS.has(e.kind)) { excluded.deviceEvents++; continue; }
+    push(devices, e.gpuUuid, e);
+  }
+  const explicit = rows(input, 'incidents').filter(i => {
+    const valid = i && goodTime(i.t) && str(i.job) && rankOk(i.rank) && INCIDENT_KINDS.has(i.kind);
+    if (!valid) excluded.incidents++;
+    return valid;
+  }).map(i => pick(i, ['t', 'job', 'rank', 'comm', 'node', 'site', 'kind']));
+  const inferred = inferredIncidents(rows(input, 'collectives'), windowS, slowRatio, minSlowMs)
+    .filter(i => !explicit.some(e => e.job === i.job && e.rank === i.rank && matching(e.comm, i.comm) &&
+      matching(e.node, i.node) && matching(e.site, i.site) && Math.abs(e.t - i.t) <= windowS));
+  const all = [...new Map([...explicit, ...inferred].map(i => [
+    key(i.t, i.job, i.rank, i.comm, i.site, i.node, i.kind, i.collective?.sn), i])).values()];
+  const incidents = all.sort((a, b) => a.t - b.t).map(i => {
+    const { mapping, coverage } = locate(topology.get(key(i.job, i.rank)) ?? [], i);
+    const site = i.site ?? mapping?.site;
+    const inspect = (endpoint, port, expectedNic) => {
+      if (!endpoint || port == null) return { coverage: 'unmapped', fields: [], deltas: [], resets: [] };
+      const candidates = (ports.get(key(endpoint, String(port))) ?? [])
+        .filter(p => p.nic == null || p.nic === expectedNic);
+      return endpointEvidence(candidates, site, i.t, windowS, maxCounterGapS);
+    };
+    const nic = inspect(mapping?.node, mapping?.nic, true);
+    const switchPort = inspect(mapping?.switch, mapping?.port, false);
+    const pathSignals = nic.deltas.length + switchPort.deltas.length > 0;
+    const deviceSignals = [...new Map((devices.get(mapping?.gpuUuid) ?? [])
+      .filter(e => matching(site, e.site) && matching(mapping?.node, e.node) && Math.abs(e.t - i.t) <= windowS)
+      .map(e => [key(e.t, e.kind), { t: e.t, kind: e.kind }])).values()];
+    return { ...i, ...(site == null ? {} : { site }), mapping, topologyCoverage: coverage,
+      nic, switchPort, pathSignals, deviceSignals,
+      attribution: pathSignals && deviceSignals.length ? 'mixed-evidence' :
+        pathSignals ? 'path-correlated' : deviceSignals.length ? 'device-correlated' : 'unknown' };
+  });
+  return { incidents, recurrence: recurrence(incidents, windowS), excluded,
+    limits: ['Correlation is not root cause or a device quarantine recommendation.',
+      'Missing, stale, ambiguous, and reset counters are not zero or evidence of a healthy path.',
+      'A rank can be waiting on a slow peer; slow collective duration alone does not locate the fault.'] };
+}
+
+return { analyzeFabric };
+})();
+// hybrid-tracing/src/path-fallback.mjs
+const __m6 = (() => {
+// Runtime validation of already recorded destinations, retry work, network charges, and proxy admission.
+const finite = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+const count = n => Number.isSafeInteger(n) && n >= 0;
+const present = s => typeof s === 'string' && s.trim().length > 0;
+const label = v => present(v) ? v : null;
+const list = v => Array.isArray(v) ? v : [];
+const field = (record, key) => record && Object.hasOwn(record, key) ? record[key] : undefined;
+const sum = values => values.reduce((total, value) => total + value, 0);
+const completeSum = values => values.every(finite) && finite(sum(values)) ? sum(values) : null;
+const units = 1e9; // one decimal GB; rate cards denominated in GiB must be converted by the caller
+
+// Literal matching except for a '*' wildcard. Reserve exact names for policy boundaries where practical.
+function regionMatches(region, pattern) {
+  const parts = pattern.split('*');
+  if (parts.length === 1) return region === pattern;
+  if (!region.startsWith(parts[0]) || !region.endsWith(parts.at(-1))) return false;
+  const end = region.length - parts.at(-1).length;
+  let next = parts[0].length;
+  for (const part of parts.slice(1, -1)) {
+    const at = region.indexOf(part, next);
+    if (at < 0) return false;
+    next = at + part.length;
+  }
+  return next <= end;
+}
+
+function residency(request, attempts, policy) {
+  const allowed = field(policy?.classes, request?.dataClass)?.allowed;
+  const rulesKnown = Array.isArray(allowed) && allowed.every(present);
+  const routes = attempts.map(a => {
+    // Selection alone (for example, a preflight reject) does not establish that payload left the proxy.
+    const site = label(a?.site);
+    const inferred = site === null ? null : label(field(policy?.sites, site));
+    const explicit = label(a?.region);
+    const region = explicit ?? inferred;
+    const regionConflict = explicit !== null && inferred !== null && explicit !== inferred;
+    const regionSource = explicit ? 'observed' : region ? 'site_mapping' : null;
+    const evidence = a?.dispatched === false
+      ? 'not_dispatched'
+      : a?.dispatched === true || explicit ? 'dispatched' : 'unknown';
+    const verdict = evidence === 'not_dispatched' ? 'not_applicable'
+      : evidence !== 'dispatched' || !region || !rulesKnown ? 'unknown'
+      : allowed.some(pattern => regionMatches(region, pattern)) ? regionConflict ? 'unknown' : 'pass' : 'violation';
+    return { attemptId: label(a?.id), site, region, regionSource, dispatch: evidence, verdict,
+      ...(regionConflict ? { regionConflict: { expected: inferred, observed: explicit } } : {}) };
+  });
+  const verdict = routes.some(r => r.verdict === 'violation') ? 'violation'
+    : !rulesKnown || routes.length === 0 || routes.some(r => r.verdict === 'unknown') ? 'unknown'
+    : routes.some(r => r.verdict === 'pass') ? 'pass' : 'not_applicable';
+  return { verdict, routes };
+}
+
+function retryWork(request, attempts) {
+  const successes = attempts.filter(a => a?.dispatched !== false
+    && (a?.outcome === 'succeeded' || a?.outcome === 'success'));
+  const ids = attempts.map(a => a?.id);
+  const reliableIds = ids.every(present) && new Set(ids).size === ids.length;
+  const explicit = request?.winnerAttemptId;
+  const winner = reliableIds ? (explicit == null
+    ? successes.length === 1 ? successes[0] : null
+    : successes.find(a => a.id === explicit) ?? null) : null;
+  const duplicate = winner ? attempts.filter(a => a !== winner && a?.dispatched !== false) : [];
+  const gpuMs = winner ? completeSum(duplicate.map(a => a?.computeGpuMs)) : null;
+  // This counts work on non-winning attempts, not queue time or an estimate of redundant token count.
+  return { winnerAttemptId: winner?.id ?? null, nonWinningAttemptIds: duplicate.map(a => a.id),
+    duplicateGpuMs: gpuMs, verdict: gpuMs !== null ? 'observed' : 'unknown' };
+}
+
+function network(attempts, pricing) {
+  const rows = attempts.filter(a => a?.dispatched !== false);
+  const transfers = rows.flatMap(a => list(a?.networkTransfers));
+  const complete = attempts.length > 0 && rows.every(a => Array.isArray(a?.networkTransfers));
+  const bytes = complete ? completeSum(transfers.map(t => t?.bytes)) : null;
+  const costs = transfers.map(t => {
+    if (finite(t?.billedUsd)) return { amount: t.billedUsd, source: 'observed' };
+    if (t?.billedUsd != null) return { amount: null, source: 'unknown' };
+    if (t?.bytes === 0) return { amount: 0, source: 'observed' };
+    if (pricing?.currency !== 'USD' || !finite(t?.bytes) || !present(t.fromSite) || !present(t.toSite)) {
+      return { amount: null, source: 'unknown' };
+    }
+    const rates = list(pricing.rates).filter(r => r?.fromSite === t.fromSite && r?.toSite === t.toSite);
+    const amount = rates.length === 1 && finite(rates[0].perGb) ? t.bytes / units * rates[0].perGb : null;
+    return { amount: finite(amount) ? amount : null, source: finite(amount) ? 'estimated' : 'unknown' };
+  });
+  const costUsd = complete ? completeSum(costs.map(c => c.amount)) : null;
+  const estimated = costs.filter(c => c.source === 'estimated').length;
+  return {
+    bytes, costUsd,
+    costBasis: costUsd === null ? 'unknown' : estimated === 0 ? 'observed' : estimated === costs.length ? 'estimated' : 'mixed',
+    meteredTransfers: costs.filter(c => c.source === 'observed').length, estimatedTransfers: estimated,
+    unknownTransfers: costs.filter(c => c.source === 'unknown').length,
+  };
+}
+
+function admission(window, tolerance) {
+  const { scope = null, startMs, windowMs, limitRpm, expectFullUse, expectedProxies, proxies } = window ?? {};
+  const base = { scope: label(scope), startMs: count(startMs) ? startMs : null, limitRpm: count(limitRpm) ? limitRpm : null };
+  if (!count(startMs) || startMs % 60000 || windowMs !== 60000 || !count(limitRpm)
+      || !Array.isArray(expectedProxies) || expectedProxies.length < 2 || !expectedProxies.every(present)
+      || new Set(expectedProxies).size !== expectedProxies.length || !Array.isArray(proxies)
+      || proxies.length !== expectedProxies.length || new Set(proxies.map(p => p?.id)).size !== proxies.length
+      || !proxies.every(p => expectedProxies.includes(p?.id) && count(p.offered) && count(p.primaryAdmitted) && p.primaryAdmitted <= p.offered)) {
+    return { ...base, verdict: 'unknown', why: 'requires a complete aligned minute with unique expected proxies and comparable attempt counts' };
+  }
+  const offered = sum(proxies.map(p => p.offered));
+  const primaryAdmitted = sum(proxies.map(p => p.primaryAdmitted));
+  if (!count(offered) || !count(primaryAdmitted)) return { ...base, verdict: 'unknown', why: 'combined counts exceed numeric precision' };
+  const excess = Math.max(0, primaryAdmitted - limitRpm);
+  const unused = Math.max(0, Math.min(offered, limitRpm) - primaryAdmitted);
+  // Under-admission is actionable only when the controlled test has made quota the sole gating factor.
+  const verdict = excess > tolerance ? 'over_limit'
+    : expectFullUse === true && offered >= limitRpm && unused > tolerance ? 'under_used'
+    : offered < limitRpm ? 'not_exercised' : 'within_limit';
+  return { ...base, verdict, offered, primaryAdmitted, excess, unused, proxyCount: proxies.length };
+}
+
+function analyzeFallback(input = {}, { rpmTolerance = 0 } = {}) {
+  if (!count(rpmTolerance)) throw new TypeError('rpmTolerance must be a non-negative integer');
+  const requests = list(input?.requests).map(request => {
+    const attempts = list(request?.attempts);
+    return { requestId: label(request?.id), dataClass: label(request?.dataClass),
+      residency: residency(request, attempts, input?.policy), work: retryWork(request, attempts),
+      network: network(attempts, input?.pricing) };
+  });
+  const proxyWindows = list(input?.proxyWindows).map(window => admission(window, rpmTolerance));
+  const residencyCounts = { pass: 0, violation: 0, unknown: 0, not_applicable: 0 };
+  for (const r of requests) residencyCounts[r.residency.verdict] += 1;
+  const risk = residencyCounts.violation || proxyWindows.some(w => w.verdict === 'over_limit' || w.verdict === 'under_used');
+  return { requests, proxyWindows, residencyCounts, findings: risk ? 'violations' : 'none_observed',
+    limitations: [
+      'Observed destination checks do not certify a provider’s downstream storage or processing.',
+      'Egress cost requires complete transfer coverage; do not submit overlapping meter records.',
+      'Only a complete aligned test window can assess combined admission; this does not establish Redis configuration or causality.',
+    ] };
+}
+
+return { analyzeFallback };
+})();
+// hybrid-tracing/src/path-report.mjs
+const __m7 = (() => {
+// One evidence file -> one Hybrid Path Doctor report, for the browser page (web/). It assembles the report exactly as
+// `aiinfra hybrid diagnose|doctor --json` does; tests/path-report.test.mjs runs both on the examples and requires the
+// same output. Pure functions: no file, network or clock access.
+const { diagnosePaths, requestsFromPathOtlp } = __m3;
+const { importLiteLLM } = __m4;
+const { analyzeKv } = __m1;
+const { analyzeKvCurves } = __m2;
+const { analyzeFabric } = __m5;
+const { analyzeFallback } = __m6;
+
+// Path Doctor evidence: requests or otlp, plus optional kv, kvCurve, fabric and fallback sections.
+function diagnoseEvidence(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('input must be an object');
+  if (data.requests !== undefined && data.otlp !== undefined) throw new Error('provide requests or otlp, not both');
+  if (data.schemaVersion !== undefined && data.schemaVersion !== 1) throw new Error('unsupported input schemaVersion');
+  const requests = data.requests ?? (data.otlp === undefined ? [] : requestsFromPathOtlp(data.otlp));
+  const result = {
+    schemaVersion: 1,
+    paths: diagnosePaths(requests, data.pathOptions),
+    kv: data.kv ? analyzeKv(data.kv.samples, data.kv.options) : null,
+    fabric: data.fabric ? analyzeFabric(data.fabric, data.fabric.options) : null,
+    fallback: data.fallback ? analyzeFallback(data.fallback, data.fallback.options) : null,
+  };
+  if (data.kvCurve !== undefined) result.kvCurve = analyzeKvCurves(data.kvCurve.samples, data.kvCurve.options);
+  return result;
+}
+
+// A saved LiteLLM OTel v2 export (one envelope, an array, or {otlp: [...]}), mapped to sites.
+function litellmReport(data, { service, sites = {} } = {}) {
+  const batches = Array.isArray(data) ? data : Array.isArray(data?.otlp) ? data.otlp : [data];
+  const { requests, checks, next } = importLiteLLM(batches, { service, sites });
+  const paths = diagnosePaths(requests, data?.pathOptions);
+  return { schemaVersion: 1, paths, kv: null, fabric: null, fallback: null, preflight: { checks, next } };
+}
+
+// Is this a raw OTLP export (one envelope or an array of them) rather than Path Doctor evidence? The browser page uses
+// it to pick the entry point; evidence that carries enriched spans under `otlp` is still evidence.
+function looksLikeOtlpExport(data) {
+  const batches = Array.isArray(data) ? data : data && typeof data === 'object' && 'resourceSpans' in data ? [data] : [];
+  return batches.length > 0 && batches.every(b => b && typeof b === 'object' && Array.isArray(b.resourceSpans));
+}
+
+return { diagnoseEvidence, litellmReport, looksLikeOtlpExport };
+})();
+window.PathDoctor = __m7;
+})();
+</script>
+<script id="pd-examples">
+window.PathDoctorExamples = {"incident":{"schemaVersion":1,"pathOptions":{"thresholdMs":100,"sloMs":175},"requests":[{"id":"example-1","clientFirstContentMs":190,"attempts":[{"id":"a","site":"onprem","outcome":"failed","elapsedMs":150},{"id":"b","site":"cloud","replica":"cloud-2","outcome":"succeeded","engineFirstContentMs":20,"deliveryMs":10,"queueMs":8,"transport":{"pathId":"private-link","source":"tcp-info","rttMs":5,"retransmits":0}}]}],"kv":{"options":{"sloMs":175},"samples":[{"cohort":"chat-4k-fixed-load","pairId":"pair-1","strategy":"colocate","outcome":"success","ttftMs":125,"costUsd":0.006},{"cohort":"chat-4k-fixed-load","pairId":"pair-1","strategy":"move","outcome":"success","ttftMs":185,"costUsd":0.004,"transferMs":85,"transferBytes":200000000,"transferOutcome":"hit"},{"cohort":"chat-4k-fixed-load","pairId":"pair-1","strategy":"recompute","outcome":"success","ttftMs":140,"costUsd":0.005,"recomputed":true}]},"fabric":{"topology":[{"job":"train-1","rank":0,"node":"gpu-1","site":"onprem","gpuUuid":"GPU-a","nic":"mlx5_0","rail":"rail-0"}],"incidents":[{"t":100,"job":"train-1","rank":0,"site":"onprem","kind":"timeout"}],"ports":[{"t":95,"switch":"gpu-1","port":"mlx5_0","site":"onprem","source":"ethtool","pfcPause":20},{"t":105,"switch":"gpu-1","port":"mlx5_0","site":"onprem","source":"ethtool","pfcPause":41}]},"fallback":{"policy":{"classes":{"eu-only":{"allowed":["eu-*"]}},"sites":{"onprem":"eu-private","cloud":"us-east-1"}},"pricing":{"currency":"USD","rates":[{"fromSite":"onprem","toSite":"cloud","perGb":0.05}]},"requests":[{"id":"example-1","dataClass":"eu-only","attempts":[{"id":"a","site":"onprem","dispatched":true,"outcome":"failed","computeGpuMs":28,"networkTransfers":[]},{"id":"b","site":"cloud","region":"us-east-1","dispatched":true,"outcome":"succeeded","networkTransfers":[{"fromSite":"onprem","toSite":"cloud","bytes":100000000}]}]}],"proxyWindows":[{"scope":"primary-chat","startMs":60000,"windowMs":60000,"limitRpm":100,"expectFullUse":true,"expectedProxies":["p1","p2"],"proxies":[{"id":"p1","offered":80,"primaryAdmitted":70},{"id":"p2","offered":80,"primaryAdmitted":45}]}]}},"litellm":{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"litellm"}}]},"scopeSpans":[{"scope":{"name":"litellm"},"spans":[{"traceId":"4bf92f3577b34da6a3ce929d0e0e4736","spanId":"00f067aa0ba902b7","parentSpanId":"a2fb4a1d1a96d312","startTimeUnixNano":"1765000000002000000","endTimeUnixNano":"1765000000190000000","kind":"SPAN_KIND_SERVER","name":"POST /v1/chat/completions"},{"traceId":"4bf92f3577b34da6a3ce929d0e0e4736","spanId":"b7ad6b7169203331","parentSpanId":"00f067aa0ba902b7","startTimeUnixNano":"1765000000004000000","endTimeUnixNano":"1765000000154000000","name":"chat llama-3.3-70b","status":{"code":"STATUS_CODE_ERROR"},"attributes":[{"key":"server.address","value":{"stringValue":"vllm-a.onprem.internal"}},{"key":"server.port","value":{"intValue":"443"}}]},{"traceId":"4bf92f3577b34da6a3ce929d0e0e4736","spanId":"c1d2e3f4a5b6c7d8","parentSpanId":"00f067aa0ba902b7","startTimeUnixNano":"1765000000156000000","endTimeUnixNano":"1765000000186000000","name":"chat llama-3.3-70b","status":{"code":"STATUS_CODE_OK"},"attributes":[{"key":"server.address","value":{"stringValue":"gpu.neocloud.example"}},{"key":"server.port","value":{"intValue":"443"}}]}]}]}]},"sites":{"vllm-a.onprem.internal:443":"on-prem","gpu.neocloud.example":"neocloud"}};
+</script>
+<script id="pd-ui">
+// Hybrid Path Doctor in the browser. window.PathDoctor is the CLI's own analysis (src/path-report.mjs, bundled by
+// build.mjs). Files are read with FileReader and never sent anywhere; everything from a file is rendered as text.
+(() => {
+  const PD = window.PathDoctor, EX = window.PathDoctorExamples;
+  const $ = id => document.getElementById(id);
+  const state = { data: null, name: '', synthetic: false, sites: null, sitesName: '' };
+
+  function h(tag, attrs, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') el.className = v; else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : String(kid));
+    return el;
+  }
+  const ms = v => (v === null || v === undefined ? '–' : `${Math.round(v * 10) / 10} ms`);
+  const usd = v => (v === null || v === undefined ? '–' : `$${Math.abs(v) < 0.01 ? v.toFixed(4) : v.toFixed(2)}`);
+  const pct = v => (v === null || v === undefined ? '–' : `${Math.round(v * 1000) / 10}%`);
+  const TONE = { met: 'good', pass: 'good', succeeded: 'good', observed: 'good', within_limit: 'good', none: 'good',
+    missed: 'bad', violation: 'bad', violations: 'bad', failed: 'bad', over_limit: 'bad' };
+  const tag = (text, tone) => h('span', { class: `tag ${tone || TONE[text] || 'warn'}` }, text ?? 'unknown');
+  const table = (head, rows) => h('div', { class: 'scroll' }, h('table', null,
+    h('thead', null, h('tr', null, head.map(c => h('th', { scope: 'col' }, c)))),
+    h('tbody', null, rows)));
+  const notes = list => (list && list.length ? h('ul', { class: 'notes' }, list.map(n => h('li', null, n))) : null);
+  const panel = (title, sub, ...body) => h('section', { class: 'panel' }, h('h2', null, title), sub ? h('p', { class: 'sub' }, sub) : null, body);
+  const fact = (value, label) => h('div', { class: 'fact' }, h('b', null, value), h('span', null, label));
+
+  function setStatus(text, error = false) { const s = $('status'); s.textContent = text; s.className = error ? 'error' : ''; }
+
+  function paths(list) {
+    const missed = list.filter(p => p.slo === 'missed').length, unknown = list.filter(p => p.diagnosis === 'unknown').length;
+    const fallbacks = list.filter(p => p.failedAttemptMs > 0).length;
+    const shown = list.slice(0, 200);
+    return panel('Requests', 'Each logical request, its attempts in dispatch order, and what dominated first content.',
+      h('div', { class: 'facts' }, fact(list.length, 'requests'), fact(missed, 'missed the first-content SLO'),
+        fact(fallbacks, 'spent time on failed attempts'), fact(unknown, 'without enough evidence for a verdict')),
+      list.length ? table(['Request', 'First content', 'SLO', 'Attempts', 'Failed-attempt time', 'Diagnosis', 'Missing evidence'],
+        shown.map(p => h('tr', null,
+          h('td', { class: 'id' }, h('code', null, p.id)),
+          h('td', { class: 'num' }, ms(p.clientFirstContentMs)),
+          h('td', null, tag(p.slo)),
+          h('td', { class: 'chain' }, p.attempts.map((a, i) => [i ? h('span', { class: 'arrow', 'aria-hidden': 'true' }, '→') : null,
+            `${a.site ?? 'unmapped'} `, tag(a.outcome)])),
+          h('td', { class: 'num' }, ms(p.failedAttemptMs)),
+          h('td', null, tag(p.diagnosis, p.diagnosis === 'unknown' ? 'warn' : 'bad'),
+            p.candidates?.length ? h('div', { class: 'muted' }, p.candidates.map(c => `${c.layer} ${ms(c.ms)}`).join(', ')) : null),
+          h('td', { class: 'muted gaps' }, p.gaps?.length ? p.gaps.join('; ') : '–')))) : h('p', { class: 'muted' }, 'No requests in this file.'),
+      list.length > shown.length ? h('p', { class: 'muted' }, `Showing the first ${shown.length} of ${list.length}; download the JSON for all.`) : null,
+      notes(['"unknown" means evidence is missing, not that the path was healthy. Missing delivery timing is never read as WAN delay.']));
+  }
+
+  function preflight(p) {
+    return panel('LiteLLM export preflight', 'What the export shows, and what to capture next.',
+      h('div', { class: 'facts' }, Object.entries(p.checks).map(([k, v]) => fact(v, k.replace(/([A-Z])/g, ' $1').toLowerCase()))),
+      p.next?.length ? [h('h2', { style: 'margin-top:14px' }, 'Next'), h('ul', null, p.next.map(n => h('li', null, n)))] : null);
+  }
+
+  function fallback(f) {
+    return panel('Dispatch policy and quota', `Findings: ${f.findings}. Residency is judged on observed dispatch only.`,
+      f.requests.length ? table(['Request', 'Data class', 'Residency', 'Routes', 'Duplicate GPU time', 'Network cost'],
+        f.requests.map(r => h('tr', null, h('td', null, h('code', null, r.requestId)), h('td', null, r.dataClass ?? '–'), h('td', null, tag(r.residency.verdict)),
+          h('td', null, r.residency.routes.map(x => h('div', null, `${x.site ?? 'unmapped'} (${x.region ?? 'region unknown'}) `, tag(x.verdict)))),
+          h('td', { class: 'num' }, ms(r.work?.duplicateGpuMs)),
+          h('td', { class: 'num' }, r.network ? `${usd(r.network.costUsd)} ${r.network.costBasis ?? ''}` : '–')))) : null,
+      f.proxyWindows?.length ? [h('h2', { style: 'margin-top:14px' }, 'Combined gateway admission'),
+        table(['Scope', 'Window start (ms)', 'Proxies', 'Offered', 'Admitted', 'Limit (RPM)', 'Excess', 'Verdict'],
+          f.proxyWindows.map(w => h('tr', null, h('td', null, w.scope), h('td', { class: 'num' }, w.startMs ?? '–'), h('td', { class: 'num' }, w.proxyCount ?? '–'),
+            h('td', { class: 'num' }, w.offered ?? '–'), h('td', { class: 'num' }, w.primaryAdmitted ?? '–'), h('td', { class: 'num' }, w.limitRpm ?? '–'),
+            h('td', { class: 'num' }, w.excess ?? '–'), h('td', null, tag(w.verdict), w.why ? h('div', { class: 'muted' }, w.why) : null))))] : null,
+      notes(f.limitations));
+  }
+
+  function kv(k) {
+    return panel('KV placement', `Colocate, move or recompute, compared on matched pairs. At least ${k.minPairs} pairs and ${pct(k.minSloRate)} SLO attainment are needed for a recommendation.`,
+      k.cohorts.map(c => h('div', { style: 'margin-bottom:12px' },
+        h('p', null, h('b', null, c.cohort), ': ', c.recommendation ? ['recommend ', tag(c.recommendation, 'good')] : tag('withheld'),
+          ` · ${c.matchedPairs} of ${k.minPairs} matched pairs`, c.notes.length ? h('span', { class: 'muted' }, ` · ${c.notes.join(', ')}`) : null),
+        table(['Strategy', 'SLO attainment', 'p99 successful TTFT', 'Cost per SLO-meeting request', 'Transfer p99'],
+          Object.entries(c.strategies).map(([name, s]) => h('tr', null, h('td', null, name), h('td', { class: 'num' }, pct(s.sloAttainment)),
+            h('td', { class: 'num' }, ms(s.p99SuccessfulTtftMs)), h('td', { class: 'num' }, usd(s.costPerSloRequestUsd)), h('td', { class: 'num' }, ms(s.transfer?.p99Ms))))))),
+      notes(k.limitations));
+  }
+
+  function fabric(f) {
+    return panel('GPU fabric', 'Collective incidents correlated with NIC and switch-port evidence. Correlation is a lead, not a root cause.',
+      f.incidents.length ? table(['Time', 'Job / rank', 'Site', 'Kind', 'Attribution', 'NIC', 'Switch port'],
+        f.incidents.map(i => h('tr', null, h('td', { class: 'num' }, i.t), h('td', null, `${i.job} / ${i.rank}`), h('td', null, i.site ?? '–'), h('td', null, i.kind),
+          h('td', null, tag(i.attribution, 'warn')), h('td', null, tag(i.nic?.coverage, i.nic?.coverage === 'observed' ? 'good' : 'warn')),
+          h('td', null, tag(i.switchPort?.coverage, i.switchPort?.coverage === 'observed' ? 'good' : 'warn'))))) : h('p', { class: 'muted' }, 'No incidents in this file.'),
+      notes(f.limits));
+  }
+
+  function download(report) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2) + '\n'], { type: 'application/json' }));
+    const a = h('a', { href: url, download: 'path-doctor-report.json' }); document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function render() {
+    const out = $('out'); out.replaceChildren();
+    if (!state.data) return;
+    let mode = $('mode').value, report;
+    try {
+      if (mode === 'auto') mode = PD.looksLikeOtlpExport(state.data) ? 'litellm' : 'evidence';
+      report = mode === 'litellm'
+        ? PD.litellmReport(state.data, { sites: state.sites ?? {}, service: $('service').value.trim() || undefined })
+        : PD.diagnoseEvidence(state.data);
+    } catch (e) { setStatus(`Could not read ${state.name}: ${e.message}`, true); return; }
+    setStatus(`${state.name}: read as ${mode === 'litellm' ? 'a LiteLLM OTel v2 export' : 'Path Doctor evidence'}` +
+      (mode === 'litellm' ? (state.sites ? `, sites from ${state.sitesName}` : ', no site map (attempts stay unmapped)') : '') + '.');
+    out.append(...[
+      state.synthetic ? h('div', { class: 'banner' }, 'Synthetic example, not field evidence.') : null,
+      paths(report.paths),
+      report.preflight ? preflight(report.preflight) : null,
+      report.fallback ? fallback(report.fallback) : null,
+      report.kv ? kv(report.kv) : null,
+      report.fabric ? fabric(report.fabric) : null,
+      h('section', { class: 'panel' }, h('div', { class: 'row' }, h('h2', { style: 'margin:0;flex:1' }, 'Report JSON'),
+        h('button', { type: 'button', onclick: () => download(report) }, 'Download JSON')),
+        h('details', null, h('summary', null, 'Show'), h('pre', null, JSON.stringify(report, null, 2))))].filter(Boolean)); // absent sections are null
+  }
+
+  function load(data, name, synthetic, mode = 'auto') { Object.assign(state, { data, name, synthetic }); $('mode').value = mode; render(); }
+  const readJson = (file, then) => {
+    const r = new FileReader();
+    r.onload = () => { try { then(JSON.parse(r.result)); } catch (e) { setStatus(`${file.name} is not valid JSON: ${e.message}`, true); } };
+    r.onerror = () => setStatus(`Could not read ${file.name}.`, true);
+    r.readAsText(file);
+  };
+  const openFile = file => file && readJson(file, data => {
+    if (state.sitesName === 'the synthetic site map') { state.sites = null; state.sitesName = ''; } // never apply the example's map to real data
+    load(data, file.name, false, $('mode').value);
+  });
+
+  $('sample-incident').addEventListener('click', () => { state.sites = null; $('sites').value = ''; load(structuredClone(EX.incident), 'Synthetic incident', true, 'evidence'); });
+  $('sample-litellm').addEventListener('click', () => {
+    state.sites = structuredClone(EX.sites); state.sitesName = 'the synthetic site map'; $('sites').value = '';
+    load(structuredClone(EX.litellm), 'Synthetic LiteLLM export', true, 'litellm');
+  });
+  $('file').addEventListener('change', e => openFile(e.target.files[0]));
+  $('sites').addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) { state.sites = null; render(); return; }
+    readJson(f, data => { state.sites = data; state.sitesName = f.name; render(); });
+  });
+  $('mode').addEventListener('change', render);
+  $('service').addEventListener('change', render);
+  const drop = $('drop');
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); openFile(e.dataTransfer.files[0]); });
+
+  // #sample and #sample-litellm open an example directly, for links from the docs and the tools menu
+  const fromHash = () => {
+    if (location.hash === '#sample') $('sample-incident').click();
+    else if (location.hash === '#sample-litellm') $('sample-litellm').click();
+  };
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+})();
+
+</script>
+</body>
+</html>

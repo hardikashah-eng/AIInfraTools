@@ -56,13 +56,14 @@
   <div class="cta">
     <a class="btn primary" href="sizer/">Open the Inference Sizer</a>
     <a class="btn" href="fleetscope/">Open FleetScope</a>
+    <a class="btn" href="pathdoctor/">Open Hybrid Path Doctor</a>
     <a class="btn" href="https://github.com/hardikashah-eng/AIInfraTools">GitHub</a>
   </div>
 </header>
 
 <section class="wrap">
   <h2>Try it in your browser</h2>
-  <p class="sub">Both tools are single pages that run entirely in your browser: nothing to install, and no data leaves your machine.</p>
+  <p class="sub">Each tool is a single page that runs entirely in your browser: nothing to install, and no data leaves your machine.</p>
   <div class="tryit">
     <a class="card" href="sizer/">
       <img src="img/sizer.png" alt="Inference Sizer: GPU count and layout for a model at latency targets" loading="lazy">
@@ -82,6 +83,12 @@
         <p>Replay LLM traffic on a modelled on-prem and neocloud fleet. Ask what-ifs, run stress suites, compare scenarios.</p>
         <span class="go">Open the editor →</span></div>
     </a>
+    <a class="card" href="pathdoctor/#sample">
+      <img src="img/path-doctor.png" alt="Hybrid Path Doctor: a request's attempts across sites, policy and quota findings" loading="lazy">
+      <div class="body"><h3>Hybrid Path Doctor</h3>
+        <p>Why a cross-site inference request was slow or out of policy: which attempt cost the time, where it ran, and whether the evidence supports moving it.</p>
+        <span class="go">See a synthetic incident →</span></div>
+    </a>
   </div>
 </section>
 
@@ -96,7 +103,7 @@
     <tr><td><a href="https://github.com/hardikashah-eng/AIInfraTools/tree/main/harness-ledger">harness-ledger</a></td><td>Where agent harnesses waste tokens, dollars and GPU time: cache misses, bloated tool output, repeats and retry loops, across Claude Code, Codex, OpenTelemetry and Langfuse.</td></tr>
     <tr><td><a href="https://github.com/hardikashah-eng/AIInfraTools/tree/main/inference-sizer">inference-sizer</a></td><td>GPU count, layout and cost at latency targets; what fits on given GPUs.</td></tr>
     <tr><td><a href="https://github.com/hardikashah-eng/AIInfraTools/tree/main/fleetscope">fleetscope</a></td><td>Traffic replay and capacity planning on a hybrid fleet.</td></tr>
-    <tr><td><a href="https://github.com/hardikashah-eng/AIInfraTools/tree/main/hybrid-tracing">hybrid-tracing</a></td><td>One trace view across sites, with clock-skew correction.</td></tr>
+    <tr><td><a href="https://github.com/hardikashah-eng/AIInfraTools/tree/main/hybrid-tracing">hybrid-tracing</a></td><td>One trace view across sites, with clock-skew correction; Hybrid Path Doctor for slow or out-of-policy cross-site requests.</td></tr>
   </table>
 </section>
 

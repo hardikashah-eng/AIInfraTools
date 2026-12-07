@@ -23,7 +23,9 @@ Each tool has its own folder, README and tests:
 cd fleetops && npm test            # or gpu-health, fleetscope, inference-sizer, hybrid-tracing, gpu-ledger
 ```
 
-The browser tools (FleetScope, Inference Sizer) build a single HTML file: `node build.mjs` in their folder.
+The browser tools (FleetScope, Inference Sizer, Hybrid Path Doctor in `hybrid-tracing/`) build a single HTML file:
+`node build.mjs` in their folder. On the Pages site, `scripts/build-site.mjs` adds the shared side menu
+(`site/tools-menu.js`) to each tool page; a new browser tool goes in its `PAGES`, `TOOL_PAGES` and the menu's list.
 
 ## Code quality
 

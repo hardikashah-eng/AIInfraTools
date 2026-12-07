@@ -30,6 +30,7 @@ npx aiinfra-tools hybrid demo                    # a failed attempt, an out-of-p
 **In your browser:** [Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) ·
 [What fits on my GPUs](https://hardikashah-eng.github.io/AIInfraTools/sizer/#fit) ·
 [FleetScope](https://hardikashah-eng.github.io/AIInfraTools/fleetscope/) ·
+[Hybrid Path Doctor](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample) ·
 **New here?** [Getting started](docs/GETTING-STARTED.md), ten minutes from nothing to the first change worth making on
 your own agent logs.
 
