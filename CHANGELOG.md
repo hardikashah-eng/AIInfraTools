@@ -5,6 +5,11 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **`aiinfra hybrid demo`:** a packaged, offline Hybrid Path Doctor walkthrough on synthetic evidence (text or
+  `--json`). It labels the evidence as synthetic and withholds a KV placement recommendation when the sample is too
+  small. Excluded from MCP as onboarding, not a diagnostic. A two-site pilot plan is in
+  `hybrid-tracing/docs/ENTERPRISE-PILOT.md`. No `--json` changes to existing commands.
+
 ## 0.6.0 (2026-12-04)
 
 Inference optimization for hybrid fleets. A new tool, `aiinfra inference`, answers ten questions the serving stack
