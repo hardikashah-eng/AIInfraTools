@@ -1,0 +1,30 @@
+# The survive fleet, with what an exit plan needs: each provider's notice, the lead time to add capacity, and
+# alternatives a model doesn't use yet. Lead times and notices here are illustrative.
+providers:
+  neocloud: { notice_days: 30 }
+  api-provider: { notice_days: 90 }
+  aws: { notice_days: 14 }
+  openai: { notice_days: 30 }
+models:
+  chat-70b:
+    demand_rps: 50
+    deployments:
+      - { name: dc1-row-a, site: dc1, zone: dc1/row-a, replicas: 3, rps: 8, cost_per_hour: 6.4, lead_time_days: 45 }
+      - { name: dc1-row-b, site: dc1, zone: dc1/row-b, replicas: 2, rps: 8, cost_per_hour: 6.4, lead_time_days: 45 }
+      - { name: neocloud, site: neocloud-west, provider: neocloud, replicas: 1, rps: 8, cost_per_hour: 9.96, lead_time_days: 3 }
+      - { name: api, site: api-provider, provider: api-provider, kind: api, rps: 15, cost_per_month: 6000 }
+    alternatives:
+      - { name: neocloud-b, site: neocloud-b-east, provider: neocloud-b, rps: 8, cost_per_hour: 8.9, lead_time_days: 21 }
+  support-agent-eu:
+    demand_rps: 14
+    allowed_regions: [eu-*, europe-*, fra-*]
+    deployments:
+      - { name: fra-dc, site: fra-dc, zone: fra-dc/hall-1, replicas: 2, rps: 6, cost_per_hour: 7.0, lead_time_days: 60, region: fra-dc }
+      - { name: fra-bedrock, site: aws-eu-central-1, provider: aws, kind: api, rps: 4, cost_per_month: 2500, region: eu-central-1 }
+    alternatives:
+      - { name: vertex-eu, site: gcp-europe-west4, provider: gcp, kind: api, rps: 6, cost_per_hour: 4.0, lead_time_days: 30, region: europe-west4 }
+      - { name: us-neocloud, site: neocloud-b-east, provider: neocloud-b, rps: 6, cost_per_hour: 5.0, lead_time_days: 10, region: us-east }
+  tools-agent:
+    demand_rps: 5
+    deployments:
+      - { name: openai, site: openai, provider: openai, kind: api, rps: 10, cost_per_month: 1800 }
