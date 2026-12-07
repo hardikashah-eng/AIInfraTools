@@ -1,0 +1,38 @@
+# One policy for the gateway and the serving workloads. classes and regions are the residency policy's (see
+# residency.md); gateway, workloads and keys add rules. Every section is optional.
+classes:
+  eu-personal:
+    allowed: [eu-*, europe-*, fra-dc1, ams-*]
+    groups: [support-agent, embed-eu, embeddings]
+    teams: [support, eu-ops]             # keys: only these teams may send this class
+  public:
+    allowed: ["*"]
+    groups: [chat-global]
+regions:
+  hosts:
+    "*.fra-dc1.internal": fra-dc1
+    "*.ams-neocloud.example": ams-neocloud
+  providers:
+    openai: us
+gateway:
+  models:                                # approved underlying models (patterns)
+    - hosted_vllm/meta-llama/*
+    - hosted_vllm/BAAI/*
+    - bedrock/meta.llama3-3-*
+    - vertex_ai/gemini-2.5-*
+  require_limits: true                   # every deployment sets rpm or tpm
+  require_fallback: [support-agent]      # groups that must fail over somewhere
+  forbid_default_fallbacks: true
+workloads:
+  registries: [registry.internal.example/*, nvcr.io/nvidia/*]
+  require_digest: true
+  forbid_args: [--trust-remote-code]
+  require_labels: [data-class, owner]
+  class_label: data-class
+  region_label: topology.kubernetes.io/region
+keys:
+  require_budget: true
+  require_expiry: true
+  max_lifetime_days: 365
+  stale_after_days: 90
+  require_owner: true
