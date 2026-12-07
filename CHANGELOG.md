@@ -5,6 +5,15 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Governance for hybrid inference (`aiinfra inference policy`, `keys`, `evidence`):** `policy` checks a LiteLLM
+  config and Kubernetes serving manifests against one policy file before they deploy (residency leaks through
+  fallbacks, approved models, rate limits, required fallbacks, image registries and digests, forbidden engine flags,
+  labels, region pinning for a data class) and writes SARIF 2.1.0 for code scanning. `keys` audits LiteLLM virtual
+  keys and teams for data-class access, budgets, expiry and stale or unowned keys. `evidence` packs the tools' reports
+  into a directory with SHA-256 hashes, a root digest chained to the previous pack and an optional Ed25519 signature,
+  mapped to ISO/IEC 42001, SOC 2, NIST AI RMF and EU AI Act control families, and verifies packs. New `--json` kinds:
+  `aiinfra.inference.policy`, `aiinfra.inference.keys`, `aiinfra.evidence.manifest`, `aiinfra.evidence.verify`.
+  No changes to existing commands' `--json`.
 - **Hybrid Path Doctor in the browser:** `hybrid-tracing/dist/index.html`, published at `pathdoctor/` on the Pages
   site. It runs the CLI's analysis modules (assembled in `hybrid-tracing/src/path-report.mjs`, tested to match the
   CLI's output) on a local evidence file or LiteLLM OTel v2 export; nothing is uploaded, and its Content-Security-Policy blocks network requests.
