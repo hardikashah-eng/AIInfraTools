@@ -49,6 +49,14 @@ change the `--json` output, and when it does the change is listed here (see [sch
   `--json`). It labels the evidence as synthetic and withholds a KV placement recommendation when the sample is too
   small. Excluded from MCP as onboarding, not a diagnostic. A two-site pilot plan is in
   `hybrid-tracing/docs/ENTERPRISE-PILOT.md`. No `--json` changes to existing commands.
+- **Upstream formats (#139):** the vendored DisaggregatedSet CRD schema is now LeaderWorkerSet v1.1.0's (additions
+  only: placement, rollout and scaling policies, canary status); the manifests fleetops emits still pass it with no
+  unknown fields. The NVSentinel adapter is checked against v1.35.0: the fields it reads are unchanged, and which
+  healthy event clears which fault now follows the rules v1.35.0's proto sets out (same check entry and version, the
+  fault's error code or none, and every identity entity of the fault, leaving out `detailEntities` types). Before,
+  a healthy event cleared every fault of its check on the node, and a fault on one GPU hid an older one on another.
+  An event whose remediation decision is `stopped` no longer makes gpu-health defer. Log records from NVSentinel
+  carry the fault identity as `nvsentinel`; records imported earlier keep the old clearing. No `--json` changes.
 
 ## 0.6.0 (2026-12-04)
 
