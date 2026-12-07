@@ -37,7 +37,7 @@ Rules:
 | `swaFrac`, `swaWindow` | Sliding-window layers (gpt-oss, Gemma, Muse Spark, Inkling, Ripple) | Share of layers that use a window, and the window in tokens |
 | `linFrac`, `linStateMB` | Linear-attention layers (Kimi Delta Attention, Gated DeltaNet) | Share of such layers; state per layer per sequence = value heads × key dim × value dim × 4 bytes |
 | `kvKeep` | Compressed attention (DeepSeek V4's CSA/HCA) | Average share of tokens whose KV is kept (V4: 1/4 and 1/128 on alternating layers ≈ 0.129) |
-| `sparseTopK` | Sparse attention (DSA, GLM's IndexShare, MiniMax MSA, Mistral Large 4) | Tokens each query attends (the index top-k) |
+| `sparseTopK` | Sparse attention (DSA, GLM's IndexShare, MiniMax MSA, Qwen Sparse Attention, Mistral Large 4) | Tokens each query attends (the index top-k) |
 | `globalKvHeads`, `globalHeadDim`, `kvShared` | Full-attention layers with their own KV shape (Gemma 4, Inkling) | KV heads and head dim on those layers (`num_global_key_value_heads`, `global_head_dim`); `kvShared` 1 when keys and values are one tensor there (`attention_k_eq_v`). `kvHeads` and `headDim` then describe the sliding-window layers |
 
 A linear-attention layer holds a fixed state per sequence rather than KV per token. Its compute per token doesn't grow
@@ -45,9 +45,14 @@ with context. When a model mixes kinds that one entry can't hold exactly, size i
 context and say what was approximated. Gemma 4 no longer needs that: its sliding-window layers (16 KV heads of 256) and
 its full-attention layers (4 shared K=V heads of 512) each get their own shape.
 
+N-gram embedding tables (Qwen4 35B-A3B's 20B) count in `total` but not in `active`: they are held with the weights but
+looked up, not multiplied. The config doesn't give their size in a form the importer can trust, so an import says
+they're missing and the figure comes from the model card.
+
 `fromHFConfig` reads these from a config: `layer_types` with sliding or linear layers, `full_attention_interval`,
-`linear_num_value_heads` and the linear head dims, `index_topk` (or MiniMax's `sparse_topk_blocks` ×
-`sparse_block_size`), Gemma 4's global KV fields, Inkling's `local_layer_ids` with `swa_num_key_value_heads`,
+`linear_num_value_heads` and the linear head dims, the sparse top-k (`index_topk`, also nested as
+`dsa_config.index_topk` in Kimi K3.1, Qwen4's `indexer_budget`, or MiniMax's `sparse_topk_blocks` × `sparse_block_size`,
+also nested as `sparse_attention_config`), Gemma 4's global KV fields and `top_k_experts`, Inkling's `local_layer_ids` with `swa_num_key_value_heads`,
 `swa_head_dim` and `sliding_window_size`, and DeepSeek V4's `compress_ratios` (one shared KV head sized like MLA; a
 layer with ratio 0 is counted as uncompressed).
 
@@ -81,6 +86,8 @@ A repo looked at and left out goes in `REVIEWED` in that script, with the reason
 | DeepSeek V4.1 Flash | Active parameters are now published (8B per prompt token, 16B per output token), but it is a causal encoder-decoder with a separate 196B Engram memory, and only 4 layers compress their own KV (the rest share it): not a shape the sizer models |
 | LongCat-2.5 | Two attention sublayers per block with cross-layer index reuse, identity experts and 135B of n-gram tables; MLA head dims and the released precision not found in a citable source |
 | Inkling 2 Mini | Looped (24 stored layers run as 48): no field for layers that share weights, and the KV kept per loop pass is not published |
+| TML d24 varloop (research) | Inkling 2 Mini's variable-loop counterpart (the middle 12 of 24 layers run 1 to 5 times): no field for shared-weight layers, and a research model by its card |
+| MedGemma 2 E4B, Gemma 4 E2B/E4B | Per-layer embeddings (E4B: 4.5B effective, about 8B with them): no field for them. MedGemma 2 26B-A4B is in, as Gemma 4 26B-A4B's layout |
 | Inkling Small | Query and KV heads and head dim not found in a citable source yet |
 | Reflection Beam | Hidden size, heads and the sliding-window share not found in a citable source yet |
 | NVIDIA Rubin CPX | A prefill-only part: the sizer sizes one GPU type per deployment |

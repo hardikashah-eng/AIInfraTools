@@ -5,6 +5,13 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **Model catalog (#140):** the Hugging Face importer reads sparse attention where newer configs nest it
+  (`dsa_config.index_topk` in Kimi K3.1 Pro, `sparse_attention_config` in MiniMax M3, Qwen4's `indexer_budget`) and
+  Gemma 4's `top_k_experts`, so the weekly check no longer reports Kimi K3.1 Pro and MiniMax M3 as drift; their
+  catalog values were right. An import that has n-gram embedding tables says their parameters aren't counted. New
+  models: Qwen4 35B-A3B (Gated DeltaNet hybrid with sparse attention, 1M context; the 20B n-gram table counts in
+  total), Qwen3.5 35B-A3B (also standing for Tencent's WeMM-Ecom-35B-A3B fine-tune) and Gemma 4 26B-A4B (also
+  standing for MedGemma 2 26B-A4B). TML d24 varloop and MedGemma 2 E4B are reviewed and left out, with why.
 - **Provider exit readiness (`aiinfra inference exit`):** for each neocloud, cloud or API provider in a fleet, its
   share of each model's capacity and of spend (with an HHI), how far each model falls short without it, the cheapest
   additions from existing deployments and allowed alternatives (kept to each model's `allowed_regions`), whether they
