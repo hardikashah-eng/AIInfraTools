@@ -2,7 +2,7 @@
 
 The other commands already produce the evidence an auditor asks for: that a residency policy is enforced before
 deploy ([policy](policy.md), [residency](residency.md)), who can call which model ([keys](keys.md)), what runs where
-(`bom`), that sites agree ([drift](drift.md)), that the fleet survives losing a provider (`exit`,
+([bom](bom.md)), that sites agree ([drift](drift.md)), that the fleet survives losing a provider (`exit`,
 [survive](survive.md)), that traces are complete and carry no prompt content (`aiinfra hybrid lint`), and who approved
 each change (gpu-health's approvals and audit log). This command gathers those reports into one directory that can be
 handed over and checked later.
