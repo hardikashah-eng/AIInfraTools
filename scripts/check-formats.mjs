@@ -45,6 +45,8 @@ function manifests(files, kind, latest) {
 }
 const vendored = f => fs.existsSync(path.join(root, f)) ? gz(f) : null;
 const sameSchema = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// the upstream releases the vendored copies and the adapters were last checked against: bump with the fixture or adapter
+const PINNED = { lws: 'v1.1.0', nvsentinel: 'v1.35.0' };
 
 const CHECKS = {
   async 'vllm-metrics'() {
@@ -97,7 +99,7 @@ const CHECKS = {
     const d = YAML.parseAllDocuments(planDeployment({ model: 'llama33-70b', gpu: 'H100', rate: 20, isl: 8000, osl: 300, mode: 'disagg', name: 'chat-pd' }).yaml).map(x => x.toJSON()).find(x => x && x.kind === 'DisaggregatedSet');
     const errs = [...(d.apiVersion !== `${c.group}/${c.version}` ? [`we emit ${d.apiVersion}, upstream stores ${c.group}/${c.version}`] : []), ...validate(c.schema, d)];
     const moved = !sameSchema(c.schema, vendored('fleetops/tests/fixtures/real/llm-d/disaggregatedset.crd-v1.schema.json.gz').openAPIV3Schema);
-    return errs.length ? { status: 'breaking', detail: `${tag}: the DisaggregatedSet fleetops emits: ${errs.slice(0, 5).join('; ')}` } : moved ? { status: 'newer', detail: `${tag}: schema changed since v1.0.0 (vendored); what fleetops emits still passes` } : { status: 'ok', detail: `${tag}: same schema as vendored` };
+    return errs.length ? { status: 'breaking', detail: `${tag}: the DisaggregatedSet fleetops emits: ${errs.slice(0, 5).join('; ')}` } : moved ? { status: 'newer', detail: `${tag}: schema changed since ${PINNED.lws} (vendored); what fleetops emits still passes` } : { status: 'ok', detail: `${tag}: same schema as vendored` };
   },
   async nvsentinel() {
     const tag = await latestTag('NVIDIA/NVSentinel'), proto = await raw('NVIDIA/NVSentinel', tag, 'data-models/protobufs/health_event.proto');
@@ -111,7 +113,7 @@ const CHECKS = {
     if (!ce.includes('com.nvidia.nvsentinel.health.v1')) gone.push('CloudEvent type com.nvidia.nvsentinel.health.v1');
     if (!/"healthEvent":/.test(ce)) gone.push('CloudEvent data.healthEvent');
     const fields = (block('HealthEvent').match(/^\s+\S+\s+(\w+)\s*=\s*\d+;/gm) || []).length;
-    return gone.length ? { status: 'breaking', detail: `${tag}: no longer has ${gone.join(', ')}` } : tag !== 'v1.34.0' ? { status: 'newer', detail: `${tag} (adapter written against v1.34.0): every field the adapter reads is still there; HealthEvent has ${fields} fields` } : { status: 'ok', detail: `${tag}: every field the adapter reads is there` };
+    return gone.length ? { status: 'breaking', detail: `${tag}: no longer has ${gone.join(', ')}` } : tag !== PINNED.nvsentinel ? { status: 'newer', detail: `${tag} (adapter written against ${PINNED.nvsentinel}): every field the adapter reads is still there; HealthEvent has ${fields} fields` } : { status: 'ok', detail: `${tag}: every field the adapter reads is there` };
   },
   async opencost() {
     const exp = await raw('opencost/opencost', 'develop', 'pkg/inferencecost/exporter.go').catch(() => raw('opencost/opencost', 'main', 'pkg/inferencecost/exporter.go'));
