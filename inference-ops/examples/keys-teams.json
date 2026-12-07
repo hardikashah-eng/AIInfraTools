@@ -1,0 +1,4 @@
+[
+  { "team_id": "support", "team_alias": "Customer support", "models": ["support-agent", "embeddings", "chat-global"], "max_budget": 10000, "blocked": false },
+  { "team_id": "growth", "team_alias": "Growth", "models": [], "max_budget": 1500, "blocked": false }
+]

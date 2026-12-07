@@ -55,7 +55,7 @@ attributes are Opt-In.
 
 Findings are grouped by rule, service and attribute, with a count and up to three example spans (`trace…/span`). A
 flagged value is never printed or returned. The finding carries its kind and a mask (`ja… (20 chars)`), so the output
-can go into a ticket or an evidence pack (`aiinfra inference evidence`) without leaking what it found.
+can go into a ticket or an [evidence pack](../../inference-ops/docs/evidence.md) without leaking what it found.
 
 ## Rules file
 
