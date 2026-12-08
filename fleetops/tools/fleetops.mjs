@@ -9,7 +9,7 @@ import { openStore, SCHEMA } from '../src/store.mjs';
 import * as Retention from '../src/retention.mjs';
 import { args, J, OUT, setJson } from './cmd/common.mjs';
 import { HELP } from './cmd/help.mjs';
-import { sendCmd, demo, procureCmd, dataCmd, draCmd } from './cmd/data.mjs';
+import { sendCmd, demo, procureCmd, dataCmd } from './cmd/data.mjs';
 import { calibrate } from './cmd/calibrate.mjs';
 import { rca, pull, backtest, gameday, incidents, inject } from './cmd/incidents.mjs';
 import { powerCmd, admitCmd } from './cmd/capacity.mjs';
@@ -18,6 +18,7 @@ import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
 import { servingCmd } from './cmd/serving.mjs';
 import { tokenCmd, agentCmd, serve } from './cmd/server.mjs';
+import { draCmd } from './cmd/dra.mjs';
 
 async function main() {
   const o = args(process.argv.slice(2));

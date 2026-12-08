@@ -11,9 +11,9 @@ import * as Philly from '../../src/adapters/philly.mjs';
 import * as Pub from '../../src/adapters/public.mjs';
 import * as Live from '../../src/adapters/live.mjs';
 import * as NVS from '../../src/adapters/nvsentinel.mjs';
-import * as Dra from '../../src/adapters/dra.mjs';
 import * as Logs from '../../src/adapters/logs.mjs';
 import * as Topo from '../../src/adapters/topology.mjs';
+import * as Dra from '../../src/adapters/dra.mjs';
 import * as Procure from '../../src/procure.mjs';
 import { writeGpuHealth, toFleetScopeTrace, toGpuLedger } from '../../src/export.mjs';
 import * as Bench from '../../src/bench.mjs';
@@ -255,29 +255,6 @@ export async function procureCmd(cmd, o) {
   if (J) { OUT.procure = r; return; }
   const what = r.instanceType ? `${r.instances} × ${r.instanceType} (${r.gpusPerInstance} GPUs each)` : r.machineType ? `${r.vms} × ${r.machineType} (${r.gpusPerVm} GPUs each)` : `${r.chips} ${r.chip} chips`;
   say(`${what} for ${r.days} day(s). To see what is on offer:\n\n  ${r.argv.join(' ')}\n\n${r.notes.map(n => `- ${n}`).join('\n')}`);
-}
-
-// fleetops dra FILE…: Kubernetes DRA devices, what is free, what waits and what holds a device that is gone (no store)
-export function draCmd(files, o) {
-  if (!files.length) throw new Error('fleetops dra FILE... [--json]   (kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json)');
-  const objs = { slices: [], claims: [], classes: [], pods: [] };
-  for (const f of files) { const x = Dra.draObjects(read(f)); for (const k of Object.keys(objs)) objs[k].push(...x[k]); }
-  const r = Dra.draReport(objs);
-  if (J) { OUT.dra = r; return; }
-  const T = r.totals;
-  say(`${T.nodes} node(s): ${T.gpusFree}/${T.gpus} GPUs free${T.partitions ? `, ${T.partitionsFree}/${T.partitions} partitions free` : ''}; ${T.claims} claim(s): ${T.allocated} allocated, ${T.pending} pending, ${T.stale} on a device that is gone`);
-  for (const n of r.nodes) say(`  ${n.node.padEnd(24)} ${String(n.gpusFree).padStart(3)}/${String(n.gpus).padEnd(3)} GPUs free${n.partitions ? `  ${n.partitionsFree}/${n.partitions} partitions free` : ''}  ${n.sku || ''}`);
-  if (r.stale.length) {
-    say('\nHolding a device no ResourceSlice publishes (the driver dropped it: a GPU off the bus, a driver restart, a node gone):');
-    for (const s of r.stale) say(`  ${s.namespace}/${s.claim}  ${s.pool}/${s.device}  pods: ${s.pods.join(', ') || '–'}`);
-  }
-  if (r.pending.length) {
-    say('\nPending claims:');
-    for (const p of r.pending) {
-      say(`  ${p.fits ? '·' : '✗'} ${p.namespace}/${p.claim} since ${fmt(p.since)}: ${p.reason}`);
-      for (const n of p.notes || []) say(`      ${n}`);
-    }
-  }
 }
 
 // fleetops data …: the store itself (import, summary, query, rollup, compact, migrate, requests, node, export)
