@@ -1,0 +1,54 @@
+# Synthetic PrometheusRule objects for gpu-health metrics-lint tests (two documents, as kustomize or Helm render them).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gpu-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: gpu.rules
+      rules:
+        - record: gpu:pcie_tx_bytes:avg
+          expr: avg by (Hostname) (DCGM_FI_PROF_PCIE_TX_BYTES)
+        - alert: GPUPCIeSaturated
+          expr: gpu:pcie_tx_bytes:avg > 2e10
+          for: 10m
+        - alert: GPUHighUtilization
+          # written for the old percent field
+          expr: avg by (Hostname, gpu) (DCGM_FI_DEV_GPU_UTIL_RATIO) > 90
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "GPU {{ $labels.gpu }} on {{ $labels.Hostname }} is busy"
+        - alert: GPUMemoryNearlyFull
+          expr: |
+            DCGM_FI_DEV_FB_USED_BYTES
+              / DCGM_FI_DEV_FB_CAPACITY_BYTES > 0.95
+          for: 15m
+        - alert: GPUMemoryLow
+          expr: DCGM_FI_DEV_FB_USED_BYTES > 70000
+        - alert: GPUXidErrors
+          expr: DCGM_FI_DEV_XID_ERROR{Hostname!=""} > 0
+        - alert: DCGMExporterDown
+          expr: absent(DCGM_FI_DEV_GPU_TEMP{job="dcgm-exporter"})
+        - alert: NVLinkTelemetryMissing
+          expr: absent(DCGM_FI_PROF_NVLINK_TX_BYTES)
+          for: 30m
+        - alert: DriverMismatch
+          expr: count by (Hostname) (count by (Hostname, DCGM_FI_DRIVER_VERSION) (DCGM_FI_DEV_GPU_TEMP)) > 1
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: dynamo-alerts
+spec:
+  groups:
+    - name: dynamo.rules
+      rules:
+        - alert: DynamoEventLoopStalls
+          expr: rate(dynamo_frontend_event_loop_stall_total[5m]) > 0
+        - alert: DynamoWorkersBusy
+          expr: max(dynamo_tokio_worker_busy_ratio) > 800
+        - alert: DynamoKVTransfersStopped
+          expr: sum(rate(trtllm_kv_transfer_success_total[10m])) == 0

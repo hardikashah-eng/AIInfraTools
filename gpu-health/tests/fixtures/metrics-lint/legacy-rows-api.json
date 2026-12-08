@@ -1,0 +1,14 @@
+{
+  "meta": { "type": "db", "slug": "gpu-legacy", "__comment": "the shape GET /api/dashboards/uid/:uid returns; a synthetic pre-Grafana-5 dashboard with rows" },
+  "dashboard": {
+    "title": "GPU legacy (rows)",
+    "schemaVersion": 14,
+    "rows": [
+      { "title": "PCIe",
+        "panels": [
+          { "title": "PCIe RX", "id": 1, "targets": [ { "refId": "A", "expr": "DCGM_FI_PROF_PCIE_RX_BYTES" } ] },
+          { "title": "Power", "id": 2, "targets": [ { "refId": "A", "expr": "DCGM_FI_DEV_POWER_USAGE" } ] }
+        ] }
+    ]
+  }
+}

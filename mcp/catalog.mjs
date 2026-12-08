@@ -36,7 +36,7 @@ export const CATALOG = {
   'fleetops inject list': RUN, 'fleetops inject': ex('injects faults'),
   // gpu-health
   'gpu-health demo': RUN, 'gpu-health analyze': 'gpu_health_analyze', 'gpu-health actions list': RUN, 'gpu-health actions approve': DECIDES, 'gpu-health actions reject': DECIDES, 'gpu-health actions execute': ACTS,
-  'gpu-health audit': RUN, 'gpu-health report': RUN, 'gpu-health receipt': RUN, 'gpu-health flakiness': RUN, 'gpu-health serve': SERVER, 'gpu-health watch': SERVER,
+  'gpu-health audit': RUN, 'gpu-health report': RUN, 'gpu-health receipt': RUN, 'gpu-health flakiness': RUN, 'gpu-health metrics-lint': RUN, 'gpu-health serve': SERVER, 'gpu-health watch': SERVER,
   // harness-ledger
   'harness-ledger scan': RUN, 'harness-ledger report': 'harness_waste', 'harness-ledger import': RUN, 'harness-ledger outcomes': RUN, 'harness-ledger economics': 'agent_economics', 'harness-ledger assess': 'workload_assess',
   'harness-ledger profile': RUN, 'harness-ledger doctor': RUN, 'harness-ledger advise': 'optimize_metric', 'harness-ledger suggest': 'list_suggestions', 'harness-ledger lint': RUN, 'harness-ledger mooncake': RUN, 'harness-ledger demo': RUN, 'harness-ledger formats': RUN,
