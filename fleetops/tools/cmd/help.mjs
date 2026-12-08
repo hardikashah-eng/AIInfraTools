@@ -215,13 +215,6 @@ Serving (Inference Sizer both ways, and a one-command vLLM deployment on Kuberne
         register the pool for tune and the agent (<store>/serving/pools.json, targets.json). Without --apply: a dry run.
   fleetops serving delete NAME [--namespace serving] [--apply]
 
-Multi-tenant QoS (llm-d / Inference Gateway flow control):
-  fleetops qos [EPP-METRICS-FILE [--before FILE --window S]] [--pool P] [--to T] [--headroom 0.8]
-        per pool and priority band: arrivals, dispatched, shed, wait; findings worst first: no endpoints (an outage, not
-        backpressure), a band shed while a lower band is served, shedding below saturation (limits, not GPUs), past
-        saturation (capacity), queue-TTL evictions, client cancels, a tenant shed out of proportion. Without a file:
-        the store's latest window (data import epp)
-
 Silent data corruption (GPUs that compute wrong answers without an error):
   fleetops sdc [--from T] [--to T | --days 7] [--format md]
         replicas that disagree, failed canaries and replays, the first rank to go non-finite, gradient outliers →
@@ -235,6 +228,13 @@ Live agent and dashboard (actions are dry runs unless --live AND the gpu-health 
   fleetops agent status | log [--limit 50] | pause --by NAME | resume --by NAME | approve ID --by NAME | reject ID --by NAME
   fleetops serve --agent [agent options]   ingest, run the agent in-process, and serve the dashboard at /live
         (state defaults to <store>/agent; approving from the page needs a token with the approve role)
+
+Multi-tenant QoS (llm-d / Inference Gateway flow control):
+  fleetops qos [EPP-METRICS-FILE [--before FILE --window S]] [--pool P] [--to T] [--headroom 0.8]
+        per pool and priority band: arrivals, dispatched, shed, wait; findings worst first: no endpoints (an outage, not
+        backpressure), a band shed while a lower band is served, shedding below saturation (limits, not GPUs), past
+        saturation (capacity), queue-TTL evictions, client cancels, a tenant shed out of proportion. Without a file:
+        the store's latest window (data import epp)
 
 Fault injection on a TEST cluster (dry-run unless --live; every target must be in the --allow file):
   fleetops inject list

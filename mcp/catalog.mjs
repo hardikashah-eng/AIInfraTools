@@ -22,7 +22,7 @@ export const CATALOG = {
   'fleetops rca detect': 'rca_detect', 'fleetops rca diagnose': 'rca_diagnose', 'fleetops rca eval': RUN, 'fleetops rca bench': RUN,
   'fleetops incidents open': ex('opens incidents people are asked to act on'), 'fleetops incidents list': RUN, 'fleetops incidents show': RUN, 'fleetops incidents timeline': RUN, 'fleetops incidents postmortem': RUN,
   'fleetops incidents ack|mitigate|resolve|reopen|assign|severity|note': DECIDES, 'fleetops incidents page': ex('pages people'),
-  'fleetops pull': RUN, 'fleetops backtest': RUN, 'fleetops gameday': ex('injects faults'), 'fleetops goodput': RUN,
+  'fleetops pull': RUN, 'fleetops qos': RUN, 'fleetops backtest': RUN, 'fleetops gameday': ex('injects faults'), 'fleetops goodput': RUN,
   'fleetops tune': RUN, 'fleetops tune apply': DECIDES, 'fleetops tune verify': RUN, 'fleetops tune list': RUN, 'fleetops tune holdout': RUN,
   'fleetops power report': 'power_report', 'fleetops power jobs': RUN, 'fleetops power predict': RUN, 'fleetops power fit': RUN, 'fleetops power plan': 'power_plan', 'fleetops power verify': RUN, 'fleetops power demo': RUN,
   'fleetops optimize candidates': RUN, 'fleetops optimize plan': RUN, 'fleetops optimize advance': ACTS, 'fleetops optimize verify': RUN,
@@ -32,7 +32,7 @@ export const CATALOG = {
   'fleetops shadow compare': 'shadow_verdict', 'fleetops shadow baseline': RUN, 'fleetops shadow watch': RUN, 'fleetops shadow demo': RUN, 'fleetops shadow prom': 'shadow_verdict', 'fleetops shadow serve': SERVER,
   'fleetops shadow canary': ex('starts, advances or approves a canary; its status is canary_status'),
   'fleetops serving models': RUN, 'fleetops serving gpus': RUN, 'fleetops serving fit': 'what_fits', 'fleetops serving capacity': 'model_capacity', 'fleetops serving deploy': ACTS, 'fleetops serving delete': ACTS,
-  'fleetops sdc': RUN, 'fleetops qos': RUN, 'fleetops agent': SERVER, 'fleetops agent status': RUN, 'fleetops agent log': RUN, 'fleetops agent pause': DECIDES, 'fleetops agent resume': DECIDES, 'fleetops agent approve': DECIDES, 'fleetops agent reject': DECIDES,
+  'fleetops sdc': RUN, 'fleetops agent': SERVER, 'fleetops agent status': RUN, 'fleetops agent log': RUN, 'fleetops agent pause': DECIDES, 'fleetops agent resume': DECIDES, 'fleetops agent approve': DECIDES, 'fleetops agent reject': DECIDES,
   'fleetops inject list': RUN, 'fleetops inject': ex('injects faults'),
   // gpu-health
   'gpu-health demo': RUN, 'gpu-health analyze': 'gpu_health_analyze', 'gpu-health actions list': RUN, 'gpu-health actions approve': DECIDES, 'gpu-health actions reject': DECIDES, 'gpu-health actions execute': ACTS,

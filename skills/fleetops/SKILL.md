@@ -51,7 +51,7 @@ seconds.
    - **No fleet at hand:** `fleetops demo --store demo [--scenario NAME]` writes a fleet with one planted cause and
      prints the commands to try and the answer to check against. `demo --list` names the 22 scenarios.
    - **Files:** `fleetops data import SOURCE FILE… --store S`. Sources include `exporter` (DCGM, AMD, SambaNova text),
-     `vllm`, `epp` (llm-d flow control), `prom-range`, `kernel-log` (journalctl, dmesg, syslog), `app-log` (NCCL, PyTorch), `nccl-inspector`,
+     `vllm`, `prom-range`, `kernel-log` (journalctl, dmesg, syslog), `app-log` (NCCL, PyTorch), `nccl-inspector`,
      `kineto`, `step-log`, `sacct`, `k8s-nodes`, `k8s-pods`, `k8s-events`, `helm-history`, `slurm-nodes`,
      `nvidia-smi-q`, `nvidia-topo`, `amd-smi-static`, `amd-smi-topology`, `ibnetdiscover`, `racks`, `otlp-traces`, `changes`, `git-log` and `gpu-health`.
      `fleetops --help` lists each one's options.
@@ -162,6 +162,10 @@ Use this when asked which models fit on some GPUs, how much a model can serve, o
   and works best with RDMA between the nodes: say so.
 - **Say:** the numbers are spec-sheet estimates unless calibrated (`fleetops calibrate`); a load test against the
   endpoint confirms them. Details: [references/SERVING.md](references/SERVING.md).
+- **Multi-tenant QoS on llm-d** (asked as "is premium traffic being shed", "who is getting dropped"): `fleetops qos
+  EPP-METRICS --before EARLIER --window S --json` from two scrapes of the endpoint picker's /metrics, or `--store S`
+  after `data import epp`. Lead with the worst finding and its action: no endpoints is an outage, not backpressure;
+  shedding below saturation is limits, not GPUs; past saturation is capacity.
 
 ## Power
 
