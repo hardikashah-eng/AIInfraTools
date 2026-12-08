@@ -75,6 +75,12 @@
     // rack (AMD's validated reference design). AMD publishes no board power: ~1.7 kW is the reported projection.
     A({ id: 'MI455X-Helios', short: 'MI455X', label: 'AMD Instinct MI455X Helios (72-GPU rack)', vendor: 'AMD', vendorKey: 'amd', hbmGB: 432, hbmTBs: 23.3, tfBf16: 5000, tfFp8: 20000, tfFp4: 40000, scaleUpGBs: 1800, domain: 72, nicGbps: 2400, nodeKW: 246, tdpW: 1700, price: 8.0, onprem: 4.8, match: 'MI455',
       source: 'https://www.amd.com/en/products/accelerators/instinct/mi400.html' }),
+    // MI450X (launched 2026-11-12): 288 GB HBM4 at 23.3 TB/s; 40.3 / 20.1 / 5.0 PF MXFP4 / FP8 / BF16 dense (BF16 10.1
+    // PF with structured sparsity); UALoE scale-up 3.6 TB/s bidirectional; 72 per Helios rack, four per compute tray.
+    // AMD gives the same scale-out connectivity as MI455X, so MI455X's 2.4 Tb/s per GPU is used. AMD publishes no board
+    // power or MI450X rack power: MI455X's ~1.7 kW reported projection is used, as AMD gives the two the same core compute.
+    A({ id: 'MI450X-Helios', short: 'MI450X', label: 'AMD Instinct MI450X Helios (72-GPU rack)', vendor: 'AMD', vendorKey: 'amd', hbmGB: 288, hbmTBs: 23.3, tfBf16: 5033, tfFp8: 20133, tfFp4: 40265, scaleUpGBs: 1800, domain: 72, nicGbps: 2400, tdpW: 1700, price: 7.5, onprem: 4.5, match: 'MI450',
+      source: 'https://www.amd.com/en/products/accelerators/instinct/mi400/mi450x.html' }),
     A({ id: 'MI355X', label: 'AMD Instinct MI355X (8-GPU)', vendor: 'AMD', vendorKey: 'amd', hbmGB: 288, hbmTBs: 8, tfBf16: 2516.6, tfFp8: 5033.2, tfFp4: 10066.3, scaleUpGBs: 504, domain: 8, nicGbps: 400, tdpW: 1400, price: 4.5, onprem: 2.6, match: 'MI355',
       // Infinity Fabric: 7 links × 144 GB/s (bidirectional) = 504 GB/s per direction
       source: 'https://www.amd.com/en/products/accelerators/instinct/mi350/mi355x.html' }),

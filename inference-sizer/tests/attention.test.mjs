@@ -48,6 +48,25 @@ test('every catalog model is valid and has a plan on a current GPU; published KV
   assert.match(C.validateModel(Object.assign({}, C.MODELS.find(m => m.id === 'gemma4-31b'), { linFrac: 0.5 })).errors.join(), /add up to more than all layers/);
 });
 
+test('the 2026-12-07 additions plan on current GPUs, and Beam keeps its published KV per token', () => {
+  for (const id of ['ergo', 'step-5-preview', 'reflection-beam', 'inkling-small', 'minicpm5-15b-a2.5b']) {
+    for (const gpu of ['B300', 'VR200-NVL72', 'MI450X-Helios']) { const r = M.plan(S(id, gpu, { ctx: 131072 })); assert.ok(r.chosen && r.chosen.provGPUs > 0, `${id} on ${gpu}`); }
+  }
+  // vLLM's Beam post: the 9 full-attention layers hold 9 × 2 × 8 × 128 values per token, 36 KiB in BF16; the 43
+  // sliding-window layers stop growing at 512 tokens
+  const b = M.derive(S('reflection-beam', 'B300', { kvprec: 'bf16' }));
+  assert.deepEqual([b.swaLayers, b.fullLayers], [43, 9]);
+  assert.equal((M.kvBytes(b, 131072) - M.kvBytes(b, 65536)) / 65536 / 1024, 36);
+  // Step 5 Preview: sparse layers attend at most 4096 tokens however long the context
+  const s = M.derive(S('step-5-preview'));
+  assert.equal(M.attnDec(s, 1e6) - M.attnDec(s, 5e5), 0, 'sparse and sliding-window layers stop growing');
+  // Ergo's config.json names its window and global-layer interval its own way
+  const e = C.fromHFConfig({ model_type: 'ergo', num_hidden_layers: 64, hidden_size: 8192, num_attention_heads: 64, num_key_value_heads: 8, head_dim: 128,
+    num_experts: 256, num_experts_per_tok: 8, moe_intermediate_size: 4096, global_attention_every_n_layers: 4, local_attention_window: 512, max_position_embeddings: 1048576 }).model;
+  const ergo = C.MODELS.find(m => m.id === 'ergo');
+  assert.deepEqual([e.swaFrac, e.swaWindow, e.kvHeads, e.experts, e.topk, e.maxCtx], [ergo.swaFrac, ergo.swaWindow, ergo.kvHeads, ergo.experts, ergo.topk, ergo.maxCtx]);
+});
+
 test('a Hugging Face config with Gated DeltaNet layers and an index top-k imports with them', () => {
   const r = C.fromHFConfig({ model_type: 'qwen3_5_moe', num_hidden_layers: 60, hidden_size: 4096, num_attention_heads: 32, num_key_value_heads: 2, head_dim: 256, full_attention_interval: 4,
     linear_num_value_heads: 64, linear_key_head_dim: 128, linear_value_head_dim: 128, num_experts: 512, num_experts_per_tok: 10, moe_intermediate_size: 1024, vocab_size: 248320, max_position_embeddings: 262144, index_topk: 2048 });

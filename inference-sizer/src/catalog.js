@@ -140,6 +140,27 @@
     // aiwiki.ai's reading of the config.json (linked there); "about 65B" parameters, no exact count published.
     // 1M context advertised (the config allows 2M). Released in BF16.
     Object.assign({}, G, { id: 'ripple-65b-preview', name: 'Ripple-65B Preview', total: 65, active: 65, layers: 80, hidden: 5120, qHeads: 80, kvHeads: 8, headDim: 128, swaFrac: 64 / 80, swaWindow: 1024, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/ricursiveAI/Ripple-65B-Preview', alsoRepos: ['ricursiveAI/Ripple-65B-Base-Preview'] }),
+    // Amazon Ergo (config.json): GQA 64/8 × 128 with QK-norm; three of every four layers use a 512-token sliding window
+    // (local_attention_window, global_attention_every_n_layers 4), every fourth is global and NoPE. 8 of 256 routed
+    // experts + 1 shared, first block dense. 1.1T/55B from the vLLM recipe (recipes.vllm.ai/Amazon-FMR/Ergo). The default
+    // repo has MXFP4 experts (the rest BF16); Ergo-mxfp8 and Ergo-bf16 are the same model at other expert precisions.
+    Object.assign({}, G, { id: 'ergo', name: 'Amazon Ergo 1.1T-A55B (MoE)', total: 1100, active: 55, layers: 64, hidden: 8192, qHeads: 64, kvHeads: 8, headDim: 128, swaFrac: 48 / 64, swaWindow: 512, experts: 256, topk: 8, maxCtx: 1048576, wprec: 'fp4', source: 'https://huggingface.co/Amazon-FMR/Ergo', alsoRepos: ['Amazon-FMR/Ergo-mxfp8', 'Amazon-FMR/Ergo-bf16'] }),
+    // Step 5 Preview: 92 layers in a 3:1 pattern, 69 sliding-window layers (512 tokens) and 23 region-sparse layers
+    // (CSA: index keys per 8-token region; each of 4 KV groups selects up to 512 regions plus the current one, modelled as
+    // 4096 attended tokens). GQA 64/4 with head dim 192; 8 of 352 routed experts + 1 shared, layers 0-2 and 91 dense.
+    // Shape from NVIDIA NeMo AutoModel's model-coverage page for the BF16 checkpoint (docs.nvidia.com/nemo/automodel);
+    // 600B/27B from the model card. Released in FP8 (routed experts), with a BF16 repo.
+    Object.assign({}, G, { id: 'step-5-preview', name: 'Step 5 Preview 600B-A27B (MoE, sparse)', total: 600, active: 27, layers: 92, hidden: 4096, qHeads: 64, kvHeads: 4, headDim: 192, swaFrac: 69 / 92, swaWindow: 512, sparseTopK: 4096, experts: 352, topk: 8, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/stepfun-ai/Step-5-Preview', alsoRepos: ['stepfun-ai/Step-5-Preview-BF16'] }),
+    // Reflection Beam 1.0 (config.json): 43 sliding-window layers (512 tokens) and 9 NoPE full-attention layers (every
+    // sixth and the last), GQA 48/8 × 128; 8 of 256 routed experts, no shared, layers 0-2 dense. 501.3B/23.4B from the
+    // model card. Released in BF16, with FP8 and NVFP4 repos (NVFP4 quantizes only the routed experts).
+    Object.assign({}, G, { id: 'reflection-beam', name: 'Reflection Beam 1.0 501B-A23B (MoE)', total: 501.3, active: 23.4, layers: 52, hidden: 5120, qHeads: 48, kvHeads: 8, headDim: 128, swaFrac: 43 / 52, swaWindow: 512, experts: 256, topk: 8, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/reflection/Beam-1.0-501B-A23B' }),
+    // Inkling-Small (config.json): 35 sliding-window layers (512 tokens) and 7 global layers, 8 KV heads of 128 in both;
+    // 6 of 256 routed experts + 2 shared. 276B/12B from Thinking Machines' model card. Released in BF16, with an NVFP4 repo.
+    Object.assign({}, G, { id: 'inkling-small', name: 'Inkling-Small 276B-A12B (MoE)', total: 276, active: 12, layers: 42, hidden: 4096, qHeads: 32, kvHeads: 8, headDim: 128, swaFrac: 35 / 42, swaWindow: 512, experts: 256, topk: 6, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/thinkingmachines/Inkling-Small' }),
+    // MiniCPM5 15B-A2.5B (model card): gated GQA 32/2 × 128 in all 28 layers; 16 of 160 routed experts + 1 shared, layer 0
+    // dense. 512K context. Released in BF16; the Base, Midtrain and SFT checkpoints share the shape.
+    Object.assign({}, G, { id: 'minicpm5-15b-a2.5b', name: 'MiniCPM5 15B-A2.5B (MoE)', total: 15, active: 2.5, layers: 28, hidden: 2048, qHeads: 32, kvHeads: 2, headDim: 128, experts: 160, topk: 16, maxCtx: 524288, wprec: 'fp8', source: 'https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B', alsoRepos: ['openbmb/MiniCPM5-15B-A2.5B-Base', 'openbmb/MiniCPM5-15B-A2.5B-Midtrain', 'openbmb/MiniCPM5-15B-A2.5B-SFT'] }),
   ];
   const MODEL_DEFAULTS = { attn: 'gqa', globalKvHeads: 0, globalHeadDim: 0, kvShared: 0, experts: 0, topk: 0, swaFrac: 0, swaWindow: 0, linFrac: 0, linStateMB: 0, kvKeep: 1, sparseTopK: 0, mlaLatent: 512, mlaRope: 64, mlaNope: 128, mlaV: 128, wprec: 'fp8' };
   const GPU_DEFAULTS = { tfFp8: 0, tfFp4: 0, nodeKW: 0, price: 0, vendor: '' };
@@ -272,6 +293,10 @@
       const n = c.layer_types.filter(t => /slid/i.test(String(t))).length;
       swaFrac = +(n / c.layer_types.length).toFixed(3); swaWindow = +c.sliding_window;
     } else if (c.sliding_window && c.use_sliding_window === true) { swaFrac = 1; swaWindow = +c.sliding_window; }
+    // Amazon Ergo: every n-th layer global, the rest a local_attention_window
+    else if (c.local_attention_window && c.global_attention_every_n_layers > 1) {
+      swaFrac = +((layers - Math.floor(layers / c.global_attention_every_n_layers)) / layers).toFixed(3); swaWindow = +c.local_attention_window;
+    }
     else if (c.attention_chunk_size && c.no_rope_layers) {
       const n = c.no_rope_layers.filter(x => x).length;
       swaFrac = +(n / c.no_rope_layers.length).toFixed(3); swaWindow = +c.attention_chunk_size;

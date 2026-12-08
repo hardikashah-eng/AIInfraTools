@@ -20,6 +20,10 @@ export const FIELDS = ['layers', 'hidden', 'qHeads', 'kvHeads', 'globalKvHeads',
 // New repos looked at and left out on purpose, with why: listed under "Reviewed" in the issue instead of as new models.
 // Remove an entry when the reason no longer holds.
 export const REVIEWED = {
+  'Amazon-FMR/Ergo-dspark': 'a 5-layer speculative-decoding draft for Amazon Ergo, not a model of its own',
+  'reflection/Beam-1.0-501B-A23B-DFlash2': 'a speculative-decoding draft for Reflection Beam 1.0, not a model of its own',
+  'openbmb/MiniCPM5-15B-A2.5B-DSpark': 'a speculative-decoding draft for MiniCPM5 15B-A2.5B, not a model of its own',
+  'openbmb/MiniCPM5-15B-A2.5B-LiteRT': 'MiniCPM5 15B-A2.5B converted for on-device runtimes, not a new model',
   'MiniMaxAI/MiniMax-H3-Image-PE': 'an image model, not served as an LLM',
   'deepseek-ai/DeepSeek-V4.1-Flash-1017': 'a causal encoder-decoder with a separate 196B Engram memory, KV compressed on 4 layers and shared by the rest, and different active parameters for prefill (8B) and decode (16B): not a shape the sizer models yet; see inference-sizer/docs/CATALOG.md',
   'thinkingmachines/Inkling-2-Mini': 'a looped model (24 stored layers run as 48): the sizer has no field for layers that share weights, and the KV kept per loop pass is not published',

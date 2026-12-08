@@ -64,6 +64,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
   a healthy event cleared every fault of its check on the node, and a fault on one GPU hid an older one on another.
   An event whose remediation decision is `stopped` no longer makes gpu-health defer. Log records from NVSentinel
   carry the fault identity as `nvsentinel`; records imported earlier keep the old clearing. No `--json` changes.
+- **Catalog refresh (2026-12-07):** new models Amazon Ergo 1.1T-A55B, Step 5 Preview 600B-A27B (sliding-window and
+  region-sparse layers), Reflection Beam 1.0 501B-A23B, Inkling-Small 276B-A12B and MiniCPM5 15B-A2.5B; Beam and
+  Inkling-Small move in from "not in the lists yet" now that their configs are citable. New chip: AMD Instinct MI450X
+  (Helios, 72-GPU rack; board power approximated from MI455X, which AMD gives the same core compute). The Hugging Face
+  importer reads Ergo's `local_attention_window` and `global_attention_every_n_layers`. GLM-5.4, MiniMax M4,
+  Ling-3.2-flash, CellGemma and AWS Trainium3SR are listed as not in yet, with why. `sizer list` gains the new rows.
 
 ## 0.6.0 (2026-12-04)
 
