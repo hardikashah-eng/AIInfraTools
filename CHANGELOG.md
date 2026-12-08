@@ -26,6 +26,15 @@ change the `--json` output, and when it does the change is listed here (see [sch
   are in place before the provider's notice runs out, and a verdict: ready, ready-with-adds, at-risk or not-ready
   (lock-in). Reads the `survive` fleet with `notice_days`, `lead_time_days` and `alternatives`. New `--json` kind
   `aiinfra.inference.exit`; no changes to existing commands' `--json`.
+- **fleetops: multi-tenant QoS from llm-d flow control.** `fleetops data import epp` reads the endpoint picker's
+  /metrics (llm-d router `llm_d_epp_flow_control_*`, Gateway API Inference Extension `inference_extension_flow_control_*`)
+  into a new `flow` record per pool and priority band. Each record holds arrivals, dispatched, shed (capacity, TTL,
+  other), no-endpoint failures, client cancels, per-tenant (fairness ID) counts, the queue wait of dispatched
+  requests and pool saturation. `fleetops qos` (also over MCP through `run_command`) turns a window into findings
+  with an action each: a pool with no endpoints is an outage, not backpressure; a band shed while a lower band is
+  served needs a bigger band limit; shedding below saturation means the limits, not the GPUs; past saturation it is
+  capacity; queue-TTL evictions and client cancels; a tenant shed out of proportion. A team's token sees its own
+  pools' flow records.
 - **Change control in gpu-health's approval queue:** `policy.approvals` sets how many different people must approve
   an action kind (default 1, so nothing changes unless set). It also covers fleetops rollout and optimize stages and
   the approval page, which then needs per-person tokens. `audit.jsonl` is now hash-chained: each line carries `seq`,

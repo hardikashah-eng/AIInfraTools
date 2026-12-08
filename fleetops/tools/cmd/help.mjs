@@ -34,6 +34,8 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
 Sources (SOURCE):
   exporter         DCGM / AMD / SambaNova exporter text      [--vendor V] [--t EPOCH] [--site S]
   vllm             vLLM /metrics snapshot                   --pool P [--before FILE | --window S] [--model M] [--gpu G] [--t EPOCH]
+  epp              llm-d / Inference Gateway EPP /metrics   [--before FILE --window S] [--pool P]  flow control per pool and
+                                                             priority band: dispatched, shed, no endpoints, wait, tenants
   prom-range       Prometheus query_range JSON              --field ttftP99|tpotP99|rate|kvUsage|… [--pool P]
   k8s-nodes        kubectl get nodes -o json                 inventory with versions; rack and zone edges
   k8s-pods         kubectl get pods -A -o json
@@ -235,6 +237,13 @@ Live agent and dashboard (actions are dry runs unless --live AND the gpu-health 
   fleetops agent status | log [--limit 50] | pause --by NAME | resume --by NAME | approve ID --by NAME | reject ID --by NAME
   fleetops serve --agent [agent options]   ingest, run the agent in-process, and serve the dashboard at /live
         (state defaults to <store>/agent; approving from the page needs a token with the approve role)
+
+Multi-tenant QoS (llm-d / Inference Gateway flow control):
+  fleetops qos [EPP-METRICS-FILE [--before FILE --window S]] [--pool P] [--to T] [--headroom 0.8]
+        per pool and priority band: arrivals, dispatched, shed, wait; findings worst first: no endpoints (an outage, not
+        backpressure), a band shed while a lower band is served, shedding below saturation (limits, not GPUs), past
+        saturation (capacity), queue-TTL evictions, client cancels, a tenant shed out of proportion. Without a file:
+        the store's latest window (data import epp)
 
 Fault injection on a TEST cluster (dry-run unless --live; every target must be in the --allow file):
   fleetops inject list

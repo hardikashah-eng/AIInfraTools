@@ -162,6 +162,10 @@ Use this when asked which models fit on some GPUs, how much a model can serve, o
   and works best with RDMA between the nodes: say so.
 - **Say:** the numbers are spec-sheet estimates unless calibrated (`fleetops calibrate`); a load test against the
   endpoint confirms them. Details: [references/SERVING.md](references/SERVING.md).
+- **Multi-tenant QoS on llm-d** (asked as "is premium traffic being shed", "who is getting dropped"): `fleetops qos
+  EPP-METRICS --before EARLIER --window S --json` from two scrapes of the endpoint picker's /metrics, or `--store S`
+  after `data import epp`. Lead with the worst finding and its action: no endpoints is an outage, not backpressure;
+  shedding below saturation is limits, not GPUs; past saturation is capacity.
 
 ## Power
 

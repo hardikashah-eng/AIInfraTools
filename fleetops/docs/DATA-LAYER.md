@@ -77,6 +77,32 @@ Seconds throughout. There are two ways to get these records:
   - `--field ttftP99` with `histogram_quantile(0.99, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket[5m])))`;
   - `--field kvUsage` with `vllm:gpu_cache_usage_perc`.
 
+### `flow`
+
+One flow-control priority band of an llm-d or Gateway API Inference Extension pool over a window, from the endpoint
+picker's /metrics (`data import epp FILE --before EARLIER --window S`; llm-d router names `llm_d_epp_flow_control_*`
+and the Inference Extension's `inference_extension_flow_control_*` are both read).
+
+| Field | Meaning |
+|---|---|
+| `pool`, `priority` | the InferencePool and the band (higher is served first) |
+| `arrivals`, `dispatched` | requests that reached flow control in the window, and those let through |
+| `shed`, `capacityRejected`, `ttlEvicted` | dropped by flow control: all of it, rejected at a capacity limit, evicted at the queue TTL |
+| `noEndpoints`, `cancelled` | failed because the pool had no ready endpoints (503); cancelled by the client while queued |
+| `byOutcome` | the counts per outcome as the EPP names them (`Dispatched`, `RejectedCapacity`, `EvictedTTL`, …) |
+| `tenants` | per fairness ID: `arrivals`, `dispatched`, `shed` |
+| `waitP50`, `waitP99`, `queued`, `saturation` | queue wait of dispatched requests (s); requests held at the scrape; the pool's saturation (1.0 is the gating point) |
+
+`fleetops qos` checks a window, from a scrape or the store's latest. It reports, worst first:
+- no endpoints: an outage, not backpressure;
+- a band shed while a lower band is served: the band's own limit is too small;
+- shedding below saturation: limits or TTLs, not GPUs;
+- shedding past saturation: capacity;
+- queue-TTL evictions and client cancels above 5% of a band;
+- a tenant whose share of the drops is twice its share of the requests.
+
+A team's token sees the flow records of its own pools; an infra token sees every one.
+
 ### `request`
 
 `{ pool?, isl, osl, cached?, ttft?, e2e? }`. The rows FleetScope's Trace replay node reads.

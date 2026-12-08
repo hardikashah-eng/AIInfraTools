@@ -21,6 +21,7 @@ import * as Goodput from '../../src/goodput.mjs';
 import * as Bundle from '../../src/bundle.mjs';
 import * as Tune from '../../src/tune.mjs';
 import * as Fabric from '../../src/adapters/fabric.mjs';
+import * as Flow from '../../src/adapters/flow.mjs';
 import * as Storage from '../../src/adapters/storage.mjs';
 import { FSIN, J, OUT, say, read, time, fmt } from './common.mjs';
 import { HELP } from './help.mjs';
@@ -50,6 +51,13 @@ export function importSource(store, src, files, o) {
     switch (src) {
       case 'exporter': put('device', Live.exporterScrape(read(f), { vendor: o.vendor !== true ? o.vendor : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), site: o.site })); break;
       case 'vllm': put('serving', [Live.vllmSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), pool: o.pool || 'default', model: o.model, gpu: o.gpu })]); break;
+      case 'epp': {
+        // llm-d / Inference Gateway endpoint-picker /metrics: flow control per pool and priority band
+        const recs = Flow.flowSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: tOf(f), pool: o.pool && o.pool !== true ? o.pool : undefined });
+        if (!recs.length) console.error(`${f}: no flow-control metrics (llm_d_epp_flow_control_* or inference_extension_flow_control_*): is flow control enabled on the EPP?`);
+        put('flow', recs);
+        break;
+      }
       case 'prom-range': if (!o.field) throw new Error('prom-range needs --field'); put('serving', Live.promRange(read(f), { field: o.field, pool: o.pool })); break;
       case 'nvsentinel': { const r = NVS.nvsentinelEvents(read(f)); put('log', r.logs); if (r.unmatched) console.error(`${f}: ${r.unmatched} object(s) were not NVSentinel health events`); break; }
       case 'k8s-nodes': putInventory(Live.k8sNodes(read(f), { t: tOf(f) })); put('topology', Live.k8sNodeTopology(read(f), { t: tOf(f) })); put('log', Live.k8sNodeConditions(read(f), { t: tOf(f) })); break;
