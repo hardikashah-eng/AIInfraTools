@@ -37,6 +37,9 @@ Sources (SOURCE):
   prom-range       Prometheus query_range JSON              --field ttftP99|tpotP99|rate|kvUsage|… [--pool P]
   k8s-nodes        kubectl get nodes -o json                 inventory with versions; rack and zone edges
   k8s-pods         kubectl get pods -A -o json
+  dra              kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json
+                                                             Kubernetes DRA: inventory with GPU UUIDs, PCI and MIG devices;
+                                                             placements with the devices each pod's claims hold
   slurm-nodes      scontrol show node -o                     (kernel version from OS=)
   nvidia-smi-q     nvidia-smi -q                             [--node N] (default: file name)  versions, serials, PCI → GPU map
   nvidia-topo      nvidia-smi topo -m                        [--node N]  NVLink and NIC affinity
@@ -212,6 +215,12 @@ Serving (Inference Sizer both ways, and a one-command vLLM deployment on Kuberne
         plan → Deployment or LeaderWorkerSet + Service (+ KEDA) → preflight; with --apply: apply, wait, smoke test, and
         register the pool for tune and the agent (<store>/serving/pools.json, targets.json). Without --apply: a dry run.
   fleetops serving delete NAME [--namespace serving] [--apply]
+
+Kubernetes Dynamic Resource Allocation (no store):
+  fleetops dra FILE... [--json]
+        from kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json: GPUs and partitions free per node;
+        claims holding a device no ResourceSlice publishes any more (a GPU off the bus, a driver restart); pending
+        claims and whether any node could take them (needs N of a class on one node; the most free is M)
 
 Silent data corruption (GPUs that compute wrong answers without an error):
   fleetops sdc [--from T] [--to T | --days 7] [--format md]

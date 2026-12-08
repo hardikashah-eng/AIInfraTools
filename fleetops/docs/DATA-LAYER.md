@@ -37,12 +37,23 @@ The sample gpu-health reads. See `gpu-health/src/ingest.mjs` for every field.
 
 ### `inventory`
 
-`{ node, vendor, kind, sku, devices, deviceMemGB?, site?, state? }`. One record per node per import.
+`{ node, vendor, kind, sku, devices, deviceMemGB?, site?, state?, gpus? }`. One record per node per import.
+`gpus` lists each device's index, UUID and PCI address (`nvidia-smi -q`, `amd-smi static`, Kubernetes DRA). It is how a
+log that names a GPU by PCI address or UUID resolves to a node and an index. DRA adds each GPU's MIG devices (`mig`)
+and a node's partition count (`partitions`).
 
 ### `placement`
 
 `{ job, class?, owner?, namespace?, start, end?, devices: [{ node, gpu }] }`.
 - Kubernetes pods give `node` and `gpuCount` instead of `devices`, because the device index isn't in the pod spec. When dcgm-exporter's pod labels are scraped, the device samples carry the job.
+- Kubernetes Dynamic Resource Allocation (`data import dra`) gives the devices themselves. A pod's ResourceClaim
+  names the driver, pool and device it was allocated, and the ResourceSlice for that device carries its UUID and PCI
+  address. So DRA records have `devices: [{ node, gpu, uuid, device, driver, request, partition?, parentUUID?, profile? }]`,
+  plus `pod`, `namespace`, `claim` and `partitions` (MIG devices held). Pods that get GPUs through DRA have no
+  `nvidia.com/gpu` limits, so `k8s-pods` does not see them; `dra` does. Import the List from
+  `kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json`, so jobs are named from the pods' labels,
+  as `k8s-pods` names them. `fleetops dra FILE` reports, without a store, what is free per node, which claims wait and
+  whether any node could take them, and which claims hold a device that no ResourceSlice publishes any more.
 - Philly gives one record per scheduling attempt (`job#2`, …).
 
 ### `job`

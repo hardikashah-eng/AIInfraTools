@@ -1,0 +1,1520 @@
+{
+ "apiVersion": "v1",
+ "kind": "List",
+ "items": [
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "DeviceClass",
+   "metadata": {
+    "name": "gpu.nvidia.com"
+   },
+   "spec": {
+    "selectors": [
+     {
+      "cel": {
+       "expression": "device.driver == 'gpu.nvidia.com' && device.attributes['gpu.nvidia.com'].type == 'gpu'"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "DeviceClass",
+   "metadata": {
+    "name": "mig.nvidia.com"
+   },
+   "spec": {
+    "selectors": [
+     {
+      "cel": {
+       "expression": "device.driver == 'gpu.nvidia.com' && device.attributes['gpu.nvidia.com'].type == 'mig'"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceSlice",
+   "metadata": {
+    "name": "node-c-gpu.nvidia.com-old"
+   },
+   "spec": {
+    "driver": "gpu.nvidia.com",
+    "nodeName": "node-c",
+    "pool": {
+     "name": "node-c",
+     "generation": 1,
+     "resourceSliceCount": 1
+    },
+    "devices": [
+     {
+      "name": "gpu-0",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c00c1d2e-0000-4000-8000-000c00000000"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "x"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-1",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c10c1d2e-0000-4000-8000-000c00000001"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "x"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-2",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c20c1d2e-0000-4000-8000-000c00000002"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "x"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-3",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c30c1d2e-0000-4000-8000-000c00000003"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "x"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-4",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c40c1d2e-0000-4000-8000-000c00000004"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "x"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-5",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c50c1d2e-0000-4000-8000-000c00000005"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "x"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-6",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c60c1d2e-0000-4000-8000-000c00000006"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "x"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-7",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c70c1d2e-0000-4000-8000-000c00000007"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "x"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceSlice",
+   "metadata": {
+    "name": "node-a-gpu.nvidia.com-x1"
+   },
+   "spec": {
+    "driver": "gpu.nvidia.com",
+    "nodeName": "node-a",
+    "pool": {
+     "name": "node-a",
+     "generation": 2,
+     "resourceSliceCount": 1
+    },
+    "devices": [
+     {
+      "name": "gpu-0",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-a00c1d2e-0000-4000-8000-000a00000000"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:18:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-1",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-a10c1d2e-0000-4000-8000-000a00000001"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:28:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-2",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-a20c1d2e-0000-4000-8000-000a00000002"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:38:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-3",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-a30c1d2e-0000-4000-8000-000a00000003"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:48:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-4",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-a40c1d2e-0000-4000-8000-000a00000004"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:58:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-5",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-a50c1d2e-0000-4000-8000-000a00000005"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:68:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-6",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-a60c1d2e-0000-4000-8000-000a00000006"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:78:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-7",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-a70c1d2e-0000-4000-8000-000a00000007"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:88:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceSlice",
+   "metadata": {
+    "name": "node-b-gpu.nvidia.com-x1"
+   },
+   "spec": {
+    "driver": "gpu.nvidia.com",
+    "nodeName": "node-b",
+    "pool": {
+     "name": "node-b",
+     "generation": 1,
+     "resourceSliceCount": 1
+    },
+    "devices": [
+     {
+      "name": "gpu-0",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-b00c1d2e-0000-4000-8000-000b00000000"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:18:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-1",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-b10c1d2e-0000-4000-8000-000b00000001"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:28:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-2",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-b20c1d2e-0000-4000-8000-000b00000002"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:38:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-3",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-b30c1d2e-0000-4000-8000-000b00000003"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:48:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-0-mig-1g.10gb-19-0",
+      "attributes": {
+       "type": {
+        "string": "mig"
+       },
+       "uuid": {
+        "string": "MIG-b00aa0000-0000-4000-8000-000000000000"
+       },
+       "parentUUID": {
+        "string": "GPU-b00c1d2e-0000-4000-8000-000b00000000"
+       },
+       "profile": {
+        "string": "1g.10gb"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:18:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "9984Mi"
+       },
+       "multiprocessors": {
+        "value": "16"
+       }
+      }
+     },
+     {
+      "name": "gpu-0-mig-1g.10gb-19-1",
+      "attributes": {
+       "type": {
+        "string": "mig"
+       },
+       "uuid": {
+        "string": "MIG-b01aa0000-0000-4000-8000-000000000001"
+       },
+       "parentUUID": {
+        "string": "GPU-b00c1d2e-0000-4000-8000-000b00000000"
+       },
+       "profile": {
+        "string": "1g.10gb"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:18:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "9984Mi"
+       },
+       "multiprocessors": {
+        "value": "16"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceSlice",
+   "metadata": {
+    "name": "node-c-gpu.nvidia.com-x2"
+   },
+   "spec": {
+    "driver": "gpu.nvidia.com",
+    "nodeName": "node-c",
+    "pool": {
+     "name": "node-c",
+     "generation": 2,
+     "resourceSliceCount": 1
+    },
+    "devices": [
+     {
+      "name": "gpu-0",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c00c1d2e-0000-4000-8000-000c00000000"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:18:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-1",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c10c1d2e-0000-4000-8000-000c00000001"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:28:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-2",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c20c1d2e-0000-4000-8000-000c00000002"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:38:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-3",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c30c1d2e-0000-4000-8000-000c00000003"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:48:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-4",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c40c1d2e-0000-4000-8000-000c00000004"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:58:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-5",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c50c1d2e-0000-4000-8000-000c00000005"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:68:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     },
+     {
+      "name": "gpu-6",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-c60c1d2e-0000-4000-8000-000c00000006"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "brand": {
+        "string": "Nvidia"
+       },
+       "architecture": {
+        "string": "Hopper"
+       },
+       "cudaComputeCapability": {
+        "version": "9.0.0"
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:78:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "81559Mi"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceClaim",
+   "metadata": {
+    "name": "llama-0-gpus-7x2k",
+    "namespace": "serving",
+    "creationTimestamp": "2026-12-08T17:00:00Z",
+    "ownerReferences": [
+     {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "name": "llama-0",
+      "uid": "u-llama-0"
+     }
+    ]
+   },
+   "spec": {
+    "devices": {
+     "requests": [
+      {
+       "name": "gpus",
+       "exactly": {
+        "deviceClassName": "gpu.nvidia.com",
+        "allocationMode": "ExactCount",
+        "count": 2
+       }
+      }
+     ]
+    }
+   },
+   "status": {
+    "allocation": {
+     "devices": {
+      "results": [
+       {
+        "request": "gpus",
+        "driver": "gpu.nvidia.com",
+        "pool": "node-a",
+        "device": "gpu-0"
+       },
+       {
+        "request": "gpus",
+        "driver": "gpu.nvidia.com",
+        "pool": "node-a",
+        "device": "gpu-1"
+       }
+      ]
+     }
+    },
+    "reservedFor": [
+     {
+      "resource": "pods",
+      "name": "llama-0",
+      "uid": "u-llama-0"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceClaim",
+   "metadata": {
+    "name": "embed-0-gpus-q8z1",
+    "namespace": "serving",
+    "creationTimestamp": "2026-12-08T17:00:00Z",
+    "ownerReferences": [
+     {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "name": "embed-0",
+      "uid": "u-embed-0"
+     }
+    ]
+   },
+   "spec": {
+    "devices": {
+     "requests": [
+      {
+       "name": "gpus",
+       "exactly": {
+        "deviceClassName": "mig.nvidia.com",
+        "allocationMode": "ExactCount",
+        "count": 1
+       }
+      }
+     ]
+    }
+   },
+   "status": {
+    "allocation": {
+     "devices": {
+      "results": [
+       {
+        "request": "gpus",
+        "driver": "gpu.nvidia.com",
+        "pool": "node-b",
+        "device": "gpu-0-mig-1g.10gb-19-0"
+       }
+      ]
+     }
+    },
+    "reservedFor": [
+     {
+      "resource": "pods",
+      "name": "embed-0",
+      "uid": "u-embed-0"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceClaim",
+   "metadata": {
+    "name": "train-0-gpus-m2n4",
+    "namespace": "research",
+    "creationTimestamp": "2026-12-08T16:00:00Z",
+    "ownerReferences": [
+     {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "name": "train-0",
+      "uid": "u-train-0"
+     }
+    ]
+   },
+   "spec": {
+    "devices": {
+     "requests": [
+      {
+       "name": "gpus",
+       "exactly": {
+        "deviceClassName": "gpu.nvidia.com",
+        "allocationMode": "ExactCount",
+        "count": 8
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceClaim",
+   "metadata": {
+    "name": "notebook-gpus-4f5g",
+    "namespace": "research",
+    "creationTimestamp": "2026-12-08T17:30:00Z"
+   },
+   "spec": {
+    "devices": {
+     "requests": [
+      {
+       "name": "gpus",
+       "exactly": {
+        "deviceClassName": "gpu.nvidia.com",
+        "allocationMode": "ExactCount",
+        "count": 1
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceClaim",
+   "metadata": {
+    "name": "ranker-0-gpus-h3j9",
+    "namespace": "serving",
+    "creationTimestamp": "2026-12-08T17:00:00Z",
+    "ownerReferences": [
+     {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "name": "ranker-0",
+      "uid": "u-ranker-0"
+     }
+    ]
+   },
+   "spec": {
+    "devices": {
+     "requests": [
+      {
+       "name": "gpus",
+       "exactly": {
+        "deviceClassName": "gpu.nvidia.com",
+        "allocationMode": "ExactCount",
+        "count": 1
+       }
+      }
+     ]
+    }
+   },
+   "status": {
+    "allocation": {
+     "devices": {
+      "results": [
+       {
+        "request": "gpus",
+        "driver": "gpu.nvidia.com",
+        "pool": "node-c",
+        "device": "gpu-7"
+       }
+      ]
+     }
+    },
+    "reservedFor": [
+     {
+      "resource": "pods",
+      "name": "ranker-0",
+      "uid": "u-ranker-0"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "llama-0",
+    "namespace": "serving",
+    "labels": {
+     "app": "llama-70b",
+     "team": "search"
+    },
+    "ownerReferences": [
+     {
+      "kind": "LeaderWorkerSet",
+      "name": "llama-70b"
+     }
+    ]
+   },
+   "spec": {
+    "nodeName": "node-a",
+    "resourceClaims": [
+     {
+      "name": "gpus",
+      "resourceClaimTemplateName": "gpus"
+     }
+    ],
+    "containers": [
+     {
+      "name": "main",
+      "resources": {
+       "claims": [
+        {
+         "name": "gpus"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "startTime": "2026-12-08T17:01:00Z"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "embed-0",
+    "namespace": "serving",
+    "labels": {
+     "app.kubernetes.io/name": "embedder"
+    },
+    "ownerReferences": [
+     {
+      "kind": "Deployment",
+      "name": "embedder"
+     }
+    ]
+   },
+   "spec": {
+    "nodeName": "node-b",
+    "resourceClaims": [
+     {
+      "name": "gpus",
+      "resourceClaimTemplateName": "gpus"
+     }
+    ],
+    "containers": [
+     {
+      "name": "main",
+      "resources": {
+       "claims": [
+        {
+         "name": "gpus"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "startTime": "2026-12-08T17:01:00Z"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "ranker-0",
+    "namespace": "serving",
+    "labels": {
+     "app": "ranker"
+    }
+   },
+   "spec": {
+    "nodeName": "node-c",
+    "resourceClaims": [
+     {
+      "name": "gpus",
+      "resourceClaimTemplateName": "gpus"
+     }
+    ],
+    "containers": [
+     {
+      "name": "main",
+      "resources": {
+       "claims": [
+        {
+         "name": "gpus"
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "startTime": "2026-12-08T17:01:00Z"
+   }
+  }
+ ]
+}
