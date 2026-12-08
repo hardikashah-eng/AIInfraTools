@@ -170,6 +170,11 @@ Use this when asked which models fit on some GPUs, how much a model can serve, o
   EPP-METRICS --before EARLIER --window S --json` from two scrapes of the endpoint picker's /metrics, or `--store S`
   after `data import epp`. Lead with the worst finding and its action: no endpoints is an outage, not backpressure;
   shedding below saturation is limits, not GPUs; past saturation is capacity.
+- **Disaggregated P/D health** (asked as "is our prefill/decode set healthy", "why is P/D slow after the rollout"):
+  have the user run `kubectl get disaggregatedsets -A -o json > ds.json`, then `fleetops disagg ds.json --json` (no
+  store). Lead with the worst finding: `role-down` means nothing serves; `pd-imbalance` gives `strandedGpus`;
+  `mixed-revision` means prefill and decode run different engine versions mid-rollout; `block-size-mismatch`,
+  `connector-mismatch`, `model-mismatch` and `kv-role` mean the roles cannot pair. It changes nothing.
 
 ## Power
 

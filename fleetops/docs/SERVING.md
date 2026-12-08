@@ -175,6 +175,64 @@ setting for constrained clusters), and pods carry no CPU or memory requests (add
   production traffic.
 - **fp4 weights.** A plan assuming fp4 needs a checkpoint published in fp4 (`--hf ORG/NAME`).
 
+## Is the P/D set healthy? (`fleetops disagg`)
+
+```bash
+kubectl get disaggregatedsets -A -o json > ds.json
+fleetops disagg ds.json [--json]
+```
+
+Every request on a disaggregated path needs both roles: a prefill replica builds the KV cache and hands it to a
+decode replica. Kubernetes shows each role's LeaderWorkerSet as healthy or not on its own. `fleetops disagg` reads the
+DisaggregatedSet as a whole (`disaggregatedset.x-k8s.io/v1`, LeaderWorkerSet ≥ 1.1.0, the shape llm-d's P/D guide
+deploys) and says whether the pair works. It needs no store and changes nothing. Over MCP it runs through
+`run_command`.
+
+**Input:** `kubectl get disaggregatedsets -A -o json` (a List), an array, JSON lines, or YAML (one or several
+documents, or a `-o yaml` List). Pods and other objects in the same files are ignored.
+
+**Per set and role it reports:**
+- replicas desired, ready, available and updated, and the availability floor;
+- GPUs per replica (`size` pods: the leader template's GPUs plus `size − 1` workers');
+- the engine settings from the serving container's `vllm serve` arguments: model, `--tensor-parallel-size`,
+  `--block-size`, and the `kv_connector` and `kv_role` in `--kv-transfer-config`.
+
+Desired replicas come from `status.roleStatuses[].desiredReplicas` when the controller has set it (it follows an
+external scaler), otherwise `spec.replicas × slices`. GPUs are counted from `nvidia.com/gpu`, `amd.com/gpu` or
+`google.com/tpu` in the container limits (or requests).
+
+**Findings, worst first, each with one action:**
+
+| Severity | Id | When |
+|---|---|---|
+| critical | `role-down` | A role has 0 available replicas, so the set serves nothing. The ready replicas of the other roles wait unpaired and count as stranded GPUs. |
+| high | `below-minimum` | A role is below `minAvailableReplicas`, or the `MinimumReplicasAvailable` condition is False. A role that is ready but unpaired is told to restore its partner. |
+| high | `pd-imbalance` | GPUs are stranded by the ratio: replicas of a role beyond what the scarcest role can feed at the desired ratio, plus ready replicas with no ready partner in their revision and slice. Reported from one whole replica. |
+| medium | `degraded` | A role has fewer available than desired, and no finding above covers it. |
+| high | `mixed-revision` | Mid-rollout, the roles' updated shares differ by 10 points or more (for example prefill 100%, decode 0%). It estimates the share of KV hand-offs that cross engine versions if the router pairs pods without regard to revision. |
+| medium | `rollout-stalled` | `Progressing` is False with the rollout unfinished, or with a failure reason. Or `observedGeneration` is behind `metadata.generation`. |
+| medium / info | `canary` | A partial canary that has not settled (medium) or is held (info), with its dimension, percent, target and baseline revisions. |
+| high | `available-false` | The `Available` condition is False. It is not reported during a canary, where the reference says it is False by design. |
+| high | `model-mismatch` | The roles serve different models. |
+| medium | `block-size-mismatch` | The effective `--block-size` differs. A role without the flag shows `default`: vLLM v0.34.0 changed the default from 16 to 64 ([#63231](https://github.com/vllm-project/vllm/pull/63231)), so the default depends on the image. v0.34.0 pairs blocks across different P/D block sizes ([#59746](https://github.com/vllm-project/vllm/pull/59746)) and rejects mismatched push handshakes ([#59747](https://github.com/vllm-project/vllm/pull/59747)); older engines need the sizes equal. |
+| medium | `connector-mismatch` | The roles' `kv_connector` differs, or one role has none. |
+| medium | `kv-role` | A prefill role is not `kv_producer` or `kv_both`, a decode role is not `kv_consumer` or `kv_both`, or the role has no `--kv-transfer-config`. Roles are recognised by name. |
+| info | `image-skew` | The roles run different images outside a rollout. When every role takes the default block size, it says the default changed. |
+
+Status counts follow the [DisaggregatedSet v1 reference](https://lws.sigs.k8s.io/docs/reference/disaggregatedset.v1/).
+`availableReplicas` counts only ready replicas in a revision and slice where every role has a ready replica, so
+`ready − available` are replicas that are up but unpaired. The tests build their sets from llm-d's guide manifest
+and check every status they write against the CRD schema from LWS v1.1.0.
+
+**Limits:**
+- **Status is a point in time.** Run it again, or keep the JSON, to see a trend.
+- **GPU counts come from the templates' resource requests.** GPUs that pods get through DRA ResourceClaims are not
+  counted; `fleetops dra` reports those.
+- **Pairing across revisions is an estimate.** It assumes the router pairs pods without regard to revision. Which
+  pairs actually crossed is in the router's and the engines' logs, not in the set.
+- **The engine is read as vLLM.** SGLang or TensorRT-LLM roles report replicas, GPUs and rollouts, but not the
+  engine checks.
+
 ## Options
 
 `deploy` takes `--name` (default: the model id), `--namespace` (serving), `--hf ORG/NAME` (another checkpoint),

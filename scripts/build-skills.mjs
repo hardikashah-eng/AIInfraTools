@@ -34,7 +34,8 @@ const SKILLS = {
   'hybrid-path-doctor': { tool: 'hybrid-tracing', code: ['src', 'tools', 'package.json'], with: { fleetops: ['src/adapters/fabric.mjs', 'package.json'] }, refs: { 'docs/PATH-DOCTOR.md': 'PATH-DOCTOR.md' }, assets: { 'examples/path-evidence.json': 'path-evidence.json', 'examples/litellm-v2-trace.json': 'litellm-v2-trace.json', 'examples/litellm-sites.json': 'litellm-sites.json', 'examples/bedrock-processing.json': 'bedrock-processing.json' } },
   'fleetops': { tool: 'fleetops', code: ['src', 'tools', 'deploy', 'install', 'examples', 'Dockerfile', 'package.json'],
     // fleetops imports these tools' code through ../../<tool>/src, so they sit next to it under scripts/
-    with: { 'gpu-health': ['src', 'tools', 'package.json'], 'fleetscope': ['src', 'package.json'], 'inference-sizer': ['src', 'package.json'] },
+    // (disagg reads YAML and vLLM arguments with inference-ops' readers)
+    with: { 'gpu-health': ['src', 'tools', 'package.json'], 'fleetscope': ['src', 'package.json'], 'inference-sizer': ['src', 'package.json'], 'inference-ops': ['src/cli.mjs', 'src/drift.mjs', 'package.json'] },
     refs: docRefs('fleetops'), assets: {} },
   'gpu-ledger': { tool: 'gpu-ledger', code: ['src', 'tools', 'examples', 'package.json'], with: { 'inference-sizer': ['src', 'package.json'] }, refs: { 'README.md': 'OVERVIEW.md', 'docs/METHOD.md': 'METHOD.md' }, assets: { 'examples/ledger.example.json': 'ledger.example.json', 'examples/people.example.csv': 'people.example.csv' } },
   // harness-ledger prices self-hosted calls with gpu-ledger's rate card, which reads the accelerator registry
