@@ -40,8 +40,8 @@ export const can = (who, role) => !!who && (who.roles.includes(role) || who.role
 
 // Does a record belong to the caller's tenant scope?
 const INFRA = new Set(['device', 'log', 'topology', 'inventory', 'health', 'benchmark', 'calibration', 'drift']);
-// serving pools and LLM gateways: every one to an infra scope, a team's own pools to its scope
-const FLEET = new Set(['serving', 'gateway']);
+// serving pools, LLM gateways and flow-control bands: every one to an infra scope, a team's own pools to its scope
+const FLEET = new Set(['serving', 'gateway', 'flow']);
 export function visible(tenant, kind, r, ctx = {}) {
   if (!tenant || tenant === '*') return true;
   if (INFRA.has(kind)) return !!tenant.infra;

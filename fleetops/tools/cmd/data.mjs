@@ -11,6 +11,7 @@ import * as Philly from '../../src/adapters/philly.mjs';
 import * as Pub from '../../src/adapters/public.mjs';
 import * as Live from '../../src/adapters/live.mjs';
 import * as NVS from '../../src/adapters/nvsentinel.mjs';
+import * as Flow from '../../src/adapters/flow.mjs';
 import * as Logs from '../../src/adapters/logs.mjs';
 import * as Topo from '../../src/adapters/topology.mjs';
 import * as Procure from '../../src/procure.mjs';
@@ -49,6 +50,13 @@ export function importSource(store, src, files, o) {
     switch (src) {
       case 'exporter': put('device', Live.exporterScrape(read(f), { vendor: o.vendor !== true ? o.vendor : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), site: o.site })); break;
       case 'vllm': put('serving', [Live.vllmSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), pool: o.pool || 'default', model: o.model, gpu: o.gpu })]); break;
+      case 'epp': {
+        // llm-d / Inference Gateway endpoint-picker /metrics: flow control per pool and priority band
+        const recs = Flow.flowSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: tOf(f), pool: o.pool && o.pool !== true ? o.pool : undefined });
+        if (!recs.length) console.error(`${f}: no flow-control metrics (llm_d_epp_flow_control_* or inference_extension_flow_control_*): is flow control enabled on the EPP?`);
+        put('flow', recs);
+        break;
+      }
       case 'prom-range': if (!o.field) throw new Error('prom-range needs --field'); put('serving', Live.promRange(read(f), { field: o.field, pool: o.pool })); break;
       case 'nvsentinel': { const r = NVS.nvsentinelEvents(read(f)); put('log', r.logs); if (r.unmatched) console.error(`${f}: ${r.unmatched} object(s) were not NVSentinel health events`); break; }
       case 'k8s-nodes': putInventory(Live.k8sNodes(read(f), { t: tOf(f) })); put('topology', Live.k8sNodeTopology(read(f), { t: tOf(f) })); put('log', Live.k8sNodeConditions(read(f), { t: tOf(f) })); break;
@@ -245,6 +253,29 @@ export async function procureCmd(cmd, o) {
   if (J) { OUT.procure = r; return; }
   const what = r.instanceType ? `${r.instances} × ${r.instanceType} (${r.gpusPerInstance} GPUs each)` : r.machineType ? `${r.vms} × ${r.machineType} (${r.gpusPerVm} GPUs each)` : `${r.chips} ${r.chip} chips`;
   say(`${what} for ${r.days} day(s). To see what is on offer:\n\n  ${r.argv.join(' ')}\n\n${r.notes.map(n => `- ${n}`).join('\n')}`);
+}
+
+// fleetops qos [FILE]: flow-control QoS findings from an EPP scrape (and an earlier one), or from the store's latest window
+export function qosCmd(store, files, o) {
+  const opt = k => (o[k] != null && o[k] !== true ? o[k] : undefined);
+  let flows;
+  if (files.length) flows = files.flatMap(f => Flow.flowSnapshot(read(f), { before: opt('before') ? read(opt('before')) : undefined, windowS: opt('window') ? +opt('window') : undefined, pool: opt('pool') }));
+  else {
+    const to = time(opt('to')), recs = store.query('flow', { where: r => (!opt('pool') || r.pool === opt('pool')) && (to == null || r.t <= to) });
+    // the latest window per pool and band
+    const last = new Map();
+    for (const r of recs) { const k = `${r.pool}|${r.priority}`; if (!last.has(k) || last.get(k).t < r.t) last.set(k, r); }
+    flows = [...last.values()];
+  }
+  if (!flows.length) throw new Error('no flow-control data: give an EPP /metrics scrape (fleetops qos FILE [--before FILE --window S]) or import one (fleetops data import epp FILE)');
+  const findings = Flow.qosCheck(flows, { headroom: opt('headroom') ? +opt('headroom') : undefined });
+  if (J) { OUT.qos = { flows, findings }; return; }
+  for (const f of flows) {
+    const tn = f.tenants ? Object.keys(f.tenants).length : 0;
+    say(`${f.pool.padEnd(16)} priority ${String(f.priority).padStart(4)}  ${String(f.arrivals).padStart(7)} in  ${String(f.dispatched).padStart(7)} dispatched  ${String(f.shed).padStart(5)} shed${f.noEndpoints ? `  ${f.noEndpoints} no endpoints` : ''}${f.waitP99 != null ? `  wait p99 ${f.waitP99.toFixed(3)} s` : ''}${f.saturation != null ? `  saturation ${f.saturation.toFixed(2)}` : ''}${tn ? `  ${tn} tenant(s)` : ''}`);
+  }
+  say(findings.length ? '' : '\nno QoS findings');
+  for (const x of findings) say(`${x.severity.toUpperCase().padEnd(8)} ${x.pool}: ${x.summary}\n         → ${x.action}`);
 }
 
 // fleetops data …: the store itself (import, summary, query, rollup, compact, migrate, requests, node, export)
