@@ -120,6 +120,13 @@ Real labels from a real fleet:
   fleetops gameday PLAN.json --allow FILE [--live] [--cooldown 900] [--prom URL --loki URL]
         run injections one after another on a TEST cluster (dry run unless --live), then score detection and diagnosis
 
+Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving and flow control):
+  fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h]
+        resolves the target to GPUs and nodes (UUIDs and PCI addresses from inventory), finds what runs there
+        (placements, DCGM pod labels), the pools behind it and their remaining replicas, priority bands and tenants
+        (flow records), the evidence in the window (logs by index, PCI or UUID; gpu-health states; device faults),
+        and one action: shift-first, drain, checkpoint-requeue, quarantine, watch or nothing to do
+
 Goodput (where training GPU-hours went; checkpoint interval advice):
   fleetops goodput [--from T] [--to T | --days 7] [--job J] [--targets targets.json] [--format md|html] [--out FILE]
         allocated GPU-hours per job, team and day split into productive, slow steps, data stalls, checkpoint saves,
@@ -212,13 +219,6 @@ Serving (Inference Sizer both ways, and a one-command vLLM deployment on Kuberne
         plan → Deployment or LeaderWorkerSet + Service (+ KEDA) → preflight; with --apply: apply, wait, smoke test, and
         register the pool for tune and the agent (<store>/serving/pools.json, targets.json). Without --apply: a dry run.
   fleetops serving delete NAME [--namespace serving] [--apply]
-
-Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving and flow control):
-  fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h]
-        resolves the target to GPUs and nodes (UUIDs and PCI addresses from inventory), finds what runs there
-        (placements, DCGM pod labels), the pools behind it and their remaining replicas, priority bands and tenants
-        (flow records), the evidence in the window (logs by index, PCI or UUID; gpu-health states; device faults),
-        and one action: shift-first, drain, checkpoint-requeue, quarantine, watch or nothing to do
 
 Silent data corruption (GPUs that compute wrong answers without an error):
   fleetops sdc [--from T] [--to T | --days 7] [--format md]

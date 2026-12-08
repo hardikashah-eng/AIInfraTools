@@ -9,8 +9,9 @@ import { openStore, SCHEMA } from '../src/store.mjs';
 import * as Retention from '../src/retention.mjs';
 import { args, J, OUT, setJson } from './cmd/common.mjs';
 import { HELP } from './cmd/help.mjs';
-import { sendCmd, demo, procureCmd, dataCmd, impactCmd } from './cmd/data.mjs';
+import { sendCmd, demo, procureCmd, dataCmd } from './cmd/data.mjs';
 import { calibrate } from './cmd/calibrate.mjs';
+import { impactCmd } from './cmd/impact.mjs';
 import { rca, pull, backtest, gameday, incidents, inject } from './cmd/incidents.mjs';
 import { powerCmd, admitCmd } from './cmd/capacity.mjs';
 import { shadowCmd } from './cmd/shadow.mjs';
@@ -33,7 +34,6 @@ async function main() {
   if (fs.existsSync(path.join(store.dir, 'rollup-3600', 'device'))) store.coarse = await Retention.rollupStore(store, 3600);
   if (store.meta && store.meta.schema < SCHEMA && !(area === 'data' && cmd === 'migrate')) console.error(`note: store ${store.dir} is schema ${store.meta.schema}; run \`fleetops data migrate --apply\` to bring it to ${SCHEMA}`);
   if (area === 'serve') return serve(store, o);
-  if (area === 'impact') return impactCmd(store, cmd, o);
   if (area === 'calibrate') return calibrate(store, cmd, o);
   if (area === 'rca') return rca(store, cmd, o);
   if (area === 'optimize') return optimize(store, cmd, o);
@@ -49,6 +49,7 @@ async function main() {
   if (area === 'agent') return agentCmd(store, cmd, o);
   if (area === 'goodput') return goodputCmd(store, o);
   if (area === 'sdc') return sdcCmd(store, o);
+  if (area === 'impact') return impactCmd(store, cmd, o);
   if (area === 'tune') return tuneCmd(store, cmd, o);
   if (area === 'serving') return servingCmd(store, cmd, o);
   if (area === 'power') return powerCmd(store, cmd, o);
