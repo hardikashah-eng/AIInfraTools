@@ -121,6 +121,7 @@ export function sniff(name, head) {
         if (k === 'Node' || /nodes/.test(n)) return 'k8s-nodes';
         if (k === 'Pod' || /pods/.test(n)) return 'k8s-pods';
         if (k === 'Event' || /events/.test(n)) return 'k8s-events';
+        if (['ResourceSlice', 'ResourceClaim', 'DeviceClass'].includes(k) || /resourceslices|resourceclaims|dra/.test(n)) return 'dra';
       }
       if (o.traceEvents || /"traceEvents"\s*:/.test(h)) return 'kineto';
       if (o.resourceSpans) return 'otlp-traces';
@@ -132,6 +133,7 @@ export function sniff(name, head) {
     }
     if (!o) {
       // a large document cut off at 64 KB: recognize it by its keys
+      if (/"kind"\s*:\s*"List"/.test(h) && /"kind"\s*:\s*"(ResourceSlice|ResourceClaim|DeviceClass)"/.test(h)) return 'dra';
       const kind = (h.match(/"kind"\s*:\s*"(Node|Pod|Event)"/) || [])[1];
       if (/"kind"\s*:\s*"List"/.test(h) && kind) return { Node: 'k8s-nodes', Pod: 'k8s-pods', Event: 'k8s-events' }[kind];
       if (/"traceEvents"\s*:/.test(h)) return 'kineto';

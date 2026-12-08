@@ -7,6 +7,9 @@
 //   job        how a job ended: { job, status: ok|failed|killed|cancelled|timeout, cause: device|app|infra|unknown, start?, end?, devices?, gpus? }
 //   serving    a serving pool over a window: { pool, model?, gpu?, windowS, rate, islMean, oslMean, ttftP50, ttftP99, tpotP50, tpotP99,
 //              kvUsage?, running?, queued?, preemptions?, cachedShare? (prompt tokens the engine served from its prefix cache) }
+//   flow       one llm-d / Inference Gateway flow-control priority band in a pool over a window: { pool, priority, windowS?, arrivals,
+//              dispatched, shed, capacityRejected, ttlEvicted, noEndpoints, cancelled, byOutcome, tenants? { fairnessId: { arrivals,
+//              dispatched, shed } }, queued?, waitP50?, waitP99?, saturation? }   (src/adapters/flow.mjs)
 //   gateway    an LLM gateway's model over a window (LiteLLM): { gateway, model, windowS, rate, failRate?, islMean?, oslMean?,
 //              cachedShare?, spend?, ttftP50?, ttftP99?, latencyP50?, latencyP99?, prefixBreaks?, prefixBrokenTokens? }
 //   request    one inference request: { pool?, isl, osl, cached?, ttft?, e2e? }   (FleetScope trace rows)
@@ -44,6 +47,7 @@ export const KINDS = {
   job: ['job', 'status'],
   serving: ['pool'],
   gateway: ['gateway', 'model'],
+  flow: ['pool', 'priority'],
   request: ['isl', 'osl'],
   change: ['kind', 'target'],
   health: ['key', 'to'],

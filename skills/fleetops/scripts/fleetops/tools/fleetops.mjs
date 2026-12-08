@@ -14,10 +14,12 @@ import { calibrate } from './cmd/calibrate.mjs';
 import { rca, pull, backtest, gameday, incidents, inject } from './cmd/incidents.mjs';
 import { powerCmd, admitCmd } from './cmd/capacity.mjs';
 import { shadowCmd } from './cmd/shadow.mjs';
+import { qosCmd } from './cmd/qos.mjs';
 import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
 import { servingCmd } from './cmd/serving.mjs';
 import { tokenCmd, agentCmd, serve } from './cmd/server.mjs';
+import { draCmd } from './cmd/dra.mjs';
 
 async function main() {
   const o = args(process.argv.slice(2));
@@ -28,11 +30,13 @@ async function main() {
   if (area === 'token') return tokenCmd(cmd, o);
   if (area === 'procure') return procureCmd(cmd, o);
   if (area === 'send') return sendCmd(o);
+  if (area === 'dra') return draCmd([cmd, ...rest].filter(Boolean), o);
   const store = await openStore(o.store && o.store !== true ? o.store : 'fleet-data', { backend: o.backend && o.backend !== true ? o.backend : undefined });
   // the hourly rollup answers long lookbacks (root-cause "day before") when it exists
   if (fs.existsSync(path.join(store.dir, 'rollup-3600', 'device'))) store.coarse = await Retention.rollupStore(store, 3600);
   if (store.meta && store.meta.schema < SCHEMA && !(area === 'data' && cmd === 'migrate')) console.error(`note: store ${store.dir} is schema ${store.meta.schema}; run \`fleetops data migrate --apply\` to bring it to ${SCHEMA}`);
   if (area === 'serve') return serve(store, o);
+  if (area === 'qos') return qosCmd(store, [cmd, ...rest].filter(Boolean), o);
   if (area === 'calibrate') return calibrate(store, cmd, o);
   if (area === 'rca') return rca(store, cmd, o);
   if (area === 'optimize') return optimize(store, cmd, o);
