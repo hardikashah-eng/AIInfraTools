@@ -918,8 +918,72 @@ function analyzeFabric(input = {}, { windowS = 60, maxCounterGapS = 60,
 
 return { analyzeFabric };
 })();
-// hybrid-tracing/src/path-fallback.mjs
+// hybrid-tracing/src/path-processing.mjs
 const __m6 = (() => {
+// Local, minimized CloudTrail metadata. A service completion is evidence about
+// an API attempt, never a second attempt or a substitute for dispatch evidence.
+const operations = new Set(['ConverseStream', 'InvokeModelWithResponseStream']);
+const token = s => typeof s === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(s);
+const region = s => typeof s === 'string' && /^[a-z]{2}(?:-[a-z0-9]+)+-\d+$/.test(s);
+const rows = value => Array.isArray(value) ? value : [];
+const identity = (account, request) => token(account) && token(request) ? account + '\0' + request : null;
+
+function processingEvidence(requests, cloudtrail, policy, matchesRegion) {
+  const calls = new Map(), completions = new Map(), bindings = new Map();
+  function add(map, key, value) {
+    if (!map.has(key)) map.set(key, new Set());
+    map.get(key).add(value);
+  }
+  for (const e of rows(cloudtrail?.Records ?? cloudtrail)) {
+    if (e?.eventSource !== 'bedrock.amazonaws.com' || !operations.has(e.eventName)) continue;
+    if (e.eventType === 'AwsApiCall') {
+      const key = identity(e.recipientAccountId, e.requestID);
+      if (key) add(calls, key, e.eventName + ':' + (e.errorCode ? 'failed' : 'accepted'));
+    } else if (e.eventType === 'AwsServiceEvent') {
+      const details = e.serviceEventDetails;
+      const key = identity(e.recipientAccountId, details?.parentRequestId);
+      const actual = details?.AdditionalEventData?.additionalEntries?.inferenceRegion;
+      if (key) add(completions, key, e.eventName + ':' + (region(actual) ? actual : '?'));
+    }
+  }
+  for (const r of rows(requests)) for (const a of rows(r?.attempts)) {
+    const key = identity(a?.bedrock?.account, a?.bedrock?.requestId);
+    if (key) bindings.set(key, (bindings.get(key) ?? 0) + 1);
+  }
+  return rows(requests).map(r => {
+    const cls = r?.dataClass;
+    const allowed = typeof cls === 'string' && Object.hasOwn(policy?.classes ?? {}, cls)
+      ? policy.classes[cls]?.allowedProcessing : undefined;
+    const rulesKnown = Array.isArray(allowed) && allowed.every(p => typeof p === 'string' && !!p.trim());
+    const attempts = rows(r?.attempts).map(a => {
+      const attemptId = token(a?.id) ? a.id : null;
+      const key = identity(a?.bedrock?.account, a?.bedrock?.requestId);
+      const row = (verdict, why, processingRegion = null) => ({ attemptId, processingRegion, verdict, why });
+      if (a?.dispatched === false && !key) return row('not_applicable', 'not_dispatched');
+      if (a?.dispatched !== true && typeof a?.region !== 'string') return row('unknown', 'dispatch_unverified');
+      if (a?.dispatched === false || !key || bindings.get(key) !== 1) return row('unknown', 'ambiguous_or_missing_attempt_binding');
+      const call = [...(calls.get(key) ?? [])], events = [...(completions.get(key) ?? [])];
+      if (call.length !== 1 || !call[0].endsWith(':accepted')) return row('unknown', 'missing_or_conflicting_api_call');
+      if (events.length !== 1) return row('unknown', 'missing_or_conflicting_completion');
+      const [op, actual] = events[0].split(':');
+      if (call[0] !== op + ':accepted' || !region(actual)) return row('unknown', 'completion_operation_or_region_unverified');
+      if (!rulesKnown) return row('unknown', 'processing_policy_missing', actual);
+      return allowed.some(p => matchesRegion(actual, p)) ? row('pass', 'provider_completion', actual)
+        : row('violation', 'provider_completion', actual);
+    });
+    const verdict = attempts.some(a => a.verdict === 'violation') ? 'violation'
+      : attempts.some(a => a.verdict === 'unknown') || !attempts.length ? 'unknown'
+        : attempts.some(a => a.verdict === 'pass') ? 'pass' : 'not_applicable';
+    return { providerAttemptCount: attempts.filter(a => a.verdict !== 'not_applicable').length, attempts, verdict };
+  });
+}
+
+return { processingEvidence };
+})();
+// hybrid-tracing/src/path-fallback.mjs
+const __m7 = (() => {
+const { processingEvidence } = __m6;
+
 // Runtime validation of already recorded destinations, retry work, network charges, and proxy admission.
 const finite = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 const count = n => Number.isSafeInteger(n) && n >= 0;
@@ -1038,16 +1102,22 @@ function admission(window, tolerance) {
 
 function analyzeFallback(input = {}, { rpmTolerance = 0 } = {}) {
   if (!count(rpmTolerance)) throw new TypeError('rpmTolerance must be a non-negative integer');
-  const requests = list(input?.requests).map(request => {
+  const processing = input?.cloudtrail === undefined ? null : processingEvidence(input.requests, input.cloudtrail, input.policy, regionMatches);
+  const requests = list(input?.requests).map((request, index) => {
     const attempts = list(request?.attempts);
+    const dispatch = residency(request, attempts, input?.policy);
+    const processingRegion = processing?.[index];
     return { requestId: label(request?.id), dataClass: label(request?.dataClass),
-      residency: residency(request, attempts, input?.policy), work: retryWork(request, attempts),
+      residency: dispatch, ...(processingRegion ? {
+        processing: processingRegion,
+        placementGate: dispatch.verdict === 'pass' && processingRegion.verdict === 'pass' ? 'policy_pass' : 'withhold',
+      } : {}), work: retryWork(request, attempts),
       network: network(attempts, input?.pricing) };
   });
   const proxyWindows = list(input?.proxyWindows).map(window => admission(window, rpmTolerance));
   const residencyCounts = { pass: 0, violation: 0, unknown: 0, not_applicable: 0 };
   for (const r of requests) residencyCounts[r.residency.verdict] += 1;
-  const risk = residencyCounts.violation || proxyWindows.some(w => w.verdict === 'over_limit' || w.verdict === 'under_used');
+  const risk = residencyCounts.violation || requests.some(r => r.processing?.verdict === 'violation') || proxyWindows.some(w => w.verdict === 'over_limit' || w.verdict === 'under_used');
   return { requests, proxyWindows, residencyCounts, findings: risk ? 'violations' : 'none_observed',
     limitations: [
       'Observed destination checks do not certify a provider’s downstream storage or processing.',
@@ -1059,7 +1129,7 @@ function analyzeFallback(input = {}, { rpmTolerance = 0 } = {}) {
 return { analyzeFallback };
 })();
 // hybrid-tracing/src/path-report.mjs
-const __m7 = (() => {
+const __m8 = (() => {
 // One evidence file -> one Hybrid Path Doctor report, for the browser page (web/). It assembles the report exactly as
 // `aiinfra hybrid diagnose|doctor --json` does; tests/path-report.test.mjs runs both on the examples and requires the
 // same output. Pure functions: no file, network or clock access.
@@ -1068,7 +1138,7 @@ const { importLiteLLM } = __m4;
 const { analyzeKv } = __m1;
 const { analyzeKvCurves } = __m2;
 const { analyzeFabric } = __m5;
-const { analyzeFallback } = __m6;
+const { analyzeFallback } = __m7;
 
 // Path Doctor evidence: requests or otlp, plus optional kv, kvCurve, fabric and fallback sections.
 function diagnoseEvidence(data) {
@@ -1084,6 +1154,20 @@ function diagnoseEvidence(data) {
     fallback: data.fallback ? analyzeFallback(data.fallback, data.fallback.options) : null,
   };
   if (data.kvCurve !== undefined) result.kvCurve = analyzeKvCurves(data.kvCurve.samples, data.kvCurve.options);
+  if (data.fallback?.cloudtrail !== undefined) {
+    const eligible = result.fallback.requests.length > 0 && result.fallback.requests.every(r => r.placementGate === 'policy_pass');
+    result.processingPlacementGate = eligible ? 'policy_pass' : 'withhold';
+    if (!eligible) {
+      for (const cohort of result.kv?.cohorts ?? []) {
+        cohort.recommendation = null;
+        cohort.notes.push('Withheld: provider processing policy failed or evidence was incomplete.');
+      }
+      for (const curve of result.kvCurve?.curves ?? []) {
+        curve.bracket = null;
+        curve.verdict = 'withheld_processing_policy';
+      }
+    }
+  }
   return result;
 }
 
@@ -1104,7 +1188,7 @@ function looksLikeOtlpExport(data) {
 
 return { diagnoseEvidence, litellmReport, looksLikeOtlpExport };
 })();
-window.PathDoctor = __m7;
+window.PathDoctor = __m8;
 })();
 </script>
 <script id="pd-examples">
@@ -1177,6 +1261,12 @@ window.PathDoctorExamples = {"incident":{"schemaVersion":1,"pathOptions":{"thres
           h('td', null, r.residency.routes.map(x => h('div', null, `${x.site ?? 'unmapped'} (${x.region ?? 'region unknown'}) `, tag(x.verdict)))),
           h('td', { class: 'num' }, ms(r.work?.duplicateGpuMs)),
           h('td', { class: 'num' }, r.network ? `${usd(r.network.costUsd)} ${r.network.costBasis ?? ''}` : '–')))) : null,
+      f.requests.some(r => r.processing) ? [h('h2', { style: 'margin-top:14px' }, 'Provider processing evidence'),
+        table(['Request', 'Attempt', 'Provider region', 'Processing policy', 'Placement gate'],
+          f.requests.filter(r => r.processing).flatMap(r => r.processing.attempts.map(a =>
+            h('tr', null, h('td', null, r.requestId), h('td', null, a.attemptId ?? '–'),
+              h('td', null, a.processingRegion ?? 'unknown'), h('td', null, tag(a.verdict), ' ', a.why),
+              h('td', null, tag(r.placementGate))))))] : null,
       f.proxyWindows?.length ? [h('h2', { style: 'margin-top:14px' }, 'Combined gateway admission'),
         table(['Scope', 'Window start (ms)', 'Proxies', 'Offered', 'Admitted', 'Limit (RPM)', 'Excess', 'Verdict'],
           f.proxyWindows.map(w => h('tr', null, h('td', null, w.scope), h('td', { class: 'num' }, w.startMs ?? '–'), h('td', { class: 'num' }, w.proxyCount ?? '–'),

@@ -92,3 +92,12 @@ A repo looked at and left out goes in `REVIEWED` in that script, with the reason
 | Reflection Beam | Hidden size, heads and the sliding-window share not found in a citable source yet |
 | NVIDIA Rubin CPX | A prefill-only part: the sizer sizes one GPU type per deployment |
 | MiniMax H3 Image PE | An image model, not served as an LLM |
+
+### Weight-memory coverage
+
+The Sizer is an estimate. Reports include `weightCoverage` with an `estimated` or `partial` status, known
+`omissions`, and `verifiedFit: false`; a modeled layout is not proof that a checkpoint loads.
+Hugging Face imports preserve known omitted n-gram, vision, and multi-token prediction weights in the
+optional model field `weightOmissions`, including through spec-sheet export. The CLI, comparison output,
+browser result, and copied summary show warnings for partial coverage. Check the complete checkpoint and
+runtime allocation on the target before committing capacity.

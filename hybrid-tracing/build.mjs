@@ -19,6 +19,7 @@ const MODULES = [
   'hybrid-tracing/src/path-diagnose.mjs',
   'hybrid-tracing/src/path-litellm.mjs',
   'hybrid-tracing/src/path-fabric.mjs',
+  'hybrid-tracing/src/path-processing.mjs',
   'hybrid-tracing/src/path-fallback.mjs',
   'hybrid-tracing/src/path-report.mjs',
 ];

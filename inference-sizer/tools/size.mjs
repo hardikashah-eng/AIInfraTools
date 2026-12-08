@@ -58,7 +58,7 @@ if (opt.input) {
 }
 const modelId = opt.model || input.model || 'llama33-70b';
 const m = models.find(x => x.id === modelId) || die(`Unknown model "${modelId}". Use --list.`);
-const META = ['id', 'name', 'label', 'source', 'vendor', 'builtin', 'custom'];
+const META = ['weightOmissions', 'id', 'name', 'label', 'source', 'vendor', 'builtin', 'custom'];
 const coerce = v => (v === 'true' ? true : v === 'false' ? false : typeof v === 'string' && v !== '' && isFinite(+v) ? +v : v);
 
 let calibration = null;
@@ -82,9 +82,9 @@ function settingsFor(g) {
 }
 
 function planFor(g) {
-  const s = settingsFor(g), r = M.plan(s);
+  const s = settingsFor(g), r = M.plan(s), weightCoverage = C.weightCoverage(m);
   const out = {
-    model: m.name, modelId: m.id, gpu: g.label, gpuId: g.id, found: !!r.chosen, mode: r.chosen && r.chosen.mode, reason: r.reason,
+    model: m.name, modelId: m.id, weightCoverage, gpu: g.label, gpuId: g.id, found: !!r.chosen, mode: r.chosen && r.chosen.mode, reason: r.reason,
     targets: { ttftMs: s.ttft, tpotMs: s.tpot, concurrency: r.conc != null ? r.conc : s.conc, contextTokens: s.ctx },
     gpus: r.chosen && r.chosen.gpus, nodes: r.chosen && r.chosen.totalNodes, gpusPerNode: r.md.D, provisionedGpus: r.chosen && r.chosen.provGPUs,
     pools: !r.chosen ? [] : r.chosen.mode === 'disagg'
@@ -101,6 +101,9 @@ function planFor(g) {
   return { s, r, out };
 }
 
+function showCoverage(c) {
+  if (c.status === 'partial') console.log('  Partial weight-memory coverage: excludes ' + c.omissions.join(', ') + '. This is not a verified fit.');
+}
 const ms = t => (t * 1000).toFixed(t < 0.1 ? 1 : 0) + ' ms';
 const compare = opt.compare || input.compare;
 if (compare) {
@@ -110,6 +113,7 @@ if (compare) {
   if (opt.json) console.log(JSON.stringify({ model: m.name, modelId: m.id, results: rows }, null, 2));
   else {
     console.log(`${m.name}: cheapest first`);
+    showCoverage(C.weightCoverage(m));
     for (const o of rows) console.log(o.found
       ? `  ${o.gpu.padEnd(30)} ${String(o.provisionedGpus).padStart(5)} GPUs  $${o.costPerHour.toFixed(0)}/h  ${o.pools.map(p => `${p.role} ${p.instances}×${p.layout}`).join(', ')}  TTFT ${ms(o.estimates.ttftPeakS)} peak, TPOT ${ms(o.estimates.tpotS)}`
       : `  ${o.gpu.padEnd(30)}  no layout meets the targets (fastest TPOT ${ms(o.floors.tpotS)}, TTFT ${ms(o.floors.ttftS)})`);
@@ -121,9 +125,10 @@ const gpuId = opt.gpu || input.gpu || 'B200';
 const g = gpus.find(x => x.id === gpuId) || die(`Unknown GPU "${gpuId}". Use --list.`);
 const { s, r, out } = planFor(g);
 if (opt.json) console.log(JSON.stringify(out, null, 2));
-else if (!r.chosen) console.log(`No ${g.label} layout meets TTFT ${s.ttft} ms / TPOT ${s.tpot} ms for ${m.name}. Fastest possible: TPOT ${ms(r.tpotFloor)}, peak-prompt TTFT ${ms(r.ttftFloor)}.`);
+else if (!r.chosen) { showCoverage(out.weightCoverage); console.log(`No ${g.label} layout meets TTFT ${s.ttft} ms / TPOT ${s.tpot} ms for ${m.name}. Fastest possible: TPOT ${ms(r.tpotFloor)}, peak-prompt TTFT ${ms(r.ttftFloor)}.`); }
 else {
   console.log(`${m.name} on ${g.label}`);
+  showCoverage(out.weightCoverage);
   console.log(`  ${out.pools.map(p => `${p.role}: ${p.instances} × ${p.layout}`).join('; ')}`);
   console.log(`  ${out.gpus} GPUs serving → ${out.nodes} × ${out.gpusPerNode}-GPU ${out.gpusPerNode > 8 ? 'racks' : 'nodes'} = ${out.provisionedGpus} GPUs provisioned`);
   console.log(`  TTFT ${ms(out.estimates.ttftAvgS)} avg / ${ms(out.estimates.ttftPeakS)} peak prompt; TPOT ${ms(out.estimates.tpotS)} (targets ${s.ttft} / ${s.tpot} ms)`);
