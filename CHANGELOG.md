@@ -87,6 +87,14 @@ change the `--json` output, and when it does the change is listed here (see [sch
   (Helios, 72-GPU rack; board power approximated from MI455X, which AMD gives the same core compute). The Hugging Face
   importer reads Ergo's `local_attention_window` and `global_attention_every_n_layers`. GLM-5.4, MiniMax M4,
   Ling-3.2-flash, CellGemma and AWS Trainium3SR are listed as not in yet, with why. `sizer list` gains the new rows.
+- **fleetops impact: one identity across the sources, and the blast radius.** `fleetops impact TARGET` (a GPU or
+  MIG UUID, node/index, node, pod, job or pool; also over MCP through `run_command`) joins what the data layer holds
+  under different names. UUIDs and PCI addresses resolve to node and index through inventory. Placements, and the
+  pod label on DCGM samples, give what runs there; serving and flow records give the pools, their remaining replicas,
+  priority bands and tenants. Logs found by index, PCI or UUID, gpu-health states and device faults are the evidence.
+  It ends with one action for a person to take through the tool that gates it: shift-first (`aiinfra inference
+  shift`), drain or quarantine (gpu-health's approvals), checkpoint-requeue, watch, or nothing to do. Pods known
+  only by node are flagged `deviceUnknown`.
 
 ## 0.6.0 (2026-12-04)
 

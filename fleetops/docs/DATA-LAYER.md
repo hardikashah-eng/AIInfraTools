@@ -122,6 +122,38 @@ gpu-health state changes: `{ key, node, gpu, from, to, why, faultClass }`.
 
 A measured run at a known load: `{ system, gpu, gpus, model, scenario, qps, samplesPerS, tokPerS, oslMean, islMean?, ttftP50, ttftP99, tpotP50, tpotP99, ttftLimit?, tpotLimit?, valid }`.
 
+## One identity across the sources
+
+The sources name the same GPU differently: DCGM by node and index (and the pod on it), NVSentinel and DRA by UUID,
+kernel logs by PCI address, Kubernetes by pod and node, serving and flow control by pool and tenant.
+`fleetops impact TARGET` (src/impact.mjs) joins them at a moment in time:
+
+| From | To | Through |
+|---|---|---|
+| UUID (GPU or MIG), PCI address | node and index | the latest `inventory.gpus` per node (`nvidia-smi -q`, `amd-smi static`, DRA) |
+| GPU | pods and jobs | `placement.devices` (by index or UUID); the `job` (pod) label on DCGM device samples |
+| node | pods whose devices aren't known | `placement.node` with `gpuCount` (Kubernetes pod limits): flagged `deviceUnknown` |
+| job | serving pool | `placement.pool`, or a `serving` / `flow` pool of the job's name |
+| pool | priority bands and tenants | the latest `flow` records |
+| GPU, node | evidence | `log` (by index, PCI address or UUID), `health` (gpu-health states), device fault codes |
+
+TARGET is a GPU or MIG UUID, `node/index`, a node, `pod:NAME`, `job:NAME` or `pool:NAME`. A bare name is tried as a
+pool, then a pod, then a job, then a node. The answer lists:
+- what runs on the target;
+- each pool's replicas and how many remain off the target;
+- the bands and tenants behind those pools;
+- the evidence in the window (default 24 h);
+- one action, which a person takes through the tool that gates it.
+
+| Action | When |
+|---|---|
+| `shift-first` | a pool has no replica left: plan the move with `aiinfra inference shift`, then drain |
+| `drain` | serving pools keep replicas: cordon and drain through gpu-health's approvals |
+| `checkpoint-requeue` | only batch or training jobs run there |
+| `quarantine` | a hard fault and nothing runs there |
+| `watch` | soft signals only |
+| `no-evidence` | nothing points at it |
+
 ## Exports
 
 | Command | Writes | For |

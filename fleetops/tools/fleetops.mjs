@@ -11,6 +11,7 @@ import { args, J, OUT, setJson } from './cmd/common.mjs';
 import { HELP } from './cmd/help.mjs';
 import { sendCmd, demo, procureCmd, dataCmd } from './cmd/data.mjs';
 import { calibrate } from './cmd/calibrate.mjs';
+import { impactCmd } from './cmd/impact.mjs';
 import { rca, pull, backtest, gameday, incidents, inject } from './cmd/incidents.mjs';
 import { powerCmd, admitCmd } from './cmd/capacity.mjs';
 import { shadowCmd } from './cmd/shadow.mjs';
@@ -52,6 +53,7 @@ async function main() {
   if (area === 'agent') return agentCmd(store, cmd, o);
   if (area === 'goodput') return goodputCmd(store, o);
   if (area === 'sdc') return sdcCmd(store, o);
+  if (area === 'impact') return impactCmd(store, cmd, o);
   if (area === 'tune') return tuneCmd(store, cmd, o);
   if (area === 'serving') return servingCmd(store, cmd, o);
   if (area === 'power') return powerCmd(store, cmd, o);
