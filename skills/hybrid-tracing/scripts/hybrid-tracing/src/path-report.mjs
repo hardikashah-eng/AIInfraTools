@@ -22,6 +22,20 @@ export function diagnoseEvidence(data) {
     fallback: data.fallback ? analyzeFallback(data.fallback, data.fallback.options) : null,
   };
   if (data.kvCurve !== undefined) result.kvCurve = analyzeKvCurves(data.kvCurve.samples, data.kvCurve.options);
+  if (data.fallback?.cloudtrail !== undefined) {
+    const eligible = result.fallback.requests.length > 0 && result.fallback.requests.every(r => r.placementGate === 'policy_pass');
+    result.processingPlacementGate = eligible ? 'policy_pass' : 'withhold';
+    if (!eligible) {
+      for (const cohort of result.kv?.cohorts ?? []) {
+        cohort.recommendation = null;
+        cohort.notes.push('Withheld: provider processing policy failed or evidence was incomplete.');
+      }
+      for (const curve of result.kvCurve?.curves ?? []) {
+        curve.bracket = null;
+        curve.verdict = 'withheld_processing_policy';
+      }
+    }
+  }
   return result;
 }
 

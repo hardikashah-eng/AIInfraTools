@@ -1,3 +1,5 @@
+import { processingEvidence } from './path-processing.mjs';
+
 // Runtime validation of already recorded destinations, retry work, network charges, and proxy admission.
 const finite = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 const count = n => Number.isSafeInteger(n) && n >= 0;
@@ -116,16 +118,22 @@ function admission(window, tolerance) {
 
 export function analyzeFallback(input = {}, { rpmTolerance = 0 } = {}) {
   if (!count(rpmTolerance)) throw new TypeError('rpmTolerance must be a non-negative integer');
-  const requests = list(input?.requests).map(request => {
+  const processing = input?.cloudtrail === undefined ? null : processingEvidence(input.requests, input.cloudtrail, input.policy, regionMatches);
+  const requests = list(input?.requests).map((request, index) => {
     const attempts = list(request?.attempts);
+    const dispatch = residency(request, attempts, input?.policy);
+    const processingRegion = processing?.[index];
     return { requestId: label(request?.id), dataClass: label(request?.dataClass),
-      residency: residency(request, attempts, input?.policy), work: retryWork(request, attempts),
+      residency: dispatch, ...(processingRegion ? {
+        processing: processingRegion,
+        placementGate: dispatch.verdict === 'pass' && processingRegion.verdict === 'pass' ? 'policy_pass' : 'withhold',
+      } : {}), work: retryWork(request, attempts),
       network: network(attempts, input?.pricing) };
   });
   const proxyWindows = list(input?.proxyWindows).map(window => admission(window, rpmTolerance));
   const residencyCounts = { pass: 0, violation: 0, unknown: 0, not_applicable: 0 };
   for (const r of requests) residencyCounts[r.residency.verdict] += 1;
-  const risk = residencyCounts.violation || proxyWindows.some(w => w.verdict === 'over_limit' || w.verdict === 'under_used');
+  const risk = residencyCounts.violation || requests.some(r => r.processing?.verdict === 'violation') || proxyWindows.some(w => w.verdict === 'over_limit' || w.verdict === 'under_used');
   return { requests, proxyWindows, residencyCounts, findings: risk ? 'violations' : 'none_observed',
     limitations: [
       'Observed destination checks do not certify a provider’s downstream storage or processing.',
