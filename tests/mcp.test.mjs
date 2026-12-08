@@ -181,6 +181,7 @@ test('run_command: the read-only commands without a typed tool, and nothing else
 // one call per installed inference command, on its example; every installed command has a tool
 const EX = p => path.join(ROOT, 'inference-ops', 'examples', p);
 const INFERENCE_CALLS = {
+  'sglang-preflight': [{ profile: EX('sglang-upgrade.json'), target: '1.0' }, r => r.verdict === 'blocked' && r.blocking === 2],
   'spec-decode': [{ metrics: [EX('spec-decode-before.prom'), EX('spec-decode-after.prom')], model: 'llama31-8b', method: 'eagle3' }, r => r.measured.positions === 3 && r.rows.length >= 3],
   'kv-tiers': [{ trace: EX('kv-tiers-trace.jsonl'), model: 'qwen3-32b', gpu: 'H100', replicas: 2, sizes: [0, 32, 64] }, r => r.sweep.rows.length === 3 && r.now.hit > 0],
   spill: [{ demand: EX('spill-demand.csv'), options: EX('spill-options.yaml') }, r => r.best && r.litellm.model_list.length >= 2],

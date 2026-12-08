@@ -1,0 +1,6 @@
+{
+  "args": ["--disable-cuda-graph"],
+  "config": {
+    "attention_backend": "nsa"
+  }
+}
