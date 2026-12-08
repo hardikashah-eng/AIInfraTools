@@ -17,7 +17,7 @@ import { validate } from './crd-schema.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url)), REAL = path.join(here, 'fixtures', 'real', 'llm-d'), CLI = path.join(here, '..', 'tools', 'fleetops.mjs');
 const GUIDE_TEXT = fs.readFileSync(path.join(REAL, 'pd-disaggregation.disaggregatedset.yaml'), 'utf8');
 const SCHEMA = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(REAL, 'disaggregatedset.crd-v1.schema.json.gz'))).toString()).openAPIV3Schema;
-const run = a => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8' });
+const run = (a, cwd) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', cwd });
 
 const T0 = '2026-12-08T10:00:00Z';
 const cnd = (type, status, reason, message = '') => ({ type, status, reason, message, lastTransitionTime: T0 });
@@ -264,12 +264,13 @@ test('CLI: text and --json (no store), the usage error, and a file with no set',
   assert.match(t.stdout, /serving\/chat-pd {2}4 slice\(s\) {2}revision rev-b/);
   assert.match(t.stdout, /decode +1\/4 +available {2}ready 1 {2}updated 4 {2}4 GPU\/replica {2}TP 4 {2}block 128 {2}NixlConnector kv_consumer {2}openai\/gpt-oss-120b/);
   assert.match(t.stdout, /HIGH +pd-imbalance: .*\n +→ Bring decode back to 4/);
-  const j = run(['disagg', f, '--json']);
+  // run in an empty directory: a store would show up there as fleet-data/
+  const j = run(['disagg', f, '--json'], dir);
   assert.equal(j.status, 0, j.stderr);
   const out = JSON.parse(j.stdout).disagg;
   assert.equal(out.totals.strandedGpus, 6);
   assert.deepEqual(out.findings.map(x => x.id), ['pd-imbalance', 'degraded']);
-  assert.ok(!fs.existsSync(path.join(dir, 'fleet-data')) && !fs.existsSync('fleet-data'), 'no store opened');
+  assert.ok(!fs.existsSync(path.join(dir, 'fleet-data')), 'no store opened');
   const ok = path.join(dir, 'ok.yaml'); fs.writeFileSync(ok, GUIDE_TEXT);
   assert.match(run(['disagg', ok]).stdout, /INFO +no-status/);
   const healthy = path.join(dir, 'h.json'); fs.writeFileSync(healthy, JSON.stringify(withStatus(guideSet())));
