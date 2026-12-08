@@ -1,0 +1,270 @@
+// vLLM 0.34 upgrade preflight across a fleet's engine configs. Reads what a fleet already has (a `vllm serve` command
+// line, Kubernetes manifests including LeaderWorkerSet and llm-d's DisaggregatedSet, or a JSON/YAML profile) and checks
+// each engine for the known 0.34 changes (removed runner, removed quantization and models, new defaults for block size
+// and GPU memory), then checks across them: prefill and decode roles of one model, and plain replicas of one model,
+// whose effective KV block size will no longer match after the upgrade.
+//
+// Every rule comes from the vLLM v0.34.0 release notes; each finding names its upstream pull request.
+import path from 'node:path';
+import { parseYaml, UsageError } from './cli.mjs';
+import { words, fromArgs, canon } from './drift.mjs';
+
+export const NOTES = 'https://newreleases.io/project/github/vllm-project/vllm/release/v0.34.0';
+const PR = n => `https://github.com/vllm-project/vllm/pull/${n}`;
+export const SCOPE = 'Known vLLM changes through 0.34.0 only, from the release notes: not startup, model, kernel or hardware validation. Run a staged startup before rollout.';
+export const PLATFORMS = ['cuda', 'rocm'];
+const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const DEPRECATED = ['enable_layerwise_nvtx_tracing', 'capture_torch_profiler'];
+
+// ---- target ------------------------------------------------------------------------------------------------------
+export function parseTarget(t) {
+  const m = typeof t === 'string' ? /^v?(\d+)\.(\d+)(?:\.(\d+))?$/.exec(t.trim()) : null;
+  if (!m) throw new UsageError(`--target takes a vLLM version such as 0.34 or 0.34.1 (got ${t})`);
+  const [maj, min] = [Number(m[1]), Number(m[2])];
+  if (maj === 0 && min < 34) throw new UsageError(`--target must be 0.34 or later (got ${t}): the checks cover the changes in 0.34.0`);
+  return { version: t.trim().replace(/^v/, ''), beyond: maj > 0 || min > 34 };
+}
+
+// ---- inputs ------------------------------------------------------------------------------------------------------
+// the words of a container's command and args: a whole shell string (sh -c "vllm serve …") or an "--a b" item is split
+const argvOf = c => [].concat(c.command || [], c.args || []).map(String).flatMap(w => {
+  const t = w.trim();
+  if (!/\s/.test(t) || /^--[\w.-]+=/.test(t)) return [w];
+  return t.startsWith('--') || /\bvllm\b/.test(t) ? words(t) : [w];
+});
+// everything after a bare -- is not an engine flag
+const cut = a => { const i = a.indexOf('--'); return i < 0 ? a : a.slice(0, i); };
+const isServe = a => a.some((w, i) => w === 'serve' && i > 0 && /(^|\/)vllm$/.test(a[i - 1])) || a.some(w => /vllm\.entrypoints/.test(w));
+
+const envValue = v => (v === null || v === undefined ? null : String(v));
+function envOf(e, where) {
+  if (e === undefined || e === null) return {};
+  if (Array.isArray(e)) {
+    const out = {};
+    for (const x of e) {
+      if (!record(x) || typeof x.name !== 'string') throw new UsageError(`${where}: env list items need a name`);
+      out[x.name] = 'value' in x ? envValue(x.value) : null; // valueFrom: set, value unknown
+    }
+    return out;
+  }
+  if (!record(e)) throw new UsageError(`${where}: env must be a mapping or a list of {name, value}`);
+  return Object.fromEntries(Object.entries(e).map(([k, v]) => [k, record(v) ? null : envValue(v)]));
+}
+
+// a command line: leading NAME=value words (and env/export) are the environment
+export function fromCommand(text, name) {
+  const all = words(text), env = {};
+  let i = 0;
+  for (; i < all.length; i++) {
+    const w = all[i];
+    if (w === 'env' || w === 'export') continue;
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/s.exec(w);
+    if (!m) break;
+    env[m[1]] = m[2];
+  }
+  return [{ name, kind: 'command', args: cut(all.slice(i)), env }];
+}
+
+const PROFILE_KEYS = ['name', 'role', 'platform', 'model', 'args', 'env', 'config'];
+const isProfile = x => record(x) && ('args' in x || 'env' in x || 'config' in x) && !('kind' in x) && !('apiVersion' in x) && !('spec' in x) && !('containers' in x);
+
+export function fromProfile(p, name) {
+  if (!isProfile(p)) throw new UsageError(`${name}: a profile is {name?, role?, platform?, model?, args: [...], env: {...}, config: {...}}`);
+  if (p.args !== undefined && (!Array.isArray(p.args) || !p.args.every(a => typeof a === 'string'))) throw new UsageError(`${name}: args must be an array of strings`);
+  if (p.config !== undefined && !record(p.config)) throw new UsageError(`${name}: config must be a mapping of vLLM settings`);
+  for (const k of ['name', 'role', 'platform', 'model']) if (p[k] !== undefined && p[k] !== null && typeof p[k] !== 'string') throw new UsageError(`${name}: ${k} must be a string`);
+  if (p.platform && !PLATFORMS.includes(p.platform)) throw new UsageError(`${name}: platform must be cuda or rocm (got ${p.platform})`);
+  const extra = Object.keys(p).filter(k => !PROFILE_KEYS.includes(k));
+  if (extra.length) throw new UsageError(`${name}: unknown profile field${extra.length > 1 ? 's' : ''} ${extra.join(', ')}`);
+  return { name: p.name || name, kind: 'profile', args: cut(p.args || []), env: envOf(p.env, name), config: p.config || {},
+    role: p.role || null, roleFrom: p.role ? 'profile' : null, platform: p.platform || null, platformFrom: p.platform ? 'profile' : null, model: p.model || null };
+}
+
+// Kubernetes manifests: every vLLM container, with the nearest metadata labels, the resource it belongs to and, for a
+// DisaggregatedSet, the role it is in. LeaderWorkerSet leader and worker templates are told apart.
+export function fromManifest(doc, file) {
+  const found = [];
+  const visit = (x, ctx) => {
+    if (!x || typeof x !== 'object') return;
+    if (Array.isArray(x)) { for (const v of x) visit(v, ctx); return; }
+    let c = ctx;
+    if (typeof x.kind === 'string' && x.kind !== 'List' && (record(x.metadata) || record(x.spec))) {
+      c = { kind: x.kind, resource: record(x.metadata) && typeof x.metadata.name === 'string' ? x.metadata.name : null, dsRole: null, part: null, labels: {} };
+    }
+    if (record(x.metadata) && record(x.metadata.labels)) c = { ...c, labels: { ...c.labels, ...x.metadata.labels } };
+    if (Array.isArray(x.containers)) for (const k of x.containers) if (record(k)) found.push({ k, ctx: c });
+    for (const [key, v] of Object.entries(x)) {
+      if (key === 'containers' || key === 'metadata') continue;
+      if (key === 'roles' && Array.isArray(v) && c.kind === 'DisaggregatedSet') {
+        for (const r of v) visit(r, { ...c, dsRole: record(r) && typeof r.name === 'string' ? r.name : null });
+        continue;
+      }
+      visit(v, key === 'leaderTemplate' ? { ...c, part: 'leader' } : key === 'workerTemplate' && x.leaderTemplate ? { ...c, part: 'worker' } : c);
+    }
+  };
+  visit(doc, { kind: null, resource: null, dsRole: null, part: null, labels: {} });
+  // an engine runs vllm serve (or the API server module), or is a vLLM image started by its own entrypoint
+  const engines = found.map(f => ({ ...f, argv: argvOf(f.k) }))
+    .filter(f => isServe(f.argv) || (!f.k.command && /vllm/i.test(String(f.k.image || ''))));
+  if (!engines.length) throw new UsageError(`${file}: no vLLM container (a container running vllm serve, or a vLLM image)`);
+  return engines.map(({ k, ctx, argv }) => {
+    const res = [k.resources?.limits, k.resources?.requests].filter(record).flatMap(Object.keys);
+    const image = typeof k.image === 'string' ? k.image : null;
+    const vendor = String(ctx.labels['llm-d.ai/accelerator-vendor'] || '').toLowerCase();
+    const [platform, platformFrom] = res.includes('amd.com/gpu') ? ['rocm', 'resources'] : res.includes('nvidia.com/gpu') ? ['cuda', 'resources']
+      : /rocm/i.test(image || '') ? ['rocm', 'image'] : vendor === 'amd' ? ['rocm', 'labels'] : vendor === 'nvidia' ? ['cuda', 'labels'] : [null, null];
+    const dsRole = roleName(ctx.dsRole), label = roleName(ctx.labels['llm-d.ai/role']);
+    return {
+      name: [ctx.resource, ctx.dsRole, ctx.part, k.name].filter(Boolean).join('/') || path.basename(file),
+      kind: ctx.kind || 'manifest', args: cut(argv), env: envOf(k.env, file), config: {}, image, labels: ctx.labels,
+      role: dsRole || label, roleFrom: dsRole ? 'disaggregatedset' : label ? 'label' : null, platform, platformFrom,
+      model: typeof ctx.labels['llm-d.ai/model'] === 'string' ? ctx.labels['llm-d.ai/model'] : null,
+    };
+  });
+}
+
+// one --profile file (or stdin) → its engine profiles
+export function readProfiles(text, file) {
+  const name = file === '-' ? 'stdin' : path.basename(file);
+  const t = text.trim();
+  if (!t) throw new UsageError(`${file}: empty`);
+  let docs;
+  if (/\.json$/i.test(file) || t[0] === '{' || t[0] === '[') docs = [JSON.parse(t)];
+  else if (/\.ya?ml$/i.test(file) || /^\s*(apiVersion|kind|args|env|config|name|items):/m.test(t)) docs = text.split(/^---\s*$/m).filter(d => d.trim()).map(parseYaml);
+  else return fromCommand(text, name);
+  const items = docs.flatMap(d => (Array.isArray(d) && d.length && d.every(isProfile) ? d : [d]));
+  if (items.some(d => !record(d) && !Array.isArray(d))) throw new UsageError(`${file}: not a profile, a manifest or a command line`);
+  // profiles one by one; manifests together (a file may hold Services and ConfigMaps beside the engines)
+  const ps = items.filter(isProfile), rest = items.filter(d => !isProfile(d));
+  return [...ps.map((d, i) => fromProfile(d, ps.length > 1 ? `${name}#${i + 1}` : name)),
+    ...(rest.length ? fromManifest(rest.length === 1 ? rest[0] : rest, file) : [])];
+}
+
+// ---- settings ----------------------------------------------------------------------------------------------------
+function roleName(v) {
+  const s = String(v ?? '').toLowerCase();
+  return /prefill|producer/.test(s) ? 'prefill' : /decode|consumer/.test(s) ? 'decode' : null;
+}
+const parseJson = v => {
+  if (record(v)) return v;
+  if (typeof v === 'string' && v.trim().startsWith('{')) { try { const j = JSON.parse(v); return record(j) ? j : null; } catch { return null; } }
+  return null;
+};
+// every key at any depth of a JSON-valued setting
+const keysDeep = (x, out = []) => { if (record(x)) for (const [k, v] of Object.entries(x)) { out.push(canon(k)); keysDeep(v, out); } return out; };
+const findDeep = (x, key) => { if (!record(x)) return undefined; for (const [k, v] of Object.entries(x)) { if (k === key) return v; const d = findDeep(v, key); if (d !== undefined) return d; } return undefined; };
+
+export function settingsOf(p) {
+  const s = { ...Object.fromEntries(Object.entries(p.config || {}).map(([k, v]) => [canon(k), v])), ...fromArgs(p.args) };
+  const kv = Object.assign({}, parseJson(s.kv_transfer_config) || {});
+  for (const [k, v] of Object.entries(s)) if (k.startsWith('kv_transfer_config.')) kv[k.slice('kv_transfer_config.'.length)] = v;
+  return { s, kv };
+}
+
+const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
+
+// ---- checks ------------------------------------------------------------------------------------------------------
+// one engine profile → its facts and findings
+export function checkOne(p, { platform: forced = null } = {}) {
+  const { s, kv } = settingsOf(p);
+  const platform = forced || p.platform || 'cuda';
+  const platformFrom = forced ? 'flag' : p.platform ? p.platformFrom : 'default';
+  const kvRole = roleName(kv.kv_role);
+  const role = p.role ? roleName(p.role) : kvRole;
+  const roleFrom = p.role ? (roleName(p.role) ? p.roleFrom : null) : kvRole ? 'kv_role' : null;
+  const model = typeof s.model === 'string' ? s.model : p.model || null;
+  const explicit = num(s.block_size);
+  const blockSize = { explicit, before: explicit ?? 16, after: explicit ?? (platform === 'rocm' ? 16 : 64) };
+  const gmu = num(s.gpu_memory_utilization);
+  const findings = [];
+  const add = (severity, id, setting, message, advice, source) => findings.push({ id, profile: p.name, severity, setting, message, advice, source });
+
+  const runner = p.env.VLLM_USE_V2_MODEL_RUNNER;
+  if (runner !== undefined) {
+    if (runner === null) add('warning', 'v1-runner', 'env VLLM_USE_V2_MODEL_RUNNER', 'VLLM_USE_V2_MODEL_RUNNER is set from a reference whose value is not in the manifest. 0.34 removes Model Runner V1: a value of 0 fails at startup.', 'Check the referenced value; remove the variable. Port any V1 logits processors to vllm.v1.worker.gpu.sample.logits_processor.', PR(63373));
+    else if (/^(0|false|no|off)$/i.test(runner.trim())) add('error', 'v1-runner', `env VLLM_USE_V2_MODEL_RUNNER=${runner}`, 'This engine asks for Model Runner V1, which 0.34 removes; VLLM_USE_V2_MODEL_RUNNER=0 now fails at startup.', 'Remove the variable before upgrading, and port any V1 logits processors to vllm.v1.worker.gpu.sample.logits_processor.', PR(63373));
+    else add('info', 'v1-runner', `env VLLM_USE_V2_MODEL_RUNNER=${runner}`, 'Model Runner V2 is the only runner in 0.34; the variable no longer selects anything.', 'Drop the variable.', PR(63373));
+  }
+  if (/^fp[_-]?quant$/i.test(String(s.quantization ?? ''))) add('error', 'fp-quant', `--quantization ${s.quantization}`, 'fp_quant checkpoints no longer load in 0.34.', 'Keep this model on its current vLLM version, or move it to a checkpoint in a quantization format 0.34 still loads, before upgrading.', PR(65230));
+  if (model && /keye-vl/i.test(model)) add('error', 'removed-model', `model ${model}`, '0.34 removes the Keye-VL and Keye-VL-1.5 model implementations; this model no longer loads.', 'Keep this model on its current vLLM version, or plan a replacement model, before upgrading.', PR(64287));
+  if ('VLLM_MARLIN_INPUT_DTYPE' in p.env) add('warning', 'marlin-input-dtype', `env VLLM_MARLIN_INPUT_DTYPE${p.env.VLLM_MARLIN_INPUT_DTYPE !== null ? '=' + p.env.VLLM_MARLIN_INPUT_DTYPE : ''}`, '0.34 removes VLLM_MARLIN_INPUT_DTYPE. The release notes do not say whether a leftover setting fails or is ignored; either way it no longer selects the Marlin input type.', 'Use --quantization humming with VLLM_HUMMING_INPUT_QUANT_CONFIG for input quantization, then drop the variable.', PR(65542));
+
+  if (explicit === null) {
+    if (platform === 'rocm') add('info', 'block-size-default', '--block-size (default)', 'The default block size becomes 64 in 0.34, but ROCm paged attention still uses 16: this engine keeps 16-token blocks.', 'Nothing to do on ROCm; if CUDA replicas serve the same model, see the fleet checks.', PR(63231));
+    else {
+      const events = 'kv_events_config' in s ? ' This engine publishes KV events (--kv-events-config): their consumers will see 64-token blocks.' : '';
+      add('warning', 'block-size-default', '--block-size (default)', 'The default KV block size goes from 16 to 64 tokens. Prefix caching shares only full blocks, so the shortest shareable prefix grows to 64 tokens and hit rates on short shared prompts can drop. Anything keyed on block hashes or block counts (KV event consumers, external KV indexes, offload tiers) sees a different layout.' + events, 'Pin --block-size 16 to keep today\'s behavior, or adopt 64 on every replica and every prefill/decode role of this model together.', PR(63231));
+    }
+  }
+  const extensibleOff = s.enable_extensible_kv_cache === false;
+  if (gmu === null && !extensibleOff) {
+    add('warning', 'gpu-memory-default', '--gpu-memory-utilization (default)', 'The extensible KV cache is on by default in 0.34 and gpu_memory_utilization defaults to 1.0: the cache is sized from all GPU memory free after CUDA graph capture and warmup. Anything else on the GPU (a second engine through time-slicing or MPS, a sidecar) loses its headroom. The release notes also report TPOT up 6-18% on some H200 models at concurrency 128.', 'To opt out, set --gpu-memory-utilization 0.9 or pass --no-enable-extensible-kv-cache; to adopt it, check what else shares the GPU and stage a latency check at production concurrency.', PR(56492));
+  } else if (gmu !== null && gmu < 1 && !extensibleOff) {
+    add('info', 'gpu-memory-explicit', `--gpu-memory-utilization ${gmu}`, 'An explicit gpu_memory_utilization below 1 keeps its cap in 0.34, and the engine warns at startup that it withholds memory from the extensible KV cache.', 'Expect the startup warning; keep the value if the GPU is shared, otherwise consider the new default.', PR(66704));
+  }
+  const used = new Set([...Object.keys(s).map(k => k.split('.').pop()), ...Object.values(s).flatMap(v => keysDeep(parseJson(v)))]);
+  for (const k of DEPRECATED) if (used.has(k)) add('info', 'deprecated', k, `${k} is deprecated in 0.34.`, `Plan to drop ${k}; it still works in 0.34.`, NOTES);
+
+  return {
+    profile: { name: p.name, kind: p.kind, model, role, roleFrom, platform, platformFrom, blockSize, gpuMemoryUtilization: gmu, headless: s.headless === true,
+      pushMode: String(findDeep(kv, 'transfer_mode') ?? '').toLowerCase() === 'push' },
+    findings,
+  };
+}
+
+const sizes = list => [...new Set(list.map(x => x.blockSize.after))];
+const show = x => `${x.name} (${x.platform}, ${x.blockSize.before} → ${x.blockSize.after}${x.blockSize.explicit !== null ? ', pinned' : ', default'})`;
+
+// across profiles: the P/D roles of a model, and the plain replicas of a model
+export function fleetChecks(profiles) {
+  const out = [];
+  const byModel = new Map();
+  for (const p of profiles) {
+    if (!p.model || p.headless) continue;
+    if (!byModel.has(p.model)) byModel.set(p.model, []);
+    byModel.get(p.model).push(p);
+  }
+  for (const [model, list] of byModel) {
+    const pd = list.filter(p => p.role), pre = pd.filter(p => p.role === 'prefill'), dec = pd.filter(p => p.role === 'decode');
+    if (pre.length && dec.length && sizes(pd).length > 1) {
+      const matched = new Set(pd.map(p => p.blockSize.before)).size === 1;
+      const push = pd.some(p => p.pushMode) ? ' This group uses NIXL push mode (transfer_mode: push), where 0.34 rejects a handshake between mismatched block sizes.' : '';
+      out.push({ id: 'pd-block-size', profile: pd.map(p => p.name).join(', '), model, severity: 'warning', setting: '--block-size',
+        message: `${model}: after the upgrade the prefill and decode roles run different KV block sizes (prefill: ${pre.map(show).join('; ')}; decode: ${dec.map(show).join('; ')}). ${matched ? 'They match today: the new default splits them.' : 'They already differ today.'} 0.34's KV connectors pair blocks across different P/D block sizes and reject mismatched push handshakes, so the transfer path changes with the layout.${push}`,
+        advice: 'Pin the same --block-size on every prefill and decode role of this model (16 keeps today\'s layout; 64 is the new CUDA default), and roll the roles out together.',
+        source: `${PR(59746)} ${PR(59747)}` });
+    }
+    const reps = list.filter(p => !p.role);
+    if (reps.length > 1 && sizes(reps).length > 1 && new Set(reps.map(p => p.blockSize.before)).size === 1) {
+      out.push({ id: 'replica-block-size', profile: reps.map(p => p.name).join(', '), model, severity: 'warning', setting: '--block-size',
+        message: `${model}: replicas that share a ${reps[0].blockSize.before}-token block layout today will differ after the upgrade (${reps.map(show).join('; ')}). A prefix-aware router or KV index that compares block hashes across replicas may see them as different caches; how much that matters depends on the router.`,
+        advice: 'Pin the same --block-size on every replica of this model (16 keeps today\'s layout), or confirm the router and any KV index handle mixed block sizes.',
+        source: PR(63231) });
+    }
+  }
+  return out;
+}
+
+const RANK = { error: 0, warning: 1, info: 2 };
+export function preflight(profiles, { target, platform = null } = {}) {
+  const t = parseTarget(target);
+  if (platform !== null && !PLATFORMS.includes(platform)) throw new UsageError(`--platform must be cuda or rocm (got ${platform})`);
+  if (!profiles.length) throw new UsageError('no engine profiles to check');
+  // unique names: a repeated name gets its index
+  const seen = new Map();
+  const checked = profiles.map(p => {
+    const n = (seen.get(p.name) || 0) + 1; seen.set(p.name, n);
+    return checkOne(n > 1 ? { ...p, name: `${p.name}#${n}` } : p, { platform });
+  });
+  const list = checked.map(c => c.profile);
+  const findings = [...checked.flatMap(c => c.findings), ...fleetChecks(list)];
+  findings.sort((a, b) => RANK[a.severity] - RANK[b.severity]);
+  const counts = { error: 0, warning: 0, info: 0 };
+  for (const f of findings) counts[f.severity]++;
+  return {
+    kind: 'aiinfra.inference.vllm-preflight', version: 1, target: t.version, checksThrough: '0.34.0', platform,
+    verdict: counts.error ? 'blocked' : counts.warning ? 'warnings' : 'no_known_incompatibilities', blocking: counts.error, counts,
+    profiles: list, findings, ungrouped: list.filter(p => !p.model).map(p => p.name),
+    scope: SCOPE + (t.beyond ? ` Changes after 0.34.0 are not checked (target ${t.version}).` : ''),
+  };
+}

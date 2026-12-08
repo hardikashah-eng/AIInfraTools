@@ -34,6 +34,14 @@ export const INFERENCE = {
       profile: str('Path to local JSON or YAML profile'), target: str('Target SGLang version (0.5.x or 1.0.x)') } },
     cli: i => ['inference', 'sglang-preflight', '--profile', i.profile, '--target', i.target, '--json'],
   },
+  'vllm-preflight': {
+    name: 'inference_vllm_preflight', title: 'vLLM 0.34 upgrade preflight across a fleet', annotations: T,
+    description: 'Check vLLM engine configs (vllm serve command lines, Kubernetes manifests incl. LeaderWorkerSet and llm-d DisaggregatedSet P/D roles, or JSON/YAML profiles) for the known 0.34 changes without running an engine: removed Model Runner V1, fp_quant and Keye-VL, VLLM_MARLIN_INPUT_DTYPE, the block size default 16 to 64 and the extensible KV cache memory default; and across profiles, prefill/decode roles or replicas of one model whose KV block size will no longer match.',
+    input: { type: 'object', required: ['profiles', 'target'], properties: {
+      profiles: strs('Paths to command lines, Kubernetes manifests or JSON/YAML profiles {name?, role?, platform?, model?, args, env, config}'),
+      target: str('Target vLLM version, 0.34 or later'), platform: str('Platform for every profile (default: detected per profile, else cuda)', { enum: ['cuda', 'rocm'] }) } },
+    cli: i => ['inference', 'vllm-preflight', ...flags(i, { profiles: '--profile', target: '--target', platform: '--platform' }), '--json'],
+  },
   'spec-decode': {
     name: 'inference_spec_decode', title: 'Tune speculative decoding', annotations: PROM,
     description: 'The number of draft tokens (num_speculative_tokens) that is fastest at the batch a vLLM server runs, whether to turn speculation off, and the batch above which it stops paying, from vLLM\'s measured per-position acceptance. Give metrics (two /metrics scrapes), prom (a Prometheus URL), or accept (an acceptance curve to plan with).',

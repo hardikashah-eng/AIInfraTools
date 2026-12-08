@@ -5,6 +5,14 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **vLLM 0.34 upgrade preflight across a fleet (`aiinfra inference vllm-preflight`).** Reads the engine configs a
+  fleet already has (`vllm serve` command lines, Kubernetes manifests including LeaderWorkerSet and llm-d's
+  DisaggregatedSet, a `kubectl get -o yaml` List, or JSON/YAML profiles) and reports the known 0.34 changes per
+  engine, each with its upstream pull request: `VLLM_USE_V2_MODEL_RUNNER=0` now fails at startup, `fp_quant` and
+  Keye-VL no longer load, `VLLM_MARLIN_INPUT_DTYPE` is removed, the block size default moves from 16 to 64 (ROCm stays
+  16), and the extensible KV cache takes all free GPU memory by default. Across engines it groups by model and warns
+  when prefill and decode roles, or CUDA and ROCm replicas, that share a block size today will not after the upgrade.
+  `--fail` exits 3 on blockers; typed MCP tool `inference_vllm_preflight`. No `--json` changes to existing commands.
 - **fleetops: Kubernetes DRA in the data layer.** `fleetops data import dra` reads ResourceSlices, ResourceClaims,
   DeviceClasses and Pods (resource.k8s.io/v1; the NVIDIA and AMD DRA drivers). From them it writes inventory with
   each GPU's UUID, PCI address and MIG devices, and placements with the exact devices each pod's claims hold. Pods

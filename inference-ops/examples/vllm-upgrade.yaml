@@ -1,0 +1,118 @@
+# Before upgrading to vLLM 0.34: one model served two ways.
+#
+# The DisaggregatedSet is llm-d's P/D guide for NVIDIA GPUs and vLLM (github.com/llm-d/llm-d guides/ at a3ae49a,
+# Apache-2.0; vendored as fleetops/tests/fixtures/real/llm-d/pd-disaggregation.disaggregatedset.yaml), trimmed to the
+# fields the preflight reads (probes, ports, volumes and rollout settings removed) and changed so that prefill pins
+# --block-size=16 while decode relies on the default. Both run 16-token blocks today; on 0.34 decode moves to 64.
+#
+# The Deployment is an aggregated replica of the same model that still asks for Model Runner V1, which 0.34 removes.
+apiVersion: disaggregatedset.x-k8s.io/v1
+kind: DisaggregatedSet
+metadata:
+  name: pd-disagg-vllm
+  labels:
+    llm-d.ai/inference-serving: "true"
+    llm-d.ai/guide: pd-disaggregation
+    llm-d.ai/accelerator-vendor: nvidia
+    llm-d.ai/engine-type: vllm
+    llm-d.ai/model: gpt-oss-120b
+spec:
+  slices: 1
+  roles:
+    - name: prefill
+      spec:
+        replicas: 1
+        leaderWorkerTemplate:
+          size: 1
+          workerTemplate:
+            metadata:
+              labels:
+                llm-d.ai/inference-serving: "true"
+                llm-d.ai/model: gpt-oss-120b
+                llm-d.ai/role: prefill
+            spec:
+              containers:
+                - name: modelserver
+                  image: REPLACE_MODEL_SERVER_IMAGE
+                  command: ["vllm", "serve"]
+                  args:
+                    - "openai/gpt-oss-120b"
+                    - "--tensor-parallel-size=1"
+                    - "--block-size=16"
+                    - "--enable-auto-tool-choice"
+                    - "--tool-call-parser=openai"
+                    - "--reasoning-parser=openai_gptoss"
+                    - "--kv-transfer-config"
+                    - '{"kv_connector":"NixlConnector","kv_role":"kv_producer","kv_buffer_device":"cuda","kv_connector_extra_config":{"backends":["UCX"]}}'
+                    - "--no-disable-hybrid-kv-cache-manager"
+                  env:
+                    - name: VLLM_NIXL_SIDE_CHANNEL_HOST
+                      valueFrom:
+                        fieldRef:
+                          fieldPath: status.podIP
+                  resources:
+                    limits:
+                      nvidia.com/gpu: "1"
+    - name: decode
+      spec:
+        replicas: 1
+        leaderWorkerTemplate:
+          size: 1
+          workerTemplate:
+            metadata:
+              labels:
+                llm-d.ai/inference-serving: "true"
+                llm-d.ai/model: gpt-oss-120b
+                llm-d.ai/role: decode
+            spec:
+              initContainers:
+                - name: routing-proxy
+                  image: REPLACE_ROUTING_SIDECAR_IMAGE
+                  args: ["--port=8000", "--kv-connector=nixlv2"]
+              containers:
+                - name: modelserver
+                  image: REPLACE_MODEL_SERVER_IMAGE
+                  command: ["vllm", "serve"]
+                  args:
+                    - "openai/gpt-oss-120b"
+                    - "--tensor-parallel-size=4"
+                    - "--enable-auto-tool-choice"
+                    - "--tool-call-parser=openai"
+                    - "--reasoning-parser=openai_gptoss"
+                    - "--kv-transfer-config"
+                    - '{"kv_connector":"NixlConnector","kv_role":"kv_consumer","kv_buffer_device":"cuda","kv_connector_extra_config":{"backends":["UCX"]}}'
+                    - "--no-disable-hybrid-kv-cache-manager"
+                    - "--port=8200"
+                  env:
+                    - name: VLLM_NIXL_SIDE_CHANNEL_HOST
+                      valueFrom:
+                        fieldRef:
+                          fieldPath: status.podIP
+                  resources:
+                    limits:
+                      nvidia.com/gpu: "4"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpt-oss-aggregated
+  labels:
+    app: gpt-oss-aggregated
+spec:
+  replicas: 2
+  template:
+    metadata:
+      labels:
+        app: gpt-oss-aggregated
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.33.0
+          command: ["vllm", "serve"]
+          args: ["openai/gpt-oss-120b", "--tensor-parallel-size=4", "--gpu-memory-utilization=0.9"]
+          env:
+            - name: VLLM_USE_V2_MODEL_RUNNER
+              value: "0"
+          resources:
+            limits:
+              nvidia.com/gpu: "4"
