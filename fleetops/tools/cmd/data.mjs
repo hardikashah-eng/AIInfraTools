@@ -11,6 +11,7 @@ import * as Philly from '../../src/adapters/philly.mjs';
 import * as Pub from '../../src/adapters/public.mjs';
 import * as Live from '../../src/adapters/live.mjs';
 import * as NVS from '../../src/adapters/nvsentinel.mjs';
+import { impact } from '../../src/impact.mjs';
 import * as Logs from '../../src/adapters/logs.mjs';
 import * as Topo from '../../src/adapters/topology.mjs';
 import * as Procure from '../../src/procure.mjs';
@@ -21,7 +22,7 @@ import * as Bundle from '../../src/bundle.mjs';
 import * as Tune from '../../src/tune.mjs';
 import * as Fabric from '../../src/adapters/fabric.mjs';
 import * as Storage from '../../src/adapters/storage.mjs';
-import { FSIN, J, OUT, say, read, time, fmt } from './common.mjs';
+import { FSIN, J, OUT, say, read, time, fmt, dur } from './common.mjs';
 import { HELP } from './help.mjs';
 
 // PCI address → GPU index per node, from the latest nvidia-smi -q or amd-smi static inventory in the store (for kernel logs).
@@ -245,6 +246,29 @@ export async function procureCmd(cmd, o) {
   if (J) { OUT.procure = r; return; }
   const what = r.instanceType ? `${r.instances} × ${r.instanceType} (${r.gpusPerInstance} GPUs each)` : r.machineType ? `${r.vms} × ${r.machineType} (${r.gpusPerVm} GPUs each)` : `${r.chips} ${r.chip} chips`;
   say(`${what} for ${r.days} day(s). To see what is on offer:\n\n  ${r.argv.join(' ')}\n\n${r.notes.map(n => `- ${n}`).join('\n')}`);
+}
+
+// fleetops impact TARGET: the blast radius of a GPU (UUID or node/index), node, pod, job or pool, with evidence and one action
+export function impactCmd(store, target, o) {
+  if (!target) throw new Error('fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h] [--json]');
+  const r = impact(store, target, { at: time(o.at), lookbackS: o.lookback && o.lookback !== true ? dur(o.lookback) : undefined });
+  if (J) { OUT.impact = r; return; }
+  say(`${target} at ${fmt(r.at)}: ${r.resolved ? `${r.kind}; ${r.gpus.length} GPU(s) on ${r.nodes.join(', ') || '–'}` : 'not found in the store'}`);
+  for (const g of r.gpus.filter(x => x.uuid)) say(`  ${g.key}  ${g.uuid}`);
+  if (r.workloads.length) {
+    say('\nRuns there:');
+    for (const w of r.workloads) say(`  ${w.namespace ? w.namespace + '/' : ''}${w.pod || w.job}  job ${w.job}${w.pool ? `  pool ${w.pool}` : ''}${w.class ? `  ${w.class}` : ''}${w.deviceUnknown ? '  (on the node; which GPUs is not known)' : `  ${w.gpus.join(' ')}`}`);
+  }
+  for (const p of r.pools) {
+    say(`\nPool ${p.pool}: ${p.affected} of ${p.replicas} replica(s) affected, ${p.remaining} left`);
+    for (const b of p.bands || []) say(`  priority ${b.priority}: ${b.arrivals} requests in the last window${b.shed ? `, ${b.shed} shed` : ''}${b.tenants ? `; tenants ${b.tenants.join(', ')}` : ''}`);
+  }
+  if (r.evidence.length) {
+    say('\nEvidence (newest first):');
+    for (const e of r.evidence.slice(0, 12)) say(`  ${fmt(e.t)}  ${e.severity.padEnd(4)}  ${e.node}${e.gpu != null ? '/' + e.gpu : ''}  ${e.what} ${e.code}${e.msg ? `  ${String(e.msg).slice(0, 80)}` : ''}`);
+    if (r.evidence.length > 12) say(`  … ${r.evidence.length - 12} more (--json)`);
+  }
+  say(`\n${r.action.verdict.toUpperCase()}: ${r.action.do}${r.action.why ? `\n  why: ${r.action.why}` : ''}`);
 }
 
 // fleetops data …: the store itself (import, summary, query, rollup, compact, migrate, requests, node, export)

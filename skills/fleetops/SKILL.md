@@ -76,6 +76,10 @@ seconds.
      evidence.
    - `fleetops data node NODE --from T --to T` shows one node's versions, shared switch, rack and PDU, log faults and
      changes, for a follow-up question.
+   - `fleetops impact TARGET [--at T] [--json]` (asked as "what does this GPU / node / pool affect", "who is hurt by GPU-…"):
+     resolves a GPU UUID, MIG UUID, node/index, node, `pod:`, `job:` or `pool:` across inventory UUIDs and PCI addresses,
+     placements, DCGM pod labels and flow records; lists what runs there, each pool's remaining replicas, the evidence,
+     and one action (shift-first, drain, checkpoint-requeue, quarantine, watch). Actions go through gpu-health's approvals.
 
 3. **Explain.** Lead with the top cause, its confidence and the evidence behind it (records with times). Then what
    argues against it, the runner-up if close, what was ruled out, and the `confirm` steps. Rules and thresholds are in

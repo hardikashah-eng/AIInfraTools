@@ -213,6 +213,13 @@ Serving (Inference Sizer both ways, and a one-command vLLM deployment on Kuberne
         register the pool for tune and the agent (<store>/serving/pools.json, targets.json). Without --apply: a dry run.
   fleetops serving delete NAME [--namespace serving] [--apply]
 
+Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving and flow control):
+  fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h]
+        resolves the target to GPUs and nodes (UUIDs and PCI addresses from inventory), finds what runs there
+        (placements, DCGM pod labels), the pools behind it and their remaining replicas, priority bands and tenants
+        (flow records), the evidence in the window (logs by index, PCI or UUID; gpu-health states; device faults),
+        and one action: shift-first, drain, checkpoint-requeue, quarantine, watch or nothing to do
+
 Silent data corruption (GPUs that compute wrong answers without an error):
   fleetops sdc [--from T] [--to T | --days 7] [--format md]
         replicas that disagree, failed canaries and replays, the first rank to go non-finite, gradient outliers →
