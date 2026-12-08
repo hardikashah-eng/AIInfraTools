@@ -115,6 +115,8 @@ if [ "$K8S" = 1 ] && have kubectl; then
   kubectl get nodes -o json > "$OUT/k8s/nodes.json" 2>/dev/null && add k8s/nodes.json k8s-nodes "{\"t\":\"$NOW\"}"
   kubectl get pods -A -o json > "$OUT/k8s/pods.json" 2>/dev/null && add k8s/pods.json k8s-pods "{\"t\":\"$NOW\"}"
   kubectl get events -A -o json > "$OUT/k8s/events.json" 2>/dev/null && add k8s/events.json k8s-events
+  # Dynamic Resource Allocation (Kubernetes 1.34+): which pod holds which GPU, by UUID. Skipped where the API is absent.
+  kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json > "$OUT/k8s/dra.json" 2>/dev/null && grep -q '"ResourceSlice"' "$OUT/k8s/dra.json" && add k8s/dra.json dra "{\"t\":\"$NOW\"}"
 fi
 if [ "$FABRIC" = 1 ]; then
   mkdir -p "$OUT/fabric"

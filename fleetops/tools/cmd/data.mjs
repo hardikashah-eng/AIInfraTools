@@ -13,6 +13,7 @@ import * as Live from '../../src/adapters/live.mjs';
 import * as NVS from '../../src/adapters/nvsentinel.mjs';
 import * as Logs from '../../src/adapters/logs.mjs';
 import * as Topo from '../../src/adapters/topology.mjs';
+import * as Dra from '../../src/adapters/dra.mjs';
 import * as Procure from '../../src/procure.mjs';
 import { writeGpuHealth, toFleetScopeTrace, toGpuLedger } from '../../src/export.mjs';
 import * as Bench from '../../src/bench.mjs';
@@ -53,6 +54,15 @@ export function importSource(store, src, files, o) {
       case 'nvsentinel': { const r = NVS.nvsentinelEvents(read(f)); put('log', r.logs); if (r.unmatched) console.error(`${f}: ${r.unmatched} object(s) were not NVSentinel health events`); break; }
       case 'k8s-nodes': putInventory(Live.k8sNodes(read(f), { t: tOf(f) })); put('topology', Live.k8sNodeTopology(read(f), { t: tOf(f) })); put('log', Live.k8sNodeConditions(read(f), { t: tOf(f) })); break;
       case 'k8s-pods': put('placement', Live.k8sPods(read(f))); break;
+      case 'dra': {
+        // kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json: devices with UUIDs, and the pods that hold them
+        const objs = Dra.draObjects(read(f)), t = tOf(f);
+        putInventory(Dra.draInventory(objs, { t })); put('placement', Dra.draPlacements(objs, { t }));
+        const rep = Dra.draReport(objs);
+        if (rep.stale.length) console.error(`${f}: ${rep.stale.length} claim(s) hold a device no ResourceSlice publishes: run \`fleetops dra ${f}\``);
+        if (rep.pending.some(p => !p.fits)) console.error(`${f}: ${rep.pending.filter(p => !p.fits).length} pending claim(s) no node can satisfy: run \`fleetops dra ${f}\``);
+        break;
+      }
       case 'slurm-nodes': putInventory(Live.slurmNodes(read(f), { t: tOf(f) })); break;
       case 'nvidia-smi-q': putInventory([Topo.nvidiaSmiQ(read(f), { node: nodeOf(f), t: tOf(f) }).inventory]); break;
       case 'nvidia-topo': put('topology', Topo.nvidiaTopo(read(f), { node: nodeOf(f), t: tOf(f) })); break;

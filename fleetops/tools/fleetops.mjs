@@ -18,6 +18,7 @@ import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
 import { servingCmd } from './cmd/serving.mjs';
 import { tokenCmd, agentCmd, serve } from './cmd/server.mjs';
+import { draCmd } from './cmd/dra.mjs';
 
 async function main() {
   const o = args(process.argv.slice(2));
@@ -28,6 +29,7 @@ async function main() {
   if (area === 'token') return tokenCmd(cmd, o);
   if (area === 'procure') return procureCmd(cmd, o);
   if (area === 'send') return sendCmd(o);
+  if (area === 'dra') return draCmd([cmd, ...rest].filter(Boolean), o);
   const store = await openStore(o.store && o.store !== true ? o.store : 'fleet-data', { backend: o.backend && o.backend !== true ? o.backend : undefined });
   // the hourly rollup answers long lookbacks (root-cause "day before") when it exists
   if (fs.existsSync(path.join(store.dir, 'rollup-3600', 'device'))) store.coarse = await Retention.rollupStore(store, 3600);

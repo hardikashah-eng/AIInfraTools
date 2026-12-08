@@ -5,6 +5,14 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+- **fleetops: Kubernetes DRA in the data layer.** `fleetops data import dra` reads ResourceSlices, ResourceClaims,
+  DeviceClasses and Pods (resource.k8s.io/v1; the NVIDIA and AMD DRA drivers). From them it writes inventory with
+  each GPU's UUID, PCI address and MIG devices, and placements with the exact devices each pod's claims hold. Pods
+  that get GPUs through DRA have no `nvidia.com/gpu` limits, so `k8s-pods` never saw them. With DRA, a DCGM sample,
+  an NVSentinel event or a kernel log that names a GPU by UUID or PCI address now resolves to the pod and job on it.
+  `fleetops dra FILE` (no store; also over MCP through `run_command`) reports free GPUs and partitions per node,
+  pending claims with why no node can take them, and claims holding a device that no ResourceSlice publishes any
+  more. `tools/collect.sh` collects DRA objects where the API exists.
 - **Model catalog (#140):** the Hugging Face importer reads sparse attention where newer configs nest it
   (`dsa_config.index_topk` in Kimi K3.1 Pro, `sparse_attention_config` in MiniMax M3, Qwen4's `indexer_budget`) and
   Gemma 4's `top_k_experts`, so the weekly check no longer reports Kimi K3.1 Pro and MiniMax M3 as drift; their
