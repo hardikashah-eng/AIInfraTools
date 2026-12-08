@@ -292,8 +292,14 @@ function sanitized() {
   if (!(+state.topk > 0)) s.topk = 0;
   return s;
 }
+function weightCoverageWarning(s) {
+  const c = C.weightCoverage(models.find(m => m.id === s.model));
+  return c.status === 'partial' ? 'Partial weight-memory coverage: excludes ' + c.omissions.join(', ') + '. This is not a verified fit.' : null;
+}
 function warnings(s, r) {
   const w = [];
+  const coverage = weightCoverageWarning(s);
+  if (coverage) w.push(['warn', coverage]);
   if (s.peakIn + s.peakOut > s.ctx) w.push(['warn', `A peak request (${fInt(s.peakIn)} in + ${fInt(s.peakOut)} out = ${fInt(s.peakIn + s.peakOut)} tokens) is larger than the ${fCtx(s.ctx)} context window. Peak prompts are capped at the window in this sizing; raise the window or lower the peak.`]);
   if (s.avgIn + s.avgOut > s.ctx) w.push(['bad', `The average request (${fInt(s.avgIn + s.avgOut)} tokens) does not fit the ${fCtx(s.ctx)} context window.`]);
   if (s.ctx > s.maxCtx) w.push(['warn', `The ${fCtx(s.ctx)} context window is above this model's maximum of ${fCtx(s.maxCtx)}.`]);
@@ -532,6 +538,8 @@ function summaryText(r) {
     `Load: ${fInt(s.conc)} concurrent sessions; ${fInt(s.dau)} DAU × ${s.rpu} req/day, ${s.peakFactor}× peak → ${f1(L.lam)} req/s sized (incl. ${s.headroom}% headroom)`,
     `Tokens: in avg ${fInt(s.avgIn)} / peak ${fInt(s.peakIn)}, out avg ${fInt(s.avgOut)} / peak ${fInt(s.peakOut)}`,
     `Targets: TTFT ${s.ttft} ms, TPOT ${s.tpot} ms (sized with a ${s.sloMargin}% margin)`];
+  const coverage = weightCoverageWarning(s);
+  if (coverage) lines.push(coverage);
   if (!c) { lines.push(`Result: no ${s.gpuLabel} layout meets these targets.`); return lines.join('\n'); }
   if (c.mode === 'disagg') lines.push(`Recommendation: disaggregated. Prefill ${r.dis.P.N} × ${r.dis.P.label} (${r.dis.P.gpus} GPUs), decode ${r.dis.D.N} × ${r.dis.D.label} (${r.dis.D.gpus} GPUs)`, `Estimates: TTFT ${fMs(r.dis.P.ttftAvg)} avg / ${fMs(r.dis.P.ttftPeak)} peak prompt; TPOT ${fMs(r.dis.D.tpotOp)}`);
   else lines.push(`Recommendation: aggregated with chunked prefill. ${r.agg.best.N} × ${r.agg.best.label} (${r.agg.best.gpus} GPUs)`, `Estimates: TTFT ${fMs(r.agg.best.ttftAvg)} avg / ${fMs(r.agg.best.ttftPeak)} peak prompt; TPOT ${fMs(r.agg.best.tpotOp)} typical`);

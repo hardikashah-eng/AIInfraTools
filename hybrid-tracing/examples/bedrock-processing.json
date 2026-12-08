@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "fallback": {
+    "policy": {
+      "classes": {
+        "west-only": {
+          "allowed": [
+            "us-west-2"
+          ],
+          "allowedProcessing": [
+            "us-west-*"
+          ]
+        }
+      },
+      "sites": {
+        "gateway-west": "us-west-2"
+      }
+    },
+    "requests": [
+      {
+        "id": "fixture-request",
+        "dataClass": "west-only",
+        "attempts": [
+          {
+            "id": "attempt-1",
+            "site": "gateway-west",
+            "dispatched": true,
+            "outcome": "succeeded",
+            "bedrock": {
+              "account": "fixture-account",
+              "requestId": "fixture-api-call"
+            }
+          }
+        ]
+      }
+    ],
+    "cloudtrail": {
+      "Records": [
+        {
+          "eventSource": "bedrock.amazonaws.com",
+          "eventName": "ConverseStream",
+          "awsRegion": "us-west-2",
+          "recipientAccountId": "fixture-account",
+          "eventType": "AwsApiCall",
+          "requestID": "fixture-api-call"
+        },
+        {
+          "eventSource": "bedrock.amazonaws.com",
+          "eventName": "ConverseStream",
+          "awsRegion": "us-west-2",
+          "recipientAccountId": "fixture-account",
+          "eventType": "AwsServiceEvent",
+          "requestID": "fixture-completion",
+          "serviceEventDetails": {
+            "parentRequestId": "fixture-api-call",
+            "AdditionalEventData": {
+              "additionalEntries": {
+                "inferenceRegion": "us-east-1"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

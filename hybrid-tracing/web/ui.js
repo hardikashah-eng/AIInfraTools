@@ -64,6 +64,12 @@
           h('td', null, r.residency.routes.map(x => h('div', null, `${x.site ?? 'unmapped'} (${x.region ?? 'region unknown'}) `, tag(x.verdict)))),
           h('td', { class: 'num' }, ms(r.work?.duplicateGpuMs)),
           h('td', { class: 'num' }, r.network ? `${usd(r.network.costUsd)} ${r.network.costBasis ?? ''}` : '–')))) : null,
+      f.requests.some(r => r.processing) ? [h('h2', { style: 'margin-top:14px' }, 'Provider processing evidence'),
+        table(['Request', 'Attempt', 'Provider region', 'Processing policy', 'Placement gate'],
+          f.requests.filter(r => r.processing).flatMap(r => r.processing.attempts.map(a =>
+            h('tr', null, h('td', null, r.requestId), h('td', null, a.attemptId ?? '–'),
+              h('td', null, a.processingRegion ?? 'unknown'), h('td', null, tag(a.verdict), ' ', a.why),
+              h('td', null, tag(r.placementGate))))))] : null,
       f.proxyWindows?.length ? [h('h2', { style: 'margin-top:14px' }, 'Combined gateway admission'),
         table(['Scope', 'Window start (ms)', 'Proxies', 'Offered', 'Admitted', 'Limit (RPM)', 'Excess', 'Verdict'],
           f.proxyWindows.map(w => h('tr', null, h('td', null, w.scope), h('td', { class: 'num' }, w.startMs ?? '–'), h('td', { class: 'num' }, w.proxyCount ?? '–'),

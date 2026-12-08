@@ -27,6 +27,13 @@ const flags = (i, map) => Object.entries(map).flatMap(([k, flag]) => {
 const gpuModel = { model: str('Sizer catalog model id, e.g. llama33-70b (list_catalog)'), gpu: str('Sizer catalog GPU id, e.g. H100'), tp: num('GPUs per replica (tensor parallel)') };
 
 export const INFERENCE = {
+  'sglang-preflight': {
+    name: 'inference_sglang_preflight', title: 'SGLang migration preflight', annotations: T,
+    description: 'Check local SGLang profile arguments and configuration for known 0.5 to 1.0 compatibility changes without running an engine.',
+    input: { type: 'object', required: ['profile', 'target'], properties: {
+      profile: str('Path to local JSON or YAML profile'), target: str('Target SGLang version (0.5.x or 1.0.x)') } },
+    cli: i => ['inference', 'sglang-preflight', '--profile', i.profile, '--target', i.target, '--json'],
+  },
   'spec-decode': {
     name: 'inference_spec_decode', title: 'Tune speculative decoding', annotations: PROM,
     description: 'The number of draft tokens (num_speculative_tokens) that is fastest at the batch a vLLM server runs, whether to turn speculation off, and the batch above which it stops paying, from vLLM\'s measured per-position acceptance. Give metrics (two /metrics scrapes), prom (a Prometheus URL), or accept (an acceptance curve to plan with).',

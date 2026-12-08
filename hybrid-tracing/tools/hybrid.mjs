@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
-import { diagnosePaths, requestsFromPathOtlp } from '../src/path-diagnose.mjs';
+import { diagnosePaths } from '../src/path-diagnose.mjs';
 import { importLiteLLM } from '../src/path-litellm.mjs';
 import { analyzeKv } from '../src/path-kv.mjs';
-import { analyzeKvCurves } from '../src/path-kv-curves.mjs';
+import { diagnoseEvidence } from '../src/path-report.mjs';
 import { analyzeFabric } from '../src/path-fabric.mjs';
 import { analyzeFallback } from '../src/path-fallback.mjs';
 import { lintText } from '../src/lint.mjs';
@@ -96,18 +96,7 @@ function main() {
     return;
   }
   if (values.sites || values.service) throw new Error('--sites and --service require LiteLLM import');
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('input must be an object');
-  if (data.requests !== undefined && data.otlp !== undefined) throw new Error('provide requests or otlp, not both');
-  if (data.schemaVersion !== undefined && data.schemaVersion !== 1) throw new Error('unsupported input schemaVersion');
-  const requests = data.requests ?? (data.otlp === undefined ? [] : requestsFromPathOtlp(data.otlp));
-  const result = {
-    schemaVersion: 1,
-    paths: diagnosePaths(requests, data.pathOptions),
-    kv: data.kv ? analyzeKv(data.kv.samples, data.kv.options) : null,
-    fabric: data.fabric ? analyzeFabric(data.fabric, data.fabric.options) : null,
-    fallback: data.fallback ? analyzeFallback(data.fallback, data.fallback.options) : null,
-  };
-  if (data.kvCurve !== undefined) result.kvCurve = analyzeKvCurves(data.kvCurve.samples, data.kvCurve.options);
+  const result = diagnoseEvidence(data);
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 try { main(); } catch (e) {

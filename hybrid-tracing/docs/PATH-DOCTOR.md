@@ -132,3 +132,24 @@ providers (503, then 200) and a local OTLP receiver. The native export yielded
 one gateway request and two ordered, mapped attempts; client, engine, and
 delivery timing were all correctly reported as missing. This verifies the
 metadata mapping for that proxy version and setup, not live serving timings.
+
+## Provider evidence: dispatch vs. Bedrock execution
+
+```sh
+node bin/aiinfra.mjs hybrid diagnose --input hybrid-tracing/examples/bedrock-processing.json --json
+```
+
+This synthetic report allows gateway dispatch in `us-west-2` but withholds placement because AWS evidence puts
+execution in `us-east-1`. This mode is opt-in: provide `fallback.cloudtrail` (records or `{Records:[...]}`),
+a class's separate `allowedProcessing` patterns, and per-attempt `bedrock:{account,requestId}` from the exporter.
+The account and request ID may be replaced with consistent opaque aliases throughout an export. Provide only
+metadata: event source, operation, type, request ID, recipient account, and the documented completion details.
+Do not include identities, payloads, or credentials. The output does not echo the join IDs or raw events.
+
+For the two Bedrock Runtime streaming operations, the [AWS CloudTrail contract](https://docs.aws.amazon.com/bedrock/latest/userguide/logging-using-cloudtrail.html#logging-using-cloudtrail-stream-completion)
+joins a same-account API call to a completion by parent request ID; the distinct `inferenceRegion` is the
+evidence, not `awsRegion`. Identical findings from management/data copies do not add attempts. Missing,
+contradictory, or ambiguously bound evidence is unknown. Imported records are not independently authenticated.
+A passing policy gate is not a placement recommendation or a provider compliance guarantee. When the gate is
+withheld, the report clears KV recommendations and break-even brackets. It can be included in the existing
+`aiinfra inference evidence` pack. This is an offline fixture and parser, not live LiteLLM-to-AWS qualification.

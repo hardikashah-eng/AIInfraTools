@@ -542,7 +542,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     // and a 1M native context. total includes the 20B n-gram embedding table (card: "35B with 3B activated, plus 20B n-gram
     // embedding and 2B MTP"): it is held with the weights but looked up, not multiplied, so it isn't active. The MTP layer
     // is left out, as for the other models.
-    Object.assign({}, G, { id: 'qwen4-35b-a3b', name: 'Qwen4 35B-A3B (MoE, Gated DeltaNet hybrid, sparse)', total: 55, active: 3, layers: 40, hidden: 2048, qHeads: 16, kvHeads: 2, headDim: 256, linFrac: 0.75, linStateMB: 2.097, sparseTopK: 2048, experts: 256, topk: 8, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen4-35B-A3B' }),
+    Object.assign({}, G, { id: 'qwen4-35b-a3b', weightOmissions: ['multi-token prediction weights'], name: 'Qwen4 35B-A3B (MoE, Gated DeltaNet hybrid, sparse)', total: 55, active: 3, layers: 40, hidden: 2048, qHeads: 16, kvHeads: 2, headDim: 256, linFrac: 0.75, linStateMB: 2.097, sparseTopK: 2048, experts: 256, topk: 8, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen4-35B-A3B' }),
     // Qwen3.8 2.4T-A95B (model card): 23 × (3 Gated DeltaNet + 1 gated attention) layers; 128 linear value heads × 128 ×
     // 128 fp32 state; 10 routed experts + 1 shared. 262K native context (1M with YaRN); released in BF16, FP8 repos exist.
     Object.assign({}, G, { id: 'qwen38-2.4t', name: 'Qwen3.8 2.4T-A95B (MoE, Gated DeltaNet hybrid)', total: 2400, active: 95, layers: 92, hidden: 8192, qHeads: 64, kvHeads: 4, headDim: 256, linFrac: 0.75, linStateMB: 8.39, experts: 512, topk: 10, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.8-2.4T-A95B' }),
@@ -626,6 +626,11 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
       if (v < f.min || v > f.max) { errors.push(`${kind} "${entry[nameKey] || out.id}": ${f.k} = ${v} is outside ${f.min}–${f.max}${f.unit ? ' ' + f.unit : ''}.`); continue; }
       out[f.k] = v;
     }
+    if (kind === 'Model' && entry.weightOmissions !== undefined) {
+      if (!Array.isArray(entry.weightOmissions) || !entry.weightOmissions.every(x => typeof x === 'string' && x.trim()))
+        errors.push('weightOmissions must be a list of component names.');
+      else out.weightOmissions = [...new Set(entry.weightOmissions.map(x => x.trim().slice(0, 100)))].slice(0, 25);
+    }
     if (kind === 'Model' && out.active > out.total) errors.push(`Model "${out.name}": active params (${out.active}B) exceed total (${out.total}B).`);
     if (kind === 'Model' && (out.swaFrac || 0) + (out.linFrac || 0) > 1) errors.push(`Model "${out.name}": sliding-window and linear-attention shares add up to more than all layers.`);
     if (kind === 'Model' && out.experts > 0 && !(out.topk > 0 && out.topk < out.experts)) errors.push(`Model "${out.name}": experts per token must be between 1 and ${out.experts - 1}.`);
@@ -680,7 +685,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
   const first = (o, keys, d) => { for (const k of keys) if (o[k] !== undefined && o[k] !== null) return o[k]; return d; };
   // Reads architecture fields and estimates parameter counts from the layer shapes (embeddings, attention, MLP/experts).
   function fromHFConfig(j) {
-    const notes = [];
+    const notes = [], weightOmissions = [];
     const c = j.text_config ? Object.assign({}, j.text_config) : j;
     if (j.text_config) notes.push('Read the text model from text_config.');
     const layers = +first(c, ['num_hidden_layers', 'n_layer', 'num_layers']);
@@ -756,7 +761,12 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
       || (msa.use_sparse_attention && msa.sparse_topk_blocks ? +msa.sparse_topk_blocks * +first(msa, ['sparse_block_size'], 128) : 0);
     if (sparseTopK) notes.push(`Sparse attention: each query attends ${sparseTopK} selected tokens.`);
     // n-gram embedding tables (Qwen4): looked up, not multiplied, so not active, but held with the weights
-    if (c.ngram_vocab_size_base) notes.push('The config has n-gram embedding tables: their parameters are not counted in total. Add them from the model card.');
+    if (c.ngram_vocab_size_base) {
+      weightOmissions.push('n-gram embedding tables');
+      notes.push('The config has n-gram embedding tables: their parameters are not counted in total. Add them from the model card.');
+    }
+    if (j.text_config && j.vision_config) weightOmissions.push('vision encoder and projection weights');
+    if (+first(c, ['num_nextn_predict_layers', 'num_next_n_predict_layers'], 0) > 0) weightOmissions.push('multi-token prediction weights');
     // context
     let maxCtx = +first(c, ['max_position_embeddings', 'n_positions', 'seq_length', 'max_sequence_length', 'model_max_length'], 4096);
     const rs = c.rope_scaling;
@@ -794,6 +804,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     notes.push('Parameter counts are estimated from layer shapes; check them against the model card.');
     const name = String(first(j, ['_name_or_path', 'name_or_path'], '') || '').split('/').pop() || (c.model_type ? c.model_type + ' ' + (total / 1e9).toFixed(0) + 'B' : 'Imported model');
     const model = {
+      ...(weightOmissions.length ? { weightOmissions } : {}),
       name, total: +(total / 1e9).toFixed(2), active: +(active / 1e9).toFixed(2), layers, hidden, qHeads, kvHeads, headDim,
       attn: mla || csa ? 'mla' : 'gqa',
       mlaLatent: csa ? headDim - ropeD : mlaLatent, mlaRope: csa ? ropeD : mlaRope, mlaNope: csa ? headDim - ropeD : mlaNope, mlaV: csa ? headDim : mlaV,
@@ -803,7 +814,12 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     return { model, notes };
   }
 
-  const api = { GPU_FIELDS, MODEL_FIELDS, GPUS, MODELS, MODEL_DEFAULTS, GPU_DEFAULTS, SHEET_KIND, validateGPU, validateModel, parseSheet, makeSheet, merge, fromHFConfig, isHFConfig, slug };
+  function weightCoverage(model) {
+    const omissions = Array.isArray(model?.weightOmissions) ? model.weightOmissions.filter(x => typeof x === 'string' && x.trim()) : [];
+    return { status: omissions.length ? 'partial' : 'estimated', omissions, verifiedFit: false };
+  }
+
+  const api = { weightCoverage, GPU_FIELDS, MODEL_FIELDS, GPUS, MODELS, MODEL_DEFAULTS, GPU_DEFAULTS, SHEET_KIND, validateGPU, validateModel, parseSheet, makeSheet, merge, fromHFConfig, isHFConfig, slug };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SizerCatalog = api;
 })(this);
 
@@ -1699,8 +1715,14 @@ function sanitized() {
   if (!(+state.topk > 0)) s.topk = 0;
   return s;
 }
+function weightCoverageWarning(s) {
+  const c = C.weightCoverage(models.find(m => m.id === s.model));
+  return c.status === 'partial' ? 'Partial weight-memory coverage: excludes ' + c.omissions.join(', ') + '. This is not a verified fit.' : null;
+}
 function warnings(s, r) {
   const w = [];
+  const coverage = weightCoverageWarning(s);
+  if (coverage) w.push(['warn', coverage]);
   if (s.peakIn + s.peakOut > s.ctx) w.push(['warn', `A peak request (${fInt(s.peakIn)} in + ${fInt(s.peakOut)} out = ${fInt(s.peakIn + s.peakOut)} tokens) is larger than the ${fCtx(s.ctx)} context window. Peak prompts are capped at the window in this sizing; raise the window or lower the peak.`]);
   if (s.avgIn + s.avgOut > s.ctx) w.push(['bad', `The average request (${fInt(s.avgIn + s.avgOut)} tokens) does not fit the ${fCtx(s.ctx)} context window.`]);
   if (s.ctx > s.maxCtx) w.push(['warn', `The ${fCtx(s.ctx)} context window is above this model's maximum of ${fCtx(s.maxCtx)}.`]);
@@ -1939,6 +1961,8 @@ function summaryText(r) {
     `Load: ${fInt(s.conc)} concurrent sessions; ${fInt(s.dau)} DAU × ${s.rpu} req/day, ${s.peakFactor}× peak → ${f1(L.lam)} req/s sized (incl. ${s.headroom}% headroom)`,
     `Tokens: in avg ${fInt(s.avgIn)} / peak ${fInt(s.peakIn)}, out avg ${fInt(s.avgOut)} / peak ${fInt(s.peakOut)}`,
     `Targets: TTFT ${s.ttft} ms, TPOT ${s.tpot} ms (sized with a ${s.sloMargin}% margin)`];
+  const coverage = weightCoverageWarning(s);
+  if (coverage) lines.push(coverage);
   if (!c) { lines.push(`Result: no ${s.gpuLabel} layout meets these targets.`); return lines.join('\n'); }
   if (c.mode === 'disagg') lines.push(`Recommendation: disaggregated. Prefill ${r.dis.P.N} × ${r.dis.P.label} (${r.dis.P.gpus} GPUs), decode ${r.dis.D.N} × ${r.dis.D.label} (${r.dis.D.gpus} GPUs)`, `Estimates: TTFT ${fMs(r.dis.P.ttftAvg)} avg / ${fMs(r.dis.P.ttftPeak)} peak prompt; TPOT ${fMs(r.dis.D.tpotOp)}`);
   else lines.push(`Recommendation: aggregated with chunked prefill. ${r.agg.best.N} × ${r.agg.best.label} (${r.agg.best.gpus} GPUs)`, `Estimates: TTFT ${fMs(r.agg.best.ttftAvg)} avg / ${fMs(r.agg.best.ttftPeak)} peak prompt; TPOT ${fMs(r.agg.best.tpotOp)} typical`);
