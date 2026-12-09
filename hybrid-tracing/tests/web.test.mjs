@@ -54,3 +54,12 @@ test('no mocks: headless Chrome opens #sample and renders the synthetic incident
   assert.match(dom, /violation/); assert.match(dom, /over_limit/); assert.match(dom, /withheld/);
   assert.doesNotMatch(dom, />null</);
 });
+
+test('no mocks: headless Chrome opens #sample-network and renders the network legs and model loads', { skip: !CHROME && 'no Chrome on this host', timeout: 120000 }, () => {
+  const dom = execFileSync(CHROME, ['--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=3000', '--dump-dom', fileURLToPath(dist).replace(/^/, 'file://') + '#sample-network'],
+    { encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'ignore'] });
+  assert.match(dom, /Synthetic example, not field evidence/);
+  assert.match(dom, /Network legs/); assert.match(dom, /handshake/); assert.match(dom, /failing/);
+  assert.match(dom, /Model loads across sites/); assert.match(dom, /remote-and-slow/); assert.match(dom, /\$25\.38/); assert.match(dom, /req-cold-1/);
+  assert.doesNotMatch(dom, />null</);
+});

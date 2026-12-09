@@ -160,8 +160,8 @@ export const TOOLS = [
     input: { type: 'object', required: ['traces'], properties: { traces: str('Path to traces (JSON or JSON lines)') } },
     cli: i => ['fix-skew', i.traces, '--dry-run', '--json'] },
   { name: 'hybrid_diagnose', title: 'Why a hybrid inference request was slow or out of policy', annotations: T,
-    description: 'Hybrid Path Doctor: from local, payload-free evidence, which attempt cost the request its first-content time, where each attempt actually ran, policy violations on observed dispatch, combined gateway quota overruns, fabric correlations, and whether KV placement evidence is strong enough for a recommendation. ' +
-      'Input is a Path Doctor evidence JSON (requests or otlp, kv, fabric, fallback sections), or a saved LiteLLM OTel v2 export with preset litellm-v2. Missing evidence comes back as unknown or withheld, never as a pass. Reads files only.',
+    description: 'Hybrid Path Doctor: from local, payload-free evidence, which attempt cost the request its first-content time, where each attempt actually ran, policy violations on observed dispatch, combined gateway quota overruns, fabric correlations, site-to-site network legs, model loads across sites, and whether KV placement evidence is strong enough for a recommendation. ' +
+      'Input is a Path Doctor evidence JSON (requests or otlp, kv, fabric, fallback, network and storage sections), or a saved LiteLLM OTel v2 export with preset litellm-v2. Missing evidence comes back as unknown or withheld, never as a pass. Reads files only.',
     input: { type: 'object', required: ['input'], properties: {
       input: str('Path to the evidence JSON (hybrid-tracing/docs/PATH-DOCTOR.md) or, with preset, a LiteLLM OTLP/JSON export'),
       preset: str('Import a native gateway trace', { enum: ['litellm-v2'] }),

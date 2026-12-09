@@ -17,8 +17,8 @@
   const ms = v => (v === null || v === undefined ? '–' : `${Math.round(v * 10) / 10} ms`);
   const usd = v => (v === null || v === undefined ? '–' : `$${Math.abs(v) < 0.01 ? v.toFixed(4) : v.toFixed(2)}`);
   const pct = v => (v === null || v === undefined ? '–' : `${Math.round(v * 1000) / 10}%`);
-  const TONE = { met: 'good', pass: 'good', succeeded: 'good', observed: 'good', within_limit: 'good', none: 'good',
-    missed: 'bad', violation: 'bad', violations: 'bad', failed: 'bad', over_limit: 'bad' };
+  const TONE = { met: 'good', pass: 'good', succeeded: 'good', observed: 'good', within_limit: 'good', none: 'good', ok: 'good',
+    failing: 'bad', 'remote-and-slow': 'bad', missed: 'bad', violation: 'bad', violations: 'bad', failed: 'bad', over_limit: 'bad' };
   const tag = (text, tone) => h('span', { class: `tag ${tone || TONE[text] || 'warn'}` }, text ?? 'unknown');
   const table = (head, rows) => h('div', { class: 'scroll' }, h('table', null,
     h('thead', null, h('tr', null, head.map(c => h('th', { scope: 'col' }, c)))),
@@ -98,6 +98,27 @@
       notes(f.limits));
   }
 
+  function network(n) {
+    return panel('Network legs', 'Probe timing per site pair (curl, blackbox_exporter). A lead names the phase that dominates; the server phase is never blamed on the network.',
+      n.legs.length ? table(['From → to', 'Samples', 'Failed', 'DNS p95', 'Connect p95', 'TLS p95', 'Server p95', 'Lead'],
+        n.legs.map(l => h('tr', null, h('td', null, `${l.from} → ${l.to}`), h('td', { class: 'num' }, l.samples), h('td', { class: 'num' }, l.failed),
+          h('td', { class: 'num' }, ms(l.p95.dnsMs)), h('td', { class: 'num' }, ms(l.p95.connectMs)), h('td', { class: 'num' }, ms(l.p95.tlsMs)), h('td', { class: 'num' }, ms(l.p95.serverMs)),
+          h('td', null, tag(l.lead), ' ', l.why, l.next ? h('div', { class: 'muted' }, l.next) : null)))) : h('p', { class: 'muted' }, 'No probe samples in this file.'),
+      notes(n.notes));
+  }
+
+  function storage(s) {
+    return panel('Model loads across sites', 'Where replicas pulled their weights from, how fast, and what crossing sites costs. Charges are estimates from the rate card.',
+      s.routes.length ? table(['Site ← from', 'Loads', 'GB', 'Median GB/s', 'Median load', 'Estimated charge', 'Lead'],
+        s.routes.map(r => h('tr', null, h('td', null, `${r.site} ← ${r.fromSite}${r.store ? ` (${r.store})` : ''}`), h('td', { class: 'num' }, r.loads), h('td', { class: 'num' }, r.gb),
+          h('td', { class: 'num' }, r.medianGBps ?? '–'), h('td', { class: 'num' }, r.medianLoadS == null ? '–' : `${r.medianLoadS} s`), h('td', { class: 'num' }, r.crossSite ? usd(r.estimatedCharge) : '–'),
+          h('td', null, tag(r.lead), r.next ? h('div', { class: 'muted' }, r.next) : null)))) : h('p', { class: 'muted' }, 'No model loads in this file.'),
+      s.coldHits.length ? [h('h2', { style: 'margin-top:14px' }, 'Requests that hit a loading replica'),
+        table(['Request', 'Attempt', 'Site', 'Replica', 'Model', 'Load left'], s.coldHits.map(c => h('tr', null, h('td', null, h('code', null, c.request ?? '–')), h('td', null, c.attempt ?? '–'),
+          h('td', null, c.site ?? '–'), h('td', null, c.replica), h('td', null, c.model), h('td', { class: 'num' }, `${c.loadRemainingS} s`))))] : null,
+      notes(s.notes));
+  }
+
   function download(report) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2) + '\n'], { type: 'application/json' }));
     const a = h('a', { href: url, download: 'path-doctor-report.json' }); document.body.append(a); a.click(); a.remove();
@@ -123,6 +144,8 @@
       report.fallback ? fallback(report.fallback) : null,
       report.kv ? kv(report.kv) : null,
       report.fabric ? fabric(report.fabric) : null,
+      report.network ? network(report.network) : null,
+      report.storage ? storage(report.storage) : null,
       h('section', { class: 'panel' }, h('div', { class: 'row' }, h('h2', { style: 'margin:0;flex:1' }, 'Report JSON'),
         h('button', { type: 'button', onclick: () => download(report) }, 'Download JSON')),
         h('details', null, h('summary', null, 'Show'), h('pre', null, JSON.stringify(report, null, 2))))].filter(Boolean)); // absent sections are null
@@ -141,6 +164,7 @@
   });
 
   $('sample-incident').addEventListener('click', () => { state.sites = null; $('sites').value = ''; load(structuredClone(EX.incident), 'Synthetic incident', true, 'evidence'); });
+  $('sample-network').addEventListener('click', () => { state.sites = null; $('sites').value = ''; load(structuredClone(EX.network), 'Synthetic network and model-load evidence', true, 'evidence'); });
   $('sample-litellm').addEventListener('click', () => {
     state.sites = structuredClone(EX.sites); state.sitesName = 'the synthetic site map'; $('sites').value = '';
     load(structuredClone(EX.litellm), 'Synthetic LiteLLM export', true, 'litellm');
@@ -158,10 +182,11 @@
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); openFile(e.dataTransfer.files[0]); });
 
-  // #sample and #sample-litellm open an example directly, for links from the docs and the tools menu
+  // #sample, #sample-litellm and #sample-network open an example directly, for links from the docs and the tools menu
   const fromHash = () => {
     if (location.hash === '#sample') $('sample-incident').click();
     else if (location.hash === '#sample-litellm') $('sample-litellm').click();
+    else if (location.hash === '#sample-network') $('sample-network').click();
   };
   window.addEventListener('hashchange', fromHash);
   fromHash();
