@@ -103,6 +103,12 @@ Calibration (fits are stored as calibration records; profiles are JSON files the
         simulate the latest window with the stored multipliers; outside the 10%/20% bar → a drift record
   fleetops calibrate apply --graph G --profile P --out G2      write the multipliers into a FleetScope graph
 
+One log view (every source, each line tied to its GPU and what ran on it; docs/LOGS.md):
+  fleetops logs [TARGET] [--from T --to T | --around T --window 30m | --since 24h] [--severity hard|soft|all] [--source S,…]
+        [--html FILE] [--json]      TARGET: GPU-UUID | NODE/INDEX | NODE | pod:NAME | job:NAME | pool:NAME
+  fleetops logs [TARGET] --files F…   the same straight from raw files (kernel log, NCCL/PyTorch output, NVSentinel,
+        kubectl get events/pods/nodes -o json, nvidia-smi -q, DCGM, …), recognized by content; nothing is stored
+
 Root-cause analysis (diagnoses are stored as incident records):
   fleetops rca detect [--from T] [--to T] [--min-failures 20] [--targets targets.json] [--diagnose] [--format md]
         find job-failure and latency incidents (seasonal baseline + CUSUM, grouped); --diagnose ranks causes for each

@@ -19,7 +19,7 @@ export const CATALOG = {
   'fleetops send': ex('sends the store to another fleetops server'), 'fleetops serve': SERVER, 'fleetops token create': ex('creates credentials'), 'fleetops token list': ex('lists credentials'),
   'fleetops procure aws-blocks': RUN, 'fleetops procure gcp-calendar': RUN, 'fleetops demo': RUN, 'fleetops evidence': RUN, 'fleetops dra': RUN, 'fleetops disagg': RUN,
   'fleetops calibrate benchmarks': RUN, 'fleetops calibrate serving': RUN, 'fleetops calibrate drift': RUN, 'fleetops calibrate apply': RUN,
-  'fleetops rca detect': 'rca_detect', 'fleetops rca diagnose': 'rca_diagnose', 'fleetops rca eval': RUN, 'fleetops rca bench': RUN,
+  'fleetops rca detect': 'rca_detect', 'fleetops logs': RUN, 'fleetops rca diagnose': 'rca_diagnose', 'fleetops rca eval': RUN, 'fleetops rca bench': RUN,
   'fleetops incidents open': ex('opens incidents people are asked to act on'), 'fleetops incidents list': RUN, 'fleetops incidents show': RUN, 'fleetops incidents timeline': RUN, 'fleetops incidents postmortem': RUN,
   'fleetops incidents ack|mitigate|resolve|reopen|assign|severity|note': DECIDES, 'fleetops incidents page': ex('pages people'),
   'fleetops pull': RUN, 'fleetops qos': RUN, 'fleetops backtest': RUN, 'fleetops gameday': ex('injects faults'), 'fleetops goodput': RUN, 'fleetops qualify': RUN,
