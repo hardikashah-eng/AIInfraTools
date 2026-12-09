@@ -57,6 +57,10 @@ test('convert-trace: a window, a row cap and a sample; fleetscope-plan between t
   const r = run('convert-trace.mjs', [path.join(FX, 'vllm-otlp.jsonl'), '-o', o, '--start-offset', '0', '--minutes', '60', '--max-rows', '2', '--sample', '1']); assert.equal(r.status, 0, r.stderr);
   const rows = fs.readFileSync(o, 'utf8').trim().split('\n'); assert.match(rows[0], /^timestamp/); assert.ok(rows.length - 1 <= 2);
   assert.match(run('convert-trace.mjs', [path.join(FX, 'anthropic-gateway.jsonl')]).stdout, /^timestamp/);
+  const burst = path.join(d, 'burst.csv'); fs.writeFileSync(burst, 'Timestamp,Model,Request tokens,Response tokens,Total tokens,Log Type\n5,ChatGPT,472,18,490,Conversation log\n45,GPT-4,1087,230,1317,Conversation log\n');
+  const b = run('convert-trace.mjs', [burst]); assert.equal(b.status, 0, b.stderr); assert.equal(b.stdout.trim().split('\n').length, 3, 'BurstGPT columns: Timestamp, Request tokens, Response tokens');
+  const nope = path.join(d, 'nope.csv'); fs.writeFileSync(nope, 'a,b\n1,2\n');
+  const e = run('convert-trace.mjs', [nope]); assert.equal(e.status, 1); assert.match(e.stderr, /^convert-trace: .*nope\.csv: Columns not found/); assert.doesNotMatch(e.stderr, /at parseCSV/, 'a message, not a stack trace');
   assert.match(run('convert-trace.mjs', []).stderr, /^Usage: /); const bad = run('convert-trace.mjs', [path.join(FX, 'vllm-otlp.jsonl'), '--sample', '2']); assert.equal(bad.status, 1); assert.match(bad.stderr, /^Error: /);
   const md = path.join(d, 'plan.md'), p = run('fleetscope-plan.mjs', ['--base', SC, '--head', SC, '--out', md]); assert.equal(p.status, 0, p.stderr); assert.ok(fs.readFileSync(md, 'utf8').length > 50);
   assert.equal(run('fleetscope-plan.mjs', []).status, 2);

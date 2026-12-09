@@ -1,0 +1,42 @@
+# Every tool end to end on public traces and logs (Azure LLM, BurstGPT, Mooncake, AcmeTrace, MLPerf, Philly), weekly
+# and on demand: does the tooling still work on real data? The report is attached to the run.
+name: public-data
+on:
+  schedule:
+    - cron: '41 6 * * 1'   # Mondays 06:41 UTC
+  workflow_dispatch:
+    inputs:
+      full:
+        description: 'Also the large datasets (Philly, ~1 GB)'
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - 'validation/public/**'
+      - '.github/workflows/public-data.yml'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Cache the downloads
+        uses: actions/cache@v4
+        with:
+          path: public-data
+          key: public-data-v1
+      - name: Validate
+        run: node validation/public/validate.mjs --data public-data --out validation-out ${{ inputs.full && '--full' || '' }}
+      - name: Report
+        if: always()
+        run: cat validation-out/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-data-validation
+          path: validation-out/report.*

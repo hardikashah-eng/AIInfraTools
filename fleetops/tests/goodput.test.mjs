@@ -115,3 +115,18 @@ test('serving goodput, the HTML report, the API, and the CLI with the demo', asy
   await run(process.execPath, [cli, 'goodput', '--days', '7', '--format', 'html', '--out', path.join(dir, 'g.html'), '--store', st]);
   assert.ok(fs.statSync(path.join(dir, 'g.html')).size > 5000);
 });
+
+test('a historical store: the default window ends at its newest record, and an empty window says what is missing', async () => {
+  const { defaultTo } = await import('../tools/cmd/training.mjs');
+  const { MemStore } = await import('../src/memstore.mjs');
+  const { goodputMarkdown } = await import('../src/goodput-report.mjs');
+  const { goodput } = await import('../src/goodput.mjs');
+  const now = 1800000000, s = new MemStore();
+  assert.equal(defaultTo(s, now), now, 'empty store: now');
+  s.append('job', [{ t: 1690000000, job: 'acme:1', status: 'failed', cause: 'unknown', gpus: 8, nodeCount: 1 }]);
+  assert.equal(defaultTo(s, now), 1690000000, 'a store from 2023: its newest record');
+  s.append('job', [{ t: now - 60, job: 'live', status: 'ok' }]);
+  assert.equal(defaultTo(s, now), now, 'live data: now');
+  const md = goodputMarkdown(goodput(new MemStore(), { from: now - 7 * 86400, to: now }));
+  assert.match(md, /No training allocations in this window\. Goodput is computed from placements/);
+});

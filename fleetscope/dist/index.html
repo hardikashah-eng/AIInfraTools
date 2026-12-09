@@ -3165,8 +3165,8 @@ button, select, input { font: inherit; color: inherit; }
   }
   const CSV_COLS = {
     t: ['timestamp', 'arrival_ts', 'arrival', 'arrival_time', 'time', 't', 'ts', 'timestamp_ms', 'arrival_ms', 'start_time', 'starttime'],
-    isl: ['contexttokens', 'context_tokens', 'input_tokens', 'isl', 'prompt_tokens', 'input_len', 'num_prompt_tokens'],
-    osl: ['generatedtokens', 'generated_tokens', 'output_tokens', 'osl', 'completion_tokens', 'output_len', 'num_output_tokens'],
+    isl: ['contexttokens', 'context_tokens', 'input_tokens', 'isl', 'prompt_tokens', 'input_len', 'num_prompt_tokens', 'request tokens', 'request_tokens'],
+    osl: ['generatedtokens', 'generated_tokens', 'output_tokens', 'osl', 'completion_tokens', 'output_len', 'num_output_tokens', 'response tokens', 'response_tokens'],
     cached: ['cached_tokens', 'cache_read_tokens', 'cached_prompt_tokens'],
     ttft: ['ttft_s', 'ttft', 'ttft_ms', 'time_to_first_token'],
     queue: ['queue_s', 'queue_time', 'queue_ms', 'time_in_queue'],
@@ -3180,7 +3180,7 @@ button, select, input { font: inherit; color: inherit; }
     const col = {};
     for (const k in CSV_COLS) col[k] = head.findIndex(h => CSV_COLS[k].includes(h));
     if (col.t < 0 || col.isl < 0 || col.osl < 0) {
-      throw new Error('Columns not found. The CSV needs timestamp, input-token and output-token columns, e.g. TIMESTAMP, ContextTokens, GeneratedTokens (Azure trace format) or timestamp, input_tokens, output_tokens.');
+      throw new Error('Columns not found. The CSV needs timestamp, input-token and output-token columns, e.g. TIMESTAMP, ContextTokens, GeneratedTokens (Azure trace format), Timestamp, Request tokens, Response tokens (BurstGPT) or timestamp, input_tokens, output_tokens.');
     }
     const tUnit = /ms$/.test(head[col.t]) ? 'ms' : null;
     const rows = [];
