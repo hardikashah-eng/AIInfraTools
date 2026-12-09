@@ -25,6 +25,7 @@ import * as Flow from '../../src/adapters/flow.mjs';
 import * as Storage from '../../src/adapters/storage.mjs';
 import { FSIN, J, OUT, say, read, time, fmt } from './common.mjs';
 import { HELP } from './help.mjs';
+import * as Mem from '../../src/adapters/memtier.mjs';
 
 // PCI address → GPU index per node, from the latest nvidia-smi -q or amd-smi static inventory in the store (for kernel logs).
 export function pciMap(store) {
@@ -87,6 +88,9 @@ export function importSource(store, src, files, o) {
       case 'lustre-jobstats': put('storage', Storage.lustreJobstats(read(f), { before: o.before ? read(o.before) : undefined, fs: o.fs || 'lustre', target: o.target || Storage.lustreTargetOf(f), t: tOf(f) })); break;
       case 'mountstats': put('storage', Storage.nfsMountstats(read(f), { node: o.node || nodeOf(f), before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: tOf(f) })); break;
       case 'storage': put('storage', Storage.storageLines(read(f))); break;
+      case 'mooncake': put('memtier', Mem.mooncakeMaster(read(f), { server: o.server && o.server !== true ? o.server : 'mooncake', t: tOf(f), pools: o.pool && o.pool !== true ? String(o.pool).split(',') : undefined })); break;
+      case 'lmcache': put('memtier', Mem.lmcache(read(f), { node: nodeOf(f), pool: o.pool && o.pool !== true ? o.pool : undefined, t: tOf(f), capacityBytes: o['capacity-gb'] ? +o['capacity-gb'] * 2 ** 30 : undefined, remote: o.remote && o.remote !== true ? o.remote : undefined })); break;
+      case 'memtier': put('memtier', read(f).split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l))); break;
       case 'racks': put('topology', Topo.racks(read(f), { t: tOf(f) })); break;
       case 'kernel-log': put('log', Logs.kernelLog(read(f), { node: o.node && o.node !== true ? o.node : undefined, boot: time(o.boot), year: o.year ? +o.year : undefined, utcOffset: o['utc-offset'] ? +o['utc-offset'] : 0, pciMap: pciMap(store) })); break;
       case 'app-log': put('log', Logs.ncclLog(read(f), { node: o.node && o.node !== true ? o.node : undefined, job: o.job && o.job !== true ? o.job : undefined, t: o.t ? time(o.t) : tOf(f) })); break;

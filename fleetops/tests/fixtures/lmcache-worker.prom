@@ -1,0 +1,33 @@
+# HELP vllm_lmcache_note LMCache metrics as a vLLM worker serves them (PROMETHEUS_MULTIPROC_DIR shared)
+# TYPE lmcache:num_requested_tokens counter
+lmcache:num_requested_tokens{model_name="llama-70b",worker_id="0"} 8000000
+lmcache:num_requested_tokens{model_name="llama-70b",worker_id="1"} 8000000
+# TYPE lmcache:num_hit_tokens counter
+lmcache:num_hit_tokens{model_name="llama-70b",worker_id="0"} 5200000
+lmcache:num_hit_tokens{model_name="llama-70b",worker_id="1"} 5100000
+# TYPE lmcache:local_cache_usage gauge
+lmcache:local_cache_usage{model_name="llama-70b",worker_id="0"} 85899345920
+lmcache:local_cache_usage{model_name="llama-70b",worker_id="1"} 83751862272
+# TYPE lmcache:local_cpu_evict_count counter
+lmcache:local_cpu_evict_count{model_name="llama-70b",worker_id="0"} 120
+lmcache:local_cpu_evict_count{model_name="llama-70b",worker_id="1"} 118
+# TYPE lmcache:num_slow_retrieval_by_time counter
+lmcache:num_slow_retrieval_by_time{model_name="llama-70b",worker_id="0"} 3
+lmcache:num_slow_retrieval_by_time{model_name="llama-70b",worker_id="1"} 0
+# TYPE lmcache:lmcache_is_healthy gauge
+lmcache:lmcache_is_healthy{model_name="llama-70b",worker_id="0"} 1
+lmcache:lmcache_is_healthy{model_name="llama-70b",worker_id="1"} 1
+# TYPE lmcache:remote_cache_usage gauge
+lmcache:remote_cache_usage{model_name="llama-70b",worker_id="0"} 1099511627776
+lmcache:remote_cache_usage{model_name="llama-70b",worker_id="1"} 0
+# TYPE lmcache:num_remote_read_bytes counter
+lmcache:num_remote_read_bytes{model_name="llama-70b",worker_id="0"} 53687091200
+# TYPE lmcache:num_remote_read_requests counter
+lmcache:num_remote_read_requests{model_name="llama-70b",worker_id="0"} 4000
+# TYPE lmcache:remote_ping_errors counter
+lmcache:remote_ping_errors{model_name="llama-70b",worker_id="0"} 2
+# TYPE lmcache:remote_ping_latency gauge
+lmcache:remote_ping_latency{model_name="llama-70b",worker_id="0"} 4.5
+# TYPE lmcache:time_to_retrieve histogram
+lmcache:time_to_retrieve_bucket{model_name="llama-70b",worker_id="0",le="0.1"} 10
+lmcache:time_to_retrieve_count{model_name="llama-70b",worker_id="0"} 12

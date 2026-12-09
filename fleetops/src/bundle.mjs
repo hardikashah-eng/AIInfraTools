@@ -103,6 +103,8 @@ export function sniff(name, head) {
   if (/\/class\/infiniband\/[\w.-]+\/ports\/\d+\/(hw_)?counters\/\w+:\d+/.test(h)) return 'ib-sysfs';
   if (/^job_stats:\s*\n-\s*job_id:/m.test(h)) return 'lustre-jobstats';
   if (/^(obdfilter|mdt)\.[\w-]+\.job_stats=/m.test(h)) return 'lustre-jobstats';
+  if (/^(# (HELP|TYPE) )?(mooncake_)?master_total_capacity_bytes\b/m.test(h)) return 'mooncake';
+  if (/^(# (HELP|TYPE) )?lmcache:\w+/m.test(h) && !/^vllm:\w+/m.test(h)) return 'lmcache';
   if (/^# (HELP|TYPE) vllm:|^vllm:\w+/m.test(h)) return 'vllm';
   if (/^(# (HELP|TYPE) )?(DCGM_FI_|amd_|gpu_|sambanova_)/m.test(h)) return 'exporter';
   if (/NodeName=\S+/.test(h) && /State=/.test(h)) return 'slurm-nodes';

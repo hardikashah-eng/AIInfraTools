@@ -131,6 +131,10 @@ It also works from a canary's own metrics and inside the rollout tools people al
 
 The numbers are the Inference Sizer's, from spec sheets unless `fleetops calibrate` has fitted them to your benchmarks. See [docs/SERVING.md](docs/SERVING.md).
 
+## KV-cache memory tiers
+
+`fleetops memtier` checks the memory that holds KV cache outside the GPU: DRAM memory servers, CXL pools, local or NVMe-oF SSD, and remote stores. For each server and tier it shows headroom, hit rate, how much was evicted against capacity, failed allocations and slow reads. It names the serving pools that depend on the tier, with their TTFT, and gives one verdict: unhealthy, full, thrashing, slow, near-full or ok. Mooncake Store and LMCache metrics import directly; any other tier imports as JSON lines or through a mapping file. See [docs/MEMORY-TIERS.md](docs/MEMORY-TIERS.md).
+
 ## Fabric and storage stalls
 
 A slow-link diagnosis names the switch port behind the slow node (`leaf-03/17`) and whether its counters show a bad cable or congestion. Counters come from perfquery, ibqueryerrors, the NIC's `ethtool -S`, or UFM, SONiC or SNMP through Prometheus. `fabric-congestion` names a leaf whose uplinks congested when a whole job's communication slowed. `storage-stall` traces data-loader and checkpoint waits to the Lustre OST, NFS export or bucket whose latency rose (Lustre job_stats, NFS mountstats). See [docs/FABRIC-STORAGE.md](docs/FABRIC-STORAGE.md).

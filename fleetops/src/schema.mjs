@@ -66,6 +66,7 @@ export const KINDS = {
   sdc_check: ['check', 'node'],
   port: ['switch', 'port'],
   storage: ['target'],
+  memtier: ['server', 'tier'],
   check: ['node', 'check'],
   admission: ['node', 'verdict'],
   rollout: ['id', 'event'],
@@ -73,6 +74,7 @@ export const KINDS = {
 };
 
 export const JOB_STATUS = new Set(['ok', 'failed', 'killed', 'cancelled', 'timeout', 'retried']);
+export const MEM_TIERS = new Set(['dram', 'cxl', 'ssd', 'dfs', 'remote']);
 export const CAUSES = new Set(['device', 'app', 'infra', 'unknown']);
 export const LOG_CLASSES = new Set(['ecc', 'bus', 'link', 'firmware', 'pcie', 'network', 'storage', 'host-memory', 'cpu', 'node', 'app', 'info']);
 export const SEVERITIES = new Set(['hard', 'soft', 'ignore', 'info']);
@@ -91,6 +93,7 @@ export function validate(kind, r) {
   if (kind === 'job' && r.cause && !CAUSES.has(r.cause)) out.push(`cause "${r.cause}" is not one of ${[...CAUSES].join(', ')}`);
   if (kind === 'change' && r.kind && !CHANGE_KINDS.has(r.kind)) out.push(`change kind "${r.kind}" is not one of ${[...CHANGE_KINDS].join(', ')}`);
   if (kind === 'log' && r.class && !LOG_CLASSES.has(r.class)) out.push(`log class "${r.class}" is not one of ${[...LOG_CLASSES].join(', ')}`);
+  if (kind === 'memtier' && r.tier && !MEM_TIERS.has(r.tier)) out.push(`tier "${r.tier}" is not one of ${[...MEM_TIERS].join(', ')}`);
   if (kind === 'log' && r.severity && !SEVERITIES.has(r.severity)) out.push(`severity "${r.severity}" is not one of ${[...SEVERITIES].join(', ')}`);
   return out;
 }
