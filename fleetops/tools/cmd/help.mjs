@@ -149,6 +149,13 @@ Tuning (what to change, the expected effect, and afterwards whether it worked):
   fleetops tune holdout --from T --split T --to T              recommend on [from, split), check on [split, to) that
                                                                the problem each names is still there (before changing anything)
 
+Performance evidence graph (one agent request, from its spans down to the hardware):
+  fleetops evidence TRACE_ID | --slowest [--service S] [--from T --to T] [--dot]
+        the request's spans as a tree with self times and its critical path; for each LLM call, the pool, replica,
+        node and GPUs it ran on, the pool's load, the GPUs' utilization and clocks, hard and soft events, NIC port
+        errors, kernel profiles near it and changes in the day before; findings ranked by the time they explain.
+        --dot prints the graph for Graphviz
+
 Power (budgets per rack, PDU and site; which jobs a cap slows; caps planned and applied through approval):
   fleetops power report --budgets b.json [--from T --to T]     IT kW (p99, peak) per rack/PDU/row/site vs budget, headroom in nodes
   fleetops power jobs                                           each job's draw, how compute-bound it is, time at the limit, steps per kWh
