@@ -177,11 +177,11 @@ The command exits 3 when a bound is crossed. The repository is also a GitHub Act
 to the job summary:
 
 ```yaml
-- uses: hardikashah-eng/AIInfraTools@v0.6.0
+- uses: hardikashah-eng/AIInfraTools@v0.7.0
   with:
     command: advise
     args: traces/ --goal ttft --apply prompt-layout,cache-lifetime --fail-if "ttft>+5%,cost>+0%"
-- uses: hardikashah-eng/AIInfraTools@v0.6.0
+- uses: hardikashah-eng/AIInfraTools@v0.7.0
   with:
     command: assess
     args: traces/ --goals ttft,cost --engine-metrics metrics.txt

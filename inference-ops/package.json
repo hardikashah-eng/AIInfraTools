@@ -1,6 +1,6 @@
 {
   "name": "inference-ops",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "Apache-2.0",
   "private": true,
   "description": "Inference optimization for hybrid fleets: speculative decoding, KV tiers, LoRA placement, spillover, residency, cold starts, MIG, carbon-aware shifting, failure domains, config drift.",

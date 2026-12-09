@@ -5,14 +5,20 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
-- **vLLM 0.34 upgrade preflight across a fleet (`aiinfra inference vllm-preflight`).** Reads the engine configs a
-  fleet already has (`vllm serve` command lines, Kubernetes manifests including LeaderWorkerSet and llm-d's
-  DisaggregatedSet, a `kubectl get -o yaml` List, or JSON/YAML profiles) and reports the known 0.34 changes per
-  engine, each with its upstream pull request: `VLLM_USE_V2_MODEL_RUNNER=0` now fails at startup, `fp_quant` and
-  Keye-VL no longer load, `VLLM_MARLIN_INPUT_DTYPE` is removed, the block size default moves from 16 to 64 (ROCm stays
-  16), and the extensible KV cache takes all free GPU memory by default. Across engines it groups by model and warns
-  when prefill and decode roles, or CUDA and ROCm replicas, that share a block size today will not after the upgrade.
-  `--fail` exits 3 on blockers; typed MCP tool `inference_vllm_preflight`. No `--json` changes to existing commands.
+## 0.7.0 (2026-12-08)
+
+The fleet's data joins up. The same GPU is a node and index in DCGM, a UUID in NVSentinel and Kubernetes DRA, a PCI
+address in kernel logs, a pod in Kubernetes and a pool and tenants in llm-d. fleetops now reads DRA allocations and
+llm-d flow control, and `fleetops impact` follows one GPU, node, pod or pool across all of them to the pools,
+replicas, priority bands and tenants it touches, ending in one action a person takes through gpu-health's approvals.
+Also new: upgrade preflights for vLLM 0.34 and SGLang 1.0, a lint for dashboards and alerts that exporter renames
+broke, governance for hybrid inference (policy, keys, a bill of materials, provider exit readiness and a signed
+evidence pack), trace lint, and the Hybrid Path Doctor in the browser.
+
+New record kind `flow` in the fleetops store. No `--json` changes to existing commands.
+
+### New: the fleet data layer joins up (fleetops)
+
 - **fleetops: Kubernetes DRA in the data layer.** `fleetops data import dra` reads ResourceSlices, ResourceClaims,
   DeviceClasses and Pods (resource.k8s.io/v1; the NVIDIA and AMD DRA drivers). From them it writes inventory with
   each GPU's UUID, PCI address and MIG devices, and placements with the exact devices each pod's claims hold. Pods
@@ -21,19 +27,6 @@ change the `--json` output, and when it does the change is listed here (see [sch
   `fleetops dra FILE` (no store; also over MCP through `run_command`) reports free GPUs and partitions per node,
   pending claims with why no node can take them, and claims holding a device that no ResourceSlice publishes any
   more. `tools/collect.sh` collects DRA objects where the API exists.
-- **Model catalog (#140):** the Hugging Face importer reads sparse attention where newer configs nest it
-  (`dsa_config.index_topk` in Kimi K3.1 Pro, `sparse_attention_config` in MiniMax M3, Qwen4's `indexer_budget`) and
-  Gemma 4's `top_k_experts`, so the weekly check no longer reports Kimi K3.1 Pro and MiniMax M3 as drift; their
-  catalog values were right. An import that has n-gram embedding tables says their parameters aren't counted. New
-  models: Qwen4 35B-A3B (Gated DeltaNet hybrid with sparse attention, 1M context; the 20B n-gram table counts in
-  total), Qwen3.5 35B-A3B (also standing for Tencent's WeMM-Ecom-35B-A3B fine-tune) and Gemma 4 26B-A4B (also
-  standing for MedGemma 2 26B-A4B). TML d24 varloop and MedGemma 2 E4B are reviewed and left out, with why.
-- **Provider exit readiness (`aiinfra inference exit`):** for each neocloud, cloud or API provider in a fleet, its
-  share of each model's capacity and of spend (with an HHI), how far each model falls short without it, the cheapest
-  additions from existing deployments and allowed alternatives (kept to each model's `allowed_regions`), whether they
-  are in place before the provider's notice runs out, and a verdict: ready, ready-with-adds, at-risk or not-ready
-  (lock-in). Reads the `survive` fleet with `notice_days`, `lead_time_days` and `alternatives`. New `--json` kind
-  `aiinfra.inference.exit`; no changes to existing commands' `--json`.
 - **fleetops: multi-tenant QoS from llm-d flow control.** `fleetops data import epp` reads the endpoint picker's
   /metrics (llm-d router `llm_d_epp_flow_control_*`, Gateway API Inference Extension `inference_extension_flow_control_*`)
   into a new `flow` record per pool and priority band. Each record holds arrivals, dispatched, shed (capacity, TTL,
@@ -43,66 +36,6 @@ change the `--json` output, and when it does the change is listed here (see [sch
   served needs a bigger band limit; shedding below saturation means the limits, not the GPUs; past saturation it is
   capacity; queue-TTL evictions and client cancels; a tenant shed out of proportion. A team's token sees its own
   pools' flow records.
-- **Dashboards and alerts that exporter renames broke (`gpu-health metrics-lint`):** reads Grafana dashboards (panels,
-  rows, variables, annotations, legends; the API wrapper and the old `rows` schema) and Prometheus rule files or
-  PrometheusRule objects, and checks every query against a curated map of verified upstream renames (dcgm-exporter
-  4.10.0 PCIe and NVLink `_PER_SECOND` fields, the 4.9.0 driver-version label, NVIDIA Dynamo's deprecated metrics)
-  and, with `--scrape`, against the `/metrics` text of the exporters you run. It reports blank panels and alerts that
-  can never fire, percent thresholds on 0–1 `_RATIO` fields, MiB-looking thresholds on `_BYTES` fields, and metrics no
-  exporter exports, with the fix and the upstream source for each. `--fail` exits 3 on errors; read-only; also over
-  MCP through `run_command`. No `--json` changes to existing commands.
-- **Change control in gpu-health's approval queue:** `policy.approvals` sets how many different people must approve
-  an action kind (default 1, so nothing changes unless set). It also covers fleetops rollout and optimize stages and
-  the approval page, which then needs per-person tokens. `audit.jsonl` is now hash-chained: each line carries `seq`,
-  `prev` and `hash`, and lines written before the chain stay valid. `gpu-health audit verify [--head HASH]` finds
-  edited, removed or reordered lines (exit 3). `gpu-health audit export` writes a window of the log for an auditor or
-  an evidence pack. Existing audit entries keep their fields.
-- **Trace lint (`aiinfra hybrid lint`):** conformance and privacy checks on an OTLP/JSON export from a hybrid inference
-  stack: `service.name` and site attributes, GenAI semantic-convention attributes (required, deprecated, usage,
-  `error.type`), mixed `schemaUrl` versions, cross-machine clock order, duplicate and orphan spans, and captured
-  prompt or completion content, values that look like personal data or credentials (reported masked). `--fail`
-  exits 3. Also as the MCP tool `hybrid_lint`. New `--json` kind `aiinfra.hybrid.lint`; no changes to existing
-  commands' `--json`.
-- **AI bill of materials (`aiinfra inference bom`):** what each site serves (model repository and revision, engine
-  version, image digest, precision, LoRA adapters) and what the gateway routes to, from the manifests, command lines
-  and configs the sites already have. It flags model or engine skew behind one served name, unpinned revisions and
-  images, and engine versions matched against OSV advisories, and writes a CycloneDX 1.6 BOM. New `--json` kind
-  `aiinfra.inference.bom`; no changes to existing commands' `--json`.
-- **Governance for hybrid inference (`aiinfra inference policy`, `keys`, `evidence`):** `policy` checks a LiteLLM
-  config and Kubernetes serving manifests against one policy file before they deploy (residency leaks through
-  fallbacks, approved models, rate limits, required fallbacks, image registries and digests, forbidden engine flags,
-  labels, region pinning for a data class) and writes SARIF 2.1.0 for code scanning. `keys` audits LiteLLM virtual
-  keys and teams for data-class access, budgets, expiry and stale or unowned keys. `evidence` packs the tools' reports
-  into a directory with SHA-256 hashes, a root digest chained to the previous pack and an optional Ed25519 signature,
-  mapped to ISO/IEC 42001, SOC 2, NIST AI RMF and EU AI Act control families, and verifies packs. New `--json` kinds:
-  `aiinfra.inference.policy`, `aiinfra.inference.keys`, `aiinfra.evidence.manifest`, `aiinfra.evidence.verify`.
-  No changes to existing commands' `--json`.
-- **Hybrid Path Doctor in the browser:** `hybrid-tracing/dist/index.html`, published at `pathdoctor/` on the Pages
-  site. It runs the CLI's analysis modules (assembled in `hybrid-tracing/src/path-report.mjs`, tested to match the
-  CLI's output) on a local evidence file or LiteLLM OTel v2 export; nothing is uploaded, and its Content-Security-Policy blocks network requests.
-- **A shared side menu across the browser tools:** the Inference Sizer, What fits, FleetScope and Path Doctor link to
-  each other from a tab on the left edge of each page on the Pages site. The tools' own `dist/` pages are unchanged.
-- **Hybrid Path Doctor over MCP and as a skill:** typed read-only tools `hybrid_diagnose` and `hybrid_doctor`
-  (previously reachable only through `run_command`), and a `hybrid-path-doctor` Agent Skill with a synthetic
-  LiteLLM OTel v2 export and site map in `hybrid-tracing/examples/`. No `--json` changes.
-- **`aiinfra hybrid demo`:** a packaged, offline Hybrid Path Doctor walkthrough on synthetic evidence (text or
-  `--json`). It labels the evidence as synthetic and withholds a KV placement recommendation when the sample is too
-  small. Excluded from MCP as onboarding, not a diagnostic. A two-site pilot plan is in
-  `hybrid-tracing/docs/ENTERPRISE-PILOT.md`. No `--json` changes to existing commands.
-- **Upstream formats (#139):** the vendored DisaggregatedSet CRD schema is now LeaderWorkerSet v1.1.0's (additions
-  only: placement, rollout and scaling policies, canary status); the manifests fleetops emits still pass it with no
-  unknown fields. The NVSentinel adapter is checked against v1.35.0: the fields it reads are unchanged, and which
-  healthy event clears which fault now follows the rules v1.35.0's proto sets out (same check entry and version, the
-  fault's error code or none, and every identity entity of the fault, leaving out `detailEntities` types). Before,
-  a healthy event cleared every fault of its check on the node, and a fault on one GPU hid an older one on another.
-  An event whose remediation decision is `stopped` no longer makes gpu-health defer. Log records from NVSentinel
-  carry the fault identity as `nvsentinel`; records imported earlier keep the old clearing. No `--json` changes.
-- **Catalog refresh (2026-12-07):** new models Amazon Ergo 1.1T-A55B, Step 5 Preview 600B-A27B (sliding-window and
-  region-sparse layers), Reflection Beam 1.0 501B-A23B, Inkling-Small 276B-A12B and MiniCPM5 15B-A2.5B; Beam and
-  Inkling-Small move in from "not in the lists yet" now that their configs are citable. New chip: AMD Instinct MI450X
-  (Helios, 72-GPU rack; board power approximated from MI455X, which AMD gives the same core compute). The Hugging Face
-  importer reads Ergo's `local_attention_window` and `global_attention_every_n_layers`. GLM-5.4, MiniMax M4,
-  Ling-3.2-flash, CellGemma and AWS Trainium3SR are listed as not in yet, with why. `sizer list` gains the new rows.
 - **fleetops impact: one identity across the sources, and the blast radius.** `fleetops impact TARGET` (a GPU or
   MIG UUID, node/index, node, pod, job or pool; also over MCP through `run_command`) joins what the data layer holds
   under different names. UUIDs and PCI addresses resolve to node and index through inventory. Placements, and the
@@ -121,6 +54,110 @@ change the `--json` output, and when it does the change is listed here (see [sch
   v0.34.0 changed the default to 64 and pairs different P/D block sizes), KV connector, `kv_role` and image. The
   test fixtures are built from llm-d's guide manifest and checked against the LWS v1.1.0 CRD schema. No `--json`
   changes to existing commands.
+- **Upstream formats (#139):** the vendored DisaggregatedSet CRD schema is now LeaderWorkerSet v1.1.0's (additions
+  only: placement, rollout and scaling policies, canary status); the manifests fleetops emits still pass it with no
+  unknown fields. The NVSentinel adapter is checked against v1.35.0: the fields it reads are unchanged, and which
+  healthy event clears which fault now follows the rules v1.35.0's proto sets out (same check entry and version, the
+  fault's error code or none, and every identity entity of the fault, leaving out `detailEntities` types). Before,
+  a healthy event cleared every fault of its check on the node, and a fault on one GPU hid an older one on another.
+  An event whose remediation decision is `stopped` no longer makes gpu-health defer. Log records from NVSentinel
+  carry the fault identity as `nvsentinel`; records imported earlier keep the old clearing. No `--json` changes.
+
+### New: checks for upgrades that break quietly
+
+- **vLLM 0.34 upgrade preflight across a fleet (`aiinfra inference vllm-preflight`).** Reads the engine configs a
+  fleet already has (`vllm serve` command lines, Kubernetes manifests including LeaderWorkerSet and llm-d's
+  DisaggregatedSet, a `kubectl get -o yaml` List, or JSON/YAML profiles) and reports the known 0.34 changes per
+  engine, each with its upstream pull request: `VLLM_USE_V2_MODEL_RUNNER=0` now fails at startup, `fp_quant` and
+  Keye-VL no longer load, `VLLM_MARLIN_INPUT_DTYPE` is removed, the block size default moves from 16 to 64 (ROCm stays
+  16), and the extensible KV cache takes all free GPU memory by default. Across engines it groups by model and warns
+  when prefill and decode roles, or CUDA and ROCm replicas, that share a block size today will not after the upgrade.
+  `--fail` exits 3 on blockers; typed MCP tool `inference_vllm_preflight`. No `--json` changes to existing commands.
+- **SGLang 1.0 upgrade preflight (`aiinfra inference sglang-preflight`):** checks an SGLang launch profile (arguments
+  and config) for the flags and choice values 1.0 removes, such as `--disable-cuda-graph` and attention backends that
+  are gone, and names each replacement. It needs no GPU and is not a startup validator: `--fail` exits 3 on known
+  blocking changes. Over MCP as `inference_sglang_preflight`. (#144)
+- **Dashboards and alerts that exporter renames broke (`gpu-health metrics-lint`):** reads Grafana dashboards (panels,
+  rows, variables, annotations, legends; the API wrapper and the old `rows` schema) and Prometheus rule files or
+  PrometheusRule objects, and checks every query against a curated map of verified upstream renames (dcgm-exporter
+  4.10.0 PCIe and NVLink `_PER_SECOND` fields, the 4.9.0 driver-version label, NVIDIA Dynamo's deprecated metrics)
+  and, with `--scrape`, against the `/metrics` text of the exporters you run. It reports blank panels and alerts that
+  can never fire, percent thresholds on 0–1 `_RATIO` fields, MiB-looking thresholds on `_BYTES` fields, and metrics no
+  exporter exports, with the fix and the upstream source for each. `--fail` exits 3 on errors; read-only; also over
+  MCP through `run_command`. No `--json` changes to existing commands.
+- **Trace lint (`aiinfra hybrid lint`):** conformance and privacy checks on an OTLP/JSON export from a hybrid inference
+  stack: `service.name` and site attributes, GenAI semantic-convention attributes (required, deprecated, usage,
+  `error.type`), mixed `schemaUrl` versions, cross-machine clock order, duplicate and orphan spans, and captured
+  prompt or completion content, values that look like personal data or credentials (reported masked). `--fail`
+  exits 3. Also as the MCP tool `hybrid_lint`. New `--json` kind `aiinfra.hybrid.lint`; no changes to existing
+  commands' `--json`.
+
+### New: governance for hybrid inference
+
+- **Governance for hybrid inference (`aiinfra inference policy`, `keys`, `evidence`):** `policy` checks a LiteLLM
+  config and Kubernetes serving manifests against one policy file before they deploy (residency leaks through
+  fallbacks, approved models, rate limits, required fallbacks, image registries and digests, forbidden engine flags,
+  labels, region pinning for a data class) and writes SARIF 2.1.0 for code scanning. `keys` audits LiteLLM virtual
+  keys and teams for data-class access, budgets, expiry and stale or unowned keys. `evidence` packs the tools' reports
+  into a directory with SHA-256 hashes, a root digest chained to the previous pack and an optional Ed25519 signature,
+  mapped to ISO/IEC 42001, SOC 2, NIST AI RMF and EU AI Act control families, and verifies packs. New `--json` kinds:
+  `aiinfra.inference.policy`, `aiinfra.inference.keys`, `aiinfra.evidence.manifest`, `aiinfra.evidence.verify`.
+  No changes to existing commands' `--json`.
+- **AI bill of materials (`aiinfra inference bom`):** what each site serves (model repository and revision, engine
+  version, image digest, precision, LoRA adapters) and what the gateway routes to, from the manifests, command lines
+  and configs the sites already have. It flags model or engine skew behind one served name, unpinned revisions and
+  images, and engine versions matched against OSV advisories, and writes a CycloneDX 1.6 BOM. New `--json` kind
+  `aiinfra.inference.bom`; no changes to existing commands' `--json`.
+- **Provider exit readiness (`aiinfra inference exit`):** for each neocloud, cloud or API provider in a fleet, its
+  share of each model's capacity and of spend (with an HHI), how far each model falls short without it, the cheapest
+  additions from existing deployments and allowed alternatives (kept to each model's `allowed_regions`), whether they
+  are in place before the provider's notice runs out, and a verdict: ready, ready-with-adds, at-risk or not-ready
+  (lock-in). Reads the `survive` fleet with `notice_days`, `lead_time_days` and `alternatives`. New `--json` kind
+  `aiinfra.inference.exit`; no changes to existing commands' `--json`.
+- **Change control in gpu-health's approval queue:** `policy.approvals` sets how many different people must approve
+  an action kind (default 1, so nothing changes unless set). It also covers fleetops rollout and optimize stages and
+  the approval page, which then needs per-person tokens. `audit.jsonl` is now hash-chained: each line carries `seq`,
+  `prev` and `hash`, and lines written before the chain stay valid. `gpu-health audit verify [--head HASH]` finds
+  edited, removed or reordered lines (exit 3). `gpu-health audit export` writes a window of the log for an auditor or
+  an evidence pack. Existing audit entries keep their fields.
+
+### Hybrid Path Doctor
+
+- **Hybrid Path Doctor in the browser:** `hybrid-tracing/dist/index.html`, published at `pathdoctor/` on the Pages
+  site. It runs the CLI's analysis modules (assembled in `hybrid-tracing/src/path-report.mjs`, tested to match the
+  CLI's output) on a local evidence file or LiteLLM OTel v2 export; nothing is uploaded, and its Content-Security-Policy blocks network requests.
+- **Hybrid Path Doctor over MCP and as a skill:** typed read-only tools `hybrid_diagnose` and `hybrid_doctor`
+  (previously reachable only through `run_command`), and a `hybrid-path-doctor` Agent Skill with a synthetic
+  LiteLLM OTel v2 export and site map in `hybrid-tracing/examples/`. No `--json` changes.
+- **`aiinfra hybrid demo`:** a packaged, offline Hybrid Path Doctor walkthrough on synthetic evidence (text or
+  `--json`). It labels the evidence as synthetic and withholds a KV placement recommendation when the sample is too
+  small. Excluded from MCP as onboarding, not a diagnostic. A two-site pilot plan is in
+  `hybrid-tracing/docs/ENTERPRISE-PILOT.md`. No `--json` changes to existing commands.
+- **Provider processing evidence for Bedrock in the Path Doctor:** separates the gateway's observed dispatch from
+  where the provider processed a request, using saved and minimized Bedrock Runtime CloudTrail records. When evidence is
+  missing or conflicting, it withholds the placement instead of guessing, and duplicate copies of a record do not count
+  as extra attempts. Comes with a synthetic example for the CLI and the browser. (#144)
+- **A shared side menu across the browser tools:** the Inference Sizer, What fits, FleetScope and Path Doctor link to
+  each other from a tab on the left edge of each page on the Pages site. The tools' own `dist/` pages are unchanged.
+
+### Models and sizing
+
+- **Model catalog (#140):** the Hugging Face importer reads sparse attention where newer configs nest it
+  (`dsa_config.index_topk` in Kimi K3.1 Pro, `sparse_attention_config` in MiniMax M3, Qwen4's `indexer_budget`) and
+  Gemma 4's `top_k_experts`, so the weekly check no longer reports Kimi K3.1 Pro and MiniMax M3 as drift; their
+  catalog values were right. An import that has n-gram embedding tables says their parameters aren't counted. New
+  models: Qwen4 35B-A3B (Gated DeltaNet hybrid with sparse attention, 1M context; the 20B n-gram table counts in
+  total), Qwen3.5 35B-A3B (also standing for Tencent's WeMM-Ecom-35B-A3B fine-tune) and Gemma 4 26B-A4B (also
+  standing for MedGemma 2 26B-A4B). TML d24 varloop and MedGemma 2 E4B are reviewed and left out, with why.
+- **Catalog refresh (2026-12-07):** new models Amazon Ergo 1.1T-A55B, Step 5 Preview 600B-A27B (sliding-window and
+  region-sparse layers), Reflection Beam 1.0 501B-A23B, Inkling-Small 276B-A12B and MiniCPM5 15B-A2.5B; Beam and
+  Inkling-Small move in from "not in the lists yet" now that their configs are citable. New chip: AMD Instinct MI450X
+  (Helios, 72-GPU rack; board power approximated from MI455X, which AMD gives the same core compute). The Hugging Face
+  importer reads Ergo's `local_attention_window` and `global_attention_every_n_layers`. GLM-5.4, MiniMax M4,
+  Ling-3.2-flash, CellGemma and AWS Trainium3SR are listed as not in yet, with why. `sizer list` gains the new rows.
+- **Partial weight coverage in the sizer:** when a model's published weights leave out known components, the catalog
+  import and export keep them, and the CLI and browser reports say the memory figure covers only part of the weights
+  and is unverified. (#144)
 
 ## 0.6.0 (2026-12-04)
 

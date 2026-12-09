@@ -62,6 +62,23 @@ node scripts/render-scenes.mjs --video release06 --format linkedin  # out/aiinfr
 node scripts/render-scenes.mjs --video release06 --stills           # each scene's busiest frame, to check layout
 ```
 
+### What's new in 0.7 (73 s)
+
+About the fleet's data joining up. The same GPU is a node and index in DCGM, a UUID in NVSentinel, a PCI address in
+kernel logs, a pod in Kubernetes and a pool and tenants in llm-d. It opens with a GPU throwing XIDs and the questions
+nobody can answer from one tool, says what AIInfraTools is, draws the five names, then shows Kubernetes DRA, llm-d
+multi-tenant QoS and `fleetops impact` (from one GPU to the pools, tenants and the safe move), the upgrade checks
+(vLLM 0.34, SGLang 1.0, dashboards that exporter renames broke), governance across the hybrid fleet, the rest of
+0.7, and the test count. Scenes are in `src/release07.tsx`, their order and lengths in `src/release07-index.mjs`,
+and the compositions are `Release07`, `Release07LinkedIn`, `V01-…` and `VL01-…`. Every figure comes from running the
+commands at v0.7.0 on their bundled examples and test fixtures; a line on screen says which.
+
+```
+node scripts/render-scenes.mjs --video release07 --github           # out/aiinfratools-0.7.0.mp4 and -github.mp4
+node scripts/render-scenes.mjs --video release07 --format linkedin  # out/aiinfratools-0.7.0-linkedin.mp4
+node scripts/render-scenes.mjs --video release07 --stills           # each scene's busiest frame, to check layout
+```
+
 `scripts/screenshots.py` also takes the screenshots this cut uses (`sizer-suggest*.jpg`, `fleetscope-try*.jpg`).
 
 Each scene renders to its own file and the files are joined without re-encoding, so a change re-renders only that
