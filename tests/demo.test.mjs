@@ -36,3 +36,11 @@ test('continuing without approval changes nothing and says who has to act', { ti
   assert.ok(!fs.existsSync(path.join(dir, 'report.md')));
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'plan.json'), 'utf8')).stages[0].status, JSON.parse(plan).stages[0].status);
 });
+
+test('--help prints usage and runs nothing', () => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'demo-help-'));
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'aiinfra.mjs'), 'demo', '--help'], { encoding: 'utf8', cwd });
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /aiinfra demo \[--out DIR\]/);
+  assert.deepEqual(fs.readdirSync(cwd), [], 'no aiinfra-demo folder written');
+});

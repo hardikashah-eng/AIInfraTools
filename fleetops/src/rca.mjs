@@ -116,7 +116,8 @@ function context(store, inc, { lookbackH = 24 } = {}) {
   return c;
 }
 const failedOf = c => c.jobs.filter(j => j.status === 'failed' || j.status === 'retried');
-const nodesOf = j => [...new Set((j.devices || []).map(d => d.node).concat(j.nodes || []))];
+// node names only: a count (older AcmeTrace imports stored node_num as `nodes`) names no node
+const nodesOf = j => [...new Set((j.devices || []).map(d => d.node).concat(Array.isArray(j.nodes) ? j.nodes : []))];
 // The nodes the incident touches: named nodes, plus the nodes failed jobs ran on.
 // A node with one stray failure while others have several is background noise, not part of the incident.
 const affectedNodes = c => {

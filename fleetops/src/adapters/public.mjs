@@ -54,7 +54,7 @@ export function acme(text, { cluster = 'acme', limit = Infinity } = {}) {
     const end = toEpoch(c[ix('end_time')]);
     if (!status || end == null) continue;
     out.push({ t: end, job: `${cluster}:${c[ix('job_id')]}`, status, cause: c[ix('state')] === 'NODE_FAIL' ? 'infra' : 'unknown', start: toEpoch(c[ix('start_time')]), end,
-      gpus: +c[ix('gpu_num')] || 0, nodes: +c[ix('node_num')] || 0, type: c[ix('type')], user: c[ix('user')], source: `acme-${cluster}` });
+      gpus: +c[ix('gpu_num')] || 0, nodeCount: +c[ix('node_num')] || 0, type: c[ix('type')], user: c[ix('user')], source: `acme-${cluster}` });
     if (out.length >= limit) break;
   }
   return out;

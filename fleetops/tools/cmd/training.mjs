@@ -9,10 +9,17 @@ import { createRequire } from 'node:module';
 import { J, OUT, say, read, time, fmt, dur } from './common.mjs';
 
 // Streaming ingestion: remote_write and OTLP/HTTP (JSON) into the store.
+// The default window ends now, unless the store's newest record is more than a day old (a historical trace, a bundle
+// from last month): then it ends at that record, so a report on old data isn't an empty week.
+export function defaultTo(store, now = Math.floor(Date.now() / 1000)) {
+  let newest = -Infinity;
+  try { for (const v of Object.values(store.summary() || {})) if (Number.isFinite(v.to)) newest = Math.max(newest, v.to); } catch { /* no summary: now */ }
+  return Number.isFinite(newest) && newest < now - 86400 ? Math.ceil(newest) : now;
+}
 // ---------- goodput ----------
 export function goodputCmd(store, o) {
   const opt = k => (o[k] && o[k] !== true ? o[k] : undefined);
-  const to = time(opt('to')) ?? Math.floor(Date.now() / 1000), from = time(opt('from')) ?? to - (opt('days') ? +opt('days') : 7) * 86400;
+  const to = time(opt('to')) ?? defaultTo(store), from = time(opt('from')) ?? to - (opt('days') ? +opt('days') : 7) * 86400;
   const g = Goodput.goodput(store, { from, to, now: Math.min(to, Math.floor(Date.now() / 1000)), job: opt('job'), targets: opt('targets') ? JSON.parse(read(opt('targets'))) : {} });
   const fmt = opt('format');
   if (fmt === 'html' || fmt === 'md') { const text = fmt === 'html' ? goodputHtml(g) : goodputMarkdown(g); if (opt('out')) { fs.writeFileSync(opt('out'), text); say(`wrote ${opt('out')}`); if (J) OUT.wrote = opt('out'); } else process.stdout.write(text); return; }
@@ -22,7 +29,7 @@ export function goodputCmd(store, o) {
 
 export function tuneCmd(store, cmd, o) {
   const opt = k => (o[k] && o[k] !== true ? o[k] : undefined), json = f => JSON.parse(read(f));
-  const to = time(opt('to')) ?? Math.floor(Date.now() / 1000), from = time(opt('from')) ?? to - (opt('days') ? +opt('days') : 7) * 86400;
+  const to = time(opt('to')) ?? defaultTo(store), from = time(opt('from')) ?? to - (opt('days') ? +opt('days') : 7) * 86400;
   // pools deployed with `fleetops serving deploy` are known without --pools / --targets
   const reg = f => { const p = path.join(store.dir, 'serving', f); return fs.existsSync(p) ? JSON.parse(read(p)) : {}; };
   const args = { from, to, now: Math.min(to, Math.floor(Date.now() / 1000)), targets: Object.assign(reg('targets.json'), opt('targets') ? json(opt('targets')) : {}), pools: Object.assign(reg('pools.json'), opt('pools') ? json(opt('pools')) : {}) };
@@ -72,7 +79,7 @@ export function tuneCmd(store, cmd, o) {
 
 export function sdcCmd(store, o) {
   const opt = k => (o[k] && o[k] !== true ? o[k] : undefined);
-  const to = time(opt('to')) ?? Math.floor(Date.now() / 1000), from = time(opt('from')) ?? to - (opt('days') ? +opt('days') : 7) * 86400;
+  const to = time(opt('to')) ?? defaultTo(store), from = time(opt('from')) ?? to - (opt('days') ? +opt('days') : 7) * 86400;
   const r = Sdc.findSdc(store, { from, to });
   if (J) { OUT.sdc = r; return; }
   process.stdout.write(Sdc.sdcMarkdown(r));

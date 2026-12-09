@@ -67,6 +67,7 @@ test('public: Azure LLM trace, MLPerf summary, AcmeTrace', () => {
   assert.equal(Pub.mlperfSummary('x', { path: 'closed/AMD/results/8xMI325X_2xEPYC_9575F/llama2-70b-99/Server/x' }).gpus, 8);
   const j = Pub.acme(read('acme_trace.csv'), { cluster: 'kalos' });
   assert.deepEqual(j.map(x => [x.job, x.status, x.cause, x.gpus]), [['kalos:j1', 'failed', 'infra', 64], ['kalos:j2', 'ok', 'unknown', 8]]);
+  assert.deepEqual(j.map(x => [x.nodeCount, x.nodes]), [[8, undefined], [1, undefined]], 'node_num is a count, never a node name (root-cause analysis once blamed "node 1")');
 });
 
 test('live: exporter, Kubernetes, Slurm, git change feed', () => {

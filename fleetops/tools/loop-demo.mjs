@@ -20,6 +20,10 @@ const iso = t => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ')
 const n0 = x => Math.round(x).toLocaleString('en-US'), pct = x => `${(100 * x).toFixed(0)}%`;
 
 const args = process.argv.slice(2), flag = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
+if (args.includes('--help') || args.includes('-h')) {
+  console.log('aiinfra demo [--out DIR] [--json]   steps 1-4 on a real week of the Philly GPU cluster; stops where a person has to approve\naiinfra demo --continue DIR          after you approve: steps 5-6, and the report');
+  process.exit(0);
+}
 const JSON_OUT = args.includes('--json'), quiet = JSON_OUT;
 const say = (...s) => { if (!quiet) console.log(...s); };
 const log = [];

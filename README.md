@@ -202,6 +202,10 @@ node fleetops/tools/workload-profile.mjs inspect --input gateway.jsonl --type co
 To report a security problem, see [SECURITY.md](SECURITY.md); to contribute, [CONTRIBUTING.md](CONTRIBUTING.md).
 
 
+### Public data validation
+
+[`validation/public`](validation/public/README.md) runs every tool end to end on public traces and logs: Azure LLM, BurstGPT, Mooncake, AcmeTrace, MLPerf v5.0 and the Philly cluster. It checks each outcome against what the data is known to contain, weekly in CI and on demand (`node validation/public/validate.mjs`).
+
 ### Private GPU validation
 
 Run the [Lambda private qualification lab](validation/lambda/README.md) on a disposable GPU VM: a plan-only default, real vLLM load sweep, mixed synthetic traffic, and an optional three-node shadow test. No cloud instances are provisioned automatically. Results distinguish measured behavior, failed predictions and outstanding validation.

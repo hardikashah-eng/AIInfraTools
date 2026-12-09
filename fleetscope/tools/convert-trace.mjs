@@ -40,7 +40,8 @@ for (let i = 0; i < args.length; i++) {
 if (!input) usage('no input file');
 if (!(sample > 0 && sample <= 1)) usage('--sample must be in (0, 1]');
 
-const res = IN.parseTrace(readFileSync(input, 'utf8'), opt);
+let res;
+try { res = IN.parseTrace(readFileSync(input, 'utf8'), opt); } catch (e) { console.error(`convert-trace: ${input}: ${e.message}`); process.exit(1); }
 let trace = res.trace;
 if (sample < 1) {
   // Deterministic thinning: keep a request when a hash of its index falls under the fraction.
