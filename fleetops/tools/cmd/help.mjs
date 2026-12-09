@@ -231,6 +231,14 @@ Kubernetes Dynamic Resource Allocation (no store):
         claims holding a device no ResourceSlice publishes any more (a GPU off the bus, a driver restart); pending
         claims and whether any node could take them (needs N of a class on one node; the most free is M)
 
+Disaggregated prefill/decode serving on LeaderWorkerSet (no store):
+  fleetops disagg FILE... [--json]
+        from kubectl get disaggregatedsets -A -o json (or -o yaml): per set and role, replicas desired, ready and
+        available, GPUs per replica and the engine's model, TP, block size and KV connector; findings worst first, each
+        with one action: a role down (nothing serves), below its floor, GPUs stranded by the prefill:decode ratio,
+        roles at different revisions mid-rollout, a stalled rollout or unsettled canary, and roles that cannot pair
+        (model, --block-size, KV connector, kv_role, image)
+
 Silent data corruption (GPUs that compute wrong answers without an error):
   fleetops sdc [--from T] [--to T | --days 7] [--format md]
         replicas that disagree, failed canaries and replays, the first rank to go non-finite, gradient outliers →

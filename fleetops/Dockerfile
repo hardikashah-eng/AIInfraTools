@@ -1,11 +1,12 @@
 # fleetops service (ingest + read API) with the Parquet backend.
 #   docker build -f fleetops/Dockerfile -t <registry>/fleetops:0.1 .      (from the repository root: fleetops reads
-#   gpu-health, fleetscope and inference-sizer sources)
+#   gpu-health, fleetscope and inference-sizer sources, and inference-ops' YAML and engine-argument readers)
 FROM node:22-slim
 WORKDIR /app
 COPY gpu-health/src ./gpu-health/src
 COPY fleetscope/src ./fleetscope/src
 COPY inference-sizer/src ./inference-sizer/src
+COPY inference-ops/src/cli.mjs inference-ops/src/drift.mjs ./inference-ops/src/
 COPY fleetops/package.json ./fleetops/
 COPY fleetops/src ./fleetops/src
 COPY fleetops/tools ./fleetops/tools

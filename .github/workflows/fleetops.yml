@@ -8,6 +8,8 @@ on:
       - 'fleetscope/src/**'
       - 'inference-sizer/src/**'
       - 'hybrid-tracing/src/**'
+      - 'inference-ops/src/cli.mjs'
+      - 'inference-ops/src/drift.mjs'
       - '.github/workflows/fleetops.yml'
 permissions:
   contents: read

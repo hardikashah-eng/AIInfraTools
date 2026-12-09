@@ -111,6 +111,16 @@ change the `--json` output, and when it does the change is listed here (see [sch
   It ends with one action for a person to take through the tool that gates it: shift-first (`aiinfra inference
   shift`), drain or quarantine (gpu-health's approvals), checkpoint-requeue, watch, or nothing to do. Pods known
   only by node are flagged `deviceUnknown`.
+- **fleetops disagg: prefill/decode health from DisaggregatedSets.** `fleetops disagg FILE` (no store; also over MCP
+  through `run_command`) reads LeaderWorkerSet's DisaggregatedSet (`disaggregatedset.x-k8s.io/v1`, the shape llm-d's
+  P/D guide deploys) as JSON, JSON lines or YAML. It reports each role's desired, ready and available replicas, GPUs
+  per replica and engine settings. Findings come worst first, each with one action. A role at 0 available is
+  critical: every request needs both roles. GPUs stranded by the prefill:decode ratio or by a missing partner are
+  counted. Roles at different updated shares mid-rollout get the share of KV hand-offs that cross engine versions.
+  It also reports a stalled rollout, an unsettled canary, and roles that cannot pair: model, `--block-size` (vLLM
+  v0.34.0 changed the default to 64 and pairs different P/D block sizes), KV connector, `kv_role` and image. The
+  test fixtures are built from llm-d's guide manifest and checked against the LWS v1.1.0 CRD schema. No `--json`
+  changes to existing commands.
 
 ## 0.6.0 (2026-12-04)
 
