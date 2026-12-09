@@ -22,6 +22,7 @@ import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
 import { kernelsCmd } from './cmd/kernels.mjs';
 import { servingCmd } from './cmd/serving.mjs';
+import { qualifyCmd } from './cmd/qualify.mjs';
 import { tokenCmd, agentCmd, serve } from './cmd/server.mjs';
 import { draCmd } from './cmd/dra.mjs';
 import { disaggCmd } from './cmd/disagg.mjs';
@@ -63,6 +64,7 @@ async function main() {
   if (area === 'memtier') return memtierCmd(store, o);
   if (area === 'tune') return tuneCmd(store, cmd, o);
   if (area === 'serving') return servingCmd(store, cmd, o);
+  if (area === 'qualify') return qualifyCmd(store, cmd, o);
   if (area === 'power') return powerCmd(store, cmd, o);
   if (area === 'evidence') return evidenceCmd(store, cmd, o);
   if (area !== 'data') throw new Error(`unknown command "${area}"\n\n${HELP}`);

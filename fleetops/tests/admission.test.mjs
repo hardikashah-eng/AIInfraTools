@@ -40,7 +40,8 @@ const st = (v, name) => v.checks.find(c => c.name === name).status;
 test('admission: a healthy node passes every check against its admitted peers', () => {
   const v = ev({});
   assert.equal(v.verdict, 'admit', JSON.stringify(v.checks));
-  assert.ok(v.checks.every(c => c.status === 'pass'));
+  assert.ok(v.checks.filter(c => c.name !== 'gpu-perf').every(c => c.status === 'pass'));
+  assert.equal(st(v, 'gpu-perf'), 'missing', 'no GPU performance results: reported, not required by default');
   assert.match(v.checks.find(c => c.name === 'nccl').evidence, /99% of 400 \(median of 5 admitted H100/);
 });
 

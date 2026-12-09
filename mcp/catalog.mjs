@@ -22,7 +22,7 @@ export const CATALOG = {
   'fleetops rca detect': 'rca_detect', 'fleetops rca diagnose': 'rca_diagnose', 'fleetops rca eval': RUN, 'fleetops rca bench': RUN,
   'fleetops incidents open': ex('opens incidents people are asked to act on'), 'fleetops incidents list': RUN, 'fleetops incidents show': RUN, 'fleetops incidents timeline': RUN, 'fleetops incidents postmortem': RUN,
   'fleetops incidents ack|mitigate|resolve|reopen|assign|severity|note': DECIDES, 'fleetops incidents page': ex('pages people'),
-  'fleetops pull': RUN, 'fleetops qos': RUN, 'fleetops backtest': RUN, 'fleetops gameday': ex('injects faults'), 'fleetops goodput': RUN,
+  'fleetops pull': RUN, 'fleetops qos': RUN, 'fleetops backtest': RUN, 'fleetops gameday': ex('injects faults'), 'fleetops goodput': RUN, 'fleetops qualify': RUN,
   'fleetops tune': RUN, 'fleetops tune apply': DECIDES, 'fleetops tune verify': RUN, 'fleetops tune list': RUN, 'fleetops tune holdout': RUN,
   'fleetops power report': 'power_report', 'fleetops power jobs': RUN, 'fleetops power predict': RUN, 'fleetops power fit': RUN, 'fleetops power plan': 'power_plan', 'fleetops power verify': RUN, 'fleetops power demo': RUN,
   'fleetops optimize candidates': RUN, 'fleetops optimize plan': RUN, 'fleetops optimize advance': ACTS, 'fleetops optimize verify': RUN,
