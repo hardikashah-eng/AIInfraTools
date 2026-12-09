@@ -7,8 +7,10 @@ import { analyzeKv } from './path-kv.mjs';
 import { analyzeKvCurves } from './path-kv-curves.mjs';
 import { analyzeFabric } from './path-fabric.mjs';
 import { analyzeFallback } from './path-fallback.mjs';
+import { analyzeNetwork } from './path-network.mjs';
+import { analyzeStorage } from './path-storage.mjs';
 
-// Path Doctor evidence: requests or otlp, plus optional kv, kvCurve, fabric and fallback sections.
+// Path Doctor evidence: requests or otlp, plus optional kv, kvCurve, fabric, fallback, network and storage sections.
 export function diagnoseEvidence(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('input must be an object');
   if (data.requests !== undefined && data.otlp !== undefined) throw new Error('provide requests or otlp, not both');
@@ -22,6 +24,9 @@ export function diagnoseEvidence(data) {
     fallback: data.fallback ? analyzeFallback(data.fallback, data.fallback.options) : null,
   };
   if (data.kvCurve !== undefined) result.kvCurve = analyzeKvCurves(data.kvCurve.samples, data.kvCurve.options);
+  // network legs between sites and model loads across them; present only when supplied, so older reports are unchanged
+  if (data.network !== undefined) result.network = analyzeNetwork(data.network, data.network?.options);
+  if (data.storage !== undefined) result.storage = analyzeStorage(data.storage, { ...data.storage?.options, requests: Array.isArray(data.requests) ? data.requests : [] });
   if (data.fallback?.cloudtrail !== undefined) {
     const eligible = result.fallback.requests.length > 0 && result.fallback.requests.every(r => r.placementGate === 'policy_pass');
     result.processingPlacementGate = eligible ? 'policy_pass' : 'withhold';

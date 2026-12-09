@@ -21,6 +21,8 @@ const MODULES = [
   'hybrid-tracing/src/path-fabric.mjs',
   'hybrid-tracing/src/path-processing.mjs',
   'hybrid-tracing/src/path-fallback.mjs',
+  'hybrid-tracing/src/path-network.mjs',
+  'hybrid-tracing/src/path-storage.mjs',
   'hybrid-tracing/src/path-report.mjs',
 ];
 
@@ -69,7 +71,7 @@ function examples() {
   // The teaching fixture has a single KV pair. Use the real default floor (100 pairs) so the page shows a withheld
   // placement decision rather than presenting one pair as a verdict.
   delete incident.kv.options.minPairs;
-  return JSON.stringify({ incident, litellm: read('litellm-v2-trace.json'), sites: read('litellm-sites.json') });
+  return JSON.stringify({ incident, litellm: read('litellm-v2-trace.json'), sites: read('litellm-sites.json'), network: read('path-network-storage.json') });
 }
 
 export function build() {

@@ -18,6 +18,7 @@ Requires Node.js 22+. Paths below are relative to this skill's folder. The tool 
 | --- | --- |
 | A saved LiteLLM OTel v2 trace (OTLP/JSON, message capture off) | `doctor` first, then `diagnose --preset litellm-v2` |
 | Path Doctor evidence JSON (requests or `otlp`, plus optional `kv`, `fabric`, `fallback`) | `diagnose` |
+| curl `-w '%{json}'` or blackbox_exporter probes between sites, or records of model loads | `diagnose` with a `network` or `storage` section (example: `assets/path-network-storage.json`) |
 | Nothing yet | `diagnose` on `assets/path-evidence.json` to show what the report looks like, and say it is synthetic |
 
 ```bash
@@ -50,6 +51,13 @@ node scripts/hybrid-tracing/tools/hybrid.mjs diagnose --input assets/path-eviden
 - `kv`: per cohort, colocate vs move vs recompute on p99 TTFT and cost per SLO-meeting request. `recommendation` is
   `null` when matched pairs are below the floor (default 100) or the comparison is incomplete.
 - `fabric`: incidents correlated with NIC and switch-port evidence, with the coverage of each.
+- `network` (when supplied): per site pair, the DNS, connect, TLS, server and transfer phases at p50 and p95, the
+  failure classes, and a `lead`: `failing`, `dns`, `handshake` (new connections pay connect + TLS), `distance`,
+  `server` (the destination's time to first byte; never blamed on the network), `ok` or `insufficient` (fewer than
+  20 samples).
+- `storage` (when supplied): per destination and source site, the weights pulled, median GB/s and load time, an
+  estimated charge from the rate card, and a `lead` (`remote-and-slow`, `cross-site`, `slow-store`, `ok`);
+  `coldHits` lists requests whose attempt landed on a replica that was still loading.
 
 ## How to report it
 
@@ -61,6 +69,8 @@ node scripts/hybrid-tracing/tools/hybrid.mjs diagnose --input assets/path-eviden
   charges are not billed charges.
 - A withheld KV recommendation means more matched pairs are needed; say how many are present and required.
 - Fabric correlations are leads, not hardware replacement decisions.
+- Network leads come from probes, which may take a different path than production traffic: say so. A cold hit
+  explains first-content time only for the attempt it names.
 - Point to `next` (or the `gaps`) for what to capture, and to the two-site pilot plan in the repository when the user
   wants a placement decision rather than an incident explanation.
 
