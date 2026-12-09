@@ -18,6 +18,7 @@ import { shadowCmd } from './cmd/shadow.mjs';
 import { qosCmd } from './cmd/qos.mjs';
 import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
+import { kernelsCmd } from './cmd/kernels.mjs';
 import { servingCmd } from './cmd/serving.mjs';
 import { tokenCmd, agentCmd, serve } from './cmd/server.mjs';
 import { draCmd } from './cmd/dra.mjs';
@@ -55,6 +56,7 @@ async function main() {
   if (area === 'agent') return agentCmd(store, cmd, o);
   if (area === 'goodput') return goodputCmd(store, o);
   if (area === 'sdc') return sdcCmd(store, o);
+  if (area === 'kernels') return kernelsCmd(store, cmd, o);
   if (area === 'impact') return impactCmd(store, cmd, o);
   if (area === 'tune') return tuneCmd(store, cmd, o);
   if (area === 'serving') return servingCmd(store, cmd, o);

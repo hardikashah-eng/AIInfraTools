@@ -14,6 +14,7 @@ import * as NVS from '../../src/adapters/nvsentinel.mjs';
 import * as Logs from '../../src/adapters/logs.mjs';
 import * as Topo from '../../src/adapters/topology.mjs';
 import * as Dra from '../../src/adapters/dra.mjs';
+import * as TraceLens from '../../src/adapters/tracelens.mjs';
 import * as Procure from '../../src/procure.mjs';
 import { writeGpuHealth, toFleetScopeTrace, toGpuLedger } from '../../src/export.mjs';
 import * as Bench from '../../src/bench.mjs';
@@ -93,6 +94,8 @@ export function importSource(store, src, files, o) {
       case 'k8s-events': { const e = Live.k8sEvents(read(f)); put('change', e.changes); put('log', e.logs); break; }
       case 'kineto': put('step', Traces.kineto(read(f), { job: o.job && o.job !== true ? o.job : path.basename(f).split(/[._]/)[0], node: o.node && o.node !== true ? o.node : undefined, rank: o.rank != null && o.rank !== true ? +o.rank : undefined, t0: o.t0 ? time(o.t0) : undefined })); break;
       case 'nccl-inspector': put('collective', Traces.ncclInspector(read(f), { job: o.job && o.job !== true ? o.job : (path.basename(path.dirname(path.resolve(f))).match(/nccl-inspector-(\S+)/) || [])[1], node: o.node && o.node !== true ? o.node : undefined })); break;
+      // a TraceLens report: its .xlsx, or the directory written with --output_csvs_dir
+      case 'tracelens': put('kernel', TraceLens.tracelens(TraceLens.readReport(f), { profile: o.profile && o.profile !== true ? o.profile : path.basename(f).replace(/\.xlsx$/, ''), job: o.job && o.job !== true ? o.job : undefined, node: o.node && o.node !== true ? o.node : undefined, gpu: o.gpu != null && o.gpu !== true ? o.gpu : undefined, rank: o.rank != null && o.rank !== true ? +o.rank : undefined, t: tOf(f), top: o.top ? +o.top : undefined })); break;
       case 'step-log': put('step', Traces.stepLog(read(f), { job: o.job && o.job !== true ? o.job : undefined })); break;
       case 'admission': {
         // tools/admit-node.sh output: { record: inventory|check|topology|sdc_check, … }

@@ -69,6 +69,7 @@ Sources (SOURCE):
   otlp-traces      OTLP/JSON traces (resourceSpans)          [--derive] (also write per-request records)
   kineto           PyTorch profiler trace JSON (one rank)    [--job J] [--node N] [--rank R] [--t0 T]   per-rank steps
   nccl-inspector   NCCL Inspector profiler-plugin JSON       [--job J] (default: from the nccl-inspector-<jobid> directory)
+  tracelens        a TraceLens report (.xlsx, or the --output_csvs_dir directory)  [--job J] [--node N] [--gpu G] [--rank R] [--profile ID] [--t T]  GPU timeline, op categories, kernels, roofline, collectives
   step-log         JSON lines {t, rank, node, step, durS, commS?, dataS?, ckptS?, mfu?, loss?, gradNorm?, n?}   [--job J]
   requests         gateway or proxy request logs (LiteLLM, OpenAI-style usage, OTLP gen_ai spans, CSV with t, isl,
                    osl, ttft?, e2e?): token counts and latencies, never prompts   [--pool P] [--start T]
@@ -243,6 +244,13 @@ Silent data corruption (GPUs that compute wrong answers without an error):
   fleetops sdc [--from T] [--to T | --days 7] [--format md]
         replicas that disagree, failed canaries and replays, the first rank to go non-finite, gradient outliers →
         suspect GPUs, and for each job the checkpoint to resume from; run tools/sdc-canary.py on nodes to confirm
+
+Kernels to the fleet (TraceLens reports; import with data import tracelens):
+  fleetops kernels                      the profiles in the store
+  fleetops kernels PROFILE [--top 5]    GPU time split, kinds of kernel, collectives, the ops furthest below roofline, and the
+        node and GPUs it ran on against the fleet (clocks, throttling, faults): what to do, largest first
+  fleetops kernels PROFILE --vs PROFILE two profiles (two nodes, or before and after an upgrade): what grew, and why —
+        GPU clocks, one kind of kernel (with the version changes between them), exposed communication or the host
 
 Live agent and dashboard (actions are dry runs unless --live AND the gpu-health policy has dryRun: false):
   fleetops agent [--interval 30] [--window 3600] [--state DIR] [--config gpu-health.json] [--agent-config agent.json]

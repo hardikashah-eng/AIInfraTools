@@ -1,0 +1,9 @@
+type,time ms,percent
+computation_time,72.0,87.8048780487805
+exposed_comm_time,6.0,7.317073170731707
+exposed_memcpy_time,0.0,0.0
+busy_time,78.0,95.1219512195122
+idle_time,4.0,4.878048780487805
+total_comm_time,18.0,21.951219512195124
+total_memcpy_time,0.4,0.4878048780487805
+total_time,82.0,100.0
