@@ -65,8 +65,9 @@ node scripts/render-scenes.mjs --video release06 --stills           # each scene
 ### What's new in 0.7 (73 s)
 
 About the fleet's data joining up. The same GPU is a node and index in DCGM, a UUID in NVSentinel, a PCI address in
-kernel logs, a pod in Kubernetes and a pool and tenants in llm-d. It opens with a GPU throwing XIDs and the questions
-nobody can answer from one tool, says what AIInfraTools is, draws the five names, then shows Kubernetes DRA, llm-d
+kernel logs, a pod in Kubernetes and a pool and tenants in llm-d. It opens on those five names around one GPU (drawn
+in full on frame 0, the thumbnail) and joins them, asks what to do when that GPU fails, says what AIInfraTools is,
+then shows Kubernetes DRA, llm-d
 multi-tenant QoS and `fleetops impact` (from one GPU to the pools, tenants and the safe move), the upgrade checks
 (vLLM 0.34, SGLang 1.0, dashboards that exporter renames broke), governance across the hybrid fleet, the rest of
 0.7, and the test count. Scenes are in `src/release07.tsx`, their order and lengths in `src/release07-index.mjs`,

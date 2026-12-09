@@ -1,6 +1,7 @@
 // "What's new in 0.7": a 73-second cut about the fleet joining up. The data is already there, in DCGM, NVSentinel,
 // Kubernetes, llm-d and the gateway, but each names a GPU its own way; 0.7 joins them and turns the joins into actions.
-//   00–04 Hook · 04–09 What it is · 09–17.5 One GPU, five names · 17.5–24.5 DRA · 24.5–32 Multi-tenant QoS
+//   00–08.5 One GPU, five names (frame 0 is the thumbnail) · 08.5–12.5 The question · 12.5–17.5 What it is
+//   17.5–24.5 DRA · 24.5–32 Multi-tenant QoS
 //   32–39.5 Blast radius · 39.5–46.5 Upgrades that break quietly · 46.5–54.5 Governance · 54.5–60.5 Also in 0.7
 //   60.5–66.5 Checked · 66.5–73 Call to action
 // Every figure comes from running the tools in this repository at v0.7.0 on their bundled examples and test fixtures
@@ -44,22 +45,17 @@ const NAMES: { src: string; name: string; color: string }[] = [
   { src: 'llm-d', name: 'pool chat · tenants', color: C.good },
 ];
 
-// 00–04 · The hook, drawn in full on frame 0 (the thumbnail).
+// 08.5–12.5 · The question the joined data answers.
 export const VHook: React.FC = () => {
   const P = usePortrait();
   return (
-    <Scene fadeIn={false}>
+    <Scene>
       <Pad>
-        <Kicker color={C.plan} at={0}>AIInfraTools 0.7</Kicker>
-        <Title at={0} size={P ? 74 : 88}>A GPU starts throwing XIDs.</Title>
-        <Rise at={0}>
+        <Kicker color={C.bad} at={2}>So when it fails</Kicker>
+        <Title at={8} size={P ? 74 : 88}>A GPU starts throwing XIDs.</Title>
+        <Rise at={26}>
           <div style={{ marginTop: P ? 40 : 44, fontSize: P ? 50 : 60, fontWeight: 800, letterSpacing: -1, lineHeight: 1.15 }}>
             Which pool, which tenants, <span style={{ color: C.bad }}>and what do you do?</span>
-          </div>
-        </Rise>
-        <Rise at={0}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: P ? 44 : 50 }}>
-            {NAMES.map(s => <div key={s.src} style={{ padding: '12px 22px', borderRadius: 999, border: `2px solid ${s.color}`, color: s.color, fontSize: P ? 26 : 30, fontWeight: 600, background: `${s.color}14` }}>{s.src}</div>)}
           </div>
         </Rise>
       </Pad>
@@ -67,7 +63,7 @@ export const VHook: React.FC = () => {
   );
 };
 
-// 04–09 · What it is: on top of what you run.
+// 12.5–17.5 · What it is: on top of what you run.
 export const VIntro: React.FC = () => {
   const P = usePortrait();
   const stack = ['DCGM', 'NVSentinel', 'Kubernetes DRA', 'llm-d', 'vLLM', 'SGLang', 'LiteLLM', 'Prometheus', 'Grafana', 'OpenTelemetry'];
@@ -89,40 +85,40 @@ export const VIntro: React.FC = () => {
   );
 };
 
-// 09–17.5 · One GPU, five names: the sources around one GPU, then joined.
+// 00–08.5 · One GPU, five names: the opening, drawn in full on frame 0 (the thumbnail), then joined.
 export const VGap: React.FC = () => {
   const P = usePortrait();
   const f = useCurrentFrame();
   const joinAt = 130;
-  const Wv = P ? 940 : 1680, Hv = P ? 760 : 560, cx = Wv / 2, cy = Hv / 2;
-  const r = P ? { x: 300, y: 290 } : { x: 620, y: 205 };
+  const Wv = P ? 940 : 1680, Hv = P ? 800 : 560, cx = Wv / 2, cy = Hv / 2, ch = P ? 88 : 112;
+  const r = P ? { x: 300, y: 340 } : { x: 620, y: 205 };
   const pts = NAMES.map((_, i) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / NAMES.length; return { x: cx + r.x * Math.cos(a), y: cy + r.y * Math.sin(a) }; });
   const bw = P ? 330 : 380, bh = 108, j = prog(f, joinAt, 24), pulse = 0.5 + 0.5 * Math.sin(f / 6);
   return (
-    <Scene>
+    <Scene fadeIn={false}>
       <Pad>
-        <Kicker color={C.bad}>The gap</Kicker>
-        <Title size={P ? 54 : 60}>One GPU. Five tools. Five different names.</Title>
+        <Kicker color={C.plan} at={0}>AIInfraTools 0.7</Kicker>
+        <Title at={0} size={P ? 54 : 60}>One GPU. Five tools. Five different names.</Title>
         <div style={{ marginTop: P ? 26 : 18 }}>
           <svg width={Wv} height={Hv} viewBox={`0 0 ${Wv} ${Hv}`} style={{ overflow: 'visible' }}>
             {pts.map((p, i) => (
-              <line key={i} x1={cx} y1={cy} x2={p.x} y2={p.y} opacity={prog(f, 20 + i * 8, 12)} stroke={j > 0 ? C.good : C.line} strokeWidth={j > 0 ? 5 : 3} strokeDasharray={j > 0 ? '0' : '10 10'} strokeOpacity={j > 0 ? 0.6 + 0.4 * pulse : 1} />
+              <line key={i} x1={cx} y1={cy} x2={p.x} y2={p.y} stroke={j > 0 ? C.good : C.line} strokeWidth={j > 0 ? 5 : 3} strokeDasharray={j > 0 ? '0' : '10 10'} strokeOpacity={j > 0 ? 0.6 + 0.4 * pulse : 1} />
             ))}
             {NAMES.map((s, i) => {
-              const p = pts[i], o = prog(f, 20 + i * 8, 14);
+              const p = pts[i];
               return (
-                <g key={s.src} opacity={o} transform={`translate(${p.x - bw / 2}, ${p.y - bh / 2})`}>
+                <g key={s.src} transform={`translate(${p.x - bw / 2}, ${p.y - bh / 2})`}>
                   <rect width={bw} height={bh} rx={16} fill={C.panel} stroke={s.color} strokeWidth={3} />
                   <text x={bw / 2} y={44} textAnchor="middle" fontSize={P ? 30 : 34} fontWeight={700} fill={s.color}>{s.src}</text>
                   <text x={bw / 2} y={84} textAnchor="middle" fontSize={P ? 23 : 26} fontFamily={MONO} fill={C.ink2}>{s.name}</text>
                 </g>
               );
             })}
-            <g opacity={prog(f, 8, 14)} transform={`translate(${cx - 120}, ${cy - 56})`}>
-              <rect width={240} height={112} rx={20} fill={C.panel2} stroke={j > 0 ? C.good : C.ink2} strokeWidth={3} />
-              {j > 0 && <rect width={240} height={112} rx={20} fill={C.good} opacity={0.14 * j} />}
-              <text x={120} y={52} textAnchor="middle" fontSize={P ? 34 : 40} fontWeight={800} fill={C.ink}>{j > 0.5 ? 'one GPU' : '?'}</text>
-              <text x={120} y={88} textAnchor="middle" fontSize={P ? 22 : 24} fill={C.ink2}>{j > 0.5 ? 'fleetops' : 'the same one?'}</text>
+            <g transform={`translate(${cx - 120}, ${cy - ch / 2})`}>
+              <rect width={240} height={ch} rx={20} fill={C.panel2} stroke={j > 0 ? C.good : C.ink2} strokeWidth={3} />
+              {j > 0 && <rect width={240} height={ch} rx={20} fill={C.good} opacity={0.14 * j} />}
+              <text x={120} y={ch * 0.46} textAnchor="middle" fontSize={P ? 32 : 40} fontWeight={800} fill={C.ink}>{j > 0.5 ? 'one GPU' : '?'}</text>
+              <text x={120} y={ch * 0.79} textAnchor="middle" fontSize={P ? 21 : 24} fill={C.ink2}>{j > 0.5 ? 'fleetops' : 'the same one?'}</text>
             </g>
           </svg>
         </div>
