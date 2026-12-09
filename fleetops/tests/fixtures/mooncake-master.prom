@@ -1,0 +1,36 @@
+# HELP master_allocated_bytes Total memory bytes currently allocated across all segments
+# TYPE master_allocated_bytes gauge
+master_allocated_bytes 1009317314560
+# HELP master_total_capacity_bytes Total memory capacity across all mounted segments
+# TYPE master_total_capacity_bytes gauge
+master_total_capacity_bytes 1030792151040
+# TYPE segment_allocated_bytes gauge
+segment_allocated_bytes{segment="gpu-node-1:12345"} 532575944704
+segment_allocated_bytes{segment="gpu-node-2:12345"} 476741369856
+# TYPE segment_total_capacity_bytes gauge
+segment_total_capacity_bytes{segment="gpu-node-1:12345"} 536870912000
+segment_total_capacity_bytes{segment="gpu-node-2:12345"} 493921239040
+# TYPE master_nof_allocated_bytes gauge
+master_nof_allocated_bytes 2199023255552
+# TYPE master_total_nof_capacity_bytes gauge
+master_total_nof_capacity_bytes 7696581394432
+# TYPE nof_segment_allocated_bytes gauge
+nof_segment_allocated_bytes{segment="nvme-pool-a:9000"} 2199023255552
+# TYPE nof_segment_total_capacity_bytes gauge
+nof_segment_total_capacity_bytes{segment="nvme-pool-a:9000"} 7696581394432
+# TYPE master_key_count gauge
+master_key_count 1843021
+# TYPE master_active_clients gauge
+master_active_clients 16
+# TYPE master_successful_evictions_total counter
+master_successful_evictions_total 412
+# TYPE master_evicted_size_bytes counter
+master_evicted_size_bytes 3298534883328
+# TYPE master_put_start_alloc_failures_total counter
+master_put_start_alloc_failures_total 37
+# TYPE master_get_replica_list_requests_total counter
+master_get_replica_list_requests_total 9120044
+# TYPE master_get_replica_list_failures_total counter
+master_get_replica_list_failures_total 2736013
+# TYPE master_dfs_total_capacity_bytes gauge
+master_dfs_total_capacity_bytes 0
