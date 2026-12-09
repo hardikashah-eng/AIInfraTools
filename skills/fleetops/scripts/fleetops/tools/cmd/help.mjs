@@ -19,7 +19,8 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
   fleetops serve [--port 9400] [--host 127.0.0.1] [--tokens FILE] [--on-prem [HOSTS]] [--site S] [--max-queue 200000]
         ingest (remote_write, OTLP over HTTP: protobuf or JSON) and serve the read API (/api/…); tokens scope reads to a tenant; every API read
         is audited in <store>/audit/api.jsonl; request content is redacted at ingest; --on-prem refuses outbound calls
-        to hosts not listed (also FLEETOPS_EGRESS_ALLOW)
+        to hosts not listed (also FLEETOPS_EGRESS_ALLOW); --watch-k8s [SECONDS]: inside a cluster, also read its nodes,
+        pods, events and DRA objects every SECONDS (default 120; list-only RBAC, as the Helm chart sets up)
   fleetops token create --tokens FILE --name N [--roles read,ingest,admin] [--namespaces a,b] [--pools p] [--clusters c] [--infra]
   fleetops token list --tokens FILE
   fleetops data export gpu-health --out DIR [--from T] [--to T]   samples.jsonl, jobs.json, results.jsonl for gpu-health
@@ -102,6 +103,12 @@ Calibration (fits are stored as calibration records; profiles are JSON files the
         simulate the latest window with the stored multipliers; outside the 10%/20% bar → a drift record
   fleetops calibrate apply --graph G --profile P --out G2      write the multipliers into a FleetScope graph
 
+One log view (every source, each line tied to its GPU and what ran on it; docs/LOGS.md):
+  fleetops logs [TARGET] [--from T --to T | --around T --window 30m | --since 24h] [--severity hard|soft|all] [--source S,…]
+        [--html FILE] [--json]      TARGET: GPU-UUID | NODE/INDEX | NODE | pod:NAME | job:NAME | pool:NAME
+  fleetops logs [TARGET] --files F…   the same straight from raw files (kernel log, NCCL/PyTorch output, NVSentinel,
+        kubectl get events/pods/nodes -o json, nvidia-smi -q, DCGM, …), recognized by content; nothing is stored
+
 Root-cause analysis (diagnoses are stored as incident records):
   fleetops rca detect [--from T] [--to T] [--min-failures 20] [--targets targets.json] [--diagnose] [--format md]
         find job-failure and latency incidents (seasonal baseline + CUSUM, grouped); --diagnose ranks causes for each
@@ -125,6 +132,7 @@ Incidents (lifecycle as incident_event records; paging is a dry run unless --liv
 Real labels from a real fleet:
   fleetops pull --from T [--to T] --prom URL [--loki URL] [--loki-query Q]… [--step 60] [--header 'Authorization: Bearer X']
         a window of DCGM/AMD/vLLM/NCCL-Inspector series and kernel/NCCL logs from the fleet's own monitoring
+        inside a cluster, "pull k8s [--every S]" reads its nodes, pods, events and DRA objects once (or every S seconds)
   fleetops backtest --labels postmortems.jsonl --prom URL [--loki URL] [--lookback 26h] [--weights W]
         pull each confirmed incident's window and score root-cause analysis on it (misses name the incident)
   fleetops gameday PLAN.json --allow FILE [--live] [--cooldown 900] [--prom URL --loki URL]

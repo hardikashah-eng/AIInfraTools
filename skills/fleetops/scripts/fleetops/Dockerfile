@@ -12,6 +12,8 @@ COPY fleetops/src ./fleetops/src
 COPY fleetops/tools ./fleetops/tools
 WORKDIR /app/fleetops
 RUN npm install --no-save --no-package-lock --no-audit --no-fund @duckdb/node-api@2.0.1-r.1 && npm cache clean --force
+# ethtool: NIC counters for the node agent (tools/node-agent.sh, the chart's node-agent DaemonSet)
+RUN apt-get update && apt-get install -y --no-install-recommends ethtool && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /data && chown node:node /data   # a named volume mounted here starts owned by the service user
 USER node
 EXPOSE 9400
