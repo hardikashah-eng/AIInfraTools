@@ -52,6 +52,18 @@ those uplinks, routing, or a placement that spans fewer leaves.
 3. When the job waits but none of its targets slowed, it says so: the loader itself (workers, CPU, decode) is more
    likely. With no storage data, it asks for it.
 
+### In `fleetops impact`
+
+`fleetops impact NODE` (or a GPU, pod or pool on it) lists the node's links. These come from three places: the switch port its HCA lands on (from `ibnetdiscover`), any switch port record that names the node as `peer` (a fabric manager's export through `data import custom`), and the node's own NIC ports (`ethtool -S`, `ib-sysfs`). Each link shows what its counters did in the lookback window:
+
+| Link | Counts as | Effect on the action |
+|---|---|---|
+| went down (`linkDowned` grew) | hard evidence | the work is drained or shifted as for any hard fault |
+| other errors (symbol, receive, FEC uncorrected, discards, EFA drops, RDMA errors) | soft evidence | watch |
+| congestion only (xmit wait, pause frames, ECN, CNPs, retransmits) | context | none: congestion is not the node's fault |
+
+When the links are the only evidence, the action says so ("The GPUs show no fault; the link does") and names the port to fix, so the node goes back once the cable or optic is replaced instead of being sent for GPU diagnostics. When a GPU fault is also present, the link is added as an extra fix.
+
 ## Benchmark
 
 Four planted-cause scenarios, 10 incidents each:
