@@ -119,6 +119,19 @@ See [MEMORY-TIERS.md](MEMORY-TIERS.md).
 
 `{ pool?, isl, osl, cached?, ttft?, e2e? }`. The rows FleetScope's Trace replay node reads.
 
+### `kernel`
+
+`{ profile, level, name, job?, node?, gpu?, rank?, timeMs?, pct?, count?, category?, op?, sheet?, args?, spec?, tflops?, tbps?, rooflinePct?, flopsPerByte?, group?, groupSize?, msgMB?, meanUs? }`.
+
+One TraceLens report (`data import tracelens`) is one `profile`. `level` says which part of it a record comes from:
+- `timeline`: computation, exposed communication and memcpy, idle and total time;
+- `category`: GEMM, SDPA, elementwise and other op categories;
+- `op` and `kernel`: the top operators and kernels;
+- `roofline`: each op shape's achieved TFLOPS/s, TB/s and % of roofline;
+- `collective`: per collective and process group.
+
+See [KERNELS.md](KERNELS.md).
+
 ### `change`
 
 `{ kind, target, summary, from?, to?, by?, id?, files? }`.

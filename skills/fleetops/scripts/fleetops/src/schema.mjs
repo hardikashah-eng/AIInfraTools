@@ -63,6 +63,7 @@ export const KINDS = {
   step: ['job', 'rank', 'step'],
   incident_event: ['id', 'event'],
   collective: ['op'],
+  kernel: ['profile', 'level', 'name'],
   sdc_check: ['check', 'node'],
   port: ['switch', 'port'],
   storage: ['target'],
@@ -73,6 +74,7 @@ export const KINDS = {
   suggestion: ['id', 'change', 'status'],
 };
 
+export const KERNEL_LEVELS = new Set(['timeline', 'category', 'op', 'kernel', 'roofline', 'collective']);
 export const JOB_STATUS = new Set(['ok', 'failed', 'killed', 'cancelled', 'timeout', 'retried']);
 export const MEM_TIERS = new Set(['dram', 'cxl', 'ssd', 'dfs', 'remote']);
 export const CAUSES = new Set(['device', 'app', 'infra', 'unknown']);
@@ -91,6 +93,7 @@ export function validate(kind, r) {
   for (const f of req) if (r[f] == null || r[f] === '') out.push(`${f} is required`);
   if (kind === 'job' && r.status && !JOB_STATUS.has(r.status)) out.push(`status "${r.status}" is not one of ${[...JOB_STATUS].join(', ')}`);
   if (kind === 'job' && r.cause && !CAUSES.has(r.cause)) out.push(`cause "${r.cause}" is not one of ${[...CAUSES].join(', ')}`);
+  if (kind === 'kernel' && !KERNEL_LEVELS.has(r.level)) out.push(`level "${r.level}" is not one of ${[...KERNEL_LEVELS].join(', ')}`);
   if (kind === 'change' && r.kind && !CHANGE_KINDS.has(r.kind)) out.push(`change kind "${r.kind}" is not one of ${[...CHANGE_KINDS].join(', ')}`);
   if (kind === 'log' && r.class && !LOG_CLASSES.has(r.class)) out.push(`log class "${r.class}" is not one of ${[...LOG_CLASSES].join(', ')}`);
   if (kind === 'memtier' && r.tier && !MEM_TIERS.has(r.tier)) out.push(`tier "${r.tier}" is not one of ${[...MEM_TIERS].join(', ')}`);
