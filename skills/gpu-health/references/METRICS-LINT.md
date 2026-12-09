@@ -1,0 +1,135 @@
+# Metrics lint
+
+When an exporter upgrade renames a metric or a label, nothing reports an error. Grafana draws an empty panel, a
+`label_values()` variable has no values, and a Prometheus alert on the old name never fires again; an `absent()` alert
+on it fires all the time. dcgm-exporter 4.9 and 4.10 and NVIDIA Dynamo renamed or deprecated metrics that GPU and
+serving dashboards use. `metrics-lint` reads the dashboards and rule files you already have and finds the queries
+these renames break, before or after the upgrade.
+
+```bash
+node tools/gpu-health.mjs metrics-lint dcgm-dashboard.json gpu-alerts.yaml                      # against the rename map only
+node tools/gpu-health.mjs metrics-lint dashboards/*.json rules/*.yaml \
+     --scrape dcgm.prom,dynamo.prom --fail                                                     # and against what the exporters export
+node tools/gpu-health.mjs metrics-lint dashboards/*.json --scrape dcgm.prom --json             # findings as one JSON object
+```
+
+It is read-only: it never writes the dashboards or the rules. It is also reachable over MCP through `run_command`.
+
+## Inputs
+
+| Input | What is read |
+|---|---|
+| Grafana dashboard JSON | `panels[].targets[].expr`, panels nested in rows (`panels[].panels`), the pre-Grafana-5 `rows[].panels`, `templating.list[]` query variables (`query` as a string or `{query}`, and `definition`), `annotations.list[].expr`, and `{{label}}` in `legendFormat`. The Grafana API's `{ "dashboard": {…}, "meta": {…} }` is unwrapped. |
+| Prometheus rule file | `groups[].rules[].expr`, with `alert` or `record` |
+| PrometheusRule object | `spec.groups`, in YAML with several documents (`---`) or a `kind: List` |
+| `--scrape F[,F]` (may repeat) | Prometheus text exposition: the `/metrics` output of the exporters you run (dcgm-exporter, Dynamo, vLLM…), saved with `curl -s http://node:9400/metrics > dcgm.prom` |
+
+Grafana templating functions are understood: `label_values(metric, label)`, `label_values(label)`,
+`query_result(expr)`; `metrics()` and `label_names()` are skipped. A file that is neither a dashboard nor a rule file
+is a usage error (exit 2); a `/metrics` file given as FILE is pointed at `--scrape`.
+
+## How queries are read
+
+A PromQL lexer and a single pass with a stack of open brackets (`src/promql.mjs`). A name is a metric unless it is a
+function or aggregation (followed by `(`, or `sum by (…)`), a keyword (`by`, `without`, `on`, `ignoring`,
+`group_left`, `group_right`, `bool`, `and`, `or`, `unless`, `offset`, `inf`, `nan`), a label name (in `{…}`, in
+`by/without/on/ignoring/group_left/group_right (…)`, or a label argument of `label_replace`, `label_join`,
+`sort_by_label`), or inside a string, a range or subquery `[5m:1m]`, a duration or a number. `{__name__="x"}` and
+`{__name__=~"a|b"}` (plain alternatives only) name metrics, as does a quoted name in braces (`{"otel.name"}`).
+Grafana variables (`$var`, `${var}`, `[[var]]`) are skipped; a name glued to one (`vllm:${metric}`) is dynamic and not
+checked. Histogram and counter suffixes stay on the name: a query on `x_bucket` matches a scrape that exports
+`x_bucket` or declares `# TYPE x histogram`.
+
+## Rules
+
+| Rule | Severity | When |
+|---|---|---|
+| `renamed` | **error** with a scrape that exports the new name and not the old: the panel is blank, the alert can never fire (an `absent()` alert fires all the time) | a metric or label in the rename map below |
+| | **warning** without a scrape, or when the scrapes export neither name: it breaks on upgrade | |
+| | **info** when a scrape still exports the old name: it works today; migrate | |
+| `unit-change` | **error**, only with a scrape that has the new unit-bearing field and not the old one | `DCGM_FI_DEV_GPU_UTIL` (percent) where only `DCGM_FI_DEV_GPU_UTIL_RATIO` (0–1) is exported: thresholds ÷ 100. `DCGM_FI_DEV_FB_USED` (MiB) where only `DCGM_FI_DEV_FB_USED_BYTES` is: thresholds × 1048576. The suggestion converts the query's threshold. |
+| `ratio-threshold` | **error** | a metric ending in `_ratio` compared with a number above 1 (`DCGM_FI_DEV_GPU_UTIL_RATIO > 80`): a percent threshold on a 0–1 ratio never holds (`>`) or always holds (`<`) |
+| | **warning** | a metric ending in `_bytes` compared with a number between 1 and 1048576: that looks like MiB |
+| `absent` | **error**, only with a scrape | a metric no scrape exports, for an exporter a scrape covers: the panel is blank, the alert can never fire. The suggestion is the nearest exported name (with or without `_total`, `:`↔`_`, the rename map, or at most 3 edits). |
+
+Comparisons are checked only where the metric reaches the comparison unchanged: arithmetic (`* 100`), a variable, or
+a function that changes the unit (`rate`, `count`, `histogram_quantile`…) puts the threshold on something else and
+skips the check. `avg`, `min`, `max`, `*_over_time`, `topk`, `clamp`… keep the unit. A `sum` keeps the unit but not the
+0–1 range (a per-pod sum of ratios can exceed 1), so it skips the ratio check and keeps the bytes check.
+`dynamo_tokio_worker_busy_ratio` is 0–1000 by design and is not checked as a ratio.
+
+What `absent` exempts:
+
+- metrics only used inside `absent()` or `absent_over_time()`: those are meant to fire when the metric is missing;
+- outputs of recording rules (`record:`) in any rule file given;
+- metrics from exporters no scrape covers. Coverage is by name prefix (`DCGM`, `dynamo`, `trtllm`, `vllm`… : the text
+  before the first `:` or `_`). A dashboard that also reads `kube_pod_info` isn't flagged when only a dcgm-exporter scrape
+  is given; those names are listed as `unchecked`. Runtime prefixes every exporter has (`process`, `go`, `python`,
+  `promhttp`, `http`, `net`, `scrape`, `up`) never establish coverage.
+
+A rename finding that already explains a missing metric (error or info) is not repeated as `absent`. When the scrapes
+export neither name, both are reported: the panel is blank today, and the rename says what it should become.
+
+## Output
+
+Text, grouped by file: severity, rule, where (`panel "Title" (row "Row")`, `variable $name`, `annotation "Name"`,
+`alert Name (group g)`, `record name (group g)`), the metric or label, the message, the fix, the expression and the
+source. `--json` prints one object:
+
+```json
+{
+ "summary": { "files": 4, "queries": 29, "metrics": 22, "scrapes": 2, "errors": 18, "warnings": 1, "infos": 0, "unchecked": 1 },
+ "findings": [{ "file": "…", "where": "panel \"PCIe TX\" (row \"Interconnect\")", "kind": "panel", "expr": "…",
+                "metric": "DCGM_FI_PROF_PCIE_TX_BYTES", "label": null, "rule": "renamed", "severity": "error",
+                "message": "…", "suggestion": "replace … with …", "source": "https://…" }],
+ "files": [{ "file": "…", "type": "grafana", "queries": 12, "records": 0 }],
+ "scrapes": [{ "file": "…", "series": 10, "families": 10, "prefixes": ["DCGM"] }],
+ "unchecked": ["kube_pod_info"]
+}
+```
+
+`--fail` exits 3 when there is any error (for CI on a dashboards repository); usage errors exit 2.
+
+## The rename map
+
+Only renames verified against the upstream release notes or docs are listed (`src/metric-renames.mjs`, one source
+per entry). `same` means the replacement carries the same value: swap the name, and while old and new exporters run
+side by side, `(new or old)` covers both. `changed` means the replacement measures something different: the
+suggestion gives the rewrite.
+
+| Old | New | Meaning | Source |
+|---|---|---|---|
+| `DCGM_FI_PROF_PCIE_TX_BYTES` | `DCGM_FI_PROF_PCIE_TX_BYTES_PER_SECOND` | same (bytes/s) | [dcgm-exporter 4.10.0](https://newreleases.io/project/github/NVIDIA/dcgm-exporter/release/4.10.0) |
+| `DCGM_FI_PROF_PCIE_RX_BYTES` | `DCGM_FI_PROF_PCIE_RX_BYTES_PER_SECOND` | same (bytes/s) | dcgm-exporter 4.10.0 |
+| `DCGM_FI_PROF_NVLINK_TX_BYTES` | `DCGM_FI_PROF_NVLINK_TX_BYTES_PER_SECOND` | same (bytes/s) | dcgm-exporter 4.10.0 |
+| `DCGM_FI_PROF_NVLINK_RX_BYTES` | `DCGM_FI_PROF_NVLINK_RX_BYTES_PER_SECOND` | same (bytes/s) | dcgm-exporter 4.10.0 |
+| label `DCGM_FI_DRIVER_VERSION` | label `DCGM_FI_SYSTEM_DRIVER_VERSION` | same; on every series | [dcgm-exporter 4.9.0](https://newreleases.io/project/github/NVIDIA/dcgm-exporter/release/4.9.0) |
+| `dynamo_frontend_inflight_requests` | `dynamo_frontend_active_requests` | same (gauge) | [Dynamo metrics catalog](https://docs.nvidia.com/dynamo/dev/reference/observability/metrics-catalog) |
+| `dynamo_frontend_disconnected_clients` | `dynamo_frontend_model_cancellation_total` | changed: an unlabeled gauge became a counter by endpoint and request type; `sum(…)` gives the old value | Dynamo metrics catalog |
+| `dynamo_frontend_event_loop_stall_total` | `dynamo_frontend_event_loop_delay_seconds` | changed: a counter of delays over 5 ms became a histogram of delays for a 10 ms timer | Dynamo metrics catalog |
+| `dynamo_tokio_worker_busy_ratio` | `dynamo_tokio_worker_mean_poll_time_ns` | changed: poll time rescaled to 0–1000 became nanoseconds | Dynamo metrics catalog |
+| `trtllm_kv_transfer_success_total` | `trtllm_kv_transfer_bytes_count` | same: the `_count` of the `trtllm_kv_transfer_bytes` histogram has the old counter's value | Dynamo metrics catalog |
+
+Unit-bearing fields from dcgm-exporter 4.9.0, checked only against a scrape (`unit-change`):
+
+| Old | New | Factor |
+|---|---|---|
+| `DCGM_FI_DEV_GPU_UTIL` (percent) | `DCGM_FI_DEV_GPU_UTIL_RATIO` (0–1) | ÷ 100 |
+| `DCGM_FI_DEV_FB_USED` (MiB) | `DCGM_FI_DEV_FB_USED_BYTES` (bytes) | × 1048576 |
+
+`DCGM_FI_DEV_FB_CAPACITY_BYTES` (collected by default since 4.9.0) is new, with no old field to migrate from.
+
+## Limits
+
+- **Only verified renames.** dcgm-exporter 4.9.0 added 23 unit-bearing fields; only the pairs above are in the map,
+  because the full list of old/new pairs isn't published in what we could verify. A guessed pair would tell people to
+  rewrite queries that work. Without a scrape, `unit-change` says nothing; with one, `absent` still catches any other
+  field the exporter no longer exports.
+- **Coverage by prefix.** `absent` trusts that a scrape from one exporter instance covers that exporter. A field
+  disabled on some nodes' collector lists, or a metric that only appears under load (a histogram with no
+  observations and no `# TYPE` line), can be reported as absent. Scrape a busy node, or several.
+- **Not a full PromQL parser.** `__name__` regexes other than plain alternatives, metric names built from Grafana
+  variables, and non-Prometheus datasources (Loki, Tempo, SQL) aren't checked. Panel thresholds and units set in
+  Grafana's `fieldConfig` aren't read: a panel that switched to `_RATIO` with a percent unit still draws, wrongly scaled.
+- **Library panels** are referenced by uid in a dashboard; lint the library panel's own JSON.
+- The YAML reader is a subset (no anchors or tags), enough for rule files and PrometheusRule objects.

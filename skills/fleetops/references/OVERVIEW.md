@@ -210,6 +210,7 @@ src/adapters/public.mjs  Azure LLM traces, MLPerf summaries, AcmeTrace
 src/adapters/logs.mjs    kernel and NCCL/PyTorch logs → log records (XID classes from gpu-health)
 src/adapters/topology.mjs nvidia-smi -q / topo -m, ibnetdiscover, racks, shared-component groups, version changes
 src/adapters/time.mjs    timestamps with zones and US Pacific daylight saving
+src/adapters/disagg.mjs  DisaggregatedSet (LeaderWorkerSet P/D) → per-role health, stranded GPUs, pairing checks
 src/export.mjs           store → gpu-health inputs, FleetScope trace CSV
 src/calibrate.mjs        FleetScope pool and Inference Sizer fits, held-out checks, drift, profiles
 src/rca.mjs              incident detection, causal rules, ranked hypotheses with evidence, evaluation

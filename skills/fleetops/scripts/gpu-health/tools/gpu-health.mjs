@@ -14,6 +14,7 @@ import { markdown, html, receipt } from '../src/report.mjs';
 import { createServer } from '../src/server.mjs';
 import { demoSamples, demoJobs, demoSteps, demoProbes, demoCluster, demoResults, demoMixed, demoHistory, toJsonl } from '../src/synth.mjs';
 import { flakinessFromState, flakinessHtml, flakinessMarkdown, flakinessDigest, recordTransitions, recordResults } from '../src/flakiness.mjs';
+import { metricsLint, metricsLintText, UsageError } from '../src/metrics-lint.mjs';
 
 const HELP = `gpu-health — GPU health, efficiency and savings, with an approval queue for fixes
 
@@ -34,6 +35,10 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
                                                    GPUs that keep failing, whether repairs hold, where failures cluster
   gpu-health serve [--port 8787] [--host 127.0.0.1] [--allow-live]   approval page (needs GPU_HEALTH_TOKENS or GPU_HEALTH_TOKEN)
   gpu-health watch --scrape URL[,URL] --jobs F [--interval 60] [--execute [--live]]   scrape exporters and analyze on a loop
+  gpu-health metrics-lint FILE... [--scrape F[,F]] [--fail]
+                                                   Grafana dashboards and Prometheus rules that upstream metric renames broke
+                                                   (FILE: dashboard JSON, rule file or PrometheusRule YAML; --scrape: exporters'
+                                                   /metrics text; --fail exits 3 on any error; see docs/METRICS-LINT.md)
 
   Common: --state DIR (default ./gpu-health-state), --config F (JSON, merged over the defaults; see docs/CONFIG.md),
           --json (one JSON object on stdout, for scripts and LLM agents)`;
@@ -267,6 +272,20 @@ async function main() {
     setInterval(() => tick().catch(e => console.error(e.message)), every);
     return;
   }
+  if (cmd === 'metrics-lint') {
+    const argv = process.argv.slice(2);
+    // --scrape may repeat and take commas; a FILE right after --fail or --json is still a FILE
+    const scrapes = argv.flatMap((a, i) => (a === '--scrape' ? list(argv[i + 1]) : []));
+    if (o.scrape === true) throw new UsageError('--scrape needs a file: the /metrics text of an exporter');
+    const files = o._.slice(1).concat(['fail', 'json'].filter(k => typeof o[k] === 'string').map(k => o[k]));
+    if (!files.length) throw new UsageError('give one or more Grafana dashboard JSON or Prometheus rule files\n\n  gpu-health metrics-lint FILE... [--scrape F[,F]] [--fail] [--json]');
+    const load = f => { try { return { file: f, text: read(f) }; } catch (e) { throw new UsageError(`cannot read ${f}: ${e.code || e.message}`); } };
+    const r = metricsLint({ files: files.map(load), scrapes: scrapes.map(load) });
+    if (J) Object.assign(OUT, r); else process.stdout.write(metricsLintText(r));
+    if (o.fail && r.summary.errors) process.exitCode = 3;
+    return;
+  }
+
   throw new Error(`unknown command ${cmd}\n\n${HELP}`);
 }
 
@@ -274,5 +293,5 @@ const self = fileURLToPath(import.meta.url);
 // realpath: npm installs bins as symlinks, so argv[1] is the link, not this file
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(self)) {
   main().then(() => { if (J && Object.keys(OUT).length) console.log(JSON.stringify(OUT, null, 1)); })
-    .catch(e => { if (J) console.log(JSON.stringify({ error: e.message })); else console.error('error: ' + e.message); process.exit(1); });
+    .catch(e => { if (J) console.log(JSON.stringify({ error: e.message })); else console.error('error: ' + e.message); process.exit(e.exitCode || 1); });
 }
