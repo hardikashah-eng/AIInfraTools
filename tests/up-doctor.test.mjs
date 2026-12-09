@@ -34,9 +34,14 @@ test('aiinfra up hands the target and options to deploy/cloud/up.sh, and refuses
     assert.equal(Up.main(['--detect'], probe({ has: ['docker'], docker: '27' }), run), 0); assert.equal(calls.length, 2, '--detect runs nothing');
     assert.equal(Up.main([], probe({}), run), 2, 'nothing to install onto');
   } finally { process.stdout.write = out; process.stderr.write = err; }
-  // the real script, through the real CLI: a dry run prints the helm command with the node agent on
-  const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'aiinfra.mjs'), 'up', 'k8s', '--dry-run', '--no-node-agent'], { encoding: 'utf8', env: { ...process.env, PATH: '/usr/bin:/bin' } });
-  assert.match(r.stdout + r.stderr, /kubectl is required|helm upgrade --install/);
+  // the real script, through the real CLI, against a stand-in kubectl and helm: a dry run prints the helm command,
+  // with the node agent turned off when asked
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-up-bin-'));
+  fs.writeFileSync(path.join(bin, 'kubectl'), '#!/bin/sh\ncase "$*" in "config current-context") echo test-ctx;; *) exit 0;; esac\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'helm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'aiinfra.mjs'), 'up', 'k8s', '--dry-run', '--no-node-agent'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:/usr/bin:/bin`, AIINFRATOOLS_STATE: fs.mkdtempSync(path.join(os.tmpdir(), 'ait-st-')) } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /helm upgrade --install aiinfratools .* --set nodeAgent\.enabled=false/);
 });
 
 test('the npm package carries what aiinfra up needs (deploy/cloud and the chart), and the image carries the node agent', () => {
