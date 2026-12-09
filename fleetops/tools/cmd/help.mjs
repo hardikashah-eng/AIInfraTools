@@ -125,11 +125,12 @@ Real labels from a real fleet:
   fleetops gameday PLAN.json --allow FILE [--live] [--cooldown 900] [--prom URL --loki URL]
         run injections one after another on a TEST cluster (dry run unless --live), then score detection and diagnosis
 
-Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving and flow control):
+Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving, flow control and the fabric):
   fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h]
         resolves the target to GPUs and nodes (UUIDs and PCI addresses from inventory), finds what runs there
         (placements, DCGM pod labels), the pools behind it and their remaining replicas, priority bands and tenants
-        (flow records), the evidence in the window (logs by index, PCI or UUID; gpu-health states; device faults),
+        (flow records), the evidence in the window (logs by index, PCI or UUID; gpu-health states; device faults;
+        the node's InfiniBand, RoCE or EFA links going down or erroring, with congestion shown as context),
         and one action: shift-first, drain, checkpoint-requeue, quarantine, watch or nothing to do
 
 Goodput (where training GPU-hours went; checkpoint interval advice):

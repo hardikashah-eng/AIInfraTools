@@ -1,5 +1,6 @@
 // fleetops CLI: impact (see ../fleetops.mjs for the entry point and dispatch)
 import { impact } from '../../src/impact.mjs';
+import { counters } from '../../src/fabric-impact.mjs';
 import { J, OUT, say, time, fmt, dur } from './common.mjs';
 
 // fleetops impact TARGET: the blast radius of a GPU (UUID or node/index), node, pod, job or pool, with evidence and one action
@@ -16,6 +17,10 @@ export function impactCmd(store, target, o) {
   for (const p of r.pools) {
     say(`\nPool ${p.pool}: ${p.affected} of ${p.replicas} replica(s) affected, ${p.remaining} left`);
     for (const b of p.bands || []) say(`  priority ${b.priority}: ${b.arrivals} requests in the last window${b.shed ? `, ${b.shed} shed` : ''}${b.tenants ? `; tenants ${b.tenants.join(', ')}` : ''}`);
+  }
+  if (r.fabric && r.fabric.length) {
+    say('\nNetwork links:');
+    for (const l of r.fabric) say(`  ${l.node.padEnd(12)} ${l.link.padEnd(18)} ${l.kind}${Object.keys(l.errors).length ? `  ${counters(l.errors)}` : ''}${Object.keys(l.congestion).length ? `  congestion: ${counters(l.congestion)}` : ''}`);
   }
   if (r.evidence.length) {
     say('\nEvidence (newest first):');
