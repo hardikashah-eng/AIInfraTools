@@ -5,11 +5,12 @@
 Your AI agents are costing more than they should: **find the waste, identify the fix, validate the impact.**                                                                                                                
 Built on top of the tools you already run, not a replacement.
 
-[![What's new in 0.6: a 79-second video](docs/img/video-0.6.0.jpg)](https://github.com/hardikashah-eng/AIInfraTools/releases/download/v0.6.0/aiinfratools-0.6.0.mp4)
+[![What's new in 0.7: a 73-second video](docs/img/video-0.7.0.jpg)](https://github.com/hardikashah-eng/AIInfraTools/releases/download/v0.7.0/aiinfratools-0.7.0.mp4)
 
-**New in 0.6:** `aiinfra inference`, ten planning commands for inference on hybrid fleets. They are checked against a
-real LiteLLM gateway by the [hybrid lab](validation/hybrid-lab/README.md), and every command is reachable over MCP
-([changes](CHANGELOG.md)).
+**New in 0.7:** the fleet's data joins up. fleetops reads Kubernetes DRA and llm-d flow control, and
+`fleetops impact` follows one GPU, node, pod or pool across DCGM, NVSentinel, Kubernetes and llm-d to the tenants it
+touches and the safe move. Also new: upgrade preflights for vLLM and SGLang, a lint for dashboards that exporter
+renames broke, and governance for hybrid inference ([changes](CHANGELOG.md)).
 
 **Try it in a minute.** You need Node.js 22 or later, and nothing else:
 
@@ -63,12 +64,12 @@ Each tool lives in its own folder with its own README. What has been checked aga
 | --- | --- |
 | [fleetscope](fleetscope/) | Node editor for replaying LLM traffic on a modelled hybrid (on-prem + neocloud) GPU fleet |
 | [inference-sizer](inference-sizer/) | How many GPUs, in what layout, serve a model at TTFT/TPOT targets; exports to FleetScope |
-| [gpu-health](gpu-health/) | Health checks, utilization and savings for GPU fleets, with suggested fixes that run once approved |
+| [gpu-health](gpu-health/) | Health checks, utilization and savings for GPU fleets, with suggested fixes that run once approved (by as many people as policy says), and a lint for dashboards and alerts that exporter renames broke |
 | [hybrid-tracing](hybrid-tracing/) | One trace view across on-prem and neocloud: shared clock reference (PTP/chrony), collector tiers, and clock-skew correction for traces. Hybrid Path Doctor explains slow or out-of-policy requests across sites from local evidence; trace lint checks exports for semantic-convention gaps, clock order and captured prompts, PII or credentials |
 | [gpu-ledger](gpu-ledger/) | GPU billing and waste for any cluster: GPU-hours and cost by org, team, person and use case, split into useful, idle and lost; where to save, with an owner; serving cost per token; FOCUS export. Runs on its own against Kubernetes, DCGM, vLLM, Slurm, OpenCost or CSV |
 | [harness-ledger](harness-ledger/) | Where agent harnesses waste model resources, across harnesses: reads Claude Code and Codex logs, OpenTelemetry GenAI and OpenInference spans and Langfuse exports into one record per model call, then finds cache misses, bloated and repeated tool output, retry loops and unused tools, in tokens, dollars and (with vLLM traces) GPU time; cost per resolved task, fixes ranked by what they save per resolved task, and where self-hosting an open model beats the API. Keeps counts only, never prompt or tool text |
 | [inference-ops](inference-ops/) | `aiinfra inference`: speculative decoding, KV cache tiers, LoRA placement, hybrid spillover, data residency, cold starts, MIG packing, carbon-aware batch, failure domains, provider exit readiness, config drift and engine upgrade preflights (vLLM, SGLang), for fleets that span on-prem, neoclouds and APIs; and governance: a policy gate with SARIF, gateway key audits, an AI bill of materials (CycloneDX, OSV advisories) and signed evidence packs mapped to control frameworks |
-| [fleetops](fleetops/) | The shared data layer under the tools: one store of device telemetry, inventory, jobs, serving metrics and changes, with adapters for exporters, Kubernetes, Slurm, change feeds and public traces. On top of it: root-cause analysis, incidents, and a live agent and dashboard that mitigate training and inference issues in real time within approval guardrails |
+| [fleetops](fleetops/) | The shared data layer under the tools: one store of device telemetry, inventory, jobs, serving metrics and changes, with adapters for exporters, Kubernetes (pods, events and DRA), llm-d flow control, NVSentinel, Slurm, change feeds and public traces. One GPU resolves across them by UUID and PCI address (`fleetops impact`). On top of it: root-cause analysis, incidents, and a live agent and dashboard that mitigate training and inference issues in real time within approval guardrails |
 
 Where this is going, from four utilities to one Observe → Diagnose → Simulate → Approve → Optimize → Verify loop: [ROADMAP.md](ROADMAP.md).
 
