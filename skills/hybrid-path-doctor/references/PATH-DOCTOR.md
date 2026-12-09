@@ -69,6 +69,22 @@ as null; missing evidence should not be treated as a pass. The CLI exits nonzero
   Combined RPM checks require a complete aligned minute covering every expected proxy; only set
   `expectFullUse` if demand saturates the test and quota is the sole expected gate. A residency
   result applies to observed dispatch only, not a provider's downstream processing.
+- **Network:** supply `network.curl` (objects from `curl -w '%{json}'`, each with `from` and `to` site names),
+  `network.blackbox` (`{from, to, t?, metrics}` where `metrics` is a blackbox_exporter `/probe` response), or
+  `network.samples` already split into `dnsMs`, `connectMs`, `tlsMs`, `serverMs` and `transferMs` (with optional
+  `ok`, `error`, `reused`). Each site pair gets phase percentiles, failure classes (curl exit codes 6, 7, 28 and
+  the TLS family; HTTP 5xx; blackbox failures) and a lead: `failing` (more than 1% failed), `dns` (p95 over 50 ms),
+  `handshake` (connect + TLS over 150 ms at p95 with fewer than half the connections reused: keep-alive and pooling
+  at the gateway remove it), `distance` (a median TCP connect over 60 ms: about one round trip), `server` (the
+  destination's time to first byte dominates; never attributed to the network), `ok`, or `insufficient` (fewer
+  than 20 samples). Thresholds are `network.options`. Probes measure the path a probe took, which may differ from
+  production traffic.
+- **Storage:** supply `storage.loads` as `{site, fromSite, model, bytes, ms, replica?, store?, t?}` (the site that
+  loaded the weights, the site the store is in, and, with `t` in epoch seconds, when the load started), and
+  optionally `storage.pricing` in the fallback section's rate-card shape. Each destination and source pair gets the
+  bytes pulled, median throughput and load time, an estimated charge, and a lead: `remote-and-slow`, `cross-site`,
+  `slow-store` (below `storage.options.minGBps`, default 1 GB/s) or `ok`. With request start times (`requests[].t`)
+  and attempt replicas, `coldHits` lists the attempts that landed on a replica while it was still loading.
 
 ## OTLP adapter
 
