@@ -9,8 +9,11 @@
 //   nccl         all-reduce bus bandwidth within ncclFrac of the same SKU's admitted nodes (or a reference)
 //   topology     as many GPUs, scale-up links (NVLink, XGMI) and the same PCIe link as the same SKU's other nodes
 //   versions     driver, CUDA or ROCm, firmware, VBIOS/IFWI, NCCL or RCCL, kernel equal to the fleet's baseline for the SKU
+//   gpu-perf     every GPU's GEMM, HBM and host↔device throughput within perfFrac of the same SKU's GPUs elsewhere and of
+//                its own last qualification (tools/gpu-qualify.py; src/qualify.mjs). Reported always; gates when required
 // Any fail rejects; otherwise anything missing leaves the node waiting (incomplete) with what to run.
 import { medianUpper as median } from './stats.mjs';
+import { perfCheck } from './qualify.mjs';
 const H = 3600, DAY = 86400;
 export const ADMISSION_POLICY = {
   lookbackS: 3 * DAY, burnInS: 6 * H, burnInLoad: 0.5, maxTempC: 87, maxMemTempC: 95,
@@ -111,6 +114,8 @@ export function evaluate(store, node, { now = Math.floor(Date.now() / 1000), pol
   if (topo.length) add('topology', 'fail', topo.join('; '));
   else if (!anyTopo) add('topology', 'missing', `no GPU count, ${linkWord} or PCIe data`, `tools/admit-node.sh (${vendor === 'amd' ? 'amd-smi topology, PCIe link' : 'nvidia-smi topo, nvlink, PCIe link'})`);
   else add('topology', 'pass', [seenGpus != null && `${seenGpus} GPUs`, myLinks && `${myLinks} ${linkWord} links`, pcie && `PCIe ${pcie.value}`].filter(Boolean).join(', '));
+  // per-GPU performance (tools/gpu-qualify.py) against the same SKU's GPUs on other nodes; policy.qualify tunes it
+  { const q = perfCheck(store, node, { now, policy: P.qualify }); add('gpu-perf', q.status, q.evidence, q.fix); }
   // versions against the baseline: the policy's golden set, else what most of the same SKU's admitted (or all) nodes run
   const base = Object.assign({}, ...P.versionFields.map(f => { const g = (P.golden[sku] || {})[f]; const m = g ?? mode((admittedPeers.length ? admittedPeers : peers).map(p => p.versions[f])); return m != null ? { [f]: m } : {}; }));
   const mine = me.versions || {}, diff = Object.entries(base).filter(([f, v]) => mine[f] != null && String(mine[f]) !== String(v)), unknown = Object.keys(base).filter(f => mine[f] == null);

@@ -161,11 +161,13 @@ Power (budgets per rack, PDU and site; which jobs a cap slows; caps planned and 
   fleetops power demo                                           two racks, one over budget
 
 Node admission and safe rollouts (a bad node or version stopped before it reaches a production job):
-  tools/admit-node.sh [--burn-in 6h] --out admit.jsonl          on the node: versions, topology, DCGM diag, NCCL, SDC canary
+  tools/admit-node.sh [--burn-in 6h] --out admit.jsonl          on the node: versions, topology, DCGM diag, NCCL, SDC canary, GPU perf
   fleetops data import admission admit.jsonl
   fleetops admit pending                                         new nodes, nodes back from quarantine or repair
   fleetops admit check NODE [--policy p.json] [--record]         pass / fail / missing per check → admit, reject or incomplete
   fleetops admit apply NODE [--live]                             admit-node (needs approval) or reject-node (automatic), dry run unless --live
+  fleetops qualify [NODE] [--sku S] [--failing] [--policy p.json]  every GPU's GEMM, HBM and host↔device throughput
+        (tools/gpu-qualify.py) against the same SKU's GPUs elsewhere and its own last run: pass, slow, regressed, failed
   fleetops rollout plan --field driver --version V [--canary 2] [--waves 25%,100%] [--bake 6h] [--nodes REGEX] [--sku S]
         [--apply "ansible-playbook driver.yml -l {node} -e v={version}"] [--rollback "…"] --out rollout.json
         canary across racks, then waves, each queued for approval

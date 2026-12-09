@@ -94,6 +94,7 @@ On Philly's real job traces, the 10 flaky nodes found in the first half of a wee
 ## Node admission and safe rollouts
 
 - **Admission:** `tools/admit-node.sh` runs on a new or repaired node: versions, topology, DCGM diagnostic, NCCL all-reduce, burn-in and the SDC canary. `fleetops admit check NODE` compares the results with the same SKU's admitted nodes and says admit, reject (with the evidence) or incomplete (with what to run). Admitting removes the node's admission taint once a person approves; rejecting keeps it out on its own.
+- **GPU performance qualification:** `tools/gpu-qualify.py` measures each GPU's GEMM, HBM and host↔device throughput. `fleetops qualify` flags GPUs that are slow against the same model's GPUs on other nodes, or slower than their own last run, with a robust z-score. These GPUs pass a diagnostic and still slow every job they join: degraded HBM, a narrow PCIe link, held-down clocks. It is the `gpu-perf` admission check, which gates when the policy requires it.
 - **Rollouts:** `fleetops rollout plan` moves a driver, firmware, CUDA, NCCL or kernel version to a canary spread over racks, then waves, each approved. After each bake it compares the new version's nodes with the old ones on failures, hard faults, NCCL bandwidth, per-rank step compute in the same jobs and TTFT. A regression rolls the wave back and halts the rollout.
 
 See [docs/ADMISSION.md](docs/ADMISSION.md).
