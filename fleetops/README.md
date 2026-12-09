@@ -73,6 +73,17 @@ Spans (OTLP, or forwarded clock-corrected by hybrid-tracing) become per-request 
 
 `fleetops incidents` opens incidents from detection, moves them through open → acknowledged → mitigated → resolved (with owner, severity, notes and who did what), and pages PagerDuty, Opsgenie or a webhook (dry run unless `--live`). It draws a timeline page per incident and drafts the postmortem from the store. Resolving with `--cause` stores the confirmed cause as a label for `rca bench --from-incidents`. See [docs/INCIDENTS.md](docs/INCIDENTS.md).
 
+## Performance evidence graph
+
+`fleetops evidence TRACE_ID` (or `--slowest`) follows one agent request from its spans to the hardware. It builds the span tree with self times and the critical path. Each LLM call is joined to the pool, replica, node and GPUs it ran on, then to:
+- the pool's load at the time;
+- the GPUs' utilization and clocks against the fleet;
+- hard and soft events and NIC port errors;
+- kernel profiles near the call;
+- the changes in the day before.
+
+Findings are ranked by the time they explain: queueing on a saturated pool, throttled GPUs, a fault during the call, a deploy just before. `--dot` draws the graph for Graphviz. See [docs/EVIDENCE.md](docs/EVIDENCE.md).
+
 ## Service and security
 
 `fleetops serve` also answers a read API (`/api/query`, `/api/series` for Grafana, `/api/incidents`, `/api/diagnose`). Tokens have roles (ingest, read, admin) and tenant scopes (namespaces, pools, clusters, infra); only their hashes are stored. Every read is audited. Prompts, completions and secrets are redacted at ingest. `--on-prem` refuses outbound calls to unlisted hosts. Optimizer guards can query Prometheus at check time. Exporter formats are pinned by contract tests. A Dockerfile, a Kubernetes manifest and a Grafana dashboard are in `Dockerfile` and `deploy/`. See [docs/SERVICE.md](docs/SERVICE.md).
