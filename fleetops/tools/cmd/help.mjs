@@ -55,6 +55,7 @@ Sources (SOURCE):
   ib-sysfs         grep -H . /sys/class/infiniband/*/ports/*/{counters,hw_counters}/*   --node N  host IB/RoCE port counters, CNPs, ECN marks
   fabric-prom      Prometheus query_range of switch counters  [--map metric=field,…]  UFM telemetry, SONiC, SNMP (ifInErrors, …)
   ports            JSON lines {t, switch, port, symbolErrors?, xmitWait?, pfcPause?, …}
+  custom           your tool's JSON, JSON lines, CSV or Prometheus text   --map MAPPING [--dry-run]  any record kind, via a mapping file
   lustre-jobstats  lctl get_param obdfilter.*.job_stats (on an OSS) [--before FILE] [--fs NAME] [--target OST0003]  per-OST I/O per job
   mountstats       /proc/self/mountstats                      --node N [--before FILE --window S]  NFS latency per export
   storage          JSON lines {t, target, op, node?, job?, ops?, bytes?, latMs?}   anything else (S3 clients, loaders)

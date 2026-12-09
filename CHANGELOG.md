@@ -5,6 +5,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New
+
+- **Your own tools in the fleet data layer.** `fleetops data import custom FILE --map MAP` turns JSON, JSON lines, CSV or Prometheus text from any tool into records of any kind, checked against the schema, with `--dry-run` to preview. Examples cover a fabric manager's port export and a RoCE exporter. See `fleetops/docs/CUSTOM-SOURCES.md`.
+
 ## 0.7.0 (2026-12-08)
 
 The fleet's data joins up. The same GPU is a node and index in DCGM, a UUID in NVSentinel and Kubernetes DRA, a PCI

@@ -1,0 +1,7 @@
+{ "data": { "ports": [
+  { "device": { "name": "leaf-03" }, "port_num": "17", "remote": { "node": "gpu-node-12" }, "timestamp": "2026-12-08T18:00:00Z", "enabled": true, "oper_state": 1,
+    "counters": { "symbol_err": 1204, "link_down": 1, "xmit_wait": 5550, "rx_kb": 2048 } },
+  { "device": { "name": "leaf-03" }, "port_num": "18", "remote": { "node": "gpu-node-13" }, "timestamp": 1796752800000, "enabled": true, "oper_state": 2,
+    "counters": { "symbol_err": 0, "xmit_wait": 12 } },
+  { "device": { "name": "leaf-03" }, "port_num": "19", "timestamp": "2026-12-08T18:00:00Z", "enabled": false, "counters": {} }
+] } }
