@@ -16,24 +16,25 @@
 #          network, for sites reaching the hub over VPN/interconnect; public: an internet-facing load balancer)
 #          --use-existing (never create a cluster; fail if it is missing)  --image-tag TAG (the chart's release)
 #          --values FILE (more Helm values)  --dry-run (print what would run, change nothing)
+#          --no-node-agent (skip the per-node agent: kernel log, GPU inventory, NIC counters to fleetops)
 #   vm:    --vllm HOST:PORT[,…] (127.0.0.1:8000)  --litellm HOST:PORT[,…] (127.0.0.1:4000): serving engines and gateways
 #          the collector also scrapes ("none": not at all)
 # Remove with deploy/cloud/down.sh (same target and options).
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-usage() { sed -n '2,21p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,22p' "$0"; exit "${1:-0}"; }
 [ $# -ge 1 ] || usage 2
 TARGET="$1"; shift
 case "$TARGET" in gcp|aws|azure|k8s|vm) ;; -h|--help) usage;; *) echo "unknown target $TARGET" >&2; usage 2;; esac
-CLUSTER=aiinfratools; NS=aiinfratools; SITE=""; HUB=""; HUB_TOKEN=""; EXPOSE=private; EXISTING=0; TAG=""; VALUES=()
+NODE_AGENT=1; AUTOPILOT=0; CLUSTER=aiinfratools; NS=aiinfratools; SITE=""; HUB=""; HUB_TOKEN=""; EXPOSE=private; EXISTING=0; TAG=""; VALUES=()
 PROJECT=""; REGION=""; LOCATION=eastus; RG=aiinfratools-rg; PORT=""; VLLM_AT=127.0.0.1:8000; LITELLM_AT=127.0.0.1:4000
 while [ $# -gt 0 ]; do case "$1" in
   --cluster) CLUSTER="$2"; shift 2;; --namespace) NS="$2"; shift 2;; --site) SITE="$2"; shift 2;;
   --hub) HUB="$2"; shift 2;; --hub-token) HUB_TOKEN="$2"; shift 2;; --expose) EXPOSE="$2"; shift 2;;
   --use-existing) EXISTING=1; shift;; --image-tag) TAG="$2"; shift 2;; --values) VALUES+=(-f "$2"); shift 2;;
   --project) PROJECT="$2"; shift 2;; --region) REGION="$2"; shift 2;; --location) LOCATION="$2"; shift 2;;
-  --resource-group) RG="$2"; shift 2;; --port) PORT="$2"; shift 2;; --vllm) VLLM_AT="$2"; shift 2;; --litellm) LITELLM_AT="$2"; shift 2;; --dry-run) DRY=1; shift;; -h|--help) usage;; *) die "unknown option $1";; esac; done
+  --resource-group) RG="$2"; shift 2;; --port) PORT="$2"; shift 2;; --vllm) VLLM_AT="$2"; shift 2;; --no-node-agent) NODE_AGENT=0; shift;; --litellm) LITELLM_AT="$2"; shift 2;; --dry-run) DRY=1; shift;; -h|--help) usage;; *) die "unknown option $1";; esac; done
 dns_label "$CLUSTER" --cluster; dns_label "$NS" --namespace
 case "$EXPOSE" in private|internal|public) ;; *) die "--expose private, internal or public";; esac
 [ -z "$HUB" ] || [[ "$HUB" =~ ^https?://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "--hub is the hub's fleetops URL, e.g. https://fleetops.example.com"
@@ -93,6 +94,22 @@ exporter_hint() {
   return 0
 }
 in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+# start_node_agent IMAGE HUB TOKEN: this machine's kernel log (XIDs, AER, NVLink), nvidia-smi -q or amd-smi and NIC
+# counters to the hub every 5 minutes (fleetops/tools/node-agent.sh). Root in the container with only CAP_SYSLOG (to
+# read the kernel log), a read-only root filesystem and /sys read-only; the NVIDIA runtime adds nvidia-smi when present.
+start_node_agent() {
+  local image="$1" hub="$2" token="$3" conf="$STATE_DIR/node-agent-$SITE" gpu=()
+  [ "$NODE_AGENT" = 1 ] || return 0
+  say "node agent → $hub (kernel log, GPU inventory, NIC counters every 5 minutes)"
+  [ "$DRY" = 1 ] || ( umask 077; mkdir -p "$conf"; printf '%s' "$token" > "$conf/token" )
+  if docker info --format '{{json .Runtimes}}' 2>/dev/null | grep -q nvidia; then gpu=(--gpus all -e NVIDIA_DRIVER_CAPABILITIES=utility); fi
+  run docker rm -f aiinfratools-node-agent >/dev/null 2>&1 || true
+  run docker run -d --name aiinfratools-node-agent --restart unless-stopped --network host --read-only --tmpfs /tmp \
+    --user 0 --cap-drop ALL --cap-add SYSLOG --security-opt no-new-privileges "${gpu[@]+"${gpu[@]}"}" \
+    -e "NODE_NAME=$(hostname -s 2>/dev/null || hostname)" -e FLEETOPS_SYSFS=/host/sys -v /sys:/host/sys:ro \
+    -v "$conf/token:/etc/agent/token:ro" --entrypoint bash "$image" /app/fleetops/tools/node-agent.sh \
+    --hub "$hub" --token-file /etc/agent/token --every 300
+}
 
 if [ "$TARGET" = vm ]; then
   need docker "https://docs.docker.com/get-docker/"
@@ -113,13 +130,14 @@ if [ "$TARGET" = vm ]; then
     say "hub on this machine: fleetops, Grafana and the pages with Docker Compose, and a collector for this machine's GPUs"
     run "$ROOT/fleetops/install/install-docker.sh" --port "$PORT"
     TOK=$(sed -n 's/^collector=//p' "$ROOT/fleetops/deploy/compose/tokens.txt" 2>/dev/null || true)
-    if [ -n "$TOK" ] || [ "$DRY" = 1 ]; then start_collector "http://127.0.0.1:$PORT" "${TOK:-fo_dry_run}"
+    if [ -n "$TOK" ] || [ "$DRY" = 1 ]; then start_collector "http://127.0.0.1:$PORT" "${TOK:-fo_dry_run}"; start_node_agent fleetops:local "http://127.0.0.1:$PORT" "${TOK:-fo_dry_run}"
     else say "no collector started: fleetops/deploy/compose/tokens.txt has no collector token (deleted after copying?). Start one with --site $SITE --hub http://127.0.0.1:$PORT --hub-token <collector token>"; fi
     say "check it: deploy/cloud/check.sh vm"
     exit 0
   fi
   start_collector "$HUB" "$HUB_TOKEN"
-  say "collector running (docker logs aiinfratools-collector)"
+  start_node_agent "ghcr.io/hardikashah-eng/aiinfratools-fleetops:${TAG:-$(sed -n 's/^appVersion: *"*\([^"]*\)"*$/\1/p' "$ROOT/deploy/helm/aiinfratools/Chart.yaml")}" "$HUB" "$HUB_TOKEN"
+  say "collector running (docker logs aiinfratools-collector)$([ "$NODE_AGENT" = 0 ] || echo ', node agent: docker logs aiinfratools-node-agent')"
   exit 0
 fi
 
@@ -138,7 +156,10 @@ case "$TARGET" in
       run gcloud container clusters create-auto "$CLUSTER" --region "$REGION" --project "$PROJECT"
       [ "$DRY" = 1 ] || echo "gcp $CLUSTER $REGION $PROJECT" > "$(state_file gcp "$CLUSTER")"
     fi
-    run gcloud container clusters get-credentials "$CLUSTER" --region "$REGION" --project "$PROJECT";;
+    run gcloud container clusters get-credentials "$CLUSTER" --region "$REGION" --project "$PROJECT"
+    # Autopilot refuses the node agent (host network, CAP_SYSLOG); GKE puts the kernel log in Cloud Logging instead
+    ap=$(gcloud container clusters describe "$CLUSTER" --region "$REGION" --project "$PROJECT" --format='value(autopilot.enabled)' 2>/dev/null || echo True)
+    case "$ap" in True|true) AUTOPILOT=1;; esac;;
   aws)
     need aws "open AWS CloudShell, or install the AWS CLI"; ensure_eksctl
     REGION="${REGION:-$(aws configure get region 2>/dev/null || true)}"; REGION="${REGION:-us-east-1}"; PLATFORM=eks; SITE="${SITE:-aws-$REGION}"
@@ -172,6 +193,7 @@ SITE=$(site_name "$SITE")
 
 SET=(--set "platform=$PLATFORM" --set "site=$SITE")
 [ -z "$TAG" ] || SET+=(--set "image.tag=$TAG")
+[ "$AUTOPILOT" = 0 ] && [ "$NODE_AGENT" = 1 ] || SET+=(--set nodeAgent.enabled=false)
 case "$EXPOSE" in
   internal) SET+=(--set expose.type=LoadBalancer --set expose.internal=true);;
   public) SET+=(--set expose.type=LoadBalancer --set expose.internal=false)

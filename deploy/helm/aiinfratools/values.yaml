@@ -24,6 +24,8 @@ fleetops:
     storageClass: ""    # empty: the cluster default (eks: the gp3 class this chart creates)
     keep: true          # keep the volume on `helm uninstall` (delete the PVC yourself to drop the data)
   egressAllow: "*.svc.cluster.local"   # hosts fleetops may call; keep it in-cluster for on-prem and sovereign setups
+  # Seconds between reads of this cluster's nodes, pods, events and DRA objects (list-only RBAC). 0: off.
+  watchKubernetes: 120
   retention: { enabled: true, schedule: "17 3 * * *", rawDays: 7 }
   nodeSelector: {}
   tolerations: []
@@ -61,6 +63,37 @@ collector:
     tokenSecret: { name: "", key: collector }
     caSecret: { name: "", key: ca.crt }   # a private CA for the hub's TLS
   resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
+
+# One pod per GPU node (a DaemonSet): the kernel log (XIDs, AER, NVLink, OOM kills), nvidia-smi -q or amd-smi (GPU
+# UUIDs, PCI addresses, serials, driver), NIC and InfiniBand counters, sent to the same hub as the collector every
+# `every` seconds. This is what lets `fleetops logs` tie a kernel fault to the GPU and the pod that held it.
+# kernelLog: root with only CAP_SYSLOG; hostNetwork: the host's NIC counters. Both need a namespace whose pod security
+# allows them (most GPU clusters label the GPU operator's namespace privileged); turn them off for a restricted one.
+# GKE Autopilot allows neither: deploy/cloud/up.sh gcp turns the agent off there (GKE sends the kernel log to Cloud
+# Logging; import it with fleetops data import auto).
+nodeAgent:
+  enabled: true
+  every: 300               # seconds, at least 60
+  kernelLog: true
+  hostNetwork: true
+  nvidiaSmi: true          # NVIDIA_VISIBLE_DEVICES=all: the NVIDIA container runtime mounts nvidia-smi, no GPU allocated
+  runtimeClassName: ""     # "nvidia" where the NVIDIA runtime is not the default (GPU Operator with CDI off)
+  priorityClassName: ""
+  resources: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 256Mi } }
+  nodeSelector: {}
+  # GPU nodes only: GPU Operator / NFD labels for NVIDIA and AMD
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions: [{ key: nvidia.com/gpu.present, operator: In, values: ["true"] }]
+          - matchExpressions: [{ key: feature.node.kubernetes.io/pci-10de.present, operator: In, values: ["true"] }]
+          - matchExpressions: [{ key: amd.com/gpu.present, operator: In, values: ["true"] }]
+          - matchExpressions: [{ key: feature.node.kubernetes.io/pci-1002.present, operator: In, values: ["true"] }]
+          - matchExpressions: [{ key: cloud.google.com/gke-accelerator, operator: Exists }]
+  tolerations:
+    - { key: nvidia.com/gpu, operator: Exists, effect: NoSchedule }
+    - { key: amd.com/gpu, operator: Exists, effect: NoSchedule }
 
 # How the services are reached. ClusterIP (default): kubectl port-forward. LoadBalancer: a cloud or MetalLB address;
 # internal: true keeps it on the private network (GKE, EKS, AKS annotations by platform), which is what a hub

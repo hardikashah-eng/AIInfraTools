@@ -44,6 +44,8 @@
   },
   "files": [
     "bin/",
+    "deploy/cloud/",
+    "deploy/helm/",
     "mcp/",
     "schemas/",
     "LICENSE",

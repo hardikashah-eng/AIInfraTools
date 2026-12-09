@@ -26,6 +26,7 @@ import { servingCmd } from './cmd/serving.mjs';
 import { qualifyCmd } from './cmd/qualify.mjs';
 import { tokenCmd, agentCmd, serve } from './cmd/server.mjs';
 import { draCmd } from './cmd/dra.mjs';
+import { pullK8sCmd } from './cmd/k8s.mjs';
 import { disaggCmd } from './cmd/disagg.mjs';
 
 async function main() {
@@ -56,6 +57,7 @@ async function main() {
   if (area === 'incidents') return incidents(store, cmd, rest, o);
   if (area === 'backtest') return backtest(store, o);
   if (area === 'gameday') return gameday(store, cmd, o);
+  if (area === 'pull' && cmd === 'k8s') return pullK8sCmd(store, o);
   if (area === 'pull') return pull(store, cmd, o);
   if (area === 'demo') return demo(store, o);
   if (area === 'agent') return agentCmd(store, cmd, o);

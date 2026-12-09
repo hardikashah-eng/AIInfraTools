@@ -1,0 +1,27 @@
+{{- if and .Values.fleetops.enabled .Values.fleetops.watchKubernetes }}
+# fleetops reads this cluster's nodes, pods, events and Dynamic Resource Allocation objects (serve --watch-k8s), so
+# every GPU is tied to the pod that held it and NotReady, evictions and BackOffs line up with GPU faults in one view.
+# List only: nothing is created, changed or deleted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: fleetops
+  labels: {{- include "ait.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Namespace }}-aiinfratools-fleetops
+  labels: {{- include "ait.labels" . | nindent 4 }}
+rules:
+  - { apiGroups: [""], resources: [nodes, pods, events], verbs: [get, list] }
+  - { apiGroups: [resource.k8s.io], resources: [resourceslices, resourceclaims, deviceclasses], verbs: [get, list] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-aiinfratools-fleetops
+  labels: {{- include "ait.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ .Release.Namespace }}-aiinfratools-fleetops }
+subjects: [{ kind: ServiceAccount, name: fleetops, namespace: {{ .Release.Namespace }} }]
+{{- end }}

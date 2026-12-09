@@ -1,0 +1,102 @@
+{{- if .Values.nodeAgent.enabled }}
+{{- /* Same hub and token as the collector: hub mode sends to the fleetops above with its collector (ingest) token. */}}
+{{- $hub := .Values.collector.hub.url | default "http://fleetops:9400" | trimSuffix "/" }}
+{{- $tokSecret := .Values.collector.hub.tokenSecret.name }}
+{{- $tokKey := .Values.collector.hub.tokenSecret.key }}
+{{- if not $tokSecret }}
+{{- if .Values.collector.hub.token }}{{ $tokSecret = "collector-hub-token" }}{{ $tokKey = "token" }}{{ else }}{{ $tokSecret = include "ait.tokenSecret" . }}{{ $tokKey = "collector" }}{{ end }}
+{{- end }}
+{{- if and .Values.collector.hub.token (not .Values.collector.enabled) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: collector-hub-token
+  labels: {{- include "ait.labels" . | nindent 4 }}
+type: Opaque
+stringData: { token: {{ .Values.collector.hub.token | quote }} }
+---
+{{- end }}
+# One per GPU node: what the metrics collector can't see. Every nodeAgent.every seconds it bundles the kernel log (XIDs,
+# AER, NVLink, OOM kills), nvidia-smi -q or amd-smi (GPU UUIDs, PCI addresses, serials, driver), NIC and InfiniBand
+# counters, and sends them to fleetops, so `fleetops logs` can join a kernel fault to the GPU and the pod that held it.
+# Read-only on the node. kernelLog runs as root with only CAP_SYSLOG (to read the kernel ring buffer); hostNetwork
+# reads the host's NIC counters. Both need a namespace that allows them (pod security "privileged", or turn them off).
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-agent
+  labels: {{- include "ait.labels" . | nindent 4 }}
+    app: node-agent
+spec:
+  selector: { matchLabels: { app: node-agent } }
+  updateStrategy: { type: RollingUpdate, rollingUpdate: { maxUnavailable: 10% } }
+  template:
+    metadata:
+      labels: {{- include "ait.labels" . | nindent 8 }}
+        app: node-agent
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: {{ .Values.nodeAgent.hostNetwork }}
+      {{- if .Values.nodeAgent.hostNetwork }}
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      {{- with .Values.nodeAgent.runtimeClassName }}
+      runtimeClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.nodeAgent.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
+        {{- if .Values.nodeAgent.kernelLog }}
+        runAsUser: 0                # with every capability dropped but SYSLOG: reads the kernel log, nothing else
+        {{- else }}
+        runAsNonRoot: true
+        runAsUser: 1000
+        {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeAgent.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeAgent.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeAgent.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: agent
+          image: {{ include "ait.image" (list . .Values.fleetops.image) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [bash, /app/fleetops/tools/node-agent.sh]
+          args: [--hub, {{ $hub | quote }}, --token-file, /etc/agent/token, --every, {{ .Values.nodeAgent.every | int | max 60 | quote }}]
+          env:
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            - { name: FLEETOPS_SYSFS, value: /host/sys }
+            {{- if .Values.nodeAgent.nvidiaSmi }}
+            # the NVIDIA container runtime mounts nvidia-smi and the driver without allocating a GPU
+            - { name: NVIDIA_VISIBLE_DEVICES, value: all }
+            - { name: NVIDIA_DRIVER_CAPABILITIES, value: utility }
+            {{- end }}
+          resources: {{- toYaml .Values.nodeAgent.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+              {{- if .Values.nodeAgent.kernelLog }}
+              add: [SYSLOG]
+              {{- end }}
+          volumeMounts:
+            - { name: token, mountPath: /etc/agent/token, subPath: token, readOnly: true }
+            - { name: sys, mountPath: /host/sys, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: token
+          secret: { secretName: {{ $tokSecret }}, defaultMode: 0444, items: [{ key: {{ $tokKey }}, path: token }] }
+        - { name: sys, hostPath: { path: /sys, type: Directory } }
+        - { name: tmp, emptyDir: { sizeLimit: 1Gi } }
+{{- end }}

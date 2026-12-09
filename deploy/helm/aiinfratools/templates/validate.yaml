@@ -4,3 +4,4 @@
 {{- if and .Values.collector.enabled (not .Values.fleetops.enabled) (not .Values.collector.hub.token) (not .Values.collector.hub.tokenSecret.name) }}{{ fail "site mode needs collector.hub.token or collector.hub.tokenSecret.name: the hub's collector token" }}{{ end }}
 {{- if and .Values.grafana.enabled (not .Values.fleetops.enabled) }}{{ fail "grafana reads the fleetops in this release: enable fleetops, or point your hub's Grafana at the hub" }}{{ end }}
 {{- $_ := include "ait.site" . }}
+{{- if and .Values.nodeAgent.enabled (not .Values.fleetops.enabled) (or (not .Values.collector.hub.url) (and (not .Values.collector.hub.token) (not .Values.collector.hub.tokenSecret.name))) }}{{ fail "site mode: the node agent sends to collector.hub.url with collector.hub.token (or tokenSecret); set them, or nodeAgent.enabled=false" }}{{ end }}

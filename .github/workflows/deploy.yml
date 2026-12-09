@@ -43,6 +43,13 @@ jobs:
           grep -q 'azure-load-balancer-internal' /tmp/hub-aks-LoadBalancer.yaml
           test "$(grep -c '^kind: Deployment' /tmp/site.yaml)" = 1   # site mode: only the collector
           grep -q 'X-Fleetops-Site: "onprem-sd"' /tmp/site.yaml
+          # the node agent on GPU nodes, hub and site; fleetops reads the cluster with list-only RBAC (hub only)
+          grep -q '^kind: DaemonSet' /tmp/hub-generic-ClusterIP.yaml && grep -q '^kind: DaemonSet' /tmp/site.yaml
+          grep -q -- '--watch-k8s, "120"' /tmp/hub-generic-ClusterIP.yaml && ! grep -q 'watch-k8s' /tmp/site.yaml
+          grep -q 'name: default-aiinfratools-fleetops' /tmp/hub-generic-ClusterIP.yaml
+          ! grep -q -E 'verbs: \[.*(create|update|patch|delete)' /tmp/hub-generic-ClusterIP.yaml
+          test "$(helm template t "$C" --set nodeAgent.enabled=false --set fleetops.watchKubernetes=0 | grep -c -E '^kind: (DaemonSet|ClusterRole)$')" = 1   # only the collector's role
+          refuse helm template t "$C" --set fleetops.enabled=false --set grafana.enabled=false --set collector.enabled=false --set collector.hub.url=https://hub.example.com
       - name: Node tests for the deploy files
         run: node --test tests/deploy.test.mjs
 
