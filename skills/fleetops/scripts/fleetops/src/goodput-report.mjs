@@ -13,6 +13,10 @@ const day = t => new Date(t * 1000).toISOString().slice(0, 10);
 export function goodputMarkdown(g) {
   const L = [`# Training goodput, ${day(g.window.from)} → ${day(g.window.to)}`, ''];
   const f = g.fleet;
+  if (!g.jobs.length && !(f.totalGpuHours > 0)) {
+    L.push('No training allocations in this window. Goodput is computed from placements (`data import k8s-pods`, `dra`, `sacct` with node lists, `philly-jobs`) and, when present, per-rank step records; job outcomes alone (an AcmeTrace or Slurm job log without nodes) give no allocation to split. Pick another window with --from/--to, or import placements.', '');
+    return L.join('\n');
+  }
   L.push(`**${pc(f.goodput)}** of ${gh(f.totalGpuHours)} GPU-hours went to kept training steps at each job's own pace. ${gh(f.badputGpuHours)} GPU-hours did not; the biggest losses: ${f.biggest.filter(b => b.gpuHours > 0).map(b => `${LABEL[b.category].toLowerCase()} ${gh(b.gpuHours)}`).join(', ')}.`, '');
   if (f.checkpointSavingsGpuHoursPerWeek > 1) L.push(`Checkpointing at the measured best interval would save about **${gh(f.checkpointSavingsGpuHoursPerWeek)} GPU-hours a week**.`, '');
   if (g.interruptions.perGpuHour) L.push(`Interruptions: ${(g.interruptions.perGpuHour * 1000).toFixed(2)} per 1,000 GPU-hours (${g.interruptions.interruptions} over the last ${Math.round((g.window.to - g.window.from) / 86400) + 7} days).`, '');
