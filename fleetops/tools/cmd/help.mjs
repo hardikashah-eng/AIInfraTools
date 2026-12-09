@@ -145,6 +145,11 @@ Query (one typed catalog over the store; read-only; see docs/QUERY.md):
   fleetops query schema [--dataset X]   the datasets (one per record kind), each field's type, unit and whether it is
                                         a percentile or a cumulative counter, FOLLOW relations, and what THIS store
                                         holds: records, days, time range, sources and field fill rates
+  fleetops query run (--query TEXT | --file F | --json-query F) [--at T] [--max-rows N] [--max-scan N]
+                     [--deadline-ms N] [--explain]
+        FROM dataset [AS a] | SINCE 1h | WHERE … | EXTEND … | SUMMARIZE n = count() BY … | SELECT … | SORT … | LIMIT n;
+        --json-query takes the JSON query tree (schemas/fleetops.query.tree.schema.json); --at sets the query clock
+        (default: the dataset's latest record); budgets can only be lowered; --explain shows the plan, scans nothing
 
 Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving, flow control and the fabric):
   fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h]
