@@ -103,6 +103,18 @@ and the Inference Extension's `inference_extension_flow_control_*` are both read
 
 A team's token sees the flow records of its own pools; an infra token sees every one.
 
+### `memtier`
+
+`{ server, tier, segment?, node?, pool?, pools?, model?, capacityBytes?, usedBytes?, keys?, clients?, healthy?, latencyMs?, lookups?, misses?, requestedTokens?, hitTokens?, evictions?, evictedBytes?, allocFailures?, slowReads?, pingErrors?, readBytes?, writeBytes? }`.
+
+A memory tier that holds KV cache outside the GPU. `tier` is one of `dram`, `cxl`, `ssd`, `dfs` or `remote`. Gauges are as of `t`; the counters are totals, and `fleetops memtier` takes how much they grew in a window. A `segment` is one part of a server: a Mooncake client's mounted memory (its `node` is the client host) or an LMCache worker. Sources:
+- `data import mooncake`: a Mooncake Store master's `/metrics`;
+- `data import lmcache`: a vLLM worker's `/metrics` with LMCache;
+- `data import memtier`: JSON lines;
+- `data import custom --map` with `kind: memtier`.
+
+See [MEMORY-TIERS.md](MEMORY-TIERS.md).
+
 ### `request`
 
 `{ pool?, isl, osl, cached?, ttft?, e2e? }`. The rows FleetScope's Trace replay node reads.

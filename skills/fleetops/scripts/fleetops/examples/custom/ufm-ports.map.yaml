@@ -1,0 +1,17 @@
+# A fabric manager's port export (JSON) → port records, so RCA and `fleetops impact` see its link errors and congestion.
+# Try it: fleetops data import custom examples/custom/ufm-ports.example.json --map examples/custom/ufm-ports.map.yaml --dry-run
+kind: port
+format: json
+records: data.ports
+source: ufm-export
+fields:
+  switch: device.name
+  port: { from: port_num, type: number }
+  peer: remote.node
+  t: { from: timestamp, type: time }
+  symbolErrors: { from: counters.symbol_err, type: number, default: 0 }
+  linkDowned: { from: counters.link_down, type: number, default: 0 }
+  xmitWait: { from: counters.xmit_wait, type: number }
+  rxBytes: { from: counters.rx_kb, type: number, scale: 1024 }
+  state: { from: oper_state, map: { '1': up, '2': down } }
+where: { field: enabled, equals: 'true' }

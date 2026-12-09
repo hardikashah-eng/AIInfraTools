@@ -23,8 +23,10 @@ import * as Tune from '../../src/tune.mjs';
 import * as Fabric from '../../src/adapters/fabric.mjs';
 import * as Flow from '../../src/adapters/flow.mjs';
 import * as Storage from '../../src/adapters/storage.mjs';
+import * as Custom from '../../src/adapters/custom.mjs';
 import { FSIN, J, OUT, say, read, time, fmt } from './common.mjs';
 import { HELP } from './help.mjs';
+import * as Mem from '../../src/adapters/memtier.mjs';
 
 // PCI address → GPU index per node, from the latest nvidia-smi -q or amd-smi static inventory in the store (for kernel logs).
 export function pciMap(store) {
@@ -84,9 +86,23 @@ export function importSource(store, src, files, o) {
       case 'ethtool': put('port', Fabric.ethtool(read(f), { node: o.node || nodeOf(f), iface: o.iface || 'eth0', t: tOf(f) })); break;
       case 'fabric-prom': put('port', Fabric.fabricProm(JSON.parse(read(f)), { map: o.map ? Object.fromEntries(String(o.map).split(',').map(x => x.split('='))) : {} })); break;
       case 'ports': put('port', read(f).split(/\r?\n/).filter(l => l.trim()).map(l => Object.assign({ source: 'ports' }, JSON.parse(l)))); break;
+      // your own tool's JSON, JSON lines, CSV or Prometheus text, through a mapping file (src/adapters/custom.mjs)
+      case 'custom': {
+        if (!o.map || o.map === true) throw new Error('custom needs --map MAPPING (YAML or JSON): see fleetops/docs/CUSTOM-SOURCES.md');
+        const m = Custom.loadMapping(read(o.map));
+        if (m.errors) throw new Error(`mapping ${o.map}:\n  ${m.errors.join('\n  ')}`);
+        const x = Custom.mapRecords(read(f), m.mapping, { t: tOf(f), file: f });
+        const errors = x.rejected.slice(0, 20).map(r => `${path.basename(f)} row ${r.row}: ${r.errors.join('; ')}`);
+        if (o['dry-run']) { res.push({ kind: m.mapping.kind, written: 0, skipped: 0, invalid: x.rejected.length, errors, preview: x.records.slice(0, 3), would: x.records.length }); break; }
+        const r = put(m.mapping.kind, x.records); r.invalid += x.rejected.length; r.errors = [...errors, ...r.errors];
+        break;
+      }
       case 'lustre-jobstats': put('storage', Storage.lustreJobstats(read(f), { before: o.before ? read(o.before) : undefined, fs: o.fs || 'lustre', target: o.target || Storage.lustreTargetOf(f), t: tOf(f) })); break;
       case 'mountstats': put('storage', Storage.nfsMountstats(read(f), { node: o.node || nodeOf(f), before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: tOf(f) })); break;
       case 'storage': put('storage', Storage.storageLines(read(f))); break;
+      case 'mooncake': put('memtier', Mem.mooncakeMaster(read(f), { server: o.server && o.server !== true ? o.server : 'mooncake', t: tOf(f), pools: o.pool && o.pool !== true ? String(o.pool).split(',') : undefined })); break;
+      case 'lmcache': put('memtier', Mem.lmcache(read(f), { node: nodeOf(f), pool: o.pool && o.pool !== true ? o.pool : undefined, t: tOf(f), capacityBytes: o['capacity-gb'] ? +o['capacity-gb'] * 2 ** 30 : undefined, remote: o.remote && o.remote !== true ? o.remote : undefined })); break;
+      case 'memtier': put('memtier', read(f).split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l))); break;
       case 'racks': put('topology', Topo.racks(read(f), { t: tOf(f) })); break;
       case 'kernel-log': put('log', Logs.kernelLog(read(f), { node: o.node && o.node !== true ? o.node : undefined, boot: time(o.boot), year: o.year ? +o.year : undefined, utcOffset: o['utc-offset'] ? +o['utc-offset'] : 0, pciMap: pciMap(store) })); break;
       case 'app-log': put('log', Logs.ncclLog(read(f), { node: o.node && o.node !== true ? o.node : undefined, job: o.job && o.job !== true ? o.job : undefined, t: o.t ? time(o.t) : tOf(f) })); break;
@@ -151,7 +167,10 @@ export function importSource(store, src, files, o) {
   }
   // merge per kind
   const by = {};
-  for (const r of res) { const b = by[r.kind] || (by[r.kind] = { written: 0, skipped: 0, invalid: 0, errors: [] }); b.written += r.written; b.skipped += r.skipped; b.invalid += r.invalid; b.errors.push(...r.errors); }
+  for (const r of res) {
+    const b = by[r.kind] || (by[r.kind] = { written: 0, skipped: 0, invalid: 0, errors: [] }); b.written += r.written; b.skipped += r.skipped; b.invalid += r.invalid; b.errors.push(...r.errors);
+    if (r.would != null) { b.would = (b.would || 0) + r.would; b.preview = [...(b.preview || []), ...r.preview].slice(0, 3); }
+  }
   return by;
 }
 
@@ -280,7 +299,10 @@ export async function dataCmd(store, cmd, rest, o) {
     if (!src || !files.length) throw new Error('give a SOURCE and at least one FILE');
     const by = importSource(store, src, files, o);
     if (J) { OUT.imported = by; return; }
-    for (const [k, b] of Object.entries(by)) say(`${k}: ${b.written} written, ${b.skipped} already there, ${b.invalid} invalid${b.errors.length ? `\n  ${b.errors.slice(0, 5).join('\n  ')}` : ''}`);
+    for (const [k, b] of Object.entries(by)) {
+      if (b.would != null) { say(`${k}: ${b.would} would be written, ${b.invalid} rejected (dry run: nothing stored)${b.errors.length ? `\n  ${b.errors.slice(0, 5).join('\n  ')}` : ''}`); for (const r of b.preview) say(`  ${JSON.stringify(r)}`); continue; }
+      say(`${k}: ${b.written} written, ${b.skipped} already there, ${b.invalid} invalid${b.errors.length ? `\n  ${b.errors.slice(0, 5).join('\n  ')}` : ''}`);
+    }
     return;
   }
   if (cmd === 'summary') {

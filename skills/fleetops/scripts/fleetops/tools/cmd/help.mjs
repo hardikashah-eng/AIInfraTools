@@ -55,9 +55,13 @@ Sources (SOURCE):
   ib-sysfs         grep -H . /sys/class/infiniband/*/ports/*/{counters,hw_counters}/*   --node N  host IB/RoCE port counters, CNPs, ECN marks
   fabric-prom      Prometheus query_range of switch counters  [--map metric=field,…]  UFM telemetry, SONiC, SNMP (ifInErrors, …)
   ports            JSON lines {t, switch, port, symbolErrors?, xmitWait?, pfcPause?, …}
+  custom           your tool's JSON, JSON lines, CSV or Prometheus text   --map MAPPING [--dry-run]  any record kind, via a mapping file
   lustre-jobstats  lctl get_param obdfilter.*.job_stats (on an OSS) [--before FILE] [--fs NAME] [--target OST0003]  per-OST I/O per job
   mountstats       /proc/self/mountstats                      --node N [--before FILE --window S]  NFS latency per export
   storage          JSON lines {t, target, op, node?, job?, ops?, bytes?, latMs?}   anything else (S3 clients, loaders)
+  mooncake         Mooncake Store master /metrics              [--server NAME] [--pool P,…]  KV-cache DRAM/SSD capacity, evictions, failed puts, per segment
+  lmcache          a vLLM worker's /metrics with LMCache       --node N [--pool P] [--capacity-gb G] [--remote NAME]  local CPU cache and remote backend
+  memtier          JSON lines {t, server, tier, capacityBytes?, usedBytes?, hitTokens?, evictions?, …}   any other memory tier (CXL, Redis, appliances)
   racks            CSV: node,rack,row,pdu,site
   kernel-log       journalctl -k -o short-iso | dmesg -T | dmesg | syslog   [--node N] [--boot T] [--year Y] [--utc-offset H]
                    XID, NVLink, PCIe AER, AMD RAS, MCE, IB link, NFS/Lustre, OOM (GPU index from nvidia-smi-q / amd-smi-static imports)
@@ -131,6 +135,12 @@ Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs
         (placements, DCGM pod labels), the pools behind it and their remaining replicas, priority bands and tenants
         (flow records), the evidence in the window (logs by index, PCI or UUID; gpu-health states; device faults),
         and one action: shift-first, drain, checkpoint-requeue, quarantine, watch or nothing to do
+
+KV-cache memory tiers (DRAM servers, CXL, SSD, remote stores; import mooncake, lmcache, memtier or custom):
+  fleetops memtier [--window 1h | --from T --to T] [--full-at 0.05] [--near-at 0.15]
+        per server and tier: headroom, hit rate, evictions against capacity, failed allocations, slow reads, the pools
+        that depend on it (named on import, or placed on its client nodes) with their TTFT, and one verdict:
+        unhealthy, full, thrashing, slow, near-full, ok or no-data
 
 Goodput (where training GPU-hours went; checkpoint interval advice):
   fleetops goodput [--from T] [--to T | --days 7] [--job J] [--targets targets.json] [--format md|html] [--out FILE]

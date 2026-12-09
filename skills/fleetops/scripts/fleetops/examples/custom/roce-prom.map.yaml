@@ -1,0 +1,11 @@
+# RoCE switch counters scraped by your own exporter (Prometheus text) → port records, one per switch and port.
+kind: port
+source: roce-exporter
+labels: { switch: instance, port: ifindex }
+metrics:
+  roce_pfc_pause_rx_total: pfcPause
+  roce_ecn_marked_total: ecnMarked
+  roce_cnp_sent_total: cnpSent
+  roce_rx_discards_total: xmitDiscards
+fields:
+  port: { from: port, type: number }
