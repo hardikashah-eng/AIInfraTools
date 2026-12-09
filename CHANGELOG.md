@@ -7,6 +7,8 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ### New
 
+- **DRA device health against the fleet's evidence (`fleetops dra-health`).** Reads the device taints DRA drivers publish, DeviceTaintRules, claims' tolerations and the health the kubelet reports in pod status (Kubernetes 1.36/1.37), and with `--store` compares them with gpu-health, NVSentinel and XID evidence by UUID or PCI address: pods on Unhealthy devices, tolerated NoExecute taints, stuck evictions, faulty GPUs nothing taints (with a dry-run DeviceTaintRule from `--emit`) and GPUs stranded by stale taints. Also over MCP through `run_command`. See `fleetops/docs/DRA-HEALTH.md`.
+
 - **Your own tools in the fleet data layer.** `fleetops data import custom FILE --map MAP` turns JSON, JSON lines, CSV or Prometheus text from any tool into records of any kind, checked against the schema, with `--dry-run` to preview. Examples cover a fabric manager's port export and a RoCE exporter. See `fleetops/docs/CUSTOM-SOURCES.md`.
 
 ## 0.7.0 (2026-12-08)

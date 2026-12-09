@@ -261,11 +261,18 @@ Serving (Inference Sizer both ways, and a one-command vLLM deployment on Kuberne
         register the pool for tune and the agent (<store>/serving/pools.json, targets.json). Without --apply: a dry run.
   fleetops serving delete NAME [--namespace serving] [--apply]
 
-Kubernetes Dynamic Resource Allocation (no store):
+Kubernetes Dynamic Resource Allocation (no store; dra-health reads one with --store):
   fleetops dra FILE... [--json]
         from kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json: GPUs and partitions free per node;
         claims holding a device no ResourceSlice publishes any more (a GPU off the bus, a driver restart); pending
         claims and whether any node could take them (needs N of a class on one node; the most free is M)
+  fleetops dra-health FILE... [--store DIR] [--emit FILE] [--at T] [--lookback 24h] [--stuck 10m] [--json]
+        from kubectl get resourceslices,resourceclaims,devicetaintrules,pods -A -o json: device taints (the driver's and
+        DeviceTaintRules), tolerations and the health the kubelet reports per pod, against the store's evidence
+        (gpu-health states, open NVSentinel faults, fatal XIDs, DCGM faults; by UUID, PCI address or node/index).
+        Findings worst first, one action each: a pod on an Unhealthy device, a tolerated NoExecute taint or an eviction
+        that does not finish, a faulty GPU nothing taints (--store), GPUs stranded by a taint, health Unknown.
+        --emit writes a DeviceTaintRule per faulty untainted GPU, effect None (a dry run); nothing is applied
 
 Disaggregated prefill/decode serving on LeaderWorkerSet (no store):
   fleetops disagg FILE... [--json]
