@@ -72,6 +72,7 @@ export const KINDS = {
   admission: ['node', 'verdict'],
   rollout: ['id', 'event'],
   suggestion: ['id', 'change', 'status'],
+  prediction: ['id', 'event'],
 };
 
 export const KERNEL_LEVELS = new Set(['timeline', 'category', 'op', 'kernel', 'roofline', 'collective']);

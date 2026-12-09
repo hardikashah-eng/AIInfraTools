@@ -114,6 +114,15 @@ On Philly's real job traces, the 10 flaky nodes found in the first half of a wee
 
 See [docs/ADMISSION.md](docs/ADMISSION.md).
 
+## What an optimization is worth
+
+`fleetops whatif job:NAME|pool:NAME --speedup gemm=1.3,comm=1.5` estimates a change before anyone builds it, applying Amdahl's law to measured time. A training step splits into compute, exposed communication and data; a request's service time splits into prefill and decode. Compute is divided by kind of kernel from the newest TraceLens profile. The estimate gives:
+- time per step or request, before and after;
+- capacity;
+- GPU-hours and dollars a month at today's load.
+
+`--record` keeps the prediction. `whatif verify` measures it before and after the change ships. Later estimates then say how much of their predicted saving past changes actually delivered, and adjust for it. See [docs/WHATIF.md](docs/WHATIF.md).
+
 ## Shadow upgrades: measure an infra change before it ships
 
 `fleetops shadow` checks a change of GPUs, engine, config, networking, topology or serving layout against the baseline.

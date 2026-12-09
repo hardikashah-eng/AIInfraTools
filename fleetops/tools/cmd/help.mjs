@@ -195,6 +195,13 @@ Node admission and safe rollouts (a bad node or version stopped before it reache
   fleetops rollout check --field driver --version V [--from T --to T]    the same comparison, ad hoc
   fleetops rollout status --plan rollout.json  ·  fleetops rollout demo [--good]
 
+What an optimization is worth, before it is built (Amdahl over measured time, calibrated by past changes; docs/WHATIF.md):
+  fleetops whatif SCOPE --speedup PART=FACTOR[,…] [--gpu-hour USD] [--gpus N] [--window 6h] [--record [--id ID] [--at T]]
+        SCOPE is job:NAME or pool:NAME. Parts: kinds of kernel from the newest TraceLens profile (gemm, attention, …) or compute; comm, data (training);
+        prefill, decode (serving). Gives step or service time before and after, capacity, GPU-hours and dollars a month,
+        and, once predictions are verified, the share of predicted savings past changes delivered
+  fleetops whatif verify [--id ID] [--window 6h]   measure recorded predictions before and after they shipped
+
 Shadow upgrades (an infra change measured against the baseline at matched load before it ships; docs/SHADOW.md):
   fleetops shadow plan --baseline-config b.json --candidate-config c.json [--trace FILE | --baseline SEL --from T --to T]
         [--effect 0.03] [--rps R] --out plan.json          predicted effect (Inference Sizer) and requests needed to see it
