@@ -29,8 +29,9 @@ fleetops admit apply gpu-a17            # admit-node waits for approval; reject-
 | nccl | `all_reduce_perf` from nccl-tests (NVIDIA) or rccl-tests (AMD) on every GPU of the node, 1–4 GB messages | check (bus bandwidth) |
 | burn-in | with `--burn-in`, NVIDIA only: `dcgmproftester` tensor load, the hottest GPU sampled every 30 s, new XIDs counted. On AMD, run your own load: the check counts hours under load from the exporter's samples | check |
 | sdc-canary | `tools/sdc-canary.py` | sdc_check |
+| gpu-perf | `tools/gpu-qualify.py`: BF16 GEMM TFLOPS, HBM copy GB/s, pinned host↔device GB/s on every GPU (PyTorch, CUDA or ROCm) | check (one per GPU) |
 
-`fleetops admit check NODE` judges six checks:
+`fleetops admit check NODE` judges seven checks:
 
 | Check | Passes when | Compared with |
 |---|---|---|
@@ -40,6 +41,7 @@ fleetops admit apply gpu-a17            # admit-node waits for approval; reject-
 | nccl | all-reduce bus bandwidth ≥ 90% of the reference | the median of the same SKU's admitted nodes (at least 3), or `ncclRef` in the policy |
 | topology | as many GPUs and scale-up links (NVLink or XGMI), and the same PCIe link, as the same SKU's other nodes | peers |
 | versions | driver, CUDA or ROCm, firmware, VBIOS or IFWI, NCCL or RCCL, and kernel equal to the baseline | `golden` in the policy, or what most admitted nodes of the SKU run |
+| gpu-perf | every GPU's GEMM, HBM and host↔device throughput ≥ 90% of its peers and of its own last qualification. Reported always; it gates only when the policy's `require` lists it | the median of the same SKU's GPUs on other nodes (at least 3), or `qualify.perfRef` in the policy |
 
 The verdict:
 - **reject** if any required check fails, with the evidence;
@@ -68,6 +70,34 @@ with `scontrol update NodeName={node} State=RESUME` and `State=DRAIN Reason=admi
 **The policy** (`--policy p.json`, all optional): `lookbackS`, `burnInS`, `burnInLoad`, `maxTempC`, `maxMemTempC`,
 `require` (which checks gate), `ncclFrac`, `ncclRef` `{ sku: GB/s }`, `versionFields`, and `golden`
 `{ sku: { driver: … } }`.
+
+## GPU performance qualification
+
+A diagnostic answers "is this GPU broken". It doesn't answer "is it as fast as the others". Some GPUs pass `dcgmi diag` or RVS and still slow every job they join: degraded HBM, a PCIe link trained at x8, clocks held down, a GPU that lost speed since its last check. `tools/gpu-qualify.py` measures what each GPU delivers, and `fleetops qualify` compares each GPU with the same model's GPUs on other nodes and with its own previous run.
+
+```bash
+tools/gpu-qualify.py > perf-$(hostname).jsonl          # on the node; admit-node.sh runs it too (--skip perf to leave it out)
+fleetops data import admission perf-gpu-a17.jsonl
+fleetops qualify                                       # every node; --failing, --sku S, or one NODE
+fleetops admit check gpu-a17 --policy p.json           # with "require": [..., "gpu-perf"] the check gates admission
+```
+
+```
+FAIL     gpu-a17  NVIDIA H100 80GB HBM3  8 of 8 GPU(s), measured 2026-12-08T17:00:00Z
+         GPU 5 SLOW      HBM 2100 GB/s, 72% of 2915 GB/s (median of 37 NVIDIA H100 80GB HBM3 GPU(s) on other nodes; z -55.0)
+```
+
+| GPU status | When |
+|---|---|
+| failed | the script could not run on it (its error is kept) |
+| slow | a metric is below `perfFrac` (0.9) of the reference, with its robust z-score against the peers |
+| regressed | a metric is below `regressFrac` (0.9) of the same GPU's previous qualification, at least an hour older |
+| missing | a metric is not measured, or has no reference: fewer than `minPeers` (3) GPUs of the SKU elsewhere and no `perfRef` |
+| pass | otherwise |
+
+A node fails when any GPU fails, is slow or regressed. It is missing when fewer GPUs were measured than the inventory has, or a GPU is missing a reference. Results older than `lookbackS` (30 days) are ignored. Set these in the policy under `qualify`: `{ "qualify": { "perfFrac": 0.9, "regressFrac": 0.9, "minPeers": 3, "perfRef": { "SKU": { "gemmTflops": …, "hbmGBps": …, "h2dGBps": …, "d2hGBps": … } } } }`. Comparing against GPUs on *other* nodes catches a whole node with the same fault, such as all eight GPUs behind a narrow PCIe link.
+
+The script times each measurement with device events, as the median of `--iters` runs after `--warmup`. It loads each GPU for tens of seconds, so run it on idle GPUs.
 
 ## Rollouts
 

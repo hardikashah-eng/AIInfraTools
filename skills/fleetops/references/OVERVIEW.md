@@ -73,6 +73,17 @@ Spans (OTLP, or forwarded clock-corrected by hybrid-tracing) become per-request 
 
 `fleetops incidents` opens incidents from detection, moves them through open → acknowledged → mitigated → resolved (with owner, severity, notes and who did what), and pages PagerDuty, Opsgenie or a webhook (dry run unless `--live`). It draws a timeline page per incident and drafts the postmortem from the store. Resolving with `--cause` stores the confirmed cause as a label for `rca bench --from-incidents`. See [docs/INCIDENTS.md](INCIDENTS.md).
 
+## Performance evidence graph
+
+`fleetops evidence TRACE_ID` (or `--slowest`) follows one agent request from its spans to the hardware. It builds the span tree with self times and the critical path. Each LLM call is joined to the pool, replica, node and GPUs it ran on, then to:
+- the pool's load at the time;
+- the GPUs' utilization and clocks against the fleet;
+- hard and soft events and NIC port errors;
+- kernel profiles near the call;
+- the changes in the day before.
+
+Findings are ranked by the time they explain: queueing on a saturated pool, throttled GPUs, a fault during the call, a deploy just before. `--dot` draws the graph for Graphviz. See [docs/EVIDENCE.md](EVIDENCE.md).
+
 ## Service and security
 
 `fleetops serve` also answers a read API (`/api/query`, `/api/series` for Grafana, `/api/incidents`, `/api/diagnose`). Tokens have roles (ingest, read, admin) and tenant scopes (namespaces, pools, clusters, infra); only their hashes are stored. Every read is audited. Prompts, completions and secrets are redacted at ingest. `--on-prem` refuses outbound calls to unlisted hosts. Optimizer guards can query Prometheus at check time. Exporter formats are pinned by contract tests. A Dockerfile, a Kubernetes manifest and a Grafana dashboard are in `Dockerfile` and `deploy/`. See [docs/SERVICE.md](SERVICE.md).
@@ -98,6 +109,7 @@ On Philly's real job traces, the 10 flaky nodes found in the first half of a wee
 ## Node admission and safe rollouts
 
 - **Admission:** `tools/admit-node.sh` runs on a new or repaired node: versions, topology, DCGM diagnostic, NCCL all-reduce, burn-in and the SDC canary. `fleetops admit check NODE` compares the results with the same SKU's admitted nodes and says admit, reject (with the evidence) or incomplete (with what to run). Admitting removes the node's admission taint once a person approves; rejecting keeps it out on its own.
+- **GPU performance qualification:** `tools/gpu-qualify.py` measures each GPU's GEMM, HBM and host↔device throughput. `fleetops qualify` flags GPUs that are slow against the same model's GPUs on other nodes, or slower than their own last run, with a robust z-score. These GPUs pass a diagnostic and still slow every job they join: degraded HBM, a narrow PCIe link, held-down clocks. It is the `gpu-perf` admission check, which gates when the policy requires it.
 - **Rollouts:** `fleetops rollout plan` moves a driver, firmware, CUDA, NCCL or kernel version to a canary spread over racks, then waves, each approved. After each bake it compares the new version's nodes with the old ones on failures, hard faults, NCCL bandwidth, per-rank step compute in the same jobs and TTFT. A regression rolls the wave back and halts the rollout.
 
 See [docs/ADMISSION.md](ADMISSION.md).

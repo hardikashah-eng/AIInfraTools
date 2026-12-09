@@ -11,13 +11,14 @@
 #   diag         NVIDIA: dcgmi diag -r 3 (10–20 minutes) → dcgm-diag;  AMD: ROCm Validation Suite (rvs -c CONF) → rvs-diag
 #   nccl         all_reduce_perf from nccl-tests (NVIDIA) or rccl-tests (AMD) on every GPU of the node → check record
 #   sdc-canary   tools/sdc-canary.py (needs PyTorch, CUDA or ROCm)                          → sdc_check records
+#   gpu-perf     tools/gpu-qualify.py: GEMM TFLOPS, HBM and host↔device GB/s per GPU (PyTorch) → check records
 #   burn-in      with --burn-in, NVIDIA: dcgmproftester on every GPU, max temperature and new XIDs → check record
 #                (AMD: run your own load; admission counts hours under load from the exporter's samples)
 #
 # It loads every GPU, so it refuses to run while compute processes are on them (--force to override). It changes
 # nothing on the node.
 #
-# Options: --out FILE  --burn-in DURATION (e.g. 6h, 90m)  --diag-level 1|2|3|4 (3)  --skip dcgm,nccl,sdc,burn-in
+# Options: --out FILE  --burn-in DURATION (e.g. 6h, 90m)  --diag-level 1|2|3|4 (3)  --skip dcgm,nccl,sdc,perf,burn-in
 #          --nccl-bin PATH (all_reduce_perf)  --rvs-conf FILE (AMD)  --node NAME (hostname)  --force
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,7 +26,7 @@ OUT=/dev/stdout; BURN=""; LEVEL=3; SKIP=""; RVS_CONF=""; NCCL_BIN="${ALL_REDUCE_
 while [ $# -gt 0 ]; do case "$1" in
   --out) OUT="$2"; shift 2;; --burn-in) BURN="$2"; shift 2;; --diag-level) LEVEL="$2"; shift 2;; --skip) SKIP="$2"; shift 2;;
   --nccl-bin) NCCL_BIN="$2"; shift 2;; --rvs-conf) RVS_CONF="$2"; shift 2;; --node) NODE="$2"; shift 2;; --force) FORCE=1; shift;;
-  -h|--help) sed -n '2,26p' "$0"; exit 0;; *) echo "unknown option: $1" >&2; exit 2;; esac; done
+  -h|--help) sed -n '2,27p' "$0"; exit 0;; *) echo "unknown option: $1" >&2; exit 2;; esac; done
 die() { printf 'admit-node: %s\n' "$*" >&2; exit 1; }
 note() { printf 'admit-node: %s\n' "$*" >&2; }
 skip() { [[ ",$SKIP," == *",$1,"* ]]; }
@@ -168,6 +169,14 @@ if ! skip sdc; then
 for l in sys.stdin:
     if l.strip(): r = json.loads(l); r["record"] = "sdc_check"; print(json.dumps(r))' >> "$TMP/out.jsonl" || note "the canary failed to run"
   else note "PyTorch with CUDA or ROCm not found: no SDC canary"; fi
+fi
+
+# per-GPU performance against the same model's peers (fleetops qualify; the gpu-perf admission check)
+if ! skip perf; then
+  if python3 -c 'import torch; assert torch.cuda.is_available()' 2>/dev/null; then
+    note "GPU performance qualification on every GPU"
+    python3 "$HERE/gpu-qualify.py" --node "$NODE" >> "$TMP/out.jsonl" || note "the GPU qualification failed to run"
+  else note "PyTorch with CUDA or ROCm not found: no GPU performance qualification"; fi
 fi
 
 cat "$TMP/out.jsonl" > "$OUT"
