@@ -1,0 +1,2 @@
+name,Input Dims,Compute Spec,Kernel Time (µs)_sum,TFLOPS/s_mean,TB/s_mean,Pct Roofline_mean
+aten::_scaled_dot_product_flash_attention,"((8, 64, 4096, 128), (8, 8, 4096, 128))",matrix_bf16,18000.0,410.0,1.1,72.0

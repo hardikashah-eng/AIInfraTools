@@ -65,6 +65,10 @@ A Parquet backend queried with DuckDB (`--backend parquet`; optional dependency)
 
 Spans (OTLP, or forwarded clock-corrected by hybrid-tracing) become per-request records with router/queue/prefill/decode stages, tokens and replica. PyTorch profiler traces and step logs become per-rank steps with NCCL, data and compute time. Detection adds training slowdowns and hangs. Four rules point at the straggler rank and its GPU, the rank that never joined a hung collective, the replica holding the slow requests, and the stage that grew. See [docs/TRACING.md](docs/TRACING.md).
 
+## Kernels to the fleet (TraceLens)
+
+[TraceLens](https://github.com/AMD-AGI/TraceLens) reports turn PyTorch, JAX and rocprofv3 traces into GPU-time splits, op and kernel summaries, roofline efficiency and collective analysis. `fleetops data import tracelens` reads them, from the workbook or the `--output_csvs_dir` CSVs, and `fleetops kernels` puts them next to the fleet. It shows which op is furthest below roofline and how much time it could give back, and which node and GPUs the profile ran on against same-model peers (clocks, throttling, faults). It compares two profiles, from two nodes or from before and after an upgrade. Then it names the cause: slower GPU clocks, one kind of kernel together with the version changes between the two, exposed communication, or the host. See [docs/KERNELS.md](docs/KERNELS.md).
+
 ## Incidents as a workflow
 
 `fleetops incidents` opens incidents from detection, moves them through open → acknowledged → mitigated → resolved (with owner, severity, notes and who did what), and pages PagerDuty, Opsgenie or a webhook (dry run unless `--live`). It draws a timeline page per incident and drafts the postmortem from the store. Resolving with `--cause` stores the confirmed cause as a label for `rca bench --from-incidents`. See [docs/INCIDENTS.md](docs/INCIDENTS.md).

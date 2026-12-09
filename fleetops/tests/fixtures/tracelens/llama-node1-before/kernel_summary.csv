@@ -1,0 +1,3 @@
+Parent op category,Parent cpu_op,Kernel name,Kernel stream,Kernel duration (µs)_sum,Kernel duration (µs)_count,Kernel duration (µs)_mean,Kernel duration (µs)_min,Kernel duration (µs)_max,Percent of kernels time (%),Percent of total time (%)
+GEMM,aten::mm,Cijk_Alik_Bljk_BBS_BH_MT256x256x64,7,45000.0,960,46.875,1.0,90.0,62.5,54.87804878048781
+SDPA_fwd,aten::_scaled_dot_product_flash_attention,attn_fwd,7,18000.0,160,112.5,2.0,400.0,25.0,21.951219512195124
