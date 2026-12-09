@@ -93,6 +93,9 @@ Sources (SOURCE):
   azure-llm        Azure LLM inference trace CSV            [--pool P] [--limit N]
   mlperf           MLPerf mlperf_log_summary.txt files      [--isl N] (the path names the system, model and scenario)
   acme             AcmeTrace job trace CSV                  [--cluster NAME]
+  findings         a diagnostic command's --json output     [--command NAME] [--t EPOCH]  one finding record per finding
+                   (fleetops qos, disagg, impact, dra; aiinfra inference preflights, keys, policy, bom, drift, survive,
+                   exit; any JSON with a findings array), for FROM finding in fleetops query
 
 Calibration (fits are stored as calibration records; profiles are JSON files the tools read):
   fleetops calibrate benchmarks [--isl N] [--no-fleetscope] [--profile OUT]

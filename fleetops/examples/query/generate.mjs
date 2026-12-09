@@ -61,7 +61,7 @@ export function fleet() {
     add('serving', { t: T0 + k * 300, pool: 'embed', model: 'bge-m3', gpu: 'H100', windowS: 300, rate: 40, ttftP50: 0.02, ttftP99: 0.05, kvUsage: 0.2, source: 'vllm' });
   }
   for (let k = 1; k <= 4; k++) for (const pr of ['0', '10']) {
-    const lo = pr === '0';
+    const lo = pr === '10';   // the higher band is shed while the lower one is served: a priority inversion
     add('flow', { t: T0 + k * 1800, pool: 'chat-70b', priority: pr, windowS: 1800, arrivals: 1000, dispatched: lo ? 900 - 50 * k : 1000, shed: lo ? 100 + 50 * k : 0, capacityRejected: lo ? 100 + 50 * k : 0, ttlEvicted: 0, noEndpoints: 0, cancelled: 3,
       waitP99: lo ? 1.5 : 0.05, saturation: +(0.7 + k / 20).toFixed(2),
       tenants: lo ? { beta: { arrivals: 600, dispatched: 450, shed: 150 }, gamma: { arrivals: 400, dispatched: 400 - 50 * k, shed: 50 * k } } : { acme: { arrivals: 1000, dispatched: 1000, shed: 0 } }, source: 'epp' });
@@ -84,7 +84,7 @@ export function fleet() {
   const RQ = [[100, 0.3, 0.05, 0.2], [200, 0.4, 0.1, 0.25], [3100, 2.9, 2.4, 0.4], [3200, 3.4, 2.8, 0.5], [3300, 0.5, 0.1, 0.3], [6000, 0.6, 0.05, 0.5]];
   RQ.forEach(([dt, ttft, q, pf], i) => add('request', { t: T0 + dt, traceId: `tr-${i}`, pool: 'chat-70b', replica: i % 2 ? 'chat-b' : 'chat-a', node: 'sd-gpu-01', isl: 2000 + 100 * i, osl: 300, cached: 500,
     ttft, e2e: +(ttft + 10).toFixed(2), stages: { router: 0.01, queue: q, prefill: pf, decode: 9.5 }, source: 'otlp' }));
-  add('finding', { t: T0 + H, command: 'fleetops qos', severity: 'high', entity: { type: 'pool', id: 'chat-70b' }, title: 'priority 0 shed while priority 10 is served', action: "raise priority 0's band capacity", evidence: [{ rule: 'priority-inversion', count: 300 }], source: 'findings' });
+  add('finding', { t: T0 + H, command: 'fleetops qos', severity: 'high', entity: { type: 'pool', id: 'chat-70b' }, title: 'priority 10 shed while priority 0 is served', action: "raise priority 10's band capacity", evidence: [{ rule: 'priority-inversion', count: 300 }], source: 'findings' });
   add('finding', { t: T0 + 5400, command: 'fleetops impact', severity: 'critical', entity: { type: 'gpu', id: 'sd-gpu-01/0' }, title: 'hard faults on sd-gpu-01/0 (XID 79, XID 48)', action: "checkpoint and requeue batch-x off sd-gpu-01/0, then drain it through gpu-health's approvals", evidence: [{ code: 'XID 48' }], source: 'findings' });
   add('finding', { t: T0 + 6000, command: 'aiinfra inference drift', severity: 'note', entity: { type: 'model', id: 'llama-3.3-70b' }, title: 'max_model_len differs across sites', action: 'align max_model_len across sites', evidence: [], source: 'findings' });
   return out;
