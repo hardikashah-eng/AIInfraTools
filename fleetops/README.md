@@ -49,6 +49,12 @@ Root-cause analysis uses them to point at a GPU seen failing only in dmesg, a ba
 
 `fleetops calibrate` fits FleetScope pools and the Inference Sizer to the measurements in the store, keeps each fit as a profile the tools read (`calibrate apply` for FleetScope graphs, `--calibration` for the sizer), checks each fit against held-out measurements, and raises drift records when new data leaves the acceptance bar. See [docs/CALIBRATION.md](docs/CALIBRATION.md), including results on MLPerf Inference v5.0: the sizer's spec-sheet defaults asked for 16 GPUs where the measured H100 and H200 systems used 8, and the calibrated profiles predict 8.
 
+## One log view, every line tied to its GPU
+
+`fleetops logs gpu-a17/2` (or a GPU UUID, a node, `pod:`, `job:` or `pool:`) merges every source into one time-ordered view: kernel XIDs, NVSentinel events, DCGM faults and ECC, gpu-health states, NCCL and PyTorch errors, Kubernetes events, NIC link errors, failed diagnostics, job failures and changes. Each source names the GPU its own way: by PCI address, UUID, index, rank or pod. Every line is resolved to the same node, GPU and UUID, and to the pod that held the GPU at that moment. It opens with the story: the first hard event and the workloads it hit.
+
+`--html` writes the same view as one page, with a lane per GPU. `--files` reads raw files directly (a kernel log, `kubectl get events -o json`, NVSentinel, `nvidia-smi -q`, …) without a store, so it works on a laptop during an incident. See [docs/LOGS.md](docs/LOGS.md).
+
 ## Root-cause analysis
 
 `fleetops rca` finds incidents (job-failure spikes, serving latency regressions) and ranks their likely causes with rules over the store: workload, hardware, change, infrastructure, KV-cache pressure, load and monitoring gaps. Every hypothesis cites its evidence and says how to confirm it; `rca eval` measures top-1/top-3 accuracy on labeled incidents. On the Philly week it finds six failure spikes and traces each to one tenant's retry storm across 100+ machines, with the GPUs ruled out. See [docs/RCA.md](docs/RCA.md).

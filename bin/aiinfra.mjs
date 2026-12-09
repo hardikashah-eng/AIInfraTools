@@ -37,6 +37,7 @@ export const SHORTCUTS = {
   suggest: { tool: 'harness-ledger', args: ['suggest'], what: 'the changes worth making, raised once and remembered; to Grafana, Slack, Lark or Langfuse' },
   'prompt-lint': { tool: 'harness-ledger', args: ['lint'], what: 'prompt templates and request bodies that will miss the prefix cache' },
   quality: { tool: 'fleetops', args: ['shadow', 'quality'], what: 'replay real tasks on the baseline and candidate endpoints; block a drop in success rate' },
+  logs: { tool: 'fleetops', args: ['logs'], what: 'one log view across kernel, NCCL, NVSentinel, Kubernetes, DCGM and gpu-health, every line tied to its GPU and pod' },
 };
 const ALIASES = { 'inference-ops': 'inference', 'inference-sizer': 'sizer', 'gpu-ledger': 'ledger', harness: 'harness-ledger', tracing: 'fix-skew', 'hybrid-tracing': 'fix-skew' };
 const version = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
