@@ -1,0 +1,7 @@
+BillingAccountId,BillingCurrency,BilledCost,EffectiveCost,ChargePeriodStart,ChargePeriodEnd,ChargeCategory,ServiceProviderName,HostProviderName,InvoiceIssuerName,ServiceName,ServiceCategory,SkuId,ConsumedQuantity,ConsumedUnit
+123456789012,USD,70.00,66.50,2026-12-01T00:00:00Z,2026-12-02T00:00:00Z,Usage,AWS,AWS,AWS,Amazon Bedrock,AI and Machine Learning,USE1-Claude-InputTokens,23333333,Tokens
+123456789012,USD,50.00,47.50,2026-12-01T00:00:00Z,2026-12-02T00:00:00Z,Usage,AWS,AWS,AWS,Amazon Bedrock,AI and Machine Learning,USE1-Claude-OutputTokens,3333333,Tokens
+123456789012,USD,100.00,95.00,2026-12-02T00:00:00Z,2026-12-03T00:00:00Z,Usage,AWS,AWS,AWS,Amazon Bedrock,AI and Machine Learning,USE1-Claude-InputTokens,33333333,Tokens
+123456789012,USD,90.00,85.50,2026-12-03T00:00:00Z,2026-12-04T00:00:00Z,Usage,AWS,AWS,AWS,Amazon Bedrock,AI and Machine Learning,USE1-Claude-InputTokens,30000000,Tokens
+123456789012,USD,412.80,412.80,2026-12-01T00:00:00Z,2026-12-02T00:00:00Z,Usage,AWS,AWS,AWS,Amazon Elastic Compute Cloud,Compute,USE1-BoxUsage:p5.48xlarge,4,Hours
+123456789012,USD,18.25,18.25,2026-12-02T00:00:00Z,2026-12-03T00:00:00Z,Usage,AWS,AWS,AWS,Amazon Rekognition,AI and Machine Learning,USE1-ImagesProcessed,18250,Images

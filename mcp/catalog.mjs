@@ -42,7 +42,7 @@ export const CATALOG = {
   'harness-ledger profile': RUN, 'harness-ledger doctor': RUN, 'harness-ledger advise': 'optimize_metric', 'harness-ledger suggest': 'list_suggestions', 'harness-ledger lint': RUN, 'harness-ledger mooncake': RUN, 'harness-ledger demo': RUN, 'harness-ledger formats': RUN,
   // gpu-ledger
   'ledger import k8s': RUN, 'ledger import slurm': RUN, 'ledger import opencost': RUN, 'ledger import csv': RUN, 'ledger import aws-cur': RUN, 'ledger import gcp-billing': RUN, 'ledger import acme': RUN, 'ledger import philly': RUN,
-  'ledger report': 'ledger_report', 'ledger insights': 'ledger_insights', 'ledger showback': RUN, 'ledger focus': RUN, 'ledger rates': RUN, 'ledger demo': RUN,
+  'ledger report': 'ledger_report', 'ledger insights': 'ledger_insights', 'ledger showback': RUN, 'ledger focus': RUN, 'ledger focus-reconcile': RUN, 'ledger rates': RUN, 'ledger demo': RUN,
   // fleetscope and its tools
   'fleetscope templates': 'fleetscope_templates', 'fleetscope template': RUN, 'fleetscope run': 'fleetscope_run', 'fleetscope ask': 'fleetscope_ask', 'fleetscope compare': RUN, 'fleetscope examples': RUN, 'fleetscope power': RUN,
   'agentic fit': RUN, 'agentic synth': RUN, 'agentic stats': RUN, 'agentic size': RUN, 'agentic validate': RUN,
