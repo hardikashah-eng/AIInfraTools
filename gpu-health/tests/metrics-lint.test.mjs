@@ -1,0 +1,386 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { extract, tokenize, grafanaQuery } from '../src/promql.mjs';
+import { parseYaml, parseYamlDocs } from '../src/yaml.mjs';
+import { metricsLint, metricsLintText, loadQueryFile, parseScrape, nearMatch, prefixOf, UsageError } from '../src/metrics-lint.mjs';
+import { RENAMES, LABEL_RENAMES, UNIT_CHANGES, ADDED, SOURCES } from '../src/metric-renames.mjs';
+
+const FX = fileURLToPath(new URL('./fixtures/metrics-lint/', import.meta.url));
+const fx = f => ({ file: path.join(FX, f), text: fs.readFileSync(path.join(FX, f), 'utf8') });
+const CLI = fileURLToPath(new URL('../tools/gpu-health.mjs', import.meta.url));
+// the CLI's coverage goes to a scratch directory (see change-control.test.mjs)
+const ENV = Object.assign({}, process.env, { NODE_V8_COVERAGE: fs.mkdtempSync(path.join(os.tmpdir(), 'gh-ml-cov-')) });
+const run = (...a) => spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', env: ENV });
+const names = e => extract(e).metrics.map(m => m.name);
+const labels = e => extract(e).labels.map(l => l.name);
+const lint = (files, scrapes = []) => metricsLint({ files: files.map((t, i) => (typeof t === 'string' ? { file: `f${i}.json`, text: t } : t)), scrapes: scrapes.map((t, i) => (typeof t === 'string' ? { file: `s${i}.prom`, text: t } : t)) });
+const rules = (...exprs) => JSON.stringify({ groups: [{ name: 'g', rules: exprs.map((e, i) => (typeof e === 'string' ? { alert: `A${i}`, expr: e } : e)) }] });
+const panel = (...exprs) => JSON.stringify({ panels: exprs.map((e, i) => ({ title: `P${i}`, targets: [{ expr: e }] })) });
+const pick = (r, rule, x) => r.findings.filter(f => f.rule === rule && (x == null || f.metric === x || f.label === x));
+
+// ---- PromQL extraction ----------------------------------------------------------------------------------------------
+
+test('extract: function names, aggregations and keywords are not metrics', () => {
+  assert.deepEqual(names('sum(rate(vllm:request_success_total[5m])) by (model)'), ['vllm:request_success_total']);
+  assert.deepEqual(names('sum by (le) (rate(x_bucket[5m]))'), ['x_bucket']);
+  assert.deepEqual(names('sum without (gpu) (DCGM_FI_DEV_GPU_TEMP)'), ['DCGM_FI_DEV_GPU_TEMP']);
+  assert.deepEqual(names('a and b or c unless d'), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(names('a > bool 3'), ['a']);
+  assert.deepEqual(names('histogram_quantile(0.9, sum(rate(h_bucket[1m])) by (le))'), ['h_bucket']);
+  assert.deepEqual(names('topk(5, x) + atan2(y, z)'), ['x', 'y', 'z']);
+  assert.deepEqual(names('vector(1) + time() + Inf + NaN'), []);
+  assert.deepEqual(names('x @ start() - y @ 1609746000'), ['x', 'y']);
+});
+
+test('extract: label names in matchers, grouping clauses and label functions; not metrics', () => {
+  assert.deepEqual(names('m{job="a", instance=~"b.*", gpu!="0", node!~"x"}'), ['m']);
+  assert.deepEqual(labels('m{job="a", instance=~"b.*"}'), ['job', 'instance']);
+  assert.deepEqual(labels('sum by (pod, namespace) (m)'), ['pod', 'namespace']);
+  assert.deepEqual(labels('a * on(instance) group_left(DCGM_FI_DRIVER_VERSION) b'), ['instance', 'DCGM_FI_DRIVER_VERSION']);
+  assert.deepEqual(labels('a / ignoring(gpu) group_right b'), ['gpu']);
+  assert.deepEqual(labels('label_replace(m, "dst", "$1", "src", "(.*)")'), ['dst', 'src']);
+  assert.deepEqual(labels('label_join(m, "dst", ",", "a", "b")'), ['dst', 'a', 'b']);
+  assert.deepEqual(labels('sort_by_label(m, "x")'), ['x']);
+  assert.deepEqual(names('count_values("version", build_info)'), ['build_info']);
+  assert.deepEqual(extract('m{job="a"}').labels[0].context, 'matcher');
+});
+
+test('extract: strings that look like metrics, durations, offsets, subqueries, numbers and comments', () => {
+  assert.deepEqual(names('m{job="DCGM_FI_PROF_PCIE_TX_BYTES"}'), ['m']);
+  assert.deepEqual(names("label_replace(m, 'a', 'DCGM_FI_PROF_PCIE_TX_BYTES', 'b', '.*')"), ['m']);
+  assert.deepEqual(names('m{x=`raw\\d`}'), ['m']);
+  assert.deepEqual(names('rate(m[1h30m]) offset 1d'), ['m']);
+  assert.deepEqual(names('m offset -5m'), ['m']);
+  assert.deepEqual(names('max_over_time(rate(m[5m])[1h:1m])'), ['m']);
+  assert.deepEqual(names('m > 0x1F and n > 1.5e3 and o > .5'), ['m', 'n', 'o']);
+  assert.deepEqual(names('m # a comment with other_metric\n + n'), ['m', 'n']);
+  assert.deepEqual(names('m{a="esc\\"aped"} + n'), ['m', 'n']);
+  const t = tokenize('rate(m[5m])');
+  assert.deepEqual(t.map(x => x.t), ['id', 'op', 'id', 'op', 'dur', 'op', 'op']);
+});
+
+test('extract: Grafana variables are not metrics; a name glued to one is dynamic', () => {
+  assert.deepEqual(names('rate(m{node=~"$node"}[$__rate_interval])'), ['m']);
+  assert.deepEqual(names('m{gpu=~"${gpu:regex}"} > $threshold'), ['m']);
+  assert.deepEqual(names('rate(m[[[interval]]])'), ['m']);
+  const e = extract('vllm:${metric}_total + [[prefix]]_requests + $x');
+  assert.deepEqual(e.metrics, []);
+  assert.deepEqual(e.dynamic, ['vllm:${metric}_total', '[[prefix]]_requests']);
+});
+
+test('extract: __name__ matchers and quoted metric names', () => {
+  assert.deepEqual(names('{__name__="DCGM_FI_DEV_GPU_TEMP", gpu="0"}'), ['DCGM_FI_DEV_GPU_TEMP']);
+  assert.deepEqual(names('{__name__=~"a_total|b:c"}'), ['a_total', 'b:c']);
+  assert.deepEqual(names('{__name__=~"DCGM_.*"}'), [], 'a real regex is not a name');
+  assert.deepEqual(names('{__name__!="x"}'), []);
+  assert.deepEqual(names('{"otel.metric.name", job="a"}'), ['otel.metric.name']);
+  assert.deepEqual(labels('{__name__="x", job="a"}'), ['job'], '__name__ is not reported as a label');
+});
+
+test('extract: histogram suffixes stay on the name; absent() and absent_over_time() are marked', () => {
+  assert.deepEqual(names('h_bucket + h_sum / h_count'), ['h_bucket', 'h_sum', 'h_count']);
+  const e = extract('absent(a) or absent_over_time(b[5m]) or c');
+  assert.deepEqual(e.metrics.map(m => [m.name, m.inAbsent]), [['a', true], ['b', true], ['c', false]]);
+  assert.equal(extract('sum(absent(a))').metrics[0].inAbsent, true);
+});
+
+test('extract: comparisons against number literals, with unit-changing operations marked', () => {
+  const c = e => extract(e).comparisons;
+  assert.deepEqual(c('avg(r_ratio) by (pod) > 80'), [{ metrics: ['r_ratio'], op: '>', value: 80, scaled: false, summed: false }]);
+  assert.deepEqual(c('80 <= r_ratio')[0].value, 80);
+  assert.deepEqual(c('r_ratio > bool -2')[0].value, -2);
+  assert.deepEqual(c('-2 < r_ratio')[0].value, -2);
+  assert.equal(c('r_ratio * 100 > 80')[0].scaled, true);
+  assert.equal(c('rate(m[5m]) > 3')[0].scaled, true);
+  assert.equal(c('sum(r_ratio) > 3')[0].summed, true);
+  assert.equal(c('sum(r_ratio) > 3')[0].scaled, false);
+  assert.equal(c('m > $threshold').length, 0, 'a variable is not a literal');
+  assert.equal(c('m > n').length, 0);
+  assert.equal(c('m > 80 * 2').length, 0, 'a literal with arithmetic after it is not alone');
+  assert.equal(c('m - 5 > 3')[0].scaled, true);
+  // nested: the inner comparison is on the metric, the outer on count()
+  const n = c('count(r_ratio > 0.5) > 3');
+  assert.deepEqual(n.map(x => [x.value, x.scaled]), [[0.5, false], [3, true]]);
+  assert.deepEqual(c('a > 1 and b < 2').map(x => [x.metrics[0], x.value]), [['a', 1], ['b', 2]]);
+  assert.equal(c('m{a!="1"}').length, 0, 'matcher operators are not comparisons');
+  assert.equal(c('max_over_time(m_bytes[1h] offset -1d) >= 2048')[0].scaled, false, 'offset -1d is not a subtraction');
+});
+
+test('grafanaQuery: label_values, query_result, metrics() and plain PromQL', () => {
+  assert.deepEqual(grafanaQuery('label_values(m{a="x,y"}, DCGM_FI_DRIVER_VERSION)'), { expr: 'm{a="x,y"}', label: 'DCGM_FI_DRIVER_VERSION' });
+  assert.deepEqual(grafanaQuery('label_values(job)'), { expr: null, label: 'job' });
+  assert.deepEqual(grafanaQuery('query_result(topk(5, m))'), { expr: 'topk(5, m)', label: null });
+  assert.deepEqual(grafanaQuery('metrics(DCGM_.*)'), { expr: null, label: null });
+  assert.deepEqual(grafanaQuery('label_names()'), { expr: null, label: null });
+  assert.deepEqual(grafanaQuery('up{job="x"}'), { expr: 'up{job="x"}', label: null });
+  assert.deepEqual(grafanaQuery(''), { expr: null, label: null });
+});
+
+// ---- YAML -----------------------------------------------------------------------------------------------------------
+
+test('yaml: maps, lists, block and folded scalars, flow, quotes, comments, continuation lines, multiple documents', () => {
+  const y = parseYaml(`a: 1
+b: "two: 2"   # comment
+c: 'it''s'
+d: [1, "x", {e: f}]
+g: |
+  line1
+  line2
+h: >-
+  folded
+  text
+i:
+  - j: k
+    l: true
+  - plain
+  -
+    m: null
+expr: sum(rate(x[5m]))
+  > 0
+desc: GPU's memory # not part of it
+`);
+  assert.deepEqual(y, { a: 1, b: 'two: 2', c: "it's", d: [1, 'x', { e: 'f' }], g: 'line1\nline2\n', h: 'folded text', i: [{ j: 'k', l: true }, 'plain', { m: null }], expr: 'sum(rate(x[5m])) > 0', desc: "GPU's memory" });
+  assert.deepEqual(parseYamlDocs('a: 1\n---\n---\nb: 2\n...\n'), [{ a: 1 }, { b: 2 }]);
+  assert.equal(parseYaml(''), null);
+  assert.equal(parseYaml('just text'), 'just text');
+  assert.equal(parseYaml('x: "bad \\. escape"').x, 'bad \\. escape', 'an escape JSON rejects is kept as written');
+  assert.equal(parseYaml('x: [unclosed').x, '[unclosed');
+  assert.throws(() => parseYaml('a: 1\nnot a pair\n'), /expected "key: value"/);
+  assert.throws(() => parseYaml('  a: 1\nb: 2\n'), /unexpected indentation/);
+});
+
+// ---- inputs ---------------------------------------------------------------------------------------------------------
+
+test('inputs: Grafana dashboard with rows, collapsed rows, variables and annotations', () => {
+  const d = loadQueryFile(fx('dcgm-dashboard.json').text, 'd.json');
+  assert.equal(d.type, 'grafana');
+  const where = d.queries.map(q => q.where);
+  assert.ok(where.includes('panel "PCIe TX" (row "Interconnect")'), 'panels inside a collapsed row');
+  assert.ok(where.includes('variable $driver'));
+  assert.ok(where.includes('annotation "XID errors"'));
+  assert.equal(d.queries.filter(q => q.where === 'variable $instance').length, 1, 'query and definition with the same text count once');
+  assert.ok(!where.some(w => w.includes('$interval')), 'interval variables are not queries');
+  assert.ok(!where.some(w => w.includes('Notes')), 'text panels have no targets');
+});
+
+test('inputs: the Grafana API wrapper and the old rows schema', () => {
+  const d = loadQueryFile(fx('legacy-rows-api.json').text, 'l.json');
+  assert.equal(d.type, 'grafana');
+  assert.deepEqual(d.queries.map(q => q.where), ['panel "PCIe RX" (row "PCIe")', 'panel "Power" (row "PCIe")']);
+  const t = loadQueryFile(JSON.stringify({ panels: [{ id: 4, targets: [{ expr: 'm' }, { expr: '' }, null, { datasource: 'x' }] }, null] }), 'x');
+  assert.deepEqual(t.queries.map(q => q.where), ['panel id 4']);
+});
+
+test('inputs: PrometheusRule objects (multi-document YAML), plain rule files, JSON rules and List objects', () => {
+  const crd = loadQueryFile(fx('gpu-alerts.yaml').text, 'a.yaml');
+  assert.equal(crd.type, 'prometheusrule');
+  assert.deepEqual(crd.records, ['gpu:pcie_tx_bytes:avg']);
+  assert.ok(crd.queries.some(q => q.where === 'alert DynamoWorkersBusy (group dynamo.rules)'), 'the second document is read');
+  assert.match(crd.queries.find(q => q.where.startsWith('alert GPUMemoryNearlyFull')).expr, /FB_USED_BYTES\n\s+\/ DCGM_FI_DEV_FB_CAPACITY_BYTES > 0.95/);
+  const plain = loadQueryFile(fx('serving-rules.yml').text, 's.yml');
+  assert.equal(plain.type, 'rules');
+  assert.equal(plain.queries.length, 3);
+  const json = loadQueryFile(rules('m > 1', { record: 'r:m', expr: 'm' }, { alert: 'NoExpr' }, null), 'r.json');
+  assert.deepEqual(json.queries.map(q => q.kind), ['alert', 'record']);
+  const list = loadQueryFile(JSON.stringify({ kind: 'List', items: [{ kind: 'PrometheusRule', spec: { groups: [{ rules: [{ alert: 'X', expr: 5 }] }] } }] }), 'l.json');
+  assert.deepEqual(list.queries.map(q => [q.where, q.expr]), [['alert X', '5']]);
+});
+
+test('inputs: anything else is a usage error', () => {
+  assert.throws(() => loadQueryFile('{"apiVersion": "v1", "kind": "ConfigMap"}', 'cm.json'), e => e instanceof UsageError && e.exitCode === 2 && /not a Grafana dashboard or a Prometheus rule file/.test(e.message));
+  assert.throws(() => loadQueryFile('a: 1\n  b: [\n', 'bad.yaml'), UsageError);
+  assert.throws(() => loadQueryFile('', 'empty.yaml'), UsageError);
+  assert.throws(() => loadQueryFile('[1, 2]', 'arr.json'), UsageError);
+});
+
+test('scrape: series, # TYPE families with their suffixes, label names', () => {
+  const s = parseScrape(`# HELP h_seconds latency
+# TYPE h_seconds histogram
+# TYPE s summary
+s{quantile="0.5"} 1
+# TYPE c counter
+c_total 3
+# TYPE d_total counter
+# TYPE g gaugehistogram
+# HELP only_help no type line
+# EOF
+m{a="1",b="x\\"y"} 2
+bad line
+`, 'x');
+  for (const n of ['h_seconds_bucket', 'h_seconds_sum', 'h_seconds_count', 's', 's_sum', 's_count', 'c_total', 'd_total', 'g_bucket', 'g_gcount', 'only_help', 'm']) assert.ok(s.names.has(n), n);
+  assert.ok(!s.names.has('h_seconds'), 'a histogram has no series of its own name');
+  assert.deepEqual([...s.labels].sort(), ['a', 'b', 'quantile']);
+  assert.equal(s.families.get('h_seconds'), 'histogram');
+});
+
+test('nearMatch and prefixOf', () => {
+  const n = new Set(['foo_total', 'vllm:num_requests_running', 'vllm_x_y', 'DCGM_FI_DEV_XID_ERRORS', 'DCGM_FI_PROF_PCIE_TX_BYTES_PER_SECOND']);
+  assert.equal(nearMatch('foo', n), 'foo_total');
+  assert.equal(nearMatch('vllm_num_requests_running', n), 'vllm:num_requests_running');
+  assert.equal(nearMatch('vllm:x_y', n), 'vllm_x_y');
+  assert.equal(nearMatch('DCGM_FI_DEV_XID_ERROR', n), 'DCGM_FI_DEV_XID_ERRORS');
+  assert.equal(nearMatch('DCGM_FI_PROF_PCIE_TX_BYTES', n), 'DCGM_FI_PROF_PCIE_TX_BYTES_PER_SECOND', 'the rename map');
+  assert.equal(nearMatch('zzz', n), null, 'short names only by the fixed rules');
+  assert.equal(nearMatch('completely_different', n), null);
+  assert.equal(prefixOf('vllm:num_requests'), 'vllm');
+  assert.equal(prefixOf('DCGM_FI_DEV_GPU_TEMP'), 'DCGM');
+  assert.equal(prefixOf('up'), 'up');
+});
+
+// ---- rules ----------------------------------------------------------------------------------------------------------
+
+const DCGM_NEW = fx('dcgm-exporter-4.10.prom'), DYNAMO = fx('dynamo-frontend.prom');
+const OLD_SCRAPE = '# TYPE DCGM_FI_PROF_PCIE_TX_BYTES gauge\nDCGM_FI_PROF_PCIE_TX_BYTES{gpu="0",DCGM_FI_DRIVER_VERSION="550.1"} 1\nDCGM_FI_DEV_GPU_UTIL{gpu="0"} 50\nDCGM_FI_DEV_GPU_UTIL_RATIO{gpu="0"} 0.5\n';
+
+test('renamed: warning without a scrape, error when the scrape has only the new name, info when it still has the old', () => {
+  const f = [panel('avg(DCGM_FI_PROF_PCIE_TX_BYTES)')];
+  const w = pick(lint(f), 'renamed')[0];
+  assert.equal(w.severity, 'warning');
+  assert.match(w.message, /goes blank once the exporter is upgraded \(give --scrape/);
+  assert.equal(w.source, SOURCES.dcgm410);
+  assert.match(w.suggestion, /\(DCGM_FI_PROF_PCIE_TX_BYTES_PER_SECOND or DCGM_FI_PROF_PCIE_TX_BYTES\) covers both/);
+  const e = pick(lint(f, [DCGM_NEW]), 'renamed')[0];
+  assert.equal(e.severity, 'error');
+  assert.match(e.message, /dcgm-exporter-4\.10\.prom\) exports DCGM_FI_PROF_PCIE_TX_BYTES_PER_SECOND and not DCGM_FI_PROF_PCIE_TX_BYTES, so this panel is blank/);
+  assert.equal(pick(lint(f, [DCGM_NEW]), 'absent').length, 0, 'the rename explains it; no second finding');
+  const i = pick(lint(f, [OLD_SCRAPE]), 'renamed')[0];
+  assert.equal(i.severity, 'info');
+  // in scope but neither name exported: the rename warning, and the panel is blank today too
+  const neither = lint(f, ['DCGM_FI_DEV_GPU_TEMP 1\n']);
+  assert.deepEqual(neither.findings.map(x => [x.rule, x.severity]), [['absent', 'error'], ['renamed', 'warning']]);
+  assert.match(pick(neither, 'renamed')[0].message, /the scrapes given export neither name/);
+});
+
+test('renamed: a replacement that measures something different asks for a rewrite; a histogram family counts as exported', () => {
+  const r = lint([rules('rate(dynamo_frontend_event_loop_stall_total[5m]) > 0', 'dynamo_frontend_disconnected_clients > 10')], [DYNAMO]);
+  const stall = pick(r, 'renamed', 'dynamo_frontend_event_loop_stall_total')[0];
+  assert.equal(stall.severity, 'error', 'the scrape declares the dynamo_frontend_event_loop_delay_seconds histogram');
+  assert.match(stall.suggestion, /rewrite the query rather than swap the name: derive stalls from the histogram buckets/);
+  assert.match(pick(r, 'renamed', 'dynamo_frontend_disconnected_clients')[0].suggestion, /sum\(dynamo_frontend_model_cancellation_total\) gives the old value/);
+  assert.match(pick(r, 'renamed', 'dynamo_frontend_disconnected_clients')[0].message, /this alert can never fire/);
+  // every map entry has a source and a known meaning
+  for (const x of [...RENAMES, ...LABEL_RENAMES, ...UNIT_CHANGES, ...ADDED]) assert.match(x.source, /^https:\/\//);
+  for (const x of RENAMES) assert.ok(x.meaning === 'same' || (x.meaning === 'changed' && x.rewrite), x.from);
+  assert.deepEqual(RENAMES.filter(x => x.meaning === 'changed').map(x => x.from), ['dynamo_frontend_disconnected_clients', 'dynamo_frontend_event_loop_stall_total', 'dynamo_tokio_worker_busy_ratio']);
+});
+
+test('renamed: absent() on an old name fires all the time once renamed', () => {
+  const r = lint([rules('absent(DCGM_FI_PROF_NVLINK_TX_BYTES)')], [DCGM_NEW]);
+  assert.match(pick(r, 'renamed')[0].message, /this absent\(\) alert fires all the time/);
+  assert.match(pick(lint([rules('absent(DCGM_FI_PROF_NVLINK_TX_BYTES)')]), 'renamed')[0].message, /fires all the time once the exporter is upgraded/);
+});
+
+test('renamed label: in selectors, grouping, label_values() and legends, by scrape evidence', () => {
+  const dash = JSON.stringify({ panels: [{ title: 'L', targets: [{ expr: 'DCGM_FI_DEV_GPU_TEMP', legendFormat: '{{ DCGM_FI_DRIVER_VERSION }}' }] }, { title: 'S', targets: [{ expr: 'DCGM_FI_DEV_GPU_TEMP{DCGM_FI_DRIVER_VERSION="550"}' }] }],
+    templating: { list: [{ name: 'drv', type: 'query', query: 'label_values(DCGM_FI_DRIVER_VERSION)' }] } });
+  const w = pick(lint([dash]), 'renamed', 'DCGM_FI_DRIVER_VERSION');
+  assert.deepEqual(w.map(x => [x.where, x.severity]), [['panel "L"', 'warning'], ['panel "S"', 'warning'], ['variable $drv', 'warning']]);
+  const e = pick(lint([dash], [DCGM_NEW]), 'renamed', 'DCGM_FI_DRIVER_VERSION');
+  assert.ok(e.every(x => x.severity === 'error' && x.metric === null));
+  assert.match(e[2].message, /this variable has no values/);
+  assert.equal(pick(lint([dash], [OLD_SCRAPE]), 'renamed', 'DCGM_FI_DRIVER_VERSION')[0].severity, 'info');
+  assert.match(pick(lint([dash], [DYNAMO]), 'renamed', 'DCGM_FI_DRIVER_VERSION')[0].message, /carry neither label/);
+});
+
+test('unit-change: only with a scrape that has the new field and not the old; the threshold is converted', () => {
+  const f = [rules('DCGM_FI_DEV_GPU_UTIL > 90', 'DCGM_FI_DEV_FB_USED > 40960')];
+  assert.equal(pick(lint(f), 'unit-change').length, 0, 'no scrape: we cannot know which field the exporter has');
+  const r = lint(f, [DCGM_NEW]);
+  const [util, fb] = pick(r, 'unit-change');
+  assert.equal(util.severity, 'error');
+  assert.match(util.suggestion, /DCGM_FI_DEV_GPU_UTIL_RATIO > 0\.9$/);
+  assert.match(fb.suggestion, /DCGM_FI_DEV_FB_USED_BYTES > 42949672960$/);
+  assert.equal(pick(r, 'absent').length, 0);
+  assert.equal(pick(lint(f, [OLD_SCRAPE]), 'unit-change').length, 0, 'the old field is still exported');
+  assert.match(pick(lint([panel('DCGM_FI_DEV_GPU_UTIL')], [DCGM_NEW]), 'unit-change')[0].suggestion, /divide percent thresholds by 100 \(80 → 0\.8\)$/);
+});
+
+test('ratio-threshold: a percent threshold on a 0–1 ratio, a MiB-looking threshold on bytes', () => {
+  const r = lint([rules('avg(DCGM_FI_DEV_GPU_UTIL_RATIO) > 90', 'DCGM_FI_DEV_GPU_UTIL_RATIO < 50', 'DCGM_FI_DEV_GPU_UTIL_RATIO > 0.9', 'DCGM_FI_DEV_GPU_UTIL_RATIO * 100 > 90',
+    'sum by (pod) (DCGM_FI_DEV_GPU_UTIL_RATIO) > 2', 'DCGM_FI_DEV_FB_USED_BYTES > 70000', 'sum(DCGM_FI_DEV_FB_USED_BYTES) > 1000', 'DCGM_FI_DEV_FB_USED_BYTES > 0', 'max(dynamo_tokio_worker_busy_ratio) > 800',
+    'my_cache_ratio >= 250')]);
+  const got = pick(r, 'ratio-threshold').map(x => [x.where, x.severity, x.suggestion]);
+  assert.deepEqual(got, [
+    ['alert A0 (group g)', 'error', 'compare with 0.9 (90%)'],
+    ['alert A1 (group g)', 'error', 'compare with 0.5 (50%)'],
+    ['alert A9 (group g)', 'error', 'use a threshold between 0 and 1'],
+    ['alert A5 (group g)', 'warning', 'if 70000 is MiB, compare with 73400320000'],
+    ['alert A6 (group g)', 'warning', 'if 1000 is MiB, compare with 1048576000'],
+  ]);
+  assert.match(pick(r, 'ratio-threshold')[0].message, /never holds, so this never fires/);
+  assert.match(pick(r, 'ratio-threshold')[1].message, /always holds, so this always fires/);
+  assert.equal(pick(r, 'ratio-threshold')[2].source, null, 'not a DCGM field');
+});
+
+test('absent: only with a scrape and only for exporters it covers; absent() and recording rules are exempt', () => {
+  const f = [rules('DCGM_FI_DEV_XID_ERROR > 0', 'absent(DCGM_FI_DEV_MISSING)', 'kube_pod_info > 0', { record: 'job:gpu_temp:avg', expr: 'avg(DCGM_FI_DEV_GPU_TEMP)' }, 'job:gpu_temp:avg > 80',
+    'dynamo_frontend_time_to_first_token_seconds_bucket > 0', 'go_goroutines > 1000', 'DCGM_FI_DEV_SM_CLOCK > 0')];
+  assert.equal(pick(lint(f), 'absent').length, 0, 'no scrape, no absent findings');
+  const r = lint(f, [DCGM_NEW, DYNAMO]);
+  assert.deepEqual(pick(r, 'absent').map(x => [x.metric, x.suggestion]), [['DCGM_FI_DEV_XID_ERROR', 'did you mean DCGM_FI_DEV_XID_ERRORS?'],
+    ['DCGM_FI_DEV_SM_CLOCK', 'check the exporter\'s version and its collector list (a field that isn\'t collected isn\'t exported)']]);
+  assert.match(pick(r, 'absent')[0].message, /this alert can never fire/);
+  assert.deepEqual(r.unchecked, ['go_goroutines', 'kube_pod_info']);
+  assert.equal(r.summary.unchecked, 2);
+  assert.match(pick(lint([panel('DCGM_FI_DEV_SM_CLOCK')], [DCGM_NEW]), 'absent')[0].message, /this panel is blank/);
+  // a metric used both inside and outside absent() is checked
+  assert.equal(pick(lint([rules('absent(DCGM_FI_X_Y) or DCGM_FI_X_Y > 1')], [DCGM_NEW]), 'absent').length, 1);
+});
+
+test('fixtures end to end: dashboard and rules against dcgm-exporter 4.10 and Dynamo scrapes', () => {
+  const r = metricsLint({ files: ['dcgm-dashboard.json', 'legacy-rows-api.json', 'gpu-alerts.yaml', 'serving-rules.yml'].map(fx), scrapes: [DCGM_NEW, DYNAMO] });
+  assert.deepEqual({ errors: r.summary.errors, warnings: r.summary.warnings, infos: r.summary.infos }, { errors: 18, warnings: 1, infos: 0 });
+  assert.equal(r.summary.files, 4);
+  assert.equal(r.summary.scrapes, 2);
+  const by = r.findings.reduce((m, f) => ((m[f.rule] = (m[f.rule] || 0) + 1), m), {});
+  assert.deepEqual(by, { 'unit-change': 3, renamed: 13, 'ratio-threshold': 2, absent: 1 });
+  for (const f of r.findings) for (const k of ['file', 'where', 'kind', 'expr', 'rule', 'severity', 'message', 'suggestion', 'source']) assert.ok(k in f, k);
+  assert.deepEqual(r.scrapes.map(s => s.prefixes), [['DCGM'], ['dynamo', 'trtllm']]);
+  // errors before warnings within a file
+  const alerts = r.findings.filter(x => x.file.endsWith('gpu-alerts.yaml')).map(x => x.severity);
+  assert.deepEqual(alerts, [...alerts].sort((a, b) => ['error', 'warning', 'info'].indexOf(a) - ['error', 'warning', 'info'].indexOf(b)));
+  const text = metricsLintText(r);
+  assert.match(text, /checked against 2 scrapes/);
+  assert.match(text, /dcgm-dashboard\.json \(Grafana dashboard, 12 queries\): 8 findings/);
+  assert.match(text, /gpu-alerts\.yaml \(PrometheusRule, 12 queries\)/);
+  assert.match(text, /not checked against a scrape \(no scrape from their exporter\): kube_pod_info/);
+  assert.match(text, /18 errors, 1 warning, 0 info\n$/);
+  const clean = metricsLintText(lint([panel('m')]));
+  assert.match(clean, /no --scrape given/);
+  assert.match(clean, /f0\.json \(Grafana dashboard, 1 queries\): no findings/);
+  const many = lint([panel(...Array.from({ length: 14 }, (_, i) => `other_metric_${i}`))], ['DCGM_FI_DEV_GPU_TEMP 1\n']);
+  assert.match(metricsLintText(many), /… \(14\)/);
+});
+
+// ---- CLI ------------------------------------------------------------------------------------------------------------
+
+test('CLI: text, --json, --fail exit codes, repeated --scrape, usage errors', () => {
+  const d = path.join(FX, 'dcgm-dashboard.json'), a = path.join(FX, 'gpu-alerts.yaml');
+  const t = run('metrics-lint', d, '--scrape', path.join(FX, 'dcgm-exporter-4.10.prom'));
+  assert.equal(t.status, 0, t.stderr);
+  assert.match(t.stdout, /ERROR {3}renamed {9}panel "PCIe TX"/);
+  const j = run('metrics-lint', d, a, '--scrape', path.join(FX, 'dcgm-exporter-4.10.prom'), '--scrape', path.join(FX, 'dynamo-frontend.prom'), '--json');
+  const out = JSON.parse(j.stdout);
+  assert.equal(out.summary.scrapes, 2, 'both --scrape flags are read');
+  assert.ok(out.findings.length > 5);
+  const comma = JSON.parse(run('metrics-lint', d, '--json', '--scrape', `${path.join(FX, 'dcgm-exporter-4.10.prom')},${path.join(FX, 'dynamo-frontend.prom')}`).stdout);
+  assert.equal(comma.summary.scrapes, 2);
+  const f = run('metrics-lint', '--fail', d, '--scrape', path.join(FX, 'dcgm-exporter-4.10.prom'));
+  assert.equal(f.status, 3, 'errors with --fail');
+  assert.match(f.stdout, /dcgm-dashboard\.json/, 'a FILE right after --fail is still a FILE');
+  assert.equal(run('metrics-lint', path.join(FX, 'serving-rules.yml'), '--fail').status, 0, 'warnings only');
+  const u = run('metrics-lint');
+  assert.equal(u.status, 2);
+  assert.match(u.stderr, /give one or more Grafana dashboard JSON or Prometheus rule files/);
+  assert.equal(run('metrics-lint', path.join(FX, 'nope.json')).status, 2);
+  assert.equal(run('metrics-lint', d, '--scrape').status, 2);
+  const nj = run('metrics-lint', path.join(FX, 'dynamo-frontend.prom'), '--json');
+  assert.equal(nj.status, 2, 'a scrape given as FILE');
+  assert.match(JSON.parse(nj.stdout).error, /looks like Prometheus \/metrics text; give it with --scrape/);
+  assert.match(run('--help').stdout, /gpu-health metrics-lint FILE\.\.\. \[--scrape F\[,F\]\] \[--fail\]/);
+});

@@ -1,0 +1,11 @@
+# Synthetic plain Prometheus rule file (rule_files:) for gpu-health metrics-lint tests.
+groups:
+  - name: serving
+    interval: 1m
+    rules:
+      - alert: DynamoClientsDisconnecting
+        expr: dynamo_frontend_disconnected_clients > 10
+      - alert: FrontendQueueDeep
+        expr: sum(dynamo_frontend_active_requests) > 500
+      - alert: FrontendTTFTSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(dynamo_frontend_time_to_first_token_seconds_bucket[5m]))) > 2

@@ -43,6 +43,14 @@ change the `--json` output, and when it does the change is listed here (see [sch
   served needs a bigger band limit; shedding below saturation means the limits, not the GPUs; past saturation it is
   capacity; queue-TTL evictions and client cancels; a tenant shed out of proportion. A team's token sees its own
   pools' flow records.
+- **Dashboards and alerts that exporter renames broke (`gpu-health metrics-lint`):** reads Grafana dashboards (panels,
+  rows, variables, annotations, legends; the API wrapper and the old `rows` schema) and Prometheus rule files or
+  PrometheusRule objects, and checks every query against a curated map of verified upstream renames (dcgm-exporter
+  4.10.0 PCIe and NVLink `_PER_SECOND` fields, the 4.9.0 driver-version label, NVIDIA Dynamo's deprecated metrics)
+  and, with `--scrape`, against the `/metrics` text of the exporters you run. It reports blank panels and alerts that
+  can never fire, percent thresholds on 0–1 `_RATIO` fields, MiB-looking thresholds on `_BYTES` fields, and metrics no
+  exporter exports, with the fix and the upstream source for each. `--fail` exits 3 on errors; read-only; also over
+  MCP through `run_command`. No `--json` changes to existing commands.
 - **Change control in gpu-health's approval queue:** `policy.approvals` sets how many different people must approve
   an action kind (default 1, so nothing changes unless set). It also covers fleetops rollout and optimize stages and
   the approval page, which then needs per-person tokens. `audit.jsonl` is now hash-chained: each line carries `seq`,

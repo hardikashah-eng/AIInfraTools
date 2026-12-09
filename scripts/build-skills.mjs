@@ -40,7 +40,7 @@ const SKILLS = {
   // harness-ledger prices self-hosted calls with gpu-ledger's rate card, which reads the accelerator registry
   // economics sizes self-hosting with FleetScope's agentic path and the Inference Sizer
   'harness-ledger': { tool: 'harness-ledger', code: ['src', 'tools', 'package.json'], with: { 'gpu-ledger': ['src/core.mjs', 'package.json'], 'inference-sizer': ['src/accelerators.js', 'src/catalog.js', 'src/model.js', 'package.json'], fleetscope: ['src/agentic.js', 'tools/tracelab-data.mjs', 'package.json'] }, refs: docRefs('harness-ledger'), assets: {} },
-  'gpu-health': { tool: 'gpu-health', code: ['src', 'tools', 'examples', 'deploy', 'package.json'], refs: { 'README.md': 'OVERVIEW.md', 'docs/CONFIG.md': 'CONFIG.md', 'docs/RISK-PREDICTION.md': 'RISK-PREDICTION.md', 'docs/VENDORS.md': 'VENDORS.md', 'docs/FLAKINESS.md': 'FLAKINESS.md' }, assets: {} },
+  'gpu-health': { tool: 'gpu-health', code: ['src', 'tools', 'examples', 'deploy', 'package.json'], refs: { 'README.md': 'OVERVIEW.md', 'docs/CONFIG.md': 'CONFIG.md', 'docs/RISK-PREDICTION.md': 'RISK-PREDICTION.md', 'docs/VENDORS.md': 'VENDORS.md', 'docs/FLAKINESS.md': 'FLAKINESS.md', 'docs/METRICS-LINT.md': 'METRICS-LINT.md' }, assets: {} },
 };
 
 // Markdown copied into a skill: drop images (not shipped) and point doc links at the copied files.

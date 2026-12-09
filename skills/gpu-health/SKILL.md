@@ -96,6 +96,20 @@ The JSON has `totals`, `devices` (the top 20 by score, each with a `verdict`), `
 4. **Limits.** History only covers the time gpu-health has been running. Job-failure cost is estimated unless the job-end results carry `lostGpuHours`. Say so when it matters.
 5. **Propose, don't act.** RMA and other changes still go through the action queue and its rules. Thresholds are in [references/FLAKINESS.md](references/FLAKINESS.md).
 
+## Dashboards and alerts after an exporter upgrade
+
+Use this when panels went blank or alerts stopped firing after a dcgm-exporter or Dynamo upgrade, or before one.
+
+```bash
+node scripts/gpu-health/tools/gpu-health.mjs metrics-lint dashboard.json alerts.yaml --scrape dcgm.prom,dynamo.prom --json
+```
+
+FILE is a Grafana dashboard JSON (or the API's `{dashboard: …}`), a Prometheus rule file or a PrometheusRule YAML. `--scrape` takes saved `/metrics` text from the exporters actually running. Each finding has `rule` (`renamed`, `unit-change`, `ratio-threshold`, `absent`), `severity`, `where` (panel, variable, alert or record), `expr`, `suggestion` and `source`.
+
+1. **Errors first.** With a scrape, an `error` means the panel is blank or the alert can never fire today. Without a scrape, renames are `warning`s (they break on upgrade): ask for a scrape to know which.
+2. **`changed` renames need a rewrite**, not a name swap: give the suggestion's query, and say why the old one measured something else.
+3. **Read-only.** Propose the edits; don't change the user's dashboards or rules unless asked. `unchecked` lists metrics from exporters no scrape covered. Details: [references/METRICS-LINT.md](references/METRICS-LINT.md).
+
 ## Risk triage
 
 Use this when asked which GPUs are likely to fail, whether a GPU is safe for a critical job, or where to place one.

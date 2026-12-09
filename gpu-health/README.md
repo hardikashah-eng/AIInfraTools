@@ -11,6 +11,8 @@ It reads the accelerator telemetry you already collect (NVIDIA dcgm-exporter, AM
 
 Over time it also answers a fifth: **which GPUs keep coming back broken?** The [flakiness view](docs/FLAKINESS.md) looks back over each GPU's history for repeat failures, repairs that don't hold, and groups of GPUs that fail together.
 
+And one about the monitoring itself: **which dashboards and alerts did an exporter upgrade break?** [`metrics-lint`](docs/METRICS-LINT.md) checks Grafana dashboards and Prometheus rules against verified upstream renames (dcgm-exporter 4.9 and 4.10, NVIDIA Dynamo) and against the `/metrics` text of the exporters you run. It finds blank panels, alerts that can never fire, and percent thresholds on 0–1 ratios.
+
 Every finding becomes an **action** in a queue. Your policy decides whether an action runs automatically, waits for a person to approve it, or is shown only as a suggestion. Approved actions run as fixed commands (no shell). They are dry-run by default, and every step is written to an audit log.
 
 No dependencies: Node 22+.
@@ -175,6 +177,9 @@ node tools/gpu-health.mjs watch --scrape http://n1:9400/metrics,http://n2:9400/m
 # GPUs that keep failing, whether repairs hold, where failures cluster (see docs/FLAKINESS.md)
 node tools/gpu-health.mjs flakiness --format html --out flakiness.html --state /var/lib/gpu-health
 
+# dashboards and alert rules that exporter renames broke, against what the exporters export (see docs/METRICS-LINT.md)
+node tools/gpu-health.mjs metrics-lint dashboards/*.json rules/*.yaml --scrape dcgm.prom,dynamo.prom --fail
+
 # weekly report (cron), and receipts for owners
 node tools/gpu-health.mjs report --format html --out weekly.html --state /var/lib/gpu-health
 node tools/gpu-health.mjs receipt embed-svc --state /var/lib/gpu-health
@@ -213,6 +218,10 @@ src/actions.mjs        suggestions, policy modes, queue, audit, guarded executio
 src/executors.mjs      argv templates, validation, dry-run, webhook
 src/report.mjs         Markdown / HTML report, job receipts
 src/flakiness.mjs      flakiness view: repeat failures, repair hold rates, cohorts, cost; history files
+src/metrics-lint.mjs   metrics-lint: dashboards and rules vs upstream renames and exporter scrapes
+src/metric-renames.mjs the curated rename map, one source link per entry
+src/promql.mjs         metric and label names a PromQL expression reads; comparisons against literals
+src/yaml.mjs           YAML subset for rule files and PrometheusRule objects
 src/server.mjs         approval page and API
 src/synth.mjs          demo fleet
 tools/gpu-health.mjs   CLI
