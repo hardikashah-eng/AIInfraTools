@@ -39,7 +39,8 @@ export function quantity(q) {
 const attrValue = a => (a == null || typeof a !== 'object' ? a : a.string ?? a.int ?? a.bool ?? a.version);
 function attrs(device, driver) {
   const out = {};
-  for (const [k, v] of Object.entries(device.attributes || {})) {
+  // v1beta1 nests them under `basic` (Kubernetes 1.32 and 1.33); v1beta2 and v1 do not
+  for (const [k, v] of Object.entries(device.attributes || (device.basic && device.basic.attributes) || {})) {
     out[k.startsWith(driver + '/') ? k.slice(driver.length + 1) : k] = attrValue(v);
   }
   return out;
@@ -69,7 +70,7 @@ export function devicesOf({ slices }) {
     if (+((sp.pool || {}).generation || 0) < gen.get(`${driver}/${pool}`)) continue;
     const { vendor, kind } = vendorOf(driver || '');
     for (const d of sp.devices || []) {
-      const a = attrs(d, driver), cap = d.capacity || {}, memB = quantity(cap.memory && (cap.memory.value ?? cap.memory));
+      const a = attrs(d, driver), cap = d.capacity || (d.basic && d.basic.capacity) || {}, memB = quantity(cap.memory && (cap.memory.value ?? cap.memory));
       const minor = (String(d.name).match(/^gpu-(\d+)$/) || String(d.name).match(/^gpu-(\d+)-/) || [])[1];
       const type = a.type || (a.parentUUID ? 'partition' : kind);
       const dev = {

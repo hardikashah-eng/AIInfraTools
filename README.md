@@ -93,10 +93,14 @@ Every command takes `--json`; the output of the ones agents rely on is described
 ## Deploy the services
 
 fleetops, Grafana and the FleetScope and Inference Sizer pages, on Google Cloud, AWS, Azure, a neocloud's Kubernetes,
-on-prem or a single GPU server, in one command; hybrid fleets send every site's GPU metrics to one hub. Terraform too.
+on-prem or a single GPU server, in one command; hybrid fleets send every site's GPU metrics to one hub. A node agent on
+every GPU node sends the kernel log, GPU inventory and NIC counters, and fleetops reads the cluster's pods and events,
+so a fault is traced to the GPU and the job in one view. Terraform too.
 See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ```bash
+npx aiinfra-tools up                                                              # picks Kubernetes or Docker here
+npx aiinfra-tools doctor                                                          # is every signal arriving?
 deploy/cloud/up.sh gcp | aws | azure | k8s | vm                                   # a hub
 deploy/cloud/up.sh k8s --site onprem-sd --hub https://fleetops.example.com          # a site joining it
 ```

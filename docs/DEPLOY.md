@@ -9,10 +9,34 @@ Kubernetes cluster. One script picks the target and does the rest. No GPUs are n
 | **Grafana**, with the fleetops data source and dashboard provisioned | one pod |
 | **The pages**: the landing page, FleetScope (`/fleetscope/`), the Inference Sizer (`/sizer/`) | one pod (nginx, static files) |
 | **A collector**: Prometheus in agent mode. It finds the GPU exporters on the cluster (NVIDIA dcgm-exporter, GKE's managed DCGM, AMD's device metrics exporter), vLLM (llm-d's prefill and decode pods, KServe's) and LiteLLM. It sends fleetops only the series it reads, without LiteLLM's per-user, per-key and per-team labels | one pod |
+| **A node agent** on every GPU node (DaemonSet): every 5 minutes, the kernel log (XIDs, AER, NVLink, OOM kills), `nvidia-smi -q` or `amd-smi` (GPU UUIDs, PCI addresses, serials, driver) and the NIC and InfiniBand counters, sent to fleetops. This is what lets [`fleetops logs`](../fleetops/docs/LOGS.md) tie a kernel fault to the GPU and the pod that held it | one pod per GPU node |
+| **fleetops reading the cluster** (`--watch-k8s`): nodes, pods, events and Dynamic Resource Allocation objects every 2 minutes, with a list-only ClusterRole, so every GPU is tied to the pod that held it and NotReady, evictions and BackOffs line up with GPU faults | in the fleetops pod |
 
 The CLIs and the MCP server stay on your laptop (`npx aiinfra-tools …`); they don't need a deployment.
 
 ## One command
+
+```bash
+npx aiinfra-tools up        # a Kubernetes cluster if kubectl reaches one, else Docker on this machine
+npx aiinfra-tools doctor    # is every signal arriving, from every GPU node? (--k8s on a cluster)
+```
+
+`aiinfra up` picks the target from what the machine has (`--detect` says which, and why) and runs the matching
+`deploy/cloud/up.sh` below, options and all. `aiinfra doctor` then checks, read-only:
+
+| Check | Fine when | The fix it prints otherwise |
+| --- | --- | --- |
+| fleetops answers, the token works | `/healthz`, then `/api/summary` with the admin token | port-forward, logs, where the token is |
+| GPU metrics (the collector) | a sample in the last 10 minutes | collector logs; start a GPU exporter |
+| GPU inventory (the node agent) | `nvidia-smi` or `amd-smi` records in the last hour | node agent logs; pod security |
+| Kernel log | kernel lines kept | `nodeAgent.kernelLog` |
+| Kubernetes | read in the last 15 minutes | `fleetops.watchKubernetes`, RBAC |
+| Coverage | every GPU node in every feed | the nodes a feed misses, by name |
+
+It finds the server and token itself: with `--k8s` it port-forwards to the `fleetops` Service and reads the admin
+token from the `fleetops-tokens` Secret (never printed); on a single machine it reads the installer's tokens file.
+`--url` and `--token` (or `FLEETOPS_TOKEN`) say otherwise. Exit 1 when something is broken, so it fits a CI job.
+
 
 | Target | Command | What it makes |
 | --- | --- | --- |
@@ -48,6 +72,7 @@ When it finishes, it prints how to open Grafana and the pages, and where the tok
 | `--site NAME` | this cluster's name on its records (default: the cloud and region, or the kubectl context) |
 | `--image-tag TAG` | the images of the chart's release (default), `main` for the latest commit, or `sha-…` |
 | `--values FILE` | any other chart value ([values.yaml](../deploy/helm/aiinfratools/values.yaml)): storage class, store size, an Ingress, node selectors |
+| `--no-node-agent` | no node agent (on GKE Autopilot it is off anyway: Autopilot allows neither host networking nor `CAP_SYSLOG`) |
 | `--dry-run` | print what would run; change nothing |
 
 `deploy/cloud/down.sh <target>` removes it. It deletes the store's volume first, so the cloud disk doesn't outlive the
@@ -170,8 +195,19 @@ release (`0.7.0`, `latest`). The chart installs the images of its own release un
   fleetops mounts only their SHA-256 hashes. To keep the tokens themselves out of the cluster, make them with
   `fleetops/install/install-k8s.sh --dry-run` and pass `tokens.existingSecret`.
 - **Grafana.** Its admin password is random, in the Secret `grafana-admin`.
-- **Pods.** Every pod runs as non-root with a read-only root filesystem and no capabilities. The collector's
-  ClusterRole can only get, list and watch pods and nodes.
+- **Pods.** Every pod runs as non-root with a read-only root filesystem and no capabilities, except the node agent.
+  The collector's ClusterRole can only get, list and watch pods and nodes; fleetops' can only get and list nodes, pods,
+  events and DRA objects (`fleetops.watchKubernetes: 0` removes it).
+- **The node agent** reads, never writes: read-only root filesystem, `/sys` mounted read-only, no service account
+  token, no privilege escalation. Two settings need more, and each can be turned off:
+  - `nodeAgent.kernelLog` (default on) runs it as root with every capability dropped except `CAP_SYSLOG`, which reading
+    the kernel log needs;
+  - `nodeAgent.hostNetwork` (default on) puts it on the host network to read the host's NIC counters.
+
+  Pod Security's `baseline` and `restricted` levels refuse both, so the namespace needs
+  `pod-security.kubernetes.io/enforce: privileged`, as the GPU Operator's own namespace has. With both off, the agent
+  still sends GPU inventory and InfiniBand counters as a non-root user. `nodeAgent.nvidiaSmi` sets
+  `NVIDIA_VISIBLE_DEVICES=all`, so the NVIDIA container runtime mounts `nvidia-smi` without allocating a GPU.
 
 ## What CI checks
 

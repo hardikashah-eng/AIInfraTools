@@ -42,6 +42,11 @@ spec:
       labels: {{- include "ait.labels" . | nindent 8 }}
         app: fleetops
     spec:
+      {{- if .Values.fleetops.watchKubernetes }}
+      serviceAccountName: fleetops
+      {{- else }}
+      automountServiceAccountToken: false
+      {{- end }}
       securityContext: {{- include "ait.podSecurity" . | nindent 8 }}
         runAsUser: 1000
         fsGroup: 1000
@@ -58,7 +63,7 @@ spec:
         - name: fleetops
           image: {{ include "ait.image" (list . .Values.fleetops.image) }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: [serve, --agent, --host, 0.0.0.0, --port, "9400", --store, /data, --backend, parquet, --tokens, /etc/fleetops/tokens.jsonl, --site, {{ include "ait.site" . | quote }}]
+          args: [serve, --agent, --host, 0.0.0.0, --port, "9400", --store, /data, --backend, parquet, --tokens, /etc/fleetops/tokens.jsonl, --site, {{ include "ait.site" . | quote }}{{ if .Values.fleetops.watchKubernetes }}, --watch-k8s, {{ .Values.fleetops.watchKubernetes | int | max 15 | quote }}{{ end }}]
           env:
             - { name: FLEETOPS_EGRESS_ALLOW, value: {{ .Values.fleetops.egressAllow | quote }} }
           ports: [{ name: http, containerPort: 9400 }]

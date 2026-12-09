@@ -29,6 +29,8 @@ export const TOOLS = {
   mcp: { file: 'mcp/server.mjs', what: 'run every tool as an MCP server over stdio (for Claude, Cursor and other MCP clients)' },
 };
 TOOLS.report = { file: 'bin/report.mjs', what: 'plan → verify → account on one page: sizer prediction, last shadow verdict, calibration, agent economics' };
+TOOLS.up = { file: 'bin/up.mjs', what: 'the whole stack in one command: Kubernetes (Helm) when kubectl reaches a cluster, else Docker on this machine' };
+TOOLS.doctor = { file: 'bin/doctor.mjs', what: 'is every signal arriving? GPU metrics, inventory, kernel log, Kubernetes, per GPU node, with fixes' };
 TOOLS.demo = { file: 'fleetops/tools/loop-demo.mjs', what: 'the whole loop on a real week of a GPU cluster: observe → diagnose → simulate → approve → optimize → verify' };
 // commands that are one tool's subcommand, promoted to the top level: `aiinfra assess …` is `aiinfra harness-ledger assess …`
 export const SHORTCUTS = {
