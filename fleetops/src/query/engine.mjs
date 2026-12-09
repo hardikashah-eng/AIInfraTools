@@ -227,7 +227,7 @@ function budgetsOf(o = {}) {
 export function run(store, tree, opts = {}) {
   const t0 = Date.now(), budgets = budgetsOf(opts);
   const p = plan(tree, opts);
-  const ctx = { rootAlias: p.rootAlias, divZero: 0, scanned: 0, budgets, t0, warnings: [...p.warnings] };
+  const ctx = { rootAlias: p.rootAlias, dataset: p.dataset, divZero: 0, scanned: 0, budgets, t0, warnings: [...p.warnings] };
   ctx.tick = n => {
     ctx.scanned += n;
     if (ctx.scanned > budgets.maxScan) throw new BudgetError(`the query scanned more than ${budgets.maxScan.toLocaleString('en-US')} records: narrow the time window or filter on a key`);

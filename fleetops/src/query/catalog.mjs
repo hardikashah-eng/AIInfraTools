@@ -60,7 +60,7 @@ export const META = {
   change: { grain: 'one change', fields: { kind: S('deploy | driver | firmware | config | scale | model | policy | hardware | tune | other'), target: S('what changed'), summary: S('summary'),
     from: S('before'), to: S('after'), by: S('who') } },
   health: { grain: 'one gpu-health state change of a device', fields: { key: S('node/gpu'), node: S('node'), gpu: S('device index'), from: S('state before'), to: S('state after'), why: S('why'), faultClass: S('fault class') } },
-  log: { grain: 'one meaningful log line', fields: { node: S('node'), gpu: S('device index, when the line names one'), pci: S('PCI address, when the line names one'), uuid: S('GPU UUID, when the line names one'),
+  log: { grain: 'one meaningful log line', fields: { node: S('node'), gpu: S('device index, when the line names one'), pci: S('PCI address, when the line names one'), gpuUuid: S('GPU or MIG UUID, when the line names one (NVSentinel)'),
     job: S('job'), code: S('XID, AER, NCCL… code'), class: S('ecc | bus | link | firmware | pcie | network | storage | host-memory | cpu | node | app | info'),
     severity: S('hard | soft | ignore | info'), msg: S('the line (redacted)') } },
   span: { grain: 'one OpenTelemetry span', fields: { traceId: S('trace'), spanId: S('span'), parentSpanId: S('parent span'), name: S('span name'), durS: N('s', 'duration'), service: S('service'), node: S('node'), attrs: F('object', null, 'span attributes') } },

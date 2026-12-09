@@ -41,11 +41,11 @@ export function fleet() {
   const L = (dt, r) => add('log', Object.assign({ t: T0 + dt, source: 'kernel' }, r));
   L(1800, { node: 'sd-gpu-01', pci: '0000:1a:00.0', code: 'XID 79', class: 'bus', severity: 'hard', msg: 'NVRM: Xid (PCI:0000:1a:00): 79, GPU has fallen off the bus' });
   L(H, { node: 'sd-gpu-01', gpu: '0', code: 'XID 79', class: 'bus', severity: 'hard', msg: 'NVRM: Xid 79 at the reschedule boundary' });
-  L(5400, { node: 'sd-gpu-01', uuid: 'GPU-sd01-0', code: 'XID 48', class: 'ecc', severity: 'hard', msg: 'NVRM: Xid 48, DBE', source: 'nvsentinel' });
+  L(5400, { node: 'sd-gpu-01', gpuUuid: 'GPU-sd01-0', code: 'XID 48', class: 'ecc', severity: 'hard', msg: 'NVRM: Xid 48, DBE', source: 'nvsentinel' });
   L(1800, { node: 'neo-gpu-01', gpu: '0', code: 'XID 13', class: 'app', severity: 'soft', msg: 'NVRM: Xid 13, graphics engine exception' });
   L(2000, { node: 'sd-gpu-02', gpu: '1', code: 'XID 31', class: 'app', severity: 'soft', msg: 'NVRM: Xid 31, MMU fault' });
   L(2500, { node: 'neo-gpu-01', gpu: '2', code: 'XID 94', class: 'ecc', severity: 'soft', msg: 'NVRM: Xid 94, contained ECC error' });
-  L(3000, { node: 'sd-gpu-01', uuid: 'MIG-sd01-2-a', code: 'XID 63', class: 'ecc', severity: 'soft', msg: 'NVRM: Xid 63, row remap' });
+  L(3000, { node: 'sd-gpu-01', gpuUuid: 'MIG-sd01-2-a', code: 'XID 63', class: 'ecc', severity: 'soft', msg: 'NVRM: Xid 63, row remap' });
   L(3300, { node: 'lost-node', gpu: '0', code: 'XID 79', class: 'bus', severity: 'hard', msg: 'NVRM: Xid 79 on a node with no inventory' });
 
   for (let k = 0; k <= 12; k++) for (const node of ['sd-gpu-01', 'neo-gpu-01']) for (let g = 0; g < 4; g++) {

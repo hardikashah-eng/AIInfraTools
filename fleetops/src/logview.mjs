@@ -10,7 +10,7 @@
 // This merges them into one time-ordered stream. Every line gets the same identity: node, GPU index, UUID, and the
 // pods and jobs that held that GPU at that moment (placements, DRA devices by UUID, DCGM pod labels), so a failure
 // reads as one story whatever source it came from.
-import { identityIndex } from './impact.mjs';
+import { identityIndex } from './identity.mjs';
 import { ERROR_COUNTERS } from './adapters/fabric.mjs';
 
 const safe = (store, kind, opts) => { try { return store.query(kind, opts); } catch { return []; } };

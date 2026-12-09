@@ -18,11 +18,11 @@
 "log": [
   {"t":1796085000,"source":"kernel","node":"sd-gpu-01","pci":"0000:1a:00.0","code":"XID 79","class":"bus","severity":"hard","msg":"NVRM: Xid (PCI:0000:1a:00): 79, GPU has fallen off the bus"},
   {"t":1796086800,"source":"kernel","node":"sd-gpu-01","gpu":"0","code":"XID 79","class":"bus","severity":"hard","msg":"NVRM: Xid 79 at the reschedule boundary"},
-  {"t":1796088600,"source":"nvsentinel","node":"sd-gpu-01","uuid":"GPU-sd01-0","code":"XID 48","class":"ecc","severity":"hard","msg":"NVRM: Xid 48, DBE"},
+  {"t":1796088600,"source":"nvsentinel","node":"sd-gpu-01","gpuUuid":"GPU-sd01-0","code":"XID 48","class":"ecc","severity":"hard","msg":"NVRM: Xid 48, DBE"},
   {"t":1796085000,"source":"kernel","node":"neo-gpu-01","gpu":"0","code":"XID 13","class":"app","severity":"soft","msg":"NVRM: Xid 13, graphics engine exception"},
   {"t":1796085200,"source":"kernel","node":"sd-gpu-02","gpu":"1","code":"XID 31","class":"app","severity":"soft","msg":"NVRM: Xid 31, MMU fault"},
   {"t":1796085700,"source":"kernel","node":"neo-gpu-01","gpu":"2","code":"XID 94","class":"ecc","severity":"soft","msg":"NVRM: Xid 94, contained ECC error"},
-  {"t":1796086200,"source":"kernel","node":"sd-gpu-01","uuid":"MIG-sd01-2-a","code":"XID 63","class":"ecc","severity":"soft","msg":"NVRM: Xid 63, row remap"},
+  {"t":1796086200,"source":"kernel","node":"sd-gpu-01","gpuUuid":"MIG-sd01-2-a","code":"XID 63","class":"ecc","severity":"soft","msg":"NVRM: Xid 63, row remap"},
   {"t":1796086500,"source":"kernel","node":"lost-node","gpu":"0","code":"XID 79","class":"bus","severity":"hard","msg":"NVRM: Xid 79 on a node with no inventory"}
 ],
 "device": [

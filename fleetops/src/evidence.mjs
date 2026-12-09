@@ -12,7 +12,7 @@
 //
 // The result is a graph (nodes and edges, each edge with the records behind it), the critical path through the
 // spans with self times, and findings ranked by the time they explain.
-import { identityIndex } from './impact.mjs';
+import { identityIndex } from './identity.mjs';
 
 const safe = (store, kind, opts) => { try { return store.query(kind, opts); } catch { return []; } };
 const median = xs => { const v = xs.filter(Number.isFinite).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : undefined; };
