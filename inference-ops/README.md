@@ -32,3 +32,12 @@ These commands check a hybrid fleet's rules rather than its performance, from th
   CycloneDX 1.6.
 - [evidence](docs/evidence.md): the reports gathered into a hashed, chained, optionally signed pack mapped to
   control families, for an assessor.
+
+## Engine upgrades
+
+These commands read engine configs and report the known changes of a release before it rolls out, without starting
+an engine:
+
+- [vllm-preflight](docs/vllm-preflight.md): vLLM 0.34 across a fleet's command lines, manifests and llm-d P/D roles,
+  including prefill and decode (or CUDA and ROCm replicas) whose KV block size will no longer match.
+- [sglang-preflight](docs/sglang-preflight.md): SGLang 1.0 removed flags and choice values in one profile.
