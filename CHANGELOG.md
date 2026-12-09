@@ -8,6 +8,7 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New
 
 - **Your own tools in the fleet data layer.** `fleetops data import custom FILE --map MAP` turns JSON, JSON lines, CSV or Prometheus text from any tool into records of any kind, checked against the schema, with `--dry-run` to preview. Examples cover a fabric manager's port export and a RoCE exporter. See `fleetops/docs/CUSTOM-SOURCES.md`.
+- **Will each engine image start on its nodes (`aiinfra inference cuda-preflight`).** Reads engine manifests and `kubectl get nodes` (GPU Feature Discovery labels), DRA ResourceSlices or a CSV, and checks each image's CUDA version against the nodes its selectors allow: the driver floor (13.x needs 580+), architectures CUDA 13 removed, drivers below the toolkit's own (runtime PTX JIT fails), ROCm/CUDA mismatches; rollouts that would half-fail and the driver that clears them. Knows vLLM 0.35's move to CUDA 13.2.1. Typed MCP tool `inference_cuda_preflight`.
 
 ## 0.7.0 (2026-12-08)
 
