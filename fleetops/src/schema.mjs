@@ -70,6 +70,7 @@ export const KINDS = {
   admission: ['node', 'verdict'],
   rollout: ['id', 'event'],
   suggestion: ['id', 'change', 'status'],
+  prediction: ['id', 'event'],
 };
 
 export const JOB_STATUS = new Set(['ok', 'failed', 'killed', 'cancelled', 'timeout', 'retried']);

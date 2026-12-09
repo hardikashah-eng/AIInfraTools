@@ -15,6 +15,7 @@ import { impactCmd } from './cmd/impact.mjs';
 import { rca, pull, backtest, gameday, incidents, inject } from './cmd/incidents.mjs';
 import { powerCmd, admitCmd } from './cmd/capacity.mjs';
 import { shadowCmd } from './cmd/shadow.mjs';
+import { whatifCmd } from './cmd/whatif.mjs';
 import { qosCmd } from './cmd/qos.mjs';
 import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
@@ -46,6 +47,7 @@ async function main() {
   if (area === 'admit') return admitCmd(store, cmd, o);
   if (area === 'rollout') return rolloutCmd(store, cmd, o);
   if (area === 'shadow') return shadowCmd(store, cmd, rest, o);
+  if (area === 'whatif') return whatifCmd(store, cmd, o);
   if (area === 'inject') return inject(store, cmd, o);
   if (area === 'incidents') return incidents(store, cmd, rest, o);
   if (area === 'backtest') return backtest(store, o);
