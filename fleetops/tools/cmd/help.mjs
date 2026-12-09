@@ -138,6 +138,11 @@ Real labels from a real fleet:
   fleetops gameday PLAN.json --allow FILE [--live] [--cooldown 900] [--prom URL --loki URL]
         run injections one after another on a TEST cluster (dry run unless --live), then score detection and diagnosis
 
+Query (one typed catalog over the store; read-only; see docs/QUERY.md):
+  fleetops query schema [--dataset X]   the datasets (one per record kind), each field's type, unit and whether it is
+                                        a percentile or a cumulative counter, FOLLOW relations, and what THIS store
+                                        holds: records, days, time range, sources and field fill rates
+
 Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving, flow control and the fabric):
   fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h]
         resolves the target to GPUs and nodes (UUIDs and PCI addresses from inventory), finds what runs there

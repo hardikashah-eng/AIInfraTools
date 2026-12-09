@@ -27,6 +27,7 @@ export const CATALOG = {
   'fleetops power report': 'power_report', 'fleetops power jobs': RUN, 'fleetops whatif': RUN, 'fleetops whatif verify': RUN, 'fleetops power predict': RUN, 'fleetops power fit': RUN, 'fleetops power plan': 'power_plan', 'fleetops power verify': RUN, 'fleetops power demo': RUN,
   'fleetops optimize candidates': RUN, 'fleetops optimize plan': RUN, 'fleetops optimize advance': ACTS, 'fleetops optimize verify': RUN,
   'fleetops admit pending': RUN, 'fleetops admit check': RUN, 'fleetops admit apply': ACTS,
+  'fleetops query schema': RUN,
   'fleetops rollout plan': RUN, 'fleetops impact': RUN, 'fleetops memtier': RUN, 'fleetops rollout advance': ACTS, 'fleetops rollout check': RUN, 'fleetops rollout status': RUN, 'fleetops rollout demo': RUN,
   'fleetops shadow plan': RUN, 'fleetops shadow replay': ex('sends traffic to live endpoints'), 'fleetops shadow answers': ex('sends prompts to live endpoints'), 'fleetops shadow quality': ex('sends tasks to live endpoints'),
   'fleetops shadow compare': 'shadow_verdict', 'fleetops shadow baseline': RUN, 'fleetops shadow watch': RUN, 'fleetops shadow demo': RUN, 'fleetops shadow prom': 'shadow_verdict', 'fleetops shadow serve': SERVER,
