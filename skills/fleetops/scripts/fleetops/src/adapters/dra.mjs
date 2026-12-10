@@ -56,7 +56,7 @@ export function draObjects(input) {
     try { add(JSON.parse(t)); } catch { for (const l of t.split(/\r?\n/)) if (l.trim()) add(JSON.parse(l)); }
   }
   const of = kind => docs.filter(d => d.kind === kind);
-  return { slices: of('ResourceSlice'), claims: of('ResourceClaim'), classes: of('DeviceClass'), pods: of('Pod') };
+  return { slices: of('ResourceSlice'), claims: of('ResourceClaim'), classes: of('DeviceClass'), pods: of('Pod'), rules: of('DeviceTaintRule') };
 }
 
 // The devices the drivers publish: a ResourceSlice from an older generation of its pool is stale and ignored, as the
@@ -246,4 +246,65 @@ export function draReport(objs) {
       allocated: objs.claims.filter(isAllocated).length, pending: pending.length, stale: stale.length },
     nodes: list, pending, stale,
   };
+}
+
+// ---- device taints and tolerations (resource.k8s.io/v1; stable in Kubernetes 1.37) ----
+
+// A taint as the API writes it: key, value, effect (None, NoSchedule or NoExecute) and timeAdded.
+const taintOf = (x, source, extra = {}) => Object.assign({ key: String(x.key || ''), value: x.value == null ? undefined : String(x.value), effect: x.effect || 'NoSchedule', timeAdded: toEpoch(x.timeAdded) ?? undefined, source }, extra);
+const clean = o => { for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k]; return o; };
+
+// The taints a driver publishes on its devices (spec.devices[].taints; v1beta1 nests them under `basic`), from the
+// newest generation of each pool, as devicesOf reads the devices: device key → taints.
+export function sliceTaints({ slices }) {
+  const gen = new Map();
+  for (const s of slices) { const sp = s.spec || {}, k = `${sp.driver}/${(sp.pool || {}).name}`; gen.set(k, Math.max(gen.get(k) ?? -Infinity, +((sp.pool || {}).generation || 0))); }
+  const out = new Map();
+  for (const s of slices) {
+    const sp = s.spec || {}, pool = (sp.pool || {}).name;
+    if (+((sp.pool || {}).generation || 0) < gen.get(`${sp.driver}/${pool}`)) continue;
+    for (const d of sp.devices || []) {
+      const ts = d.taints || (d.basic && d.basic.taints) || [];
+      if (ts.length) out.set(`${sp.driver}/${pool}/${d.name}`, ts.map(x => clean(taintOf(x, 'slice'))));
+    }
+  }
+  return out;
+}
+
+// Does a DeviceTaintRule select this device? Its deviceSelector names a driver, pool and device; a field left out
+// matches any, and an empty selector matches every device. A rule with no selector at all matches none.
+export function ruleSelects(rule, dev) {
+  const sel = (rule.spec || {}).deviceSelector;
+  if (!sel) return false;
+  return (!sel.driver || sel.driver === dev.driver) && (!sel.pool || sel.pool === dev.pool) && (!sel.device || sel.device === dev.name);
+}
+
+// A DeviceTaintRule: its taint, and where eviction stands (the EvictionInProgress condition the controller keeps).
+export function ruleOf(rule) {
+  const sp = rule.spec || {}, cond = (((rule.status || {}).conditions) || []).find(c => c.type === 'EvictionInProgress');
+  return clean({ name: (rule.metadata || {}).name, selector: sp.deviceSelector || null, taint: clean(taintOf(sp.taint || {}, 'rule', { rule: (rule.metadata || {}).name })),
+    eviction: cond ? clean({ inProgress: cond.status === 'True', reason: cond.reason || undefined, message: cond.message || undefined, since: toEpoch(cond.lastTransitionTime) ?? undefined }) : undefined });
+}
+
+// The tolerations a claim's requests carry, by request name: v1 `exactly` and `firstAvailable` sub-requests (named
+// request/sub-request in an allocation result), v1beta1 on the request itself. An allocation result may carry the
+// tolerations the scheduler used; those win.
+export function claimTolerations(c) {
+  const out = new Map();
+  for (const r of (((c.spec || {}).devices || {}).requests || [])) {
+    if (r.exactly) out.set(r.name, r.exactly.tolerations || []);
+    else if (r.firstAvailable) for (const a of r.firstAvailable) out.set(`${r.name}/${a.name}`, a.tolerations || []);
+    else out.set(r.name, r.tolerations || []);
+  }
+  return out;
+}
+
+// A toleration matches a taint as a pod's does: Exists (or no operator and no key) matches any value, Equal the
+// value; no key matches every key; no effect matches every effect. An empty toleration matches every taint.
+export function tolerates(tol, taint) {
+  if (tol.effect && tol.effect !== taint.effect) return false;
+  const op = tol.operator || (tol.key ? 'Equal' : 'Exists');
+  if (!tol.key) return op === 'Exists';
+  if (tol.key !== taint.key) return false;
+  return op === 'Exists' || String(tol.value ?? '') === String(taint.value ?? '');
 }

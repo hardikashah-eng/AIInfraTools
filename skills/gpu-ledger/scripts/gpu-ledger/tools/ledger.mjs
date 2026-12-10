@@ -9,10 +9,11 @@ import * as A from '../src/adapters.mjs';
 import * as Cloud from '../src/cloud.mjs';
 import { ledger, groupBy, budgets as budgetsOf, loaded } from '../src/ledger.mjs';
 import { insights, sizerFrom } from '../src/insights.mjs';
-import { reportText, showbackCsv, focusCsv } from '../src/export.mjs';
+import { reportText, showbackCsv, focusCsv, toCsv } from '../src/export.mjs';
 import { html } from '../src/html.mjs';
 import { rateCard } from '../src/core.mjs';
 import { demo } from '../src/demo.mjs';
+import * as FR from '../src/focus-reconcile.mjs';
 
 const HELP = `gpu-ledger: who used which GPUs, what it cost, how much of it was useful, and where to save.
 
@@ -35,6 +36,12 @@ Read it (every command takes --usage FILE[,FILE] and --config ledger.json, or --
   gpu-ledger focus --out focus.csv [--account ID]    FOCUS 1.4 cost-and-usage rows (+ x_ columns for the classes)
   gpu-ledger rates                                   the price per GPU-hour per type and provider, with its parts
   gpu-ledger demo [--out DIR]                        a demo org with planted waste (files + the commands to try)
+
+Reconcile FOCUS files from other tools (no --usage needed):
+  gpu-ledger focus-reconcile --bill aws.csv,gcp.json --gateway litellm.csv [--map bedrock=AWS] [--period day|month] [--tolerance 0.05] [--emit allocation.csv]
+        the cloud bill against the AI gateway's FOCUS export (LiteLLM): what a plain union counts twice, model spend that
+        never went through the gateway, gateway prices above the bill, ProviderName vs ServiceProviderName drift; --emit
+        writes the bill's model rows split by caller and model, adding up to the bill
 
 Classes: every allocated GPU-hour is useful, idle (allocated, GPU not working: needs utilization) or lost (work a
 failure or preemption threw away: since the last checkpoint when known, otherwise estimated, and all of it when every
@@ -103,6 +110,7 @@ async function main() {
     for (const [g, ps] of Object.entries(card)) for (const [p, r] of Object.entries(ps)) say(`${g.padEnd(10)} ${p.padEnd(10)} $${r.rate.toFixed(3)}/GPU-h${r.parts ? `  (capex ${r.parts.capex.toFixed(3)} + power ${r.parts.power.toFixed(3)} + opex ${r.parts.opex.toFixed(3)})` : '  (list)'}`);
     return;
   }
+  if (cmd === 'focus-reconcile') return focusReconcile();
   const { c, L } = build();
   const ins = () => insights(L, { opts: c.thresholds, sizer: sizer(), models: c.models || {} });
   const bud = budgetsOf(L, c.budgets || {});
@@ -120,5 +128,24 @@ async function main() {
   if (cmd === 'showback') { const s = showbackCsv(L, { by: opt('by') ? by : undefined, period: opt('period') || 'month' }); if (opt('out')) { fs.writeFileSync(opt('out'), s); say(`wrote ${opt('out')}`); } else process.stdout.write(s); return; }
   if (cmd === 'focus') { const s = focusCsv(L, { account: opt('account') || 'gpu-ledger', provider: opt('provider-name') || 'On-premises' }); if (opt('out')) { fs.writeFileSync(opt('out'), s); say(`wrote ${opt('out')} (${s.split('\n').length - 2} rows)`); } else process.stdout.write(s); return; }
   throw new Error(`unknown command: ${cmd} (gpu-ledger --help)`);
+}
+function focusReconcile() {
+  const list = k => (opt(k) || '').split(',').map(s => s.trim()).filter(Boolean);
+  const bills = list('bill'), gws = list('gateway');
+  if (!bills.length || !gws.length) throw new Error('focus-reconcile needs --bill FILE[,FILE] (the cloud bills\' FOCUS exports) and --gateway FILE[,FILE] (the gateway\'s, e.g. LiteLLM with FOCUS_FORMAT=csv)');
+  const map = Object.fromEntries(list('map').map(x => { const i = x.indexOf('='); if (i < 1) throw new Error(`--map gatewayProvider=BillProvider (got ${x})`); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }));
+  const tol = opt('tolerance') == null ? 0.05 : Number(opt('tolerance'));
+  if (!Number.isFinite(tol) || tol < 0) throw new Error(`--tolerance takes a share, e.g. 0.05 (got ${opt('tolerance')})`);
+  const load = (f, side) => FR.normalize(FR.parseRows(read(f), f), { file: path.basename(f), side });
+  const B = bills.map(f => load(f, 'bill')), G = gws.map(f => load(f, 'gateway'));
+  const R = FR.reconcile(B, G, { map, tolerance: tol, period: opt('period') || 'day' });
+  if (opt('emit')) {
+    const rows = FR.allocation(B, G, R);
+    fs.writeFileSync(opt('emit'), toCsv(FR.EMIT_COLUMNS, rows));
+    R.emit = { file: opt('emit'), rows: rows.length, billed: Math.round(rows.reduce((a, r) => a + Number(r.BilledCost), 0) * 1e6) / 1e6 };
+  }
+  if (J) return console.log(JSON.stringify(R));
+  say(FR.reconcileText(R));
+  if (R.emit) say(`\nwrote ${R.emit.file}: ${R.emit.rows} row(s), ${R.emit.billed} billed (the bill's model rows, split by caller and model)`);
 }
 main().catch(e => { if (J) console.log(JSON.stringify({ error: e.message })); else console.error(`error: ${e.message}`); process.exit(1); });
