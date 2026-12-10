@@ -15,7 +15,7 @@ import { run } from '../src/query/engine.mjs';
 import { scopedStore } from '../src/query/scoped-store.mjs';
 import { schemaOf } from '../src/query/catalog.mjs';
 import { uiServer, handleQueryApi, MAX_BODY } from '../src/query/api.mjs';
-import { QUERY_HTML, PAGE_HEADERS, resultHtml } from '../src/query/page.mjs';
+import { QUERY_HTML, PAGE_HEADERS, SCRIPT, resultHtml } from '../src/query/page.mjs';
 import { loadExample } from '../src/query/example.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -159,7 +159,7 @@ test('fleetops serve: /query without a token, the API with one; roles, tenants, 
     const page = await fetch(base + '/query');
     assert.equal(page.status, 200);
     for (const [k, v] of Object.entries(PAGE_HEADERS)) assert.equal(page.headers.get(k), v, k);
-    assert.match(page.headers.get('content-security-policy'), /default-src 'none'; script-src 'sha256-[^']+'; style-src 'sha256-[^']+'; connect-src 'self'/);
+    assert.match(page.headers.get('content-security-policy'), /default-src 'none'; script-src 'sha256-[^']+'( 'sha256-[^']+')*; style-src 'sha256-[^']+'( 'sha256-[^']+')*; connect-src 'self'/);
     const html = await page.text();
     assert.equal(html, QUERY_HTML);
     for (const s of ['sd-gpu-01', 'chat-a', 'team-chat', store.dir]) assert.ok(!html.includes(s), `the page carries no store data (${s})`);
@@ -213,11 +213,12 @@ test('fleetops query ui: only the page and the query routes; refuses a public ho
 // ---- the page and the standalone export ----------------------------------------------------------------------------
 
 test('the page puts values on the page as text, never as HTML', () => {
-  const script = QUERY_HTML.match(/<script>([\s\S]*)<\/script>/)[1];
+  const script = SCRIPT;
+  assert.ok(QUERY_HTML.includes(`<script>${script}</script>`));
   assert.doesNotThrow(() => new Function(script), 'the script parses');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/.test(script), 'no HTML sinks and no eval in the page script');
   assert.ok(!/localStorage/.test(script) && /sessionStorage\.getItem\('fo_token'\)/.test(script), 'the token stays in this tab, as /live keeps it');
-  assert.ok(!/https?:\/\//.test(QUERY_HTML), 'no external requests');
+  assert.ok(!/(src|action)="https?:|fetch\('https?:|url\(https?:/.test(QUERY_HTML), 'no external requests (links to the other tools are links, not requests)');
   assert.ok(!/ style="/.test(QUERY_HTML), 'no inline style attributes (the CSP would block them)');
 });
 

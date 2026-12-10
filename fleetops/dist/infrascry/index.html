@@ -1,0 +1,1904 @@
+<!doctype html>
+<html lang="en" data-mode="hosted"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;unsafe-inline&#39;; style-src &#39;unsafe-inline&#39;; connect-src https: http://localhost:* http://127.0.0.1:*; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<title>Infrascry: query your AI infrastructure · read-only</title><meta name="description" content="Infrascry: query GPUs, pods, serving, KV cache and cost across a fleet in one read-only language."><meta name="color-scheme" content="light dark"><style>
+:root{--bg:#f7f7f5;--panel:#fff;--ink:#1d1d1b;--muted:#5f5f5a;--line:#e2e1dc;--accent:#2457c5;--accent-ink:#fff;--soft:#eef2fb;
+--warn-bg:#fff6e0;--warn-ink:#6b4a00;--err-bg:#fdecec;--err-ink:#8a1c1c;--ok:#1f7a45;--inf:#8a5a00;--unk:#8b8b85;--hl:#fff3b0;
+--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--panel:#1d1d1b;--ink:#ecebe6;--muted:#a3a29c;--line:#34332f;--accent:#7aa2f7;
+--accent-ink:#0d1117;--soft:#1f2635;--warn-bg:#2e2614;--warn-ink:#f1d48a;--err-bg:#331b1b;--err-ink:#f4b4b4;--ok:#6fcf97;--inf:#f2c26b;--unk:#8b8a84;--hl:#4a4320}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
+button,input,select,textarea{font:inherit;color:inherit}
+header.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header.top h1{font-size:16px;margin:0;font-weight:650}
+header.top .sub{color:var(--muted);font-size:13px}
+header.top .spacer{flex:1}
+.layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;padding:16px;max-width:1600px;margin:0 auto}
+@media (max-width:860px){.layout{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+aside.side{display:flex;flex-direction:column;min-width:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;background:none;border:0;padding:9px 8px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+.panel{padding:8px;max-height:calc(100vh - 140px);overflow:auto}
+@media (max-width:860px){.panel{max-height:340px}}
+.ds{border-bottom:1px solid var(--line);padding:6px 4px}
+.ds:last-child{border-bottom:0}
+.ds-head{display:flex;align-items:baseline;gap:8px;cursor:pointer;background:none;border:0;padding:2px 0;width:100%;text-align:left}
+.ds-name{font-family:var(--mono);font-weight:600}
+.ds-meta{color:var(--muted);font-size:12px;margin-left:auto;white-space:nowrap}
+.ds.absent .ds-name,.ds.absent .ds-meta{color:var(--unk)}
+.ds-detail{font-size:12px;color:var(--muted);margin:4px 0 2px}
+.fields{list-style:none;margin:4px 0 0;padding:0}
+.fields li button{display:flex;gap:6px;width:100%;background:none;border:0;padding:2px 4px;border-radius:4px;cursor:pointer;text-align:left;font-size:12px}
+.fields li button:hover,.fields li button:focus-visible{background:var(--soft)}
+.f-name{font-family:var(--mono)}
+.f-type{color:var(--muted)}
+.f-fill{margin-left:auto;color:var(--muted)}
+.sv{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 4px;cursor:pointer}
+.sv:hover,.sv.on{background:var(--soft)}
+.sv b{font-family:var(--mono);font-weight:600;display:block}
+.sv span{color:var(--muted);font-size:12px}
+.form{padding:4px 4px 8px}.form:empty{display:none}
+.form label{display:block;font-size:12px;color:var(--muted);margin:6px 0 2px}
+.form input{width:100%;padding:5px 7px;border:1px solid var(--line);border-radius:5px;background:var(--bg)}
+.form pre{white-space:pre-wrap;word-break:break-word;font:12px/1.4 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:6px;margin:8px 0}
+section.work{min-width:0;display:flex;flex-direction:column;gap:10px}
+.editor{padding:10px}
+.editor .lbl{font-size:12px;color:var(--muted)}
+textarea#q{display:block;width:100%;resize:vertical;font:13px/1.5 var(--mono);padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin-top:4px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.bar label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.bar input{width:150px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg)}
+.bar input[type=number]{width:90px}
+.hint{color:var(--muted);font-size:12px;margin-left:auto}
+button.btn{border:1px solid var(--line);background:var(--panel);padding:5px 12px;border-radius:6px;cursor:pointer}
+button.btn:hover{border-color:var(--accent)}
+button.btn:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.loc{font-size:12px;color:var(--err-ink);min-height:0}
+.err{background:var(--err-bg);color:var(--err-ink);border-radius:6px;padding:8px 10px;white-space:pre-wrap;word-break:break-word}
+.status{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--muted)}
+.status b{color:var(--ink);font-weight:600}
+.pill{font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--line)}
+.pill.complete{color:var(--ok);border-color:currentColor}
+.pill.truncated{color:var(--inf);border-color:currentColor}
+ul.warn{margin:0;padding:0;list-style:none}
+ul.warn li{background:var(--warn-bg);color:var(--warn-ink);border-radius:6px;padding:5px 9px;margin:0 0 4px;font-size:13px}
+.tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tools .grain{color:var(--muted);font-size:12px}
+.tablewrap{overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+table{border-collapse:collapse;width:max-content;min-width:100%;font-size:13px}
+th,td{padding:5px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left;vertical-align:top}
+th{position:sticky;top:0;background:var(--panel);z-index:1;cursor:pointer;user-select:none;box-shadow:0 1px 0 var(--line)}
+th .u{display:block;font-weight:400;color:var(--muted);font-size:11px}
+th .s{color:var(--accent);margin-left:4px}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.time{font-family:var(--mono);font-size:12px}
+td.ent{cursor:pointer;color:var(--accent)}
+td.ent:hover{text-decoration:underline}
+td .unk{color:var(--unk);font-style:italic}
+td .obj{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.badge{font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid currentColor}
+.badge.observed{color:var(--ok)}
+.badge.inferred{color:var(--inf)}
+.badge.unknown{color:var(--unk)}
+.empty{padding:24px;color:var(--muted);text-align:center}
+pre#plan{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font:12px/1.45 var(--mono);margin:0}
+.login{max-width:420px;margin:12vh auto;padding:20px}
+.login h2{margin:0 0 6px;font-size:16px}
+.login p{color:var(--muted);margin:0 0 12px}
+.login input{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);margin-bottom:10px;font-family:var(--mono)}
+.login label{display:block;font-size:12px;color:var(--muted);margin:0 0 3px}
+.login .row{display:flex;gap:8px;flex-wrap:wrap}
+.login small{display:block;color:var(--muted);font-size:12px;margin-top:10px}
+.modes{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.modes button{background:var(--panel);border:0;padding:4px 11px;cursor:pointer;color:var(--muted)}
+.modes button+button{border-left:1px solid var(--line)}
+.modes button.on{background:var(--soft);color:var(--ink);font-weight:600}
+.banner{margin:12px 16px 0;padding:7px 11px;border-radius:7px;background:var(--soft);font-size:13px;max-width:1568px}
+@media (min-width:1600px){.banner{margin-left:auto;margin-right:auto}}
+[hidden]{display:none!important}
+</style></head>
+<body>
+<div id="login" class="card login" hidden><h2>Connect Infrascry to your fleetops</h2>
+<p>Queries go from this page straight to your server, with a token that has the read role. The token stays in this tab only.</p>
+<p id="loginmsg"></p>
+<label for="srv">Server</label><input id="srv" type="url" autocomplete="off" placeholder="https://fleetops.example.com or http://localhost:9401" spellcheck="false">
+<label for="tok">Token (empty for a server running without tokens on localhost)</label><input id="tok" type="password" autocomplete="off" placeholder="bearer token">
+<div class="row"><button id="signin" class="btn primary" type="button">Connect</button><button id="todemo" class="btn" type="button">Use the demo fleet</button></div>
+<small>The server has to allow this page: <code>fleetops serve --tokens FILE --cors-origin ORIGIN</code> (or <code>fleetops query ui --cors-origin ORIGIN</code>), with this page's origin as ORIGIN. A server that is not on localhost has to be https.</small></div>
+<div id="app">
+<header class="top"><h1>Infrascry</h1><span class="sub">query your AI infrastructure · read-only</span><span class="spacer"></span><span class="modes" role="group" aria-label="Data"><button type="button" id="mdemo" class="on">Demo fleet</button><button type="button" id="mconn">Your fleetops</button></span><span class="sub" id="who"></span><button id="signout" class="btn" type="button">Sign out</button></header><p id="banner" class="banner" role="status"></p>
+<main class="layout">
+<aside class="side card"><div class="tabs" role="tablist"><button type="button" data-tab="datasets" class="on">Datasets</button><button type="button" data-tab="saved">Saved queries</button></div>
+<div id="datasets" class="panel"></div><div id="saved" class="panel" hidden></div></aside>
+<section class="work">
+<div class="editor card"><label for="q" class="lbl">Query: FROM dataset | SINCE 1h | WHERE … | FOLLOW holder AS h | SUMMARIZE … BY … | SORT … | LIMIT …</label>
+<textarea id="q" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea><div id="loc" class="loc"></div>
+<div class="bar"><button id="run" class="btn primary" type="button">Run</button><button id="explain" class="btn" type="button">Explain</button>
+<label>at <input id="at" placeholder="latest record" title="the query clock: an ISO time or epoch seconds; empty means the dataset's latest record"></label>
+<label>max rows <input id="max" type="number" min="1" max="10000" placeholder="1000"></label><span class="hint">Ctrl/⌘ + Enter runs</span></div></div>
+<div id="err" class="err" hidden role="alert"></div>
+<div id="status" class="status" aria-live="polite"></div>
+<ul id="warn" class="warn"></ul>
+<div class="tools"><button id="csv" class="btn" type="button" disabled>Export CSV</button><button id="jsonx" class="btn" type="button" disabled>Export JSON</button><span id="grain" class="grain"></span></div>
+<div class="tablewrap"><table id="tbl"></table></div>
+<pre id="plan" hidden></pre>
+</section></main></div>
+<script>(() => {
+// fleetops/src/schema.mjs
+const __m0 = (() => {
+// Record kinds in the shared data layer. Every record has `t` (epoch seconds) and a `source` saying where it came from.
+// The formats reuse what the tools already read, so exporting to a tool is a projection, not a translation:
+//   device     one accelerator at one moment: gpu-health's normalized sample (node, gpu, vendor, kind, sku, tensor, sm, dram,
+//              memUsedGB, tempC, powerW, eccSbeTotal, …, faults)
+//   inventory  a node and what it holds: { node, site?, vendor, kind, sku, devices, deviceMemGB? }
+//   placement  a job on devices: { job, class?, owner?, namespace?, start, end?, devices: [{ node, gpu }] | gpuCount + node }
+//   job        how a job ended: { job, status: ok|failed|killed|cancelled|timeout, cause: device|app|infra|unknown, start?, end?, devices?, gpus? }
+//   serving    a serving pool over a window: { pool, model?, gpu?, windowS, rate, islMean, oslMean, ttftP50, ttftP99, tpotP50, tpotP99,
+//              kvUsage?, running?, queued?, preemptions?, cachedShare? (prompt tokens the engine served from its prefix cache) }
+//   flow       one llm-d / Inference Gateway flow-control priority band in a pool over a window: { pool, priority, windowS?, arrivals,
+//              dispatched, shed, capacityRejected, ttlEvicted, noEndpoints, cancelled, byOutcome, tenants? { fairnessId: { arrivals,
+//              dispatched, shed } }, queued?, waitP50?, waitP99?, saturation? }   (src/adapters/flow.mjs)
+//   gateway    an LLM gateway's model over a window (LiteLLM): { gateway, model, windowS, rate, failRate?, islMean?, oslMean?,
+//              cachedShare?, spend?, ttftP50?, ttftP99?, latencyP50?, latencyP99?, prefixBreaks?, prefixBrokenTokens? }
+//   request    one inference request: { pool?, isl, osl, cached?, ttft?, e2e? }   (FleetScope trace rows)
+//   change     something that changed: { kind: deploy|driver|firmware|config|scale|model|policy, target, summary, from?, to?, by?, id? }
+//   health     a device state change: { key, node, gpu, from, to, why, faultClass? }   (gpu-health events)
+//   benchmark  a measured run at a known load: { system, gpu, gpus, model, scenario, qps, tokPerS, ttftP50, ttftP99, tpotP50, tpotP99, islMean?, oslMean? }
+//   log        one meaningful log line: { node, gpu?, pci?, job?, rank?, code, class, severity: hard|soft|ignore|info, msg }
+//              (kernel: XID, AER, NVLink, AMD RAS, MCE, IB link, NFS/Lustre, OOM; app: NCCL/PyTorch; Kubernetes events)
+//   topology   an edge: { kind: nvlink|pcie|ib|rack|row|pdu|site, from, to, … }  (node/gpuN, switch:NAME, rack:NAME, …)
+//   injection  a fault injected on a test cluster (the label): { id, fault, expect (rule id | null), nodes, pool?, from, to, applied, reverted }
+//   span       one OpenTelemetry span: { traceId, spanId, parentSpanId?, name, durS, service?, node?, attrs }
+//   step       one rank's training step: { job, rank, node, gpu?, step, durS, commS?, dataS?, computeS?, ckptS?, mfu? }
+//   request records from traces add: traceId, replica, node, ttft, e2e, stages { router, queue, prefill, decode }
+//   incident_event  one step in an incident's life: { id, event: opened|acknowledged|mitigated|resolved|reopened|assigned|severity|note|paged, by, … }
+//   sdc_check  a silent-data-corruption check on one device: { check: canary|replay|param-checksum|nan, node, gpu?, job?, step?, rank?,
+//              group? (replicas that must agree), value?, expected?, ok? }   (see src/sdc.mjs)
+//   step records may add loss, gradNorm (the rank's local gradient norm) and n (steps covered, for every-N-steps logs)
+//   collective one NCCL operation (NCCL Inspector): { op, job?, node, rank?, gpu?, comm, nranks, sn?, bytes?, msgSize?, execS, busbw, algobw? }
+//   port       a switch or NIC port's counters (totals): { switch, port, symbolErrors?, linkRecovery?, linkDowned?, rcvErrors?, xmitDiscards?,
+//              fecUncorrected?, xmitWait?, pfcPause?, ecnMarked?, cnpSent?, outOfBuffer?, rxBytes?, txBytes?,
+//              EFA: rxDrops?, rdmaErrors?, unresponsiveRemote?, retransPkts?, retransTimeouts?, impairedConns?, efa? }   (src/adapters/fabric.mjs)
+//   storage    I/O against one storage target over a window: { target, op: read|write|meta, node?, job?, ops?, bytes?, latMs?, windowS? }
+//   inventory records may carry versions: { driver, cuda, vbios, inforom, firmware, kernel, os, runtime, kubelet, image }
+//   check      a node check before admission (tools/admit-node.sh): { node, check: dcgm-diag|rvs-diag|nccl-allreduce|burn-in|pcie|gpu-count, ok?, value?, unit?, detail? }
+//   admission  a node's admission verdict: { node, verdict: admit|reject|incomplete, failed, missing, by? }
+//   rollout    a step of a version rollout: { id, event: applied|verified|rolled-back|halted, stage, field, version, nodes }
+//   suggestion a change worth making, from aiinfra suggest: { id, change, status: open|accepted|dismissed|snoozed, layer, title,
+//              goal, effect, saves, risk, confidence, command, sessions }   (the latest per id is current: /api/suggestions)
+//   finding    one finding from a diagnostic command's --json output (fleetops data import findings; src/query/findings.mjs):
+//              { command, severity: critical|high|warning|note, entity: { type, id }, title, action?, evidence: [...] }
+// Later PRs add calibration, drift, incident and optimization records.
+
+const KINDS = {
+  device: ['node', 'gpu'],
+  inventory: ['node'],
+  placement: ['job'],
+  job: ['job', 'status'],
+  serving: ['pool'],
+  gateway: ['gateway', 'model'],
+  flow: ['pool', 'priority'],
+  request: ['isl', 'osl'],
+  change: ['kind', 'target'],
+  health: ['key', 'to'],
+  benchmark: ['gpu', 'gpus', 'model'],
+  calibration: ['target'],
+  drift: ['target'],
+  incident: ['id'],
+  optimization: ['id'],
+  log: ['node', 'code', 'class'],
+  topology: ['kind', 'from', 'to'],
+  injection: ['fault', 'id'],
+  span: ['traceId', 'spanId', 'name'],
+  step: ['job', 'rank', 'step'],
+  incident_event: ['id', 'event'],
+  collective: ['op'],
+  kernel: ['profile', 'level', 'name'],
+  sdc_check: ['check', 'node'],
+  port: ['switch', 'port'],
+  storage: ['target'],
+  memtier: ['server', 'tier'],
+  check: ['node', 'check'],
+  admission: ['node', 'verdict'],
+  rollout: ['id', 'event'],
+  suggestion: ['id', 'change', 'status'],
+  prediction: ['id', 'event'],
+  finding: ['command', 'severity'],
+};
+
+const KERNEL_LEVELS = new Set(['timeline', 'category', 'op', 'kernel', 'roofline', 'collective']);
+const JOB_STATUS = new Set(['ok', 'failed', 'killed', 'cancelled', 'timeout', 'retried']);
+const MEM_TIERS = new Set(['dram', 'cxl', 'ssd', 'dfs', 'remote']);
+const CAUSES = new Set(['device', 'app', 'infra', 'unknown']);
+const LOG_CLASSES = new Set(['ecc', 'bus', 'link', 'firmware', 'pcie', 'network', 'storage', 'host-memory', 'cpu', 'node', 'app', 'info']);
+const SEVERITIES = new Set(['hard', 'soft', 'ignore', 'info']);
+const FINDING_SEVERITIES = new Set(['critical', 'high', 'warning', 'note']);
+// tune: a recommendation from fleetops tune, recorded as applied (it can be the cause of what follows, like any change)
+const CHANGE_KINDS = new Set(['deploy', 'driver', 'firmware', 'config', 'scale', 'model', 'policy', 'hardware', 'tune', 'other']);
+
+// Problems with one record, or [] when it is fine.
+function validate(kind, r) {
+  const req = KINDS[kind];
+  if (!req) return [`unknown kind "${kind}"`];
+  const out = [];
+  if (!r || typeof r !== 'object') return ['not an object'];
+  if (typeof r.t !== 'number' || !Number.isFinite(r.t)) out.push('t must be epoch seconds');
+  for (const f of req) if (r[f] == null || r[f] === '') out.push(`${f} is required`);
+  if (kind === 'job' && r.status && !JOB_STATUS.has(r.status)) out.push(`status "${r.status}" is not one of ${[...JOB_STATUS].join(', ')}`);
+  if (kind === 'job' && r.cause && !CAUSES.has(r.cause)) out.push(`cause "${r.cause}" is not one of ${[...CAUSES].join(', ')}`);
+  if (kind === 'kernel' && !KERNEL_LEVELS.has(r.level)) out.push(`level "${r.level}" is not one of ${[...KERNEL_LEVELS].join(', ')}`);
+  if (kind === 'change' && r.kind && !CHANGE_KINDS.has(r.kind)) out.push(`change kind "${r.kind}" is not one of ${[...CHANGE_KINDS].join(', ')}`);
+  if (kind === 'log' && r.class && !LOG_CLASSES.has(r.class)) out.push(`log class "${r.class}" is not one of ${[...LOG_CLASSES].join(', ')}`);
+  if (kind === 'memtier' && r.tier && !MEM_TIERS.has(r.tier)) out.push(`tier "${r.tier}" is not one of ${[...MEM_TIERS].join(', ')}`);
+  if (kind === 'finding' && r.severity && !FINDING_SEVERITIES.has(r.severity)) out.push(`severity "${r.severity}" is not one of ${[...FINDING_SEVERITIES].join(', ')}`);
+  if (kind === 'log' && r.severity && !SEVERITIES.has(r.severity)) out.push(`severity "${r.severity}" is not one of ${[...SEVERITIES].join(', ')}`);
+  return out;
+}
+
+return { KINDS, KERNEL_LEVELS, JOB_STATUS, MEM_TIERS, CAUSES, LOG_CLASSES, SEVERITIES, FINDING_SEVERITIES, CHANGE_KINDS, validate };
+})();
+// fleetops/src/identity.mjs
+const __m1 = (() => {
+// One GPU under its many names, at a moment in time: node/index, UUID, PCI address and MIG devices (inventory), and
+// what runs on it (placements, and the pod label on DCGM samples). Shared by fleetops impact, logs, evidence and the
+// query layer's FOLLOW, so they all resolve a GPU the same way.
+
+const isUuid = s => /^(GPU|MIG)-[0-9a-fA-F-]{8,}$/.test(s);
+
+function latestBy(recs, keyOf) {
+  const m = new Map();
+  for (const r of recs) { const k = keyOf(r); if (k == null) continue; const p = m.get(k); if (!p || p.t <= r.t) m.set(k, r); }
+  return m;
+}
+const safeQuery = (store, kind, opts) => { try { return store.query(kind, opts); } catch { return []; } };
+
+// The identity index at `at`: the latest inventory per node.
+function identityIndex(store, { at } = {}) {
+  const inv = latestBy(safeQuery(store, 'inventory', { to: at }), r => r.node);
+  const byUuid = new Map(), byPci = new Map(), gpusOf = new Map(), nodes = new Set();
+  for (const [node, r] of inv) {
+    nodes.add(node);
+    const list = [];
+    for (const g of r.gpus || []) {
+      const key = `${node}/${g.gpu}`;
+      list.push(key);
+      if (g.uuid) byUuid.set(g.uuid, { node, gpu: String(g.gpu), uuid: g.uuid });
+      if (g.pci) byPci.set(`${node}|${String(g.pci).toLowerCase()}`, String(g.gpu));
+      for (const m of g.mig || []) if (m.uuid) byUuid.set(m.uuid, { node, gpu: String(g.gpu), uuid: g.uuid, mig: m.uuid, profile: m.profile });
+    }
+    if (!list.length && r.devices > 0) for (let i = 0; i < r.devices; i++) list.push(`${node}/${i}`);
+    gpusOf.set(node, list);
+  }
+  return { byUuid, byPci, gpusOf, nodes, inventory: inv };
+}
+
+// A placement's devices as node/index keys (a MIG device counts as its GPU)
+function deviceKeys(p, idx) {
+  const out = [];
+  for (const d of p.devices || []) {
+    const u = d.uuid && idx.byUuid.get(d.uuid), parent = d.parentUUID && idx.byUuid.get(d.parentUUID);
+    const node = d.node || (u && u.node) || p.node, gpu = d.gpu != null ? String(d.gpu) : u ? u.gpu : parent ? parent.gpu : null;
+    if (node && gpu != null) out.push(`${node}/${gpu}`);
+  }
+  return out;
+}
+
+// The workloads running at `at`: one per pod (or job when there is no pod), the latest record of each
+function activeWorkloads(store, idx, { at, lookbackS }) {
+  const recs = safeQuery(store, 'placement', { to: at }).filter(p => (p.start ?? p.t) <= at && (p.end == null || p.end > at));
+  const latest = latestBy(recs, p => `${p.namespace || ''}/${p.pod || p.job}`);
+  const out = [];
+  for (const p of latest.values()) {
+    const keys = deviceKeys(p, idx);
+    out.push({ job: String(p.job).split('#')[0], pod: p.pod, namespace: p.namespace, class: p.class, owner: p.owner, pool: p.pool,
+      node: p.node || (keys[0] && keys[0].split('/')[0]), gpus: keys, nodeLevel: !keys.length && !!p.node, gpuCount: p.gpuCount, source: p.source });
+  }
+  // the pod a DCGM sample names on a GPU, for pods no placement maps to devices
+  const samples = latestBy(safeQuery(store, 'device', { from: at - lookbackS, to: at, where: s => s.job }), s => `${s.node}/${s.gpu}`);
+  for (const [key, s] of samples) {
+    const w = out.find(x => x.pod === s.job || (x.job === s.job && !x.pod));
+    if (w) { if (!w.gpus.includes(key)) w.gpus.push(key); w.nodeLevel = false; } else out.push({ job: s.job, pod: s.job, node: s.node, gpus: [key], nodeLevel: false, source: 'device-label' });
+  }
+  return out;
+}
+
+return { isUuid, latestBy, safeQuery, identityIndex, deviceKeys, activeWorkloads };
+})();
+// fleetops/src/memstore.mjs
+const __m2 = (() => {
+// The DataStore interface in memory: same append (with validation and dedupe), scan, query and summary. For the
+// root-cause benchmark, which builds hundreds of small stores, and for tests. The tools take either.
+const { KINDS, validate } = __m0;
+
+class MemStore {
+  constructor() { this.dir = ':memory:'; this.data = {}; }
+  append(kind, records, { dedupe = false, source } = {}) {
+    if (!KINDS[kind]) throw new Error(`unknown kind "${kind}"`);
+    const arr = this.data[kind] || (this.data[kind] = []);
+    const seen = dedupe ? new Set(arr.map(r => JSON.stringify(r))) : null;
+    let i = 0, written = 0, skipped = 0;
+    const errors = [];
+    for (const r0 of records) {
+      i++;
+      const r = source && r0.source == null ? Object.assign({ source }, r0) : r0;
+      const bad = validate(kind, r);
+      if (bad.length) { if (errors.length < 20) errors.push(`#${i}: ${bad.join('; ')}`); continue; }
+      if (seen) { const k = JSON.stringify(r); if (seen.has(k)) { skipped++; continue; } seen.add(k); }
+      arr.push(JSON.parse(JSON.stringify(r))); written++;
+    }
+    this.sorted = Object.assign(this.sorted || {}, { [kind]: false });
+    return { kind, written, skipped, invalid: i - written - skipped, errors };
+  }
+  *scan(kind, { from = -Infinity, to = Infinity, where } = {}) {
+    const arr = this.data[kind] || [];
+    if (this.sorted && this.sorted[kind] === false) { arr.sort((a, b) => a.t - b.t); this.sorted[kind] = true; }
+    for (const r of arr) { if (r.t <= from || r.t > to) continue; if (where && !where(r)) continue; yield r; }
+  }
+  query(kind, opts = {}) {
+    const out = [];
+    for (const r of this.scan(kind, opts)) { out.push(r); if (opts.limit && out.length >= opts.limit) break; }
+    return out;
+  }
+  distinct(kind, fields, opts = {}) {
+    const seen = new Map();
+    for (const r of this.scan(kind, opts)) { const k = fields.map(f => r[f]).join('\u0000'); if (!seen.has(k)) seen.set(k, Object.fromEntries(fields.map(f => [f, r[f] == null ? null : String(r[f])]))); }
+    return [...seen.values()];
+  }
+  summary() {
+    const out = {};
+    for (const [kind, arr] of Object.entries(this.data)) {
+      if (!arr.length) continue;
+      const sources = {};
+      for (const r of arr) sources[r.source || '–'] = (sources[r.source || '–'] || 0) + 1;
+      out[kind] = { records: arr.length, from: Math.min(...arr.map(r => r.t)), to: Math.max(...arr.map(r => r.t)), sources };
+    }
+    return out;
+  }
+}
+
+return { MemStore };
+})();
+// fleetops/src/query/catalog.mjs
+const __m3 = (() => {
+// The query catalog: one dataset per record kind in the store (src/schema.mjs KINDS), with what each field means.
+//
+// This is not a second ontology. The datasets are the store's kinds and the field names are the store's own; this file
+// adds what a query needs to be safe and what an agent needs to know before it asks:
+//   type        string | number | boolean | time (epoch seconds) | object | array
+//   unit        in the store's native units (seconds stay seconds, GB stay GB; nothing is converted)
+//   percentile  the value is already a percentile over a window (ttftP99): a percentile or mean of it is not a
+//               request percentile, so the engine refuses p99(ttftP99) and avg(ttftP99)
+//   counter     a cumulative total as the source counts it (eccDbeTotal): summing totals across samples is meaningless,
+//               so the engine refuses sum() of it; compare the first and last value of one series (max - min)
+//   key         part of what identifies the record (the KINDS required fields)
+// Fields not listed here are still queryable by path (records carry whatever their source gave); the catalog says
+// they are uncatalogued, and coverage says whether this store has them at all.
+const { KINDS } = __m0;
+
+const F = (type, unit, desc, flags = {}) => Object.assign({ type }, unit ? { unit } : {}, { desc }, flags);
+const S = (desc, flags) => F('string', null, desc, flags), N = (unit, desc, flags) => F('number', unit, desc, flags);
+const P = (unit, desc) => N(unit, desc, { percentile: true }), C = (unit, desc) => N(unit, desc, { counter: true });
+const R = desc => N('ratio', desc + ' (0..1)');
+const T = desc => F('time', 's', desc);
+
+const COMMON = { t: T('when the record applies (epoch seconds; windows end at t)'), source: S('the adapter or tool that wrote the record') };
+
+// grain: what one record is. fields: the documented ones (see the header of src/schema.mjs and each adapter).
+const META = {
+  device: { grain: 'one accelerator at one moment (a sample)', fields: {
+    node: S('node name'), gpu: S('device index on the node'), site: S('site'), vendor: S('nvidia | amd | google | …'), kind: S('gpu | tpu | …'), sku: S('product name'),
+    job: S('the pod or job the exporter labels the sample with, when it does'),
+    tensor: R('tensor-pipe active'), sm: R('SM/CU active'), dram: R('HBM bandwidth active'), memUsedGB: N('GB', 'device memory used'), memTotalGB: N('GB', 'device memory'),
+    clockMHz: N('MHz', 'SM clock'), throttle: R('share of the interval clock-limited'), tempC: N('°C', 'GPU temperature'), memTempC: N('°C', 'HBM temperature'),
+    powerW: N('W', 'board power'), powerBrake: R('share of the interval in power-brake slowdown'),
+    eccSbeTotal: C('count', 'single-bit ECC errors since the counter began'), eccDbeTotal: C('count', 'double-bit (uncorrectable) ECC errors since the counter began'),
+    remapPending: N('count', 'row remaps pending a reset'), remapFailed: N('count', 'row remaps that failed'),
+    linkErrTotal: C('count', 'correctable NVLink/XGMI errors'), linkUeTotal: C('count', 'uncorrectable NVLink/XGMI errors'), faultCountTotal: C('count', "a vendor's cumulative fault counter"),
+    faults: F('array', null, 'fault codes in this sample (XIDs, …)') } },
+  inventory: { grain: 'one node at one moment: what it holds', fields: {
+    node: S('node name'), site: S('site'), vendor: S('vendor'), kind: S('gpu | tpu | …'), sku: S('product name'), devices: N('count', 'accelerators'), deviceMemGB: N('GB', 'memory per device'),
+    gpus: F('array', null, 'each GPU: { gpu, uuid, pci, mig? }'), versions: F('object', null, '{ driver, cuda, vbios, firmware, kernel, image, … }') } },
+  placement: { grain: 'one pod or job on its devices from start until end (end exclusive)', fields: {
+    job: S('job or workload name'), pod: S('pod name'), namespace: S('namespace'), class: S('inference | batch | …'), owner: S('team or owner'), pool: S('serving pool'), node: S('node, when known'),
+    start: T('start'), end: T('end (absent while running)'), gpuCount: N('count', 'GPUs held'), devices: F('array', null, 'the devices: { node, gpu } or { uuid }; absent for node-level placements') } },
+  job: { grain: 'one job: how it ended', fields: { job: S('job'), status: S('ok | failed | killed | cancelled | timeout | retried'), cause: S('device | app | infra | unknown'),
+    start: T('start'), end: T('end'), gpus: N('count', 'GPUs'), owner: S('owner') } },
+  serving: { grain: 'one serving pool over a window (windowS ending at t)', fields: {
+    pool: S('serving pool'), model: S('model'), gpu: S('GPU type'), windowS: N('s', 'window length'), rate: N('req/s', 'request rate'), islMean: N('tokens', 'mean input length'), oslMean: N('tokens', 'mean output length'),
+    ttftP50: P('s', 'time to first token, p50 over the window'), ttftP99: P('s', 'time to first token, p99 over the window'),
+    tpotP50: P('s', 'time per output token, p50 over the window'), tpotP99: P('s', 'time per output token, p99 over the window'),
+    kvUsage: R('KV cache in use'), running: N('count', 'requests running'), queued: N('count', 'requests queued'), preemptions: N('count', 'preemptions in the window'),
+    cachedShare: R('prompt tokens served from the prefix cache') } },
+  gateway: { grain: "one gateway model over a window (LiteLLM)", fields: {
+    gateway: S('gateway'), model: S('model'), windowS: N('s', 'window length'), rate: N('req/s', 'request rate'), failRate: R('failed requests'), spend: N('USD', 'spend in the window'),
+    ttftP50: P('s', 'time to first token, p50'), ttftP99: P('s', 'time to first token, p99'), latencyP50: P('s', 'latency, p50'), latencyP99: P('s', 'latency, p99'), cachedShare: R('prompt tokens served from cache') } },
+  flow: { grain: 'one flow-control priority band in a pool over a window (llm-d, Inference Gateway)', fields: {
+    pool: S('pool'), priority: S('priority band'), arrivals: N('count', 'requests that arrived'), dispatched: N('count', 'dispatched'), shed: N('count', 'shed'),
+    capacityRejected: N('count', 'rejected for capacity'), ttlEvicted: N('count', 'evicted after their queue TTL'), noEndpoints: N('count', 'failed: no ready endpoint'), cancelled: N('count', 'cancelled by the client'),
+    waitP50: P('s', 'queue wait of dispatched requests, p50'), waitP99: P('s', 'queue wait, p99'), saturation: N('ratio', 'pool saturation at the scrape (1 = full)'), tenants: F('object', null, 'per fairness ID: { arrivals, dispatched, shed }') } },
+  request: { grain: 'one inference request', fields: {
+    pool: S('pool'), traceId: S('trace'), replica: S('replica'), node: S('node'), isl: N('tokens', 'input tokens'), osl: N('tokens', 'output tokens'), cached: N('tokens', 'cached input tokens'),
+    ttft: N('s', 'time to first token'), e2e: N('s', 'end to end'), stages: F('object', null, 'seconds per stage: { router, queue, prefill, decode }') } },
+  change: { grain: 'one change', fields: { kind: S('deploy | driver | firmware | config | scale | model | policy | hardware | tune | other'), target: S('what changed'), summary: S('summary'),
+    from: S('before'), to: S('after'), by: S('who') } },
+  health: { grain: 'one gpu-health state change of a device', fields: { key: S('node/gpu'), node: S('node'), gpu: S('device index'), from: S('state before'), to: S('state after'), why: S('why'), faultClass: S('fault class') } },
+  log: { grain: 'one meaningful log line', fields: { node: S('node'), gpu: S('device index, when the line names one'), pci: S('PCI address, when the line names one'), gpuUuid: S('GPU or MIG UUID, when the line names one (NVSentinel)'),
+    job: S('job'), code: S('XID, AER, NCCL… code'), class: S('ecc | bus | link | firmware | pcie | network | storage | host-memory | cpu | node | app | info'),
+    severity: S('hard | soft | ignore | info'), msg: S('the line (redacted)') } },
+  span: { grain: 'one OpenTelemetry span', fields: { traceId: S('trace'), spanId: S('span'), parentSpanId: S('parent span'), name: S('span name'), durS: N('s', 'duration'), service: S('service'), node: S('node'), attrs: F('object', null, 'span attributes') } },
+  port: { grain: 'one switch or NIC port: counter totals at t', fields: { switch: S('switch or node'), port: S('port'),
+    symbolErrors: C('count', 'symbol errors'), linkRecovery: C('count', 'link recoveries'), linkDowned: C('count', 'link down events'), rcvErrors: C('count', 'receive errors'),
+    xmitDiscards: C('count', 'transmit discards'), fecUncorrected: C('count', 'uncorrected FEC blocks'), xmitWait: C('count', 'transmit wait ticks'), rxBytes: C('bytes', 'received'), txBytes: C('bytes', 'sent') } },
+  memtier: { grain: 'one KV-cache memory tier on one server at t (gauges as of t, counters as totals)', fields: {
+    server: S('server'), tier: S('dram | cxl | ssd | dfs | remote'), pool: S('pool'), node: S('node'), capacityBytes: N('bytes', 'capacity'), usedBytes: N('bytes', 'in use'), keys: N('count', 'keys held'),
+    lookups: C('count', 'lookups'), misses: C('count', 'misses'), requestedTokens: C('tokens', 'tokens looked up'), hitTokens: C('tokens', 'tokens found'),
+    evictions: C('count', 'evictions'), evictedBytes: C('bytes', 'evicted'), latencyMs: N('ms', 'latency'), healthy: F('boolean', null, 'healthy') } },
+  storage: { grain: 'I/O against one storage target over a window', fields: { target: S('target'), op: S('read | write | meta'), node: S('node'), job: S('job'), ops: N('count', 'operations'), bytes: N('bytes', 'bytes'), latMs: N('ms', 'latency'), windowS: N('s', 'window') } },
+  step: { grain: "one rank's training step", fields: { job: S('job'), rank: N(null, 'rank'), node: S('node'), gpu: S('device'), step: N(null, 'step'), durS: N('s', 'step time'), commS: N('s', 'communication'), dataS: N('s', 'data loading'), computeS: N('s', 'compute'), mfu: R('model FLOPs utilization') } },
+  finding: { grain: 'one finding from a diagnostic command (fleetops data import findings)', fields: {
+    command: S('the command that found it'), severity: S('critical | high | warning | note'), entity: F('object', null, '{ type, id }: what it is about'), title: S('what is wrong'),
+    action: S('the one thing to do about it'), evidence: F('array', null, 'what it rests on') } },
+};
+
+// What FOLLOW can traverse (src/query/follow.mjs). Each is evaluated at the row's own t.
+const RELATIONS = {
+  holder: { from: 'a row naming a GPU (node + gpu, uuid, or pci + node)', to: 'placement', fanout: false,
+    desc: 'the pod or job holding that GPU at the row\'s t (placement end is exclusive); a MIG UUID resolves to its parent GPU, shared' },
+  gpus: { from: 'placement, or a row with pod or job', to: 'device', fanout: true, desc: 'the GPUs a placement holds at t: one row per GPU (fans out)' },
+  node: { from: 'a row with node (or a GPU it can resolve)', to: 'inventory', fanout: false, desc: 'the node\'s latest inventory at or before t' },
+  pool: { from: 'a row with pool (placement, request, flow, memtier, finding entity)', to: 'serving', fanout: false, desc: 'the pool\'s latest serving window at or before t, at most 1 h old' },
+};
+
+const isDataset = name => typeof name === 'string' && Object.hasOwn(KINDS, name);
+
+// One dataset's description: keys, grain, documented fields, relations it can start.
+function dataset(name) {
+  if (!isDataset(name)) return null;
+  const m = Object.hasOwn(META, name) ? META[name] : { grain: 'one record (see src/schema.mjs)', fields: {} };
+  const keys = KINDS[name];
+  const fields = Object.assign({}, COMMON, m.fields);
+  for (const k of keys) if (!fields[k]) fields[k] = S('(key)');
+  for (const k of keys) fields[k] = Object.assign({}, fields[k], { key: true });
+  return { name, grain: m.grain, keys, fields, documented: Object.hasOwn(META, name) };
+}
+
+function catalog() {
+  return { datasets: Object.keys(KINDS).map(dataset), relations: RELATIONS };
+}
+
+// The field's metadata in a dataset, or null (uncatalogued). `path` may be nested (stages.queue → stages).
+function fieldMeta(ds, path) {
+  const d = dataset(ds);
+  if (!d || typeof path !== 'string') return null;
+  return Object.hasOwn(d.fields, path) ? d.fields[path] : null;
+}
+
+// ---- coverage: what THIS store holds -----------------------------------------------------------------------------
+
+function* recentRecords(store, kind, last, n) {
+  // walk back a day at a time from the latest record until n records are seen
+  let to = last, seen = 0;
+  for (let i = 0, empty = 0; i < 400 && seen < n && empty < 30; i++) {
+    const from = to - 86400;
+    const batch = store.query(kind, { from, to });
+    for (let j = batch.length - 1; j >= 0 && seen < n; j--, seen++) yield batch[j];
+    empty = batch.length ? 0 : empty + 1;
+    to = from;
+  }
+}
+
+const paths = (r, prefix = '', depth = 0, out = new Set()) => {
+  for (const k of Object.keys(r)) {
+    const v = r[k], p = prefix + k;
+    out.add(p);
+    if (depth < 1 && v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 12) paths(v, p + '.', depth + 1, out);
+  }
+  return out;
+};
+
+// Per dataset: records, days, first and last t, sources, and field fill rates from the most recent records (at most
+// `sample`). Datasets with nothing stored are listed under `absent`: not answerable here, not zero.
+function coverage(store, { dataset: only, sample = 2000 } = {}) {
+  const sum = store.summary(), present = {}, absent = [];
+  for (const name of Object.keys(KINDS)) {
+    if (only && name !== only) continue;
+    const s = sum[name];
+    if (!s || !s.records) { absent.push(name); continue; }
+    const fill = new Map();
+    let n = 0;
+    for (const r of recentRecords(store, name, s.to, sample)) { n++; for (const p of paths(r)) fill.set(p, (fill.get(p) || 0) + 1); }
+    const d = dataset(name);
+    const fields = Object.fromEntries([...fill].sort((a, b) => a[0].localeCompare(b[0])).map(([k, c]) => [k, { fill: +(c / Math.max(1, n)).toFixed(3), catalogued: Object.hasOwn(d.fields, k) }]));
+    present[name] = { records: s.records, days: s.days, from: s.from, to: s.to, sources: s.sources, sampled: n, fields };
+  }
+  return { store: store.dir, datasets: present, absent };
+}
+
+// `fleetops query schema --json`: the catalog joined with this store's coverage (the same object over the read API)
+function schemaOf(store, { dataset: only } = {}) {
+  const cat = catalog();
+  if (only !== undefined && !isDataset(only)) throw new Error(`no dataset "${only}": one of ${cat.datasets.map(d => d.name).join(', ')}`);
+  const cov = coverage(store, { dataset: only });
+  const datasets = cat.datasets.filter(d => !only || d.name === only).map(d => Object.assign({}, d, { coverage: cov.datasets[d.name] || null }));
+  return { store: store.dir, datasets, relations: cat.relations, absent: cov.absent };
+}
+
+// The latest t of a dataset in the store (the default query clock for an offline store), or null when empty.
+function latestT(store, kind) {
+  const days = typeof store.days === 'function' ? store.days(kind) : [];
+  if (days.length) {
+    const d0 = Date.parse(days[days.length - 1] + 'T00:00:00Z') / 1000;
+    let m = -Infinity;
+    for (const r of store.scan(kind, { from: d0 - 1 })) if (r.t > m) m = r.t;
+    if (Number.isFinite(m)) return m;
+  }
+  const s = store.summary()[kind];
+  return s && Number.isFinite(s.to) ? s.to : null;
+}
+
+return { META, RELATIONS, isDataset, dataset, catalog, fieldMeta, coverage, schemaOf, latestT };
+})();
+// fleetops/src/query/parse.mjs
+const __m4 = (() => {
+// The query language: a pipeline of stages over one dataset, and the JSON query tree it compiles to.
+//
+// The tree is the interface for agents and programs (schemas/fleetops.query.tree.schema.json): it validates against a
+// schema, needs no parsing, and cannot carry code. The text form is for people; parse() turns it into the same tree,
+// and checkTree() validates any tree, from text or from a caller, before it runs.
+//
+//   FROM dataset [AS alias]
+//   | SINCE 1h                                  window ending at the query clock: (clock - 1h, clock]
+//   | BETWEEN "2026-12-01T00:00:00Z" AND "…"    [from, to)
+//   | WHERE expr
+//   | EXTEND name = expr [, …]
+//   | FOLLOW relation AS alias                  holder | gpus | node | pool, at each row's own t
+//   | SUMMARIZE name = agg(expr) [, …] [BY [name =] expr [, …]]
+//   | SELECT path [, …]
+//   | SORT path [ASC|DESC] [, …]
+//   | LIMIT n
+//
+// Expressions: literals ("text", 'text', 12, 1.5, 5m as seconds, true, false, null), paths (field, alias.field,
+// field.nested), = != < <= > >=, AND OR NOT, x IN (…), x IS [NOT] NULL, + - * /, and the functions safe_ratio(n, d),
+// bin(t, duration), contains(text, "part"). Aggregates: count(), count(x), count_distinct(x), sum, avg, min, max,
+// p50, p95, p99. Keywords are case-insensitive; names are case-sensitive. Nothing in a query is evaluated as code:
+// there is no eval, no regular expression and no file path anywhere in the language.
+
+class QueryError extends Error {
+  constructor(message, at) { super(at && at.line ? `${message} (line ${at.line}, column ${at.col})` : at && at.path ? `${message} (at ${at.path})` : message); this.at = at || null; this.reason = message; }
+}
+
+const AGGS = new Set(['count', 'count_distinct', 'sum', 'avg', 'min', 'max', 'p50', 'p95', 'p99']);
+const FUNCS = { safe_ratio: 2, bin: 2, contains: 2 };
+const CMP = new Set(['=', '!=', '<', '<=', '>', '>=']);
+const ARITH = new Set(['+', '-', '*', '/']);
+const OPS = new Set([...CMP, ...ARITH, 'and', 'or', 'not', 'neg', 'in', 'isnull', 'notnull']);
+// names that would reach an object's prototype: never a field, alias or column
+const RESERVED = new Set(['__proto__', 'constructor', 'prototype']);
+const EXPR_WORDS = new Set(['and', 'or', 'not', 'in', 'is', 'null', 'true', 'false']);
+const UNIT = { ms: 0.001, s: 1, m: 60, h: 3600, d: 86400 };
+const MAX_DURATION = 400 * 86400;
+
+// ---- lexer ---------------------------------------------------------------------------------------------------------
+function lex(text) {
+  if (typeof text !== 'string') throw new QueryError('the query must be text');
+  if (text.length > 20000) throw new QueryError('the query is longer than 20,000 characters');
+  const toks = [];
+  let i = 0, line = 1, col = 1;
+  const adv = n => { for (let k = 0; k < n; k++) { if (text[i] === '\n') { line++; col = 1; } else col++; i++; } };
+  while (i < text.length) {
+    const c = text[i], at = { line, col };
+    if (/\s/.test(c)) { adv(1); continue; }
+    if (c === '#' || (c === '-' && text[i + 1] === '-')) { while (i < text.length && text[i] !== '\n') adv(1); continue; }
+    if (c === '"' || c === "'") {
+      let s = '', j = i + 1;
+      for (;;) {
+        if (j >= text.length || text[j] === '\n') throw new QueryError('unterminated string', at);
+        if (text[j] === '\\') {
+          const e = text[j + 1], m = { n: '\n', t: '\t', '\\': '\\', '"': '"', "'": "'" };
+          if (!Object.hasOwn(m, e)) throw new QueryError(`unknown escape \\${e ?? ''} in a string`, at);
+          s += m[e]; j += 2; continue;
+        }
+        if (text[j] === c) break;
+        s += text[j++];
+      }
+      toks.push({ k: 'str', v: s, at }); adv(j + 1 - i); continue;
+    }
+    const num = /^(\d+(?:\.\d+)?)(ms|s|m|h|d)?(?![A-Za-z0-9_])/.exec(text.slice(i, i + 40));
+    if (num) {
+      if (num[2]) toks.push({ k: 'dur', v: +num[1] * UNIT[num[2]], raw: num[0], at });
+      else toks.push({ k: 'num', v: +num[1], at });
+      adv(num[0].length); continue;
+    }
+    if (c === '$') {
+      const pm = /^\$([A-Za-z_][A-Za-z0-9_]*)/.exec(text.slice(i, i + 200));
+      if (!pm) throw new QueryError('expected a parameter name after "$"', at);
+      toks.push({ k: 'param', v: pm[1], at }); adv(pm[0].length); continue;
+    }
+    const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i, i + 200));
+    if (id) { toks.push({ k: 'id', v: id[0], at }); adv(id[0].length); continue; }
+    const two = text.slice(i, i + 2);
+    if (['!=', '<=', '>=', '<>'].includes(two)) { toks.push({ k: 'op', v: two === '<>' ? '!=' : two, at }); adv(2); continue; }
+    if ('=<>+-*/(),.|'.includes(c)) { toks.push({ k: c === '|' ? 'pipe' : 'op', v: c, at }); adv(1); continue; }
+    throw new QueryError(`unexpected character ${JSON.stringify(c)}`, at);
+  }
+  toks.push({ k: 'end', v: null, at: { line, col } });
+  return toks;
+}
+
+// ---- parser --------------------------------------------------------------------------------------------------------
+// With { params: true } (saved queries), $name stands for a value bound later by bind(): in an expression, SINCE,
+// BETWEEN or LIMIT. The tree it returns is checked only after binding.
+function parse(text, { params = false } = {}) {
+  const t = lex(text);
+  if (!params) { const x = t.find(k => k.k === 'param'); if (x) throw new QueryError(`$${x.v}: parameters belong to saved queries (fleetops query run NAME --param ${x.v}=…)`, x.at); }
+  let p = 0;
+  const peek = (o = 0) => t[Math.min(p + o, t.length - 1)];
+  const next = () => t[p++];
+  const isKw = (tok, w) => tok.k === 'id' && tok.v.toLowerCase() === w;
+  const kw = w => { const x = next(); if (!isKw(x, w)) throw new QueryError(`expected ${w.toUpperCase()}${x.k === 'end' ? ' before the end' : `, got ${JSON.stringify(x.v)}`}`, x.at); return x; };
+  const op = v => { const x = next(); if (x.k !== 'op' || x.v !== v) throw new QueryError(`expected "${v}"${x.k === 'end' ? ' before the end' : `, got ${JSON.stringify(x.v)}`}`, x.at); return x; };
+  const isOp = (tok, v) => tok.k === 'op' && tok.v === v;
+  const name = what => {
+    const x = next();
+    if (x.k !== 'id') throw new QueryError(`expected ${what}${x.k === 'end' ? ' before the end' : `, got ${JSON.stringify(x.v)}`}`, x.at);
+    if (RESERVED.has(x.v)) throw new QueryError(`"${x.v}" is not allowed as a name`, x.at);
+    return x.v;
+  };
+  const path = () => {
+    const at = peek().at;
+    const segs = [name('a field name')];
+    while (isOp(peek(), '.')) { next(); segs.push(name('a field name after "."')); }
+    if (segs.length === 1 && EXPR_WORDS.has(segs[0].toLowerCase())) throw new QueryError(`"${segs[0]}" is a keyword, not a field`, at);
+    return segs.join('.');
+  };
+
+  // expressions, lowest precedence first
+  const expr = () => orE();
+  function orE() { let l = andE(); while (isKw(peek(), 'or')) { next(); l = { op: 'or', args: [l, andE()] }; } return l; }
+  function andE() { let l = notE(); while (isKw(peek(), 'and')) { next(); l = { op: 'and', args: [l, notE()] }; } return l; }
+  function notE() { if (isKw(peek(), 'not')) { next(); return { op: 'not', args: [notE()] }; } return cmpE(); }
+  function cmpE() {
+    const l = addE(), x = peek();
+    if (x.k === 'op' && CMP.has(x.v)) { next(); return { op: x.v, args: [l, addE()] }; }
+    if (isKw(x, 'is')) {
+      next();
+      const neg = isKw(peek(), 'not') ? (next(), true) : false;
+      kw('null');
+      return { op: neg ? 'notnull' : 'isnull', args: [l] };
+    }
+    if (isKw(x, 'in') || (isKw(x, 'not') && isKw(peek(1), 'in'))) {
+      const neg = isKw(x, 'not'); if (neg) next(); next();
+      op('(');
+      const list = [];
+      if (!isOp(peek(), ')')) for (;;) { list.push(literal()); if (isOp(peek(), ',')) { next(); continue; } break; }
+      op(')');
+      if (!list.length) throw new QueryError('IN needs at least one value', x.at);
+      if (list.length > 1000) throw new QueryError('IN takes at most 1000 values', x.at);
+      const e = { op: 'in', args: [l, ...list] };
+      return neg ? { op: 'not', args: [e] } : e;
+    }
+    return l;
+  }
+  function addE() { let l = mulE(); while (peek().k === 'op' && (peek().v === '+' || peek().v === '-')) { const o = next().v; l = { op: o, args: [l, mulE()] }; } return l; }
+  function mulE() { let l = unE(); while (peek().k === 'op' && (peek().v === '*' || peek().v === '/')) { const o = next().v; l = { op: o, args: [l, unE()] }; } return l; }
+  function unE() { if (isOp(peek(), '-')) { next(); const e = unE(); return e.lit !== undefined && typeof e.lit === 'number' ? { lit: -e.lit } : { op: 'neg', args: [e] }; } return primary(); }
+  function literal() {
+    const x = peek();
+    if (x.k === 'str' || x.k === 'num' || x.k === 'dur') { next(); return { lit: x.v }; }
+    if (x.k === 'param') { next(); return { param: x.v }; }
+    if (isOp(x, '-') && (peek(1).k === 'num' || peek(1).k === 'dur')) { next(); return { lit: -next().v }; }
+    if (isKw(x, 'true') || isKw(x, 'false')) { next(); return { lit: x.v.toLowerCase() === 'true' }; }
+    if (isKw(x, 'null')) { next(); return { lit: null }; }
+    throw new QueryError(`expected a value${x.k === 'end' ? ' before the end' : `, got ${JSON.stringify(x.v)}`}`, x.at);
+  }
+  function primary() {
+    const x = peek();
+    if (isOp(x, '(')) { next(); const e = expr(); op(')'); return e; }
+    if (x.k === 'str' || x.k === 'num' || x.k === 'dur' || x.k === 'param' || isKw(x, 'true') || isKw(x, 'false') || isKw(x, 'null')) return literal();
+    if (x.k === 'id' && isOp(peek(1), '(')) {
+      const fn = x.v.toLowerCase();
+      if (!Object.hasOwn(FUNCS, fn)) throw new QueryError(AGGS.has(fn) ? `${fn}() is an aggregate: use it in SUMMARIZE` : `unknown function ${x.v}(): one of ${Object.keys(FUNCS).join(', ')}`, x.at);
+      next(); next();
+      const args = [];
+      if (!isOp(peek(), ')')) for (;;) { args.push(expr()); if (isOp(peek(), ',')) { next(); continue; } break; }
+      op(')');
+      if (args.length !== FUNCS[fn]) throw new QueryError(`${fn}() takes ${FUNCS[fn]} arguments, got ${args.length}`, x.at);
+      return { fn, args };
+    }
+    if (x.k === 'id') return { field: path() };
+    throw new QueryError(x.k === 'end' ? 'the expression ends too soon' : `unexpected ${JSON.stringify(x.v)}`, x.at);
+  }
+  const assignAhead = () => peek().k === 'id' && isOp(peek(1), '=') && !isOp(peek(2), '=');
+
+  const tree = { version: 1 };
+  kw('from');
+  tree.from = name('a dataset name');
+  if (isKw(peek(), 'as')) { next(); tree.as = name('an alias'); }
+  tree.stages = [];
+  while (peek().k !== 'end') {
+    const pipe = next();
+    if (pipe.k !== 'pipe') throw new QueryError(`expected "|" before the next stage, got ${JSON.stringify(pipe.v)}`, pipe.at);
+    const s = next(), w = s.k === 'id' ? s.v.toLowerCase() : null;
+    if (w === 'since') {
+      const d = next();
+      if (d.k === 'param') tree.stages.push({ since: { param: d.v } });
+      else if (d.k !== 'dur') throw new QueryError('SINCE takes a duration such as 30m, 6h or 7d', d.at);
+      else tree.stages.push({ since: d.v });
+    } else if (w === 'between') {
+      const tv = x => (x.k === 'param' ? { param: x.v } : x.v);
+      const a = next(); if (a.k !== 'str' && a.k !== 'num' && a.k !== 'param') throw new QueryError('BETWEEN takes a time: "2026-12-01T00:00:00Z" or epoch seconds', a.at);
+      kw('and');
+      const b = next(); if (b.k !== 'str' && b.k !== 'num' && b.k !== 'param') throw new QueryError('BETWEEN … AND takes a time', b.at);
+      tree.stages.push({ between: [tv(a), tv(b)] });
+    } else if (w === 'where') tree.stages.push({ where: expr() });
+    else if (w === 'extend') {
+      const list = [];
+      for (;;) { const n = name('a name'); op('='); list.push({ name: n, expr: expr() }); if (isOp(peek(), ',')) { next(); continue; } break; }
+      tree.stages.push({ extend: list });
+    } else if (w === 'follow') {
+      const rel = name('a relation (holder, gpus, node, pool)');
+      kw('as');
+      tree.stages.push({ follow: rel, as: name('an alias') });
+    } else if (w === 'summarize') {
+      const aggs = [];
+      for (;;) {
+        const n = name('a name for the aggregate'); op('=');
+        const f = next();
+        if (f.k !== 'id' || !AGGS.has(f.v.toLowerCase())) throw new QueryError(`expected an aggregate (${[...AGGS].join(', ')})${f.k === 'end' ? '' : `, got ${JSON.stringify(f.v)}`}`, f.at);
+        op('(');
+        const a = { name: n, fn: f.v.toLowerCase() };
+        if (isOp(peek(), '*')) next();
+        else if (!isOp(peek(), ')')) a.arg = expr();
+        op(')');
+        aggs.push(a);
+        if (isOp(peek(), ',')) { next(); continue; }
+        break;
+      }
+      const by = [];
+      if (isKw(peek(), 'by')) {
+        next();
+        for (;;) {
+          if (assignAhead()) { const n = name('a name'); op('='); by.push({ name: n, expr: expr() }); }
+          else { const at = peek().at, e = expr(); if (!e.field) throw new QueryError('a computed BY needs a name: BY name = expr', at); by.push({ name: e.field, expr: e }); }
+          if (isOp(peek(), ',')) { next(); continue; }
+          break;
+        }
+      }
+      tree.stages.push({ summarize: { aggs, by } });
+    } else if (w === 'select') {
+      const list = [];
+      for (;;) { list.push(path()); if (isOp(peek(), ',')) { next(); continue; } break; }
+      tree.stages.push({ select: list });
+    } else if (w === 'sort') {
+      const list = [];
+      for (;;) {
+        const f = path(); let desc = false;
+        if (isKw(peek(), 'desc')) { next(); desc = true; } else if (isKw(peek(), 'asc')) next();
+        list.push({ field: f, desc });
+        if (isOp(peek(), ',')) { next(); continue; }
+        break;
+      }
+      tree.stages.push({ sort: list });
+    } else if (w === 'limit') {
+      const n = next();
+      if (n.k === 'param') tree.stages.push({ limit: { param: n.v } });
+      else if (n.k !== 'num' || !Number.isInteger(n.v) || n.v < 1) throw new QueryError('LIMIT takes a whole number of rows', n.at);
+      else tree.stages.push({ limit: n.v });
+    } else throw new QueryError(`unknown stage ${JSON.stringify(s.v)}: one of SINCE, BETWEEN, WHERE, EXTEND, FOLLOW, SUMMARIZE, SELECT, SORT, LIMIT`, s.at);
+  }
+  return params ? tree : checkTree(tree);
+}
+
+// Binds saved-query parameters into a tree parsed with { params: true }: each $name becomes a typed literal (never
+// text spliced into the query), then the tree is checked like any other. spec: { name: { type, required, default } }.
+function bind(tree, values, spec) {
+  const vals = Object.assign(Object.create(null), values || {});
+  for (const k of Object.keys(vals)) if (!Object.hasOwn(spec, k)) throw new QueryError(`unknown parameter "${k}": ${Object.keys(spec).join(', ') || 'this query takes none'}`);
+  const valueOf = name => {
+    if (!Object.hasOwn(spec, name)) throw new QueryError(`$${name} is not a parameter of this query`);
+    const s = spec[name], v = Object.hasOwn(vals, name) ? vals[name] : s.default;
+    if (v === undefined || v === null || v === '') { if (s.required) throw new QueryError(`missing parameter "${name}" (${s.type}${s.desc ? `: ${s.desc}` : ''})`); return null; }
+    if (s.type === 'number') { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; if (!Number.isFinite(n)) throw new QueryError(`parameter "${name}" takes a number (got ${JSON.stringify(v)})`); return n; }
+    if (s.type === 'duration') return durationOf(v, `parameter ${name}`);
+    if (s.type === 'time') return toEpoch(v, `parameter ${name}`);
+    if (typeof v !== 'string' && typeof v !== 'number') throw new QueryError(`parameter "${name}" takes text (got ${JSON.stringify(v)})`);
+    const str = String(v);
+    if (str.length > 1000) throw new QueryError(`parameter "${name}" is longer than 1000 characters`);
+    return str;
+  };
+  const isParam = x => x !== null && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length === 1 && typeof x.param === 'string';
+  const walk = x => {
+    if (Array.isArray(x)) return x.map(walk);
+    if (x === null || typeof x !== 'object') return x;
+    if (isParam(x)) return { lit: valueOf(x.param) };
+    const o = {};
+    for (const k of Object.keys(x)) o[k] = walk(x[k]);
+    return o;
+  };
+  const out = walk(tree);
+  // in SINCE, BETWEEN and LIMIT the parameter is the value itself, not an expression
+  for (const s of out.stages || []) {
+    if (s.since && typeof s.since === 'object') s.since = s.since.lit;
+    if (s.limit && typeof s.limit === 'object') s.limit = s.limit.lit;
+    if (Array.isArray(s.between)) s.between = s.between.map(v => (v && typeof v === 'object' ? v.lit : v));
+  }
+  return checkTree(out);
+}
+
+// ---- the tree: validated whether it came from text or from a caller -----------------------------------------------
+const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+function checkName(n, at, what = 'name') {
+  if (typeof n !== 'string' || !NAME.test(n)) throw new QueryError(`${what} must be letters, digits and _ (got ${JSON.stringify(n)})`, { path: at });
+  if (RESERVED.has(n)) throw new QueryError(`"${n}" is not allowed as a ${what}`, { path: at });
+  return n;
+}
+function checkPath(s, at) {
+  if (typeof s !== 'string' || !s) throw new QueryError('a field path must be text', { path: at });
+  const segs = s.split('.');
+  if (segs.length > 8) throw new QueryError('a field path has at most 8 parts', { path: at });
+  for (const x of segs) checkName(x, at, 'field name');
+  return s;
+}
+const only = (o, keys, at) => { for (const k of Object.keys(o)) if (!keys.includes(k)) throw new QueryError(`unknown key "${k}"`, { path: at }); };
+
+function checkExpr(e, at = 'expr', depth = 0) {
+  if (depth > 64) throw new QueryError('the expression nests too deeply', { path: at });
+  if (!isObj(e)) throw new QueryError('an expression is an object: { lit }, { field }, { op, args } or { fn, args }', { path: at });
+  if (Object.hasOwn(e, 'lit')) {
+    only(e, ['lit'], at);
+    const v = e.lit;
+    if (!(v === null || typeof v === 'boolean' || typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v)))) throw new QueryError('a literal is text, a finite number, true, false or null', { path: at });
+    if (typeof v === 'string' && v.length > 10000) throw new QueryError('a literal is at most 10,000 characters', { path: at });
+    return e;
+  }
+  if (Object.hasOwn(e, 'field')) { only(e, ['field'], at); checkPath(e.field, `${at}.field`); return e; }
+  if (Object.hasOwn(e, 'op')) {
+    only(e, ['op', 'args'], at);
+    if (typeof e.op !== 'string' || !OPS.has(e.op)) throw new QueryError(`unknown operator ${JSON.stringify(e.op)}`, { path: `${at}.op` });
+    if (!Array.isArray(e.args)) throw new QueryError('args must be an array', { path: `${at}.args` });
+    const n = e.args.length, want = e.op === 'not' || e.op === 'neg' || e.op === 'isnull' || e.op === 'notnull' ? 1 : e.op === 'in' ? -1 : 2;
+    if (want === -1 ? n < 2 || n > 1001 : n !== want) throw new QueryError(`${e.op} takes ${want === -1 ? 'a value and 1 to 1000 literals' : want + ' argument(s)'}`, { path: `${at}.args` });
+    e.args.forEach((a, i) => { checkExpr(a, `${at}.args[${i}]`, depth + 1); if (e.op === 'in' && i > 0 && !Object.hasOwn(a, 'lit')) throw new QueryError('IN takes literals', { path: `${at}.args[${i}]` }); });
+    return e;
+  }
+  if (Object.hasOwn(e, 'fn')) {
+    only(e, ['fn', 'args'], at);
+    if (typeof e.fn !== 'string' || !Object.hasOwn(FUNCS, e.fn)) throw new QueryError(`unknown function ${JSON.stringify(e.fn)}`, { path: `${at}.fn` });
+    if (!Array.isArray(e.args) || e.args.length !== FUNCS[e.fn]) throw new QueryError(`${e.fn} takes ${FUNCS[e.fn]} arguments`, { path: `${at}.args` });
+    e.args.forEach((a, i) => checkExpr(a, `${at}.args[${i}]`, depth + 1));
+    return e;
+  }
+  throw new QueryError('an expression is { lit }, { field }, { op, args } or { fn, args }', { path: at });
+}
+
+const toEpoch = (v, at) => {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/.test(v)) { const ms = Date.parse(v.length === 10 ? v + 'T00:00:00Z' : v); if (Number.isFinite(ms)) return ms / 1000; }
+  throw new QueryError(`not a time: ${JSON.stringify(v)} (use "2026-12-01T00:00:00Z" or epoch seconds)`, { path: at });
+};
+const durationOf = (v, at) => {
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= MAX_DURATION) return v;
+  const m = typeof v === 'string' && /^(\d+(?:\.\d+)?)(ms|s|m|h|d)$/.exec(v);
+  if (m && +m[1] * UNIT[m[2]] > 0 && +m[1] * UNIT[m[2]] <= MAX_DURATION) return +m[1] * UNIT[m[2]];
+  throw new QueryError(`not a duration up to 400d: ${JSON.stringify(v)} (seconds, or "30m", "6h", "7d")`, { path: at });
+};
+
+// Validates a tree in place and returns it normalized (durations in seconds, times in epoch seconds).
+function checkTree(tree) {
+  if (!isObj(tree)) throw new QueryError('a query tree is an object: { from, as?, stages: [...] }', { path: '$' });
+  only(tree, ['version', 'from', 'as', 'stages'], '$');
+  if (tree.version !== undefined && tree.version !== 1) throw new QueryError('version must be 1', { path: '$.version' });
+  checkName(tree.from, '$.from', 'dataset');
+  if (tree.as !== undefined) checkName(tree.as, '$.as', 'alias');
+  if (tree.stages === undefined) tree.stages = [];
+  if (!Array.isArray(tree.stages)) throw new QueryError('stages must be an array', { path: '$.stages' });
+  if (tree.stages.length > 50) throw new QueryError('at most 50 stages', { path: '$.stages' });
+  let time = 0;
+  tree.stages.forEach((s, i) => {
+    const at = `$.stages[${i}]`;
+    if (!isObj(s)) throw new QueryError('a stage is an object', { path: at });
+    const k = Object.keys(s).filter(x => x !== 'as');
+    if (k.length !== 1) throw new QueryError('a stage has exactly one of since, between, where, extend, follow, summarize, select, sort, limit', { path: at });
+    const kind = k[0];
+    if (kind !== 'follow' && Object.hasOwn(s, 'as')) throw new QueryError('"as" belongs to follow', { path: at });
+    if (kind === 'since') { s.since = durationOf(s.since, `${at}.since`); time++; }
+    else if (kind === 'between') {
+      if (!Array.isArray(s.between) || s.between.length !== 2) throw new QueryError('between is [from, to]', { path: `${at}.between` });
+      s.between = [toEpoch(s.between[0], `${at}.between[0]`), toEpoch(s.between[1], `${at}.between[1]`)];
+      if (!(s.between[1] > s.between[0])) throw new QueryError('between: to must be after from', { path: `${at}.between` });
+      time++;
+    } else if (kind === 'where') checkExpr(s.where, `${at}.where`);
+    else if (kind === 'extend') {
+      if (!Array.isArray(s.extend) || !s.extend.length) throw new QueryError('extend is [{ name, expr }, …]', { path: `${at}.extend` });
+      s.extend.forEach((x, j) => { if (!isObj(x)) throw new QueryError('extend items are { name, expr }', { path: `${at}.extend[${j}]` }); only(x, ['name', 'expr'], `${at}.extend[${j}]`); checkName(x.name, `${at}.extend[${j}].name`); checkExpr(x.expr, `${at}.extend[${j}].expr`); });
+    } else if (kind === 'follow') { checkName(s.follow, `${at}.follow`, 'relation'); checkName(s.as, `${at}.as`, 'alias'); }
+    else if (kind === 'summarize') {
+      const z = s.summarize;
+      if (!isObj(z)) throw new QueryError('summarize is { aggs: [...], by: [...] }', { path: `${at}.summarize` });
+      only(z, ['aggs', 'by'], `${at}.summarize`);
+      if (!Array.isArray(z.aggs) || !z.aggs.length) throw new QueryError('summarize needs at least one aggregate', { path: `${at}.summarize.aggs` });
+      z.aggs.forEach((a, j) => {
+        const ap = `${at}.summarize.aggs[${j}]`;
+        if (!isObj(a)) throw new QueryError('an aggregate is { name, fn, arg? }', { path: ap });
+        only(a, ['name', 'fn', 'arg'], ap); checkName(a.name, `${ap}.name`);
+        if (typeof a.fn !== 'string' || !AGGS.has(a.fn)) throw new QueryError(`unknown aggregate ${JSON.stringify(a.fn)}: one of ${[...AGGS].join(', ')}`, { path: `${ap}.fn` });
+        if (a.arg === undefined && a.fn !== 'count') throw new QueryError(`${a.fn}() needs an argument`, { path: ap });
+        if (a.arg !== undefined) checkExpr(a.arg, `${ap}.arg`);
+      });
+      if (z.by === undefined) z.by = [];
+      if (!Array.isArray(z.by)) throw new QueryError('by is [{ name, expr }, …]', { path: `${at}.summarize.by` });
+      if (z.by.length > 10) throw new QueryError('at most 10 BY keys', { path: `${at}.summarize.by` });
+      z.by.forEach((b, j) => { const bp = `${at}.summarize.by[${j}]`; if (!isObj(b)) throw new QueryError('a BY key is { name, expr }', { path: bp }); only(b, ['name', 'expr'], bp); checkPath(b.name, `${bp}.name`); checkExpr(b.expr, `${bp}.expr`); });
+      const names = [...z.by.map(b => b.name), ...z.aggs.map(a => a.name)];
+      const dup = names.find((n, j) => names.indexOf(n) !== j);
+      if (dup) throw new QueryError(`"${dup}" is named twice`, { path: `${at}.summarize` });
+    } else if (kind === 'select') {
+      if (!Array.isArray(s.select) || !s.select.length || s.select.length > 100) throw new QueryError('select is 1 to 100 field paths', { path: `${at}.select` });
+      s.select.forEach((f, j) => checkPath(f, `${at}.select[${j}]`));
+    } else if (kind === 'sort') {
+      if (!Array.isArray(s.sort) || !s.sort.length || s.sort.length > 10) throw new QueryError('sort is 1 to 10 { field, desc? }', { path: `${at}.sort` });
+      s.sort.forEach((x, j) => { if (!isObj(x)) throw new QueryError('a sort key is { field, desc? }', { path: `${at}.sort[${j}]` }); only(x, ['field', 'desc'], `${at}.sort[${j}]`); checkPath(x.field, `${at}.sort[${j}].field`); if (x.desc !== undefined && typeof x.desc !== 'boolean') throw new QueryError('desc is true or false', { path: `${at}.sort[${j}].desc` }); });
+    } else if (kind === 'limit') { if (!Number.isInteger(s.limit) || s.limit < 1) throw new QueryError('limit is a whole number ≥ 1', { path: `${at}.limit` }); }
+    else throw new QueryError(`unknown stage "${kind}"`, { path: at });
+  });
+  if (time > 1) throw new QueryError('one SINCE or BETWEEN per query', { path: '$.stages' });
+  return tree;
+}
+
+// Text back from a tree (for --explain and for showing an agent what ran).
+function format(tree) {
+  const lit = v => (typeof v === 'string' ? JSON.stringify(v) : v === null ? 'null' : String(v));
+  const PREC = { or: 1, and: 2, not: 3, '=': 4, '!=': 4, '<': 4, '<=': 4, '>': 4, '>=': 4, in: 4, isnull: 4, notnull: 4, '+': 5, '-': 5, '*': 6, '/': 6, neg: 7 };
+  const e = (x, outer = 0) => {
+    if (Object.hasOwn(x, 'lit')) return lit(x.lit);
+    if (Object.hasOwn(x, 'field')) return x.field;
+    if (Object.hasOwn(x, 'fn')) return `${x.fn}(${x.args.map(a => e(a)).join(', ')})`;
+    const p = PREC[x.op], wrap = s => (p < outer ? `(${s})` : s), a = x.args;
+    if (x.op === 'not') return wrap(`NOT ${e(a[0], p)}`);
+    if (x.op === 'neg') return wrap(`-${e(a[0], p)}`);
+    if (x.op === 'isnull') return wrap(`${e(a[0], p + 1)} IS NULL`);
+    if (x.op === 'notnull') return wrap(`${e(a[0], p + 1)} IS NOT NULL`);
+    if (x.op === 'in') return wrap(`${e(a[0], p + 1)} IN (${a.slice(1).map(v => e(v)).join(', ')})`);
+    return wrap(`${e(a[0], p)} ${x.op.length > 2 ? x.op.toUpperCase() : x.op} ${e(a[1], p + 1)}`);
+  };
+  const iso = s => new Date(s * 1000).toISOString().replace('.000Z', 'Z');
+  const out = [`FROM ${tree.from}${tree.as ? ` AS ${tree.as}` : ''}`];
+  for (const s of tree.stages) {
+    if (s.since !== undefined) out.push(`SINCE ${s.since % 86400 === 0 ? s.since / 86400 + 'd' : s.since % 3600 === 0 ? s.since / 3600 + 'h' : s.since % 60 === 0 ? s.since / 60 + 'm' : s.since + 's'}`);
+    else if (s.between) out.push(`BETWEEN "${iso(s.between[0])}" AND "${iso(s.between[1])}"`);
+    else if (s.where) out.push(`WHERE ${e(s.where)}`);
+    else if (s.extend) out.push(`EXTEND ${s.extend.map(x => `${x.name} = ${e(x.expr)}`).join(', ')}`);
+    else if (s.follow) out.push(`FOLLOW ${s.follow} AS ${s.as}`);
+    else if (s.summarize) out.push(`SUMMARIZE ${s.summarize.aggs.map(a => `${a.name} = ${a.fn}(${a.arg ? e(a.arg) : ''})`).join(', ')}${s.summarize.by.length ? ` BY ${s.summarize.by.map(b => (b.expr.field === b.name ? b.name : `${b.name} = ${e(b.expr)}`)).join(', ')}` : ''}`);
+    else if (s.select) out.push(`SELECT ${s.select.join(', ')}`);
+    else if (s.sort) out.push(`SORT ${s.sort.map(x => `${x.field}${x.desc ? ' DESC' : ''}`).join(', ')}`);
+    else if (s.limit) out.push(`LIMIT ${s.limit}`);
+  }
+  return out.join('\n| ');
+}
+
+return { QueryError, AGGS, FUNCS, CMP, ARITH, RESERVED, MAX_DURATION, parse, bind, checkExpr, durationOf, checkTree, format };
+})();
+// fleetops/src/query/follow.mjs
+const __m5 = (() => {
+// FOLLOW: from each row to what it names, at the row's own time (never "now").
+//
+//   holder   a row naming a GPU (node + gpu, a GPU or MIG UUID, or a PCI address on a node) → the pod or job holding it
+//   gpus     a placement (or a row with pod or job) → its GPUs, one row each (fans out)
+//   node     a row with a node, or a GPU it can resolve → the node's inventory
+//   pool     a row with a pool → the pool's latest serving window, at most 1 h old
+//
+// Every followed object carries `certainty` and `via`:
+//   observed   the sources name it: a placement lists this GPU (by node/index or UUID), the row names the node or pool
+//   inferred   one candidate, but not named: the only placement on the node whose GPUs aren't listed; inventory taken
+//              after the row's time (the earliest after it)
+//   unknown    nothing covers it, or more than one candidate does: candidates are listed, never chosen between
+// Placements hold a GPU from start (inclusive) to end (exclusive). A MIG UUID resolves to its parent GPU, and the
+// holder of a MIG slice shares the GPU (`shared: true`), it does not own it. Identity is resolved against the inventory
+// valid at the row's time (src/identity.mjs resolves the same names the same way for impact, logs and evidence).
+const { RELATIONS } = __m3;
+const { isUuid } = __m1;
+
+const relation = name => (typeof name === 'string' && Object.hasOwn(RELATIONS, name) ? RELATIONS[name] : null);
+
+const sortT = a => a.sort((x, y) => x.t - y.t);
+// the entry valid at t: the latest at or before it (observed), else the earliest after it (inferred)
+function at(list, t) {
+  if (!list || !list.length) return null;
+  let best = null;
+  for (const e of list) { if (e.t <= t) best = e; else break; }
+  return best ? { e: best, inferred: false } : { e: list[0], inferred: true };
+}
+const push = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+
+// Indexes built once per query from what the store holds up to the last row's time.
+class Timeline {
+  constructor(store, ctx, to) { this.store = store; this.ctx = ctx; this.to = to; }
+  scan(kind, opts) { const out = []; for (const r of this.store.scan(kind, opts)) { this.ctx.tick(1); out.push(r); } return out; }
+  get inv() {
+    if (this._inv) return this._inv;
+    const byNode = new Map(), byUuid = new Map(), byPci = new Map();
+    for (const r of sortT(this.scan('inventory', {}))) {
+      push(byNode, r.node, r);
+      for (const g of r.gpus || []) {
+        const gpu = String(g.gpu);
+        if (g.uuid) push(byUuid, g.uuid, { t: r.t, node: r.node, gpu, uuid: g.uuid });
+        if (g.pci) push(byPci, `${r.node}|${String(g.pci).toLowerCase()}`, { t: r.t, node: r.node, gpu });
+        for (const m of g.mig || []) if (m.uuid) push(byUuid, m.uuid, { t: r.t, node: r.node, gpu, uuid: g.uuid, mig: m.uuid, profile: m.profile });
+      }
+    }
+    return (this._inv = { byNode, byUuid, byPci });
+  }
+  // a GPU named by a row, as { key: node/gpu, mig?, inferred, via } or null
+  gpuOf(r, t) {
+    const uuid = r.gpuUuid || r.uuid || (r.entity && r.entity.type === 'gpu' && isUuid(String(r.entity.id)) ? r.entity.id : null);
+    if (r.node != null && r.gpu != null && r.gpu !== '' && /^\d+$/.test(String(r.gpu))) return { key: `${r.node}/${r.gpu}`, node: String(r.node), gpu: String(r.gpu), inferred: false, via: 'node/index' };
+    if (uuid) {
+      const x = at(this.inv.byUuid.get(uuid), t);
+      if (x) return { key: `${x.e.node}/${x.e.gpu}`, node: x.e.node, gpu: x.e.gpu, mig: x.e.mig, inferred: x.inferred, via: x.e.mig ? 'MIG UUID → parent GPU (inventory)' : 'UUID (inventory)' };
+    }
+    if (r.pci && r.node) {
+      const x = at(this.inv.byPci.get(`${r.node}|${String(r.pci).toLowerCase()}`), t);
+      if (x) return { key: `${r.node}/${x.e.gpu}`, node: String(r.node), gpu: x.e.gpu, inferred: x.inferred, via: 'PCI address (inventory)' };
+    }
+    if (r.entity && r.entity.type === 'gpu' && /^.+\/\d+$/.test(String(r.entity.id))) { const [node, gpu] = [String(r.entity.id).replace(/\/\d+$/, ''), String(r.entity.id).split('/').pop()]; return { key: `${node}/${gpu}`, node, gpu, inferred: false, via: 'finding entity' }; }
+    return null;
+  }
+  get placements() {
+    if (this._pl) return this._pl;
+    const byKey = new Map(), byNode = new Map(), byPod = new Map(), byJob = new Map();
+    for (const p of this.scan('placement', { to: this.to })) {
+      const start = p.start ?? p.t, end = p.end ?? Infinity, id = `${p.namespace || ''}/${p.pod || p.job}`;
+      const devs = [];
+      for (const d of p.devices || []) {
+        if (d.node != null && d.gpu != null) { devs.push({ key: `${d.node}/${d.gpu}`, node: String(d.node), gpu: String(d.gpu), uuid: d.uuid, shared: false }); continue; }
+        const u = d.uuid || d.parentUUID;
+        const x = u && at(this.inv.byUuid.get(u), start);
+        if (x) devs.push({ key: `${x.e.node}/${x.e.gpu}`, node: x.e.node, gpu: x.e.gpu, uuid: x.e.uuid, mig: x.e.mig, shared: !!x.e.mig, inferredDev: x.inferred });
+      }
+      const e = { p, id, start, end, devs };
+      for (const d of devs) push(byKey, d.key, Object.assign({ dev: d }, e));
+      if (!devs.length && p.node) push(byNode, p.node, e);
+      if (p.pod) push(byPod, p.pod, e);
+      push(byJob, String(p.job).split('#')[0], e);
+    }
+    return (this._pl = { byKey, byNode, byPod, byJob });
+  }
+  get serving() {
+    if (this._sv) return this._sv;
+    const byPool = new Map();
+    for (const r of sortT(this.scan('serving', { to: this.to }))) push(byPool, r.pool, r);
+    return (this._sv = byPool);
+  }
+}
+const active = (list, t) => (list || []).filter(e => e.start <= t && t < e.end);
+// distinct workloads (a pod re-imported many times is one holder)
+const distinct = list => { const m = new Map(); for (const e of list) { const p = m.get(e.id); if (!p || p.p.t <= e.p.t) m.set(e.id, e); } return [...m.values()]; };
+const holderOf = (e, extra) => clean(Object.assign({ pod: e.p.pod, job: String(e.p.job).split('#')[0], namespace: e.p.namespace, pool: e.p.pool, owner: e.p.owner, class: e.p.class, start: e.start, end: Number.isFinite(e.end) ? e.end : undefined }, extra));
+const clean = o => { for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k]; return o; };
+const unknown = (via, extra) => Object.assign({ certainty: 'unknown', via }, extra || {});
+
+function holder(tl, r, t, ctx) {
+  const g = tl.gpuOf(r, t);
+  if (!g) return unknown('the row names no GPU (node and gpu, a UUID, or a PCI address on a node)');
+  const base = { node: g.node, gpu: g.gpu, ...(g.mig ? { mig: g.mig } : {}) };
+  const dev = distinct(active(tl.placements.byKey.get(g.key), t));
+  if (dev.length > 1) { ctx.ambiguous++; return unknown(`${dev.length} placements hold ${g.key} at this time: not chosen between`, { ...base, candidates: dev.map(e => e.p.pod || e.p.job).sort() }); }
+  if (dev.length === 1) {
+    const e = dev[0], shared = !!(g.mig || e.dev.shared);
+    return holderOf(e, { ...base, shared: shared || undefined, certainty: g.inferred || e.dev.inferredDev ? 'inferred' : 'observed',
+      via: `${g.via}; placement lists ${e.dev.mig ? 'a MIG slice of ' : ''}this GPU${g.inferred || e.dev.inferredDev ? ' (inventory from after this time)' : ''}` });
+  }
+  const nodeLevel = distinct(active(tl.placements.byNode.get(g.node), t));
+  if (nodeLevel.length === 1) return holderOf(nodeLevel[0], { ...base, certainty: 'inferred', via: `${g.via}; the only placement on ${g.node} at this time, and it does not name its GPUs` });
+  if (nodeLevel.length > 1) { ctx.ambiguous++; return unknown(`${nodeLevel.length} placements on ${g.node} do not name their GPUs: not chosen between`, { ...base, candidates: nodeLevel.map(e => e.p.pod || e.p.job).sort() }); }
+  return unknown(`no placement covers ${g.key} at this time`, base);
+}
+
+function gpus(tl, r, t, ds) {
+  let ps;
+  if (ds === 'placement') ps = [{ p: r, start: r.start ?? r.t, end: r.end ?? Infinity, id: `${r.namespace || ''}/${r.pod || r.job}` }];
+  else if (r.pod) ps = distinct(active(tl.placements.byPod.get(r.pod), t));
+  else if (r.job) ps = distinct(active(tl.placements.byJob.get(String(r.job).split('#')[0]), t));
+  else return [unknown('the row names no placement, pod or job')];
+  if (!ps.length) return [unknown('no placement for it at this time')];
+  const out = [];
+  for (const e of ps) {
+    const devs = [];
+    for (const d of e.p.devices || []) {
+      if (d.node != null && d.gpu != null) { devs.push({ node: String(d.node), gpu: String(d.gpu), certainty: 'observed', via: 'placement devices (node/index)' }); continue; }
+      const u = d.uuid || d.parentUUID, x = u && at(tl.inv.byUuid.get(u), e.start);
+      if (x) devs.push(clean({ node: x.e.node, gpu: x.e.gpu, uuid: x.e.uuid, mig: x.e.mig, shared: x.e.mig ? true : undefined, certainty: x.inferred ? 'inferred' : 'observed', via: x.e.mig ? 'placement devices (MIG UUID → parent GPU, shared)' : 'placement devices (UUID)' }));
+      else devs.push(unknown(`placement names ${u || 'a device'} that no inventory resolves`, { uuid: u }));
+    }
+    if (!devs.length) devs.push(unknown('a node-level placement: its GPUs are not named', clean({ node: e.p.node, gpuCount: e.p.gpuCount })));
+    for (const d of devs) out.push(clean(Object.assign({ pod: e.p.pod, job: String(e.p.job).split('#')[0] }, d)));
+  }
+  return out;
+}
+
+function node(tl, r, t) {
+  let n = r.node, via = 'the row names the node';
+  if (n == null) { const g = tl.gpuOf(r, t); if (g) { n = g.node; via = g.via; } }
+  if (n == null) return unknown('the row names no node or GPU');
+  const x = at(tl.inv.byNode.get(String(n)), t);
+  if (!x) return unknown(`no inventory for ${n}`, { node: String(n) });
+  const i = x.e;
+  return clean({ node: i.node, site: i.site, vendor: i.vendor, kind: i.kind, sku: i.sku, devices: i.devices, deviceMemGB: i.deviceMemGB, versions: i.versions, inventoryAt: i.t,
+    certainty: x.inferred ? 'inferred' : 'observed', via: `${via}; inventory ${x.inferred ? 'taken after this time (the earliest)' : 'at or before this time'}` });
+}
+
+function pool(tl, r, t) {
+  const p = r.pool ?? (r.entity && r.entity.type === 'pool' ? r.entity.id : undefined);
+  if (p == null) return unknown('the row names no pool');
+  let best = null;
+  for (const s of tl.serving.get(String(p)) || []) { if (s.t <= t) best = s; else break; }
+  if (!best || t - best.t > 3600) return unknown(`no serving window of ${p} in the hour before this time`, { pool: String(p) });
+  const out = Object.assign({}, best);
+  return Object.assign(out, { certainty: 'observed', via: `the pool's latest serving window, ${Math.round(t - best.t)} s before` });
+}
+
+// What a relation starts from: the latest earlier FOLLOW's object that has what it needs (so FOLLOW holder AS h |
+// FOLLOW gpus AS g walks from the GPU to its holder to all of the holder's GPUs), else the row itself.
+const NEEDS = { holder: ['gpu', 'gpuUuid', 'uuid'], gpus: ['pod', 'job'], node: ['node'], pool: ['pool'] };
+function sourceOf(row, fields) {
+  const names = Object.keys(row.alias);
+  for (let i = names.length - 1; i >= 0; i--) {
+    const a = row.alias[names[i]];
+    if (a && a.certainty !== 'unknown' && fields.some(f => a[f] != null)) return { r: a, from: names[i] };
+  }
+  return { r: row.rec, from: null };
+}
+
+// rows → rows, one FOLLOW stage. A relation that fans out returns one row per followed object.
+function apply(store, rows, s, ctx) {
+  if (!rows.length) return rows;
+  ctx.ambiguous = ctx.ambiguous || 0;
+  const before = ctx.ambiguous;
+  const to = rows.reduce((m, r) => (r.rec.t > m ? r.rec.t : m), -Infinity);
+  ctx.timeline = ctx.timeline && ctx.timeline.to >= to ? ctx.timeline : new Timeline(store, ctx, to);
+  const tl = ctx.timeline, out = [];
+  for (const row of rows) {
+    const t = row.rec.t, { r, from } = sourceOf(row, NEEDS[s.relation]);
+    let targets;
+    if (s.relation === 'holder') targets = [holder(tl, r, t, ctx)];
+    else if (s.relation === 'gpus') targets = gpus(tl, r, t, from ? 'alias' : ctx.dataset);
+    else if (s.relation === 'node') targets = [node(tl, r, t)];
+    else targets = [pool(tl, r, t)];
+    if (from) for (const b of targets) b.via = `from ${from}: ${b.via}`;
+    for (const b of targets) {
+      ctx.tick(1);
+      const alias = Object.assign(Object.create(null), row.alias); alias[s.as] = b;
+      out.push({ rec: row.rec, alias, ext: Object.assign(Object.create(null), row.ext), flat: null });
+    }
+  }
+  if (ctx.ambiguous > before) ctx.warnings.push(`FOLLOW ${s.relation}: ${ctx.ambiguous - before} row(s) matched more than one candidate; the candidates are listed, none was chosen (certainty unknown)`);
+  const unk = out.filter(x => x.alias[s.as].certainty === 'unknown').length;
+  if (unk) ctx.warnings.push(`FOLLOW ${s.relation}: ${unk} of ${out.length} followed row(s) are unknown (see ${s.as}.via)`);
+  return out;
+}
+
+return { relation, apply };
+})();
+// fleetops/src/query/engine.mjs
+const __m6 = (() => {
+// Runs a query tree over a fleetops store, read-only, on either backend (it only calls store.scan, with the time window
+// pushed down). Aggregation happens here, in process, over what the scan returns.
+//
+// Rules the engine keeps so an answer is never quietly wrong:
+//   - Unknown is not zero. A comparison with a missing value is unknown (three-valued AND/OR/NOT), and WHERE keeps only
+//     rows where the condition is true; aggregates skip missing values and say how many they skipped.
+//   - Percentiles are exact, over raw values (linear interpolation between closest ranks). A field the catalog marks as
+//     already a percentile (ttftP99) can't be averaged or percentiled again; a cumulative counter can't be summed.
+//   - Budgets: rows scanned, rows returned and a deadline. Running out is an error, never a partial aggregate.
+//   - The query clock: --at, or the latest record of the dataset (an offline store is history, not now). SINCE counts
+//     back from it; the result says which it was.
+const { QueryError, checkTree, format, CMP } = __m4;
+const Catalog = __m3;
+const Follow = __m5;
+
+const DEFAULTS = { maxScan: 2_000_000, maxRows: 1000, deadlineMs: 10_000 };
+const HARD = { maxRows: 10_000 };
+const DEFAULT_SINCE = 86400;
+
+class BudgetError extends QueryError {}
+
+// ---- values --------------------------------------------------------------------------------------------------------
+const isNum = v => typeof v === 'number' && Number.isFinite(v);
+const numLike = v => (isNum(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(+v) ? +v : null);
+const missing = v => v === null || v === undefined;
+function compare(op, a, b) {
+  if (missing(a) || missing(b)) return null;
+  let x = a, y = b;
+  if (typeof a !== typeof b) { const na = numLike(a), nb = numLike(b); if (na === null || nb === null) return op === '!=' ? true : op === '=' ? false : null; x = na; y = nb; }
+  if (typeof x === 'object') { x = JSON.stringify(x); y = JSON.stringify(y); }
+  switch (op) {
+    case '=': return x === y;
+    case '!=': return x !== y;
+    case '<': return x < y;
+    case '<=': return x <= y;
+    case '>': return x > y;
+    default: return x >= y;
+  }
+}
+const not3 = v => (v === null ? null : !v);
+const and3 = (a, b) => (a === false || b === false ? false : a === null || b === null ? null : true);
+const or3 = (a, b) => (a === true || b === true ? true : a === null || b === null ? null : false);
+const truth = v => (v === null || v === undefined ? null : !!v);
+
+// a path through own properties only: prototype names never resolve
+function walk(obj, segs, from = 0) {
+  let o = obj;
+  for (let i = from; i < segs.length; i++) {
+    if (o === null || typeof o !== 'object' || Array.isArray(o) || !Object.hasOwn(o, segs[i])) return undefined;
+    o = o[segs[i]];
+  }
+  return o;
+}
+
+// ---- rows ----------------------------------------------------------------------------------------------------------
+// Before SUMMARIZE or SELECT a row is { rec, alias: { name: object }, ext: { name: value } }; after, it is flat.
+function resolver(ctx) {
+  return (row, path) => {
+    const segs = path.split('.');
+    if (row.flat) {
+      if (Object.hasOwn(row.flat, path)) return row.flat[path];
+      if (Object.hasOwn(row.flat, segs[0])) return walk(row.flat, segs);
+      const last = segs[segs.length - 1], hits = Object.keys(row.flat).filter(k => k === last || k.endsWith('.' + last));
+      return hits.length === 1 && segs.length > 1 ? row.flat[hits[0]] : undefined;
+    }
+    if (Object.hasOwn(row.ext, segs[0])) return walk(row.ext, segs);
+    if (Object.hasOwn(row.alias, segs[0]) && segs.length > 1) return walk(row.alias[segs[0]], segs, 1);
+    if (segs[0] === ctx.rootAlias && segs.length > 1) return walk(row.rec, segs, 1);
+    return walk(row.rec, segs);
+  };
+}
+
+function evaluator(ctx) {
+  const get = resolver(ctx);
+  const ev = (e, row) => {
+    if (Object.hasOwn(e, 'lit')) return e.lit;
+    if (Object.hasOwn(e, 'field')) { const v = get(row, e.field); return v === undefined ? null : v; }
+    if (Object.hasOwn(e, 'fn')) {
+      const [a, b] = e.args.map(x => ev(x, row));
+      if (e.fn === 'safe_ratio') { const n = numLike(a), d = numLike(b); return n === null || d === null || d === 0 ? null : n / d; }
+      if (e.fn === 'bin') { const t = numLike(a), d = numLike(b); return t === null || d === null || d <= 0 ? null : Math.floor(t / d) * d; }
+      if (e.fn === 'contains') return missing(a) || missing(b) ? null : String(a).includes(String(b));
+    }
+    const op = e.op, A = e.args;
+    if (op === 'and') return and3(truth(ev(A[0], row)), truth(ev(A[1], row)));
+    if (op === 'or') return or3(truth(ev(A[0], row)), truth(ev(A[1], row)));
+    if (op === 'not') return not3(truth(ev(A[0], row)));
+    if (op === 'isnull') return missing(ev(A[0], row));
+    if (op === 'notnull') return !missing(ev(A[0], row));
+    if (op === 'neg') { const v = numLike(ev(A[0], row)); return v === null ? null : -v; }
+    if (op === 'in') { const v = ev(A[0], row); if (missing(v)) return null; let r = false; for (let i = 1; i < A.length; i++) { const c = compare('=', v, A[i].lit); if (c) return true; if (c === null) r = null; } return r; }
+    const a = ev(A[0], row), b = ev(A[1], row);
+    if (CMP.has(op)) return compare(op, a, b);
+    const x = numLike(a), y = numLike(b);
+    if (x === null || y === null) return null;
+    if (op === '+') return x + y;
+    if (op === '-') return x - y;
+    if (op === '*') return x * y;
+    if (y === 0) { ctx.divZero++; return null; }
+    return x / y;
+  };
+  return ev;
+}
+
+// ---- aggregates ----------------------------------------------------------------------------------------------------
+function percentile(sorted, p) {
+  if (!sorted.length) return null;
+  const h = (sorted.length - 1) * p, lo = Math.floor(h), hi = Math.ceil(h);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (h - lo);
+}
+const keyOf = v => (v === null || v === undefined ? '\u0000null' : typeof v === 'object' ? 'o' + JSON.stringify(v) : typeof v + ':' + String(v));
+function aggState(fn) { return { fn, n: 0, skipped: 0, sum: 0, min: null, max: null, vals: fn.startsWith('p') ? [] : null, set: fn === 'count_distinct' ? new Set() : null }; }
+function aggAdd(s, v, hasArg) {
+  if (s.fn === 'count') { if (!hasArg || !missing(v)) s.n++; else s.skipped++; return; }
+  if (missing(v)) { s.skipped++; return; }
+  if (s.fn === 'count_distinct') { s.set.add(keyOf(v)); return; }
+  const x = numLike(v);
+  if (x === null) { s.skipped++; return; }
+  s.n++; s.sum += x;
+  if (s.min === null || x < s.min) s.min = x;
+  if (s.max === null || x > s.max) s.max = x;
+  if (s.vals) s.vals.push(x);
+}
+function aggOut(s) {
+  switch (s.fn) {
+    case 'count': return s.n;
+    case 'count_distinct': return s.set.size;
+    case 'sum': return s.n ? s.sum : null;
+    case 'avg': return s.n ? s.sum / s.n : null;
+    case 'min': return s.min;
+    case 'max': return s.max;
+    default: return percentile(s.vals.sort((a, b) => a - b), { p50: 0.5, p95: 0.95, p99: 0.99 }[s.fn]);
+  }
+}
+
+// ---- planning ------------------------------------------------------------------------------------------------------
+// What dataset a path's field belongs to (for the percentile, counter and grain checks): the root, a FOLLOW alias, or
+// nothing (an EXTEND name or a flat column).
+function originOf(plan, path, phase) {
+  if (phase.flat) return null;
+  const segs = path.split('.');
+  if (phase.ext.has(segs[0])) return null;
+  if (phase.aliases.has(segs[0]) && segs.length > 1) { const a = phase.aliases.get(segs[0]); return { dataset: a.dataset, field: segs[1], alias: segs[0], fanoutBefore: a.fanoutBefore }; }
+  if (segs[0] === plan.rootAlias && segs.length > 1) return { dataset: plan.dataset, field: segs[1], alias: plan.rootAlias, root: true };
+  return { dataset: plan.dataset, field: segs[0], alias: plan.rootAlias, root: true };
+}
+
+function plan(tree0, { at } = {}) {
+  const tree = checkTree(structuredClone(tree0));
+  if (!Catalog.isDataset(tree.from)) throw new QueryError(`no dataset "${tree.from}": one of ${Catalog.catalog().datasets.map(d => d.name).join(', ')}`, { path: '$.from' });
+  const p = { tree, dataset: tree.from, rootAlias: tree.as || tree.from, window: null, stages: [], warnings: [] };
+  const phase = { flat: false, ext: new Set(), aliases: new Map(), fanout: null, cols: null };
+  for (const [i, s] of tree.stages.entries()) {
+    const at_ = `$.stages[${i}]`;
+    if (s.since !== undefined) { p.window = { since: s.since }; continue; }
+    if (s.between) { p.window = { from: s.between[0], to: s.between[1] }; continue; }
+    if (s.follow !== undefined) {
+      if (phase.flat) throw new QueryError('FOLLOW comes before SUMMARIZE and SELECT', { path: at_ });
+      const rel = Follow.relation(s.follow);
+      if (!rel) throw new QueryError(`no relation "${s.follow}": one of ${Object.keys(Catalog.RELATIONS).join(', ')}`, { path: `${at_}.follow` });
+      if (s.as === p.rootAlias || phase.aliases.has(s.as) || phase.ext.has(s.as)) throw new QueryError(`the alias "${s.as}" is already in use`, { path: `${at_}.as` });
+      phase.aliases.set(s.as, { dataset: rel.to, fanoutBefore: !!phase.fanout });
+      if (rel.fanout) phase.fanout = phase.fanout || s.follow;
+      p.stages.push({ kind: 'follow', relation: s.follow, as: s.as });
+      continue;
+    }
+    if (s.where) { p.stages.push({ kind: 'where', expr: s.where }); continue; }
+    if (s.extend) {
+      for (const x of s.extend) {
+        if (!phase.flat && (x.name === p.rootAlias || phase.aliases.has(x.name))) throw new QueryError(`"${x.name}" is an alias; pick another name`, { path: at_ });
+        if (phase.flat) phase.cols.add(x.name); else phase.ext.add(x.name);
+      }
+      p.stages.push({ kind: 'extend', list: s.extend });
+      continue;
+    }
+    if (s.summarize) {
+      const z = s.summarize;
+      for (const a of z.aggs) {
+        if (!a.arg || !Object.hasOwn(a.arg, 'field')) continue;
+        const o = originOf(p, a.arg.field, phase);
+        const m = o && Catalog.fieldMeta(o.dataset, o.field);
+        if (m && m.percentile && (a.fn === 'avg' || a.fn.startsWith('p') || a.fn === 'sum')) {
+          throw new QueryError(`${a.fn}(${a.arg.field}): ${o.field} is already a percentile over a window, so ${a.fn} of it is not a percentile of requests. Use max() or min() of it, or query raw request records (FROM request) for a true percentile`, { path: at_ });
+        }
+        if (m && m.counter && (a.fn === 'sum' || a.fn === 'avg')) {
+          throw new QueryError(`${a.fn}(${a.arg.field}): ${o.field} is a cumulative counter (a running total), so adding samples counts the same errors many times. Take its growth per series instead: SUMMARIZE hi = max(${o.field}), lo = min(${o.field}) BY <series> | EXTEND grew = hi - lo`, { path: at_ });
+        }
+        if (phase.fanout && o && (o.root || o.fanoutBefore) && ['sum', 'avg', 'p50', 'p95', 'p99'].includes(a.fn)) {
+          throw new QueryError(`${a.fn}(${a.arg.field}) after FOLLOW ${phase.fanout}: each ${p.dataset} row now appears once per followed row, so ${a.fn} of its fields would count it that many times. Count the rows instead (count_distinct of the row's id, e.g. count_distinct(${p.rootAlias}.${Catalog.dataset(p.dataset).keys[0]})), or ${a.fn} before the FOLLOW`, { path: at_ });
+        }
+      }
+      phase.flat = true; phase.cols = new Set([...z.by.map(b => b.name), ...z.aggs.map(a => a.name)]);
+      p.stages.push({ kind: 'summarize', aggs: z.aggs, by: z.by });
+      continue;
+    }
+    if (s.select) { phase.flat = true; phase.cols = new Set(s.select); p.stages.push({ kind: 'select', fields: s.select }); continue; }
+    if (s.sort) { p.stages.push({ kind: 'sort', keys: s.sort }); continue; }
+    if (s.limit) { p.stages.push({ kind: 'limit', n: s.limit }); continue; }
+  }
+  if (!p.window) { p.window = { since: DEFAULT_SINCE }; p.warnings.push('no SINCE or BETWEEN: the last 24 h before the query clock'); }
+  p.fanout = phase.fanout;
+  p.at = at;
+  return p;
+}
+
+// What a query would do, without scanning anything.
+function explain(tree, opts = {}) {
+  const p = plan(tree, opts);
+  return { query: p.tree, text: format(p.tree), dataset: p.dataset, grain: Catalog.dataset(p.dataset).grain, window: p.window,
+    clock: opts.at != null ? { at: opts.at, from: '--at' } : { from: `the latest ${p.dataset} record in the store, at run time` },
+    pushdown: 'time window (store.scan from/to)', stages: p.stages.map(s => s.kind), fanout: p.fanout || null, warnings: p.warnings,
+    budgets: budgetsOf(opts) };
+}
+
+// The caller can lower a budget, never raise it.
+function budgetsOf(o = {}) {
+  const lower = (k, cap) => {
+    const v = o[k];
+    if (v === undefined || v === null) return Math.min(DEFAULTS[k], cap);
+    if (!isNum(+v) || +v <= 0) throw new QueryError(`${k} must be a positive number`);
+    return Math.min(+v, cap);
+  };
+  return { maxScan: lower('maxScan', DEFAULTS.maxScan), maxRows: lower('maxRows', HARD.maxRows), deadlineMs: lower('deadlineMs', DEFAULTS.deadlineMs) };
+}
+
+// ---- execution -----------------------------------------------------------------------------------------------------
+function run(store, tree, opts = {}) {
+  const t0 = Date.now(), budgets = budgetsOf(opts);
+  const p = plan(tree, opts);
+  const ctx = { rootAlias: p.rootAlias, dataset: p.dataset, divZero: 0, scanned: 0, budgets, t0, warnings: [...p.warnings] };
+  ctx.tick = n => {
+    ctx.scanned += n;
+    if (ctx.scanned > budgets.maxScan) throw new BudgetError(`the query scanned more than ${budgets.maxScan.toLocaleString('en-US')} records: narrow the time window or filter on a key`);
+    if ((ctx.scanned & 1023) === 0 && Date.now() - t0 > budgets.deadlineMs) throw new BudgetError(`the query ran past its ${budgets.deadlineMs} ms deadline: narrow the time window`);
+  };
+  ctx.deadline = () => { if (Date.now() - t0 > budgets.deadlineMs) throw new BudgetError(`the query ran past its ${budgets.deadlineMs} ms deadline: narrow the time window`); };
+  // the clock and the window
+  let clock, clockFrom;
+  if (opts.at != null) { clock = +opts.at; clockFrom = '--at'; if (!isNum(clock)) throw new QueryError('at must be epoch seconds'); }
+  else { clock = Catalog.latestT(store, p.dataset); clockFrom = `latest ${p.dataset} record`; }
+  const result = { query: p.tree, text: format(p.tree), dataset: p.dataset, clock: clock == null ? null : { at: clock, iso: new Date(clock * 1000).toISOString(), from: clockFrom } };
+  let from, to, toInclusive = true;
+  if (p.window.since !== undefined) { from = clock - p.window.since; to = clock; }
+  else { from = p.window.from; to = p.window.to; toInclusive = false; }
+  if (clock == null && p.window.since !== undefined) {
+    ctx.warnings.push(`${p.dataset} is empty in this store: nothing to answer (see fleetops query schema)`);
+    return finish(result, p, [], ctx, { from: null, to: null }, budgets);
+  }
+  // scan, with the window pushed down; BETWEEN is [from, to), SINCE is (clock - d, clock]
+  let rows = [];
+  const scanFrom = toInclusive ? from : from - 1e-6;
+  for (const rec of store.scan(p.dataset, { from: scanFrom, to })) {
+    ctx.tick(1);
+    if (!toInclusive && !(rec.t < to)) continue;
+    rows.push({ rec, alias: Object.create(null), ext: Object.create(null), flat: null });
+  }
+  ctx.sample = rows.slice(0, 500).map(r => r.rec);
+  if (rows.length === 0) ctx.warnings.push(`no ${p.dataset} records in the window`);
+  const ev = evaluator(ctx), get = resolver(ctx);
+  for (const s of p.stages) {
+    ctx.deadline();
+    if (s.kind === 'where') rows = rows.filter(r => ev(s.expr, r) === true);
+    else if (s.kind === 'extend') for (const r of rows) for (const x of s.list) { const v = ev(x.expr, r); if (r.flat) r.flat[x.name] = v; else r.ext[x.name] = v; }
+    else if (s.kind === 'follow') rows = Follow.apply(store, rows, s, ctx);
+    else if (s.kind === 'summarize') rows = summarize(rows, s, ev, ctx);
+    else if (s.kind === 'select') rows = rows.map(r => ({ flat: Object.fromEntries(s.fields.map(f => { const v = get(r, f); return [f, v === undefined ? null : v]; })) }));
+    else if (s.kind === 'sort') rows = sortRows(rows, s.keys, get);
+    else if (s.kind === 'limit') rows = rows.slice(0, s.n);
+  }
+  // fields asked for that no scanned row has
+  const asked = new Set();
+  const walkE = e => { if (!e || typeof e !== 'object') return; if (Object.hasOwn(e, 'field')) asked.add(e.field); for (const a of e.args || []) walkE(a); };
+  for (const s of p.stages) {
+    if (s.kind === 'summarize') { for (const a of s.aggs) walkE(a.arg); for (const b of s.by) walkE(b.expr); break; }
+    if (s.kind === 'select') { for (const f of s.fields) asked.add(f); break; }
+    if (s.expr) walkE(s.expr);
+    for (const x of s.list || []) walkE(x.expr);
+  }
+  if (ctx.sample.length) for (const f of asked) {
+    const segs = f.split('.');
+    if (segs[0] === p.rootAlias || p.stages.some(s => (s.as === segs[0]) || (s.list || []).some(x => x.name === segs[0]))) continue;
+    if (!ctx.sample.some(r => walk(r, segs) !== undefined)) ctx.warnings.push(`no scanned ${p.dataset} record has "${f}": it is missing here, not zero`);
+  }
+  return finish(result, p, rows, ctx, { from, to }, budgets);
+}
+
+function summarize(rows, s, ev, ctx) {
+  const groups = new Map();
+  for (const r of rows) {
+    const keys = s.by.map(b => ev(b.expr, r)), k = keys.map(keyOf).join('\u0001');
+    let g = groups.get(k);
+    if (!g) { g = { keys, states: s.aggs.map(a => aggState(a.fn)) }; groups.set(k, g); }
+    s.aggs.forEach((a, i) => aggAdd(g.states[i], a.arg ? ev(a.arg, r) : 1, !!a.arg));
+  }
+  if (!s.by.length && !groups.size) groups.set('', { keys: [], states: s.aggs.map(a => aggState(a.fn)) });
+  const out = [];
+  const skipped = s.aggs.map(() => 0);
+  for (const g of groups.values()) {
+    const flat = {};
+    s.by.forEach((b, i) => { flat[b.name] = g.keys[i] === undefined ? null : g.keys[i]; });
+    s.aggs.forEach((a, i) => { flat[a.name] = aggOut(g.states[i]); skipped[i] += g.states[i].skipped; });
+    out.push({ flat });
+  }
+  s.aggs.forEach((a, i) => { if (skipped[i]) ctx.warnings.push(`${a.name} = ${a.fn}(…): ${skipped[i]} row(s) had no value and were skipped`); });
+  return out;
+}
+
+function sortRows(rows, keys, get) {
+  const idx = rows.map((r, i) => ({ r, i, k: keys.map(x => get(r, x.field)) }));
+  idx.sort((a, b) => {
+    for (let j = 0; j < keys.length; j++) {
+      const x = a.k[j], y = b.k[j], d = keys[j].desc ? -1 : 1;
+      if (missing(x) && missing(y)) continue;
+      if (missing(x)) return 1;
+      if (missing(y)) return -1;
+      const nx = numLike(x), ny = numLike(y);
+      const c = nx !== null && ny !== null ? nx - ny : String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0;
+      if (c) return c * d;
+    }
+    return a.i - b.i;
+  });
+  return idx.map(x => x.r);
+}
+
+const typeOf = v => (v === null || v === undefined ? 'null' : Array.isArray(v) ? 'array' : typeof v);
+function finish(result, p, rows, ctx, window, budgets) {
+  if (ctx.divZero) ctx.warnings.push(`${ctx.divZero} division(s) by zero gave no value`);
+  const truncated = rows.length > budgets.maxRows;
+  const kept = truncated ? rows.slice(0, budgets.maxRows) : rows;
+  const out = kept.map(r => {
+    if (r.flat) return r.flat;
+    const o = Object.assign({}, r.rec);
+    for (const k of Object.keys(r.alias)) o[k] = r.alias[k];
+    for (const k of Object.keys(r.ext)) o[k] = r.ext[k];
+    return o;
+  });
+  // columns: names in order of appearance, with a type, and a unit where the catalog knows the field
+  const names = [];
+  for (const r of out.slice(0, 500)) for (const k of Object.keys(r)) if (!names.includes(k)) names.push(k);
+  const last = [...p.stages].reverse().find(s => s.kind === 'summarize' || s.kind === 'select');
+  const grain = last && last.kind === 'summarize' ? (last.by.length ? `one row per ${last.by.map(b => b.name).join(', ')}` : 'one row') : `${Catalog.dataset(p.dataset).grain}${p.fanout ? `, once per row FOLLOW ${p.fanout} returned` : ''}`;
+  // the catalog's metadata for a column: a field of the root or a FOLLOW alias, or the field an aggregate reads
+  const aliasDs = Object.fromEntries(p.stages.filter(s => s.kind === 'follow').map(s => [s.as, Catalog.RELATIONS[s.relation].to]));
+  const metaOfPath = path => {
+    const segs = path.split('.');
+    if (segs.length > 1 && Object.hasOwn(aliasDs, segs[0])) return Catalog.fieldMeta(aliasDs[segs[0]], segs[1]);
+    if (segs.length > 1 && segs[0] === p.rootAlias) return Catalog.fieldMeta(p.dataset, segs[1]);
+    return Catalog.fieldMeta(p.dataset, segs[0]);
+  };
+  const metaOf = name => {
+    if (last && last.kind === 'summarize') {
+      const a = last.aggs.find(x => x.name === name);
+      if (a) return a.fn === 'count' || a.fn === 'count_distinct' ? { unit: 'count' } : a.arg && a.arg.field ? metaOfPath(a.arg.field) : null;
+    }
+    return metaOfPath(name);
+  };
+  const columns = names.map(n => {
+    const ts = [...new Set(out.map(r => typeOf(r[n])).filter(t => t !== 'null'))], m = metaOf(n);
+    return Object.assign({ name: n, type: ts.length === 1 ? ts[0] : ts.length ? ts.sort().join('|') : 'null' }, m && m.type === 'time' ? { unit: 'epoch s', time: true } : m && m.unit ? { unit: m.unit } : {});
+  });
+  if (truncated) ctx.warnings.push(`${rows.length} rows; returned the first ${budgets.maxRows} (add SUMMARIZE, a filter or LIMIT)`);
+  return Object.assign(result, {
+    grain, columns, rows: out, warnings: ctx.warnings, status: truncated ? 'truncated' : 'complete',
+    coverage: { datasets: [p.dataset, ...p.stages.filter(s => s.kind === 'follow').map(s => Catalog.RELATIONS[s.relation].to)], from: window.from, to: window.to, scanned: ctx.scanned },
+    stats: { scanned: ctx.scanned, rows: out.length, elapsedMs: Date.now() - ctx.t0 },
+  });
+}
+
+return { DEFAULTS, HARD, BudgetError, percentile, plan, explain, run };
+})();
+// fleetops/src/query/saved.mjs
+const __m7 = (() => {
+// Saved queries: the questions people (and agents) ask most, named and parameterized. An agent picks one by name and
+// passes typed parameters; the text is parsed once with $placeholders and each value is bound as a literal into the
+// tree (src/query/parse.mjs bind), never spliced into text. Each one runs on examples/query/fleet.json in the tests,
+// with its result checked.
+const { parse, bind, QueryError } = __m4;
+
+const since = d => ({ type: 'duration', default: d, desc: 'how far back from the query clock' });
+const limit = n => ({ type: 'number', default: n, desc: 'rows at most' });
+
+const SAVED = [
+  { name: 'critical_findings', description: 'What needs a person now: critical and high findings from every diagnostic command, newest first (import them with fleetops data import findings).',
+    params: { since: since('7d'), limit: limit(50) },
+    text: `FROM finding | SINCE $since | WHERE severity IN ("critical", "high")
+      | SELECT t, severity, command, entity.type, entity.id, title, action | SORT t DESC | LIMIT $limit` },
+  { name: 'hottest_gpus', description: 'The hottest GPUs over a window, with how many samples had a temperature.',
+    params: { since: since('1h'), min_c: { type: 'number', default: 0, desc: 'only GPUs at least this hot (°C)' }, limit: limit(20) },
+    text: `FROM device | SINCE $since | SUMMARIZE hottest_c = max(tempC), samples = count(tempC) BY node, gpu
+      | WHERE hottest_c >= $min_c | SORT hottest_c DESC | LIMIT $limit` },
+  { name: 'gpu_faults_by_node', description: 'Hard faults (XID, AER, NVLink, ECC…) per node, with how many distinct codes.',
+    params: { since: since('24h') },
+    text: `FROM log | SINCE $since | WHERE severity = "hard" | SUMMARIZE faults = count(), codes = count_distinct(code), last = max(t) BY node | SORT faults DESC` },
+  { name: 'gpu_blast_radius', description: 'Faults on one GPU, the workload holding it at each fault (at that moment, not now), and every GPU that workload holds.',
+    params: { node: { type: 'string', required: true, desc: 'node name' }, gpu: { type: 'string', required: true, desc: 'GPU index on the node' }, since: since('24h') },
+    text: `FROM log | SINCE $since | WHERE node = $node AND severity IN ("hard", "soft") | FOLLOW holder AS h | WHERE h.gpu = $gpu
+      | FOLLOW gpus AS g | SELECT t, code, severity, h.pod, h.job, h.pool, h.certainty, g.node, g.gpu, g.certainty | SORT t, g.gpu` },
+  { name: 'xid_timeline', description: 'Every XID in the window and the pod or job that held the GPU when it happened (observed, inferred or unknown).',
+    params: { since: since('24h') },
+    text: `FROM log | SINCE $since | WHERE contains(code, "XID") | FOLLOW holder AS h
+      | SELECT t, node, code, severity, h.gpu, h.pod, h.job, h.certainty | SORT t, node` },
+  { name: 'pools_over_ttft', description: 'Serving pools whose p99 time to first token went over a target, how many windows and how bad.',
+    params: { target_s: { type: 'number', default: 1, desc: 'TTFT p99 target in seconds' }, since: since('24h') },
+    text: `FROM serving | SINCE $since | WHERE ttftP99 > $target_s
+      | SUMMARIZE windows_over = count(), worst_ttft_p99_s = max(ttftP99), first = min(t), last = max(t) BY pool | SORT worst_ttft_p99_s DESC` },
+  { name: 'flow_shed_by_band', description: 'Flow control (llm-d, Inference Gateway): what each pool and priority band shed, and its worst queue wait.',
+    params: { since: since('24h') },
+    text: `FROM flow | SINCE $since | SUMMARIZE arrivals = sum(arrivals), shed = sum(shed), no_endpoints = sum(noEndpoints), worst_wait_p99_s = max(waitP99) BY pool, priority
+      | EXTEND shed_share = safe_ratio(shed, arrivals) | SORT shed_share DESC` },
+  { name: 'kv_tier_pressure', description: 'KV-cache memory tiers: peak share in use and how many evictions in the window (counter growth).',
+    params: { since: since('24h') },
+    text: `FROM memtier | SINCE $since | EXTEND used = safe_ratio(usedBytes, capacityBytes)
+      | SUMMARIZE peak_used = max(used), ev_hi = max(evictions), ev_lo = min(evictions) BY server, tier
+      | EXTEND evictions = ev_hi - ev_lo | SELECT server, tier, peak_used, evictions | SORT peak_used DESC` },
+  { name: 'slow_request_stages', description: 'The slowest requests by time to first token, with where the time went (queue, prefill, decode).',
+    params: { min_ttft_s: { type: 'number', default: 1, desc: 'only requests slower than this (s)' }, since: since('24h'), limit: limit(20) },
+    text: `FROM request | SINCE $since | WHERE ttft > $min_ttft_s
+      | SELECT t, traceId, pool, replica, ttft, stages.queue, stages.prefill, stages.decode | SORT ttft DESC | LIMIT $limit` },
+  { name: 'gateway_spend_by_model', description: 'Gateway (LiteLLM) spend per model over the window, with the worst failure rate.',
+    params: { since: since('7d') },
+    text: `FROM gateway | SINCE $since | SUMMARIZE spend_usd = sum(spend), windows = count(), worst_fail_rate = max(failRate) BY gateway, model | SORT spend_usd DESC` },
+  { name: 'failed_jobs_by_cause', description: 'Jobs that failed, timed out or were killed, by cause (device, app, infra, unknown), with the GPUs they held.',
+    params: { since: since('7d') },
+    text: `FROM job | SINCE $since | WHERE status IN ("failed", "timeout", "killed") | SUMMARIZE jobs = count(), gpus = sum(gpus) BY status, cause | SORT jobs DESC, cause` },
+  { name: 'noisy_ports', description: 'Fabric ports whose error counters grew in the window (symbol errors, link downs, receive errors); assumes no counter reset in between.',
+    params: { since: since('24h') },
+    text: `FROM port | SINCE $since
+      | SUMMARIZE sym_hi = max(symbolErrors), sym_lo = min(symbolErrors), down_hi = max(linkDowned), down_lo = min(linkDowned), rcv_hi = max(rcvErrors), rcv_lo = min(rcvErrors), samples = count() BY switch, port
+      | EXTEND symbol_errors = sym_hi - sym_lo, link_downs = down_hi - down_lo, rcv_errors = rcv_hi - rcv_lo
+      | WHERE symbol_errors > 0 OR link_downs > 0 OR rcv_errors > 0
+      | SELECT switch, port, symbol_errors, link_downs, rcv_errors, samples | SORT symbol_errors DESC, rcv_errors DESC` },
+];
+
+const BY_NAME = new Map(SAVED.map(s => [s.name, s]));
+const savedQuery = name => (typeof name === 'string' && BY_NAME.has(name) ? BY_NAME.get(name) : null);
+const listSaved = () => SAVED.map(s => ({ name: s.name, description: s.description, params: s.params, text: s.text.replace(/\s*\n\s*/g, ' ') }));
+
+// The tree for a saved query with its parameters bound (values may be text from a command line, or typed from JSON).
+function savedTree(name, values = {}) {
+  const s = savedQuery(name);
+  if (!s) throw new QueryError(`no saved query "${name}": one of ${SAVED.map(x => x.name).join(', ')}`);
+  return bind(parse(s.text, { params: true }), values, s.params);
+}
+
+// --param k=v … → { k: v }
+function paramsFrom(list) {
+  const out = Object.create(null);
+  for (const kv of [].concat(list || [])) {
+    const s = String(kv), i = s.indexOf('=');
+    if (i < 1) throw new QueryError(`--param takes name=value (got ${JSON.stringify(s)})`);
+    out[s.slice(0, i)] = s.slice(i + 1);
+  }
+  return out;
+}
+
+return { SAVED, savedQuery, listSaved, savedTree, paramsFrom };
+})();
+// fleetops/src/query/handle.mjs
+const __m8 = (() => {
+// The query routes' answers, with no HTTP and no node built-ins: the same function answers `fleetops serve` and
+// `fleetops query ui` (api.mjs, after it authenticates and scopes the store) and the hosted Infrascry page, which
+// bundles this module with the engine and runs it on the demo fleet in the browser (build-infrascry.mjs).
+//
+//   POST /api/fleet-query          { query: "text" | {tree}, at?, maxRows?, maxScan?, deadlineMs?, explain? }
+//   GET  /api/fleet-query/schema[?dataset=X]
+//   GET  /api/fleet-query/saved
+//   POST /api/fleet-query/saved    { name, params?, at?, maxRows?, … }
+//
+// A bad query is a 400 with the line and column; running out of a budget is a 422, never a partial result.
+const Catalog = __m3;
+const Parse = __m4;
+const Engine = __m6;
+const Saved = __m7;
+
+const PREFIX = '/api/fleet-query';
+const isQueryPath = p => p === PREFIX || p.startsWith(PREFIX + '/');
+const json = (status, body, records) => ({ status, type: 'application/json', body: JSON.stringify(body), records });
+
+// at: epoch seconds or an ISO time
+function atOf(v) {
+  if (v === undefined || v === null || v === '') return undefined;
+  const t = typeof v === 'number' ? v : /^\d+(\.\d+)?$/.test(String(v)) ? +v : Date.parse(String(v)) / 1000;
+  if (!Number.isFinite(t)) throw new Parse.QueryError(`at takes a time: "2026-12-01T00:00:00Z" or epoch seconds (got ${JSON.stringify(v)})`);
+  return t;
+}
+const optsOf = b => ({ at: atOf(b.at), maxRows: b.maxRows, maxScan: b.maxScan, deadlineMs: b.deadlineMs });
+
+function errorOf(e) {
+  const at = e.at || {};
+  const body = { error: e.reason || e.message, message: e.message };
+  if (at.line) Object.assign(body, { line: at.line, column: at.col });
+  if (at.path) body.path = at.path;
+  return json(e instanceof Engine.BudgetError ? 422 : 400, body);
+}
+
+// view: the store the caller may see (already scoped). text: the request body as a string (or empty).
+// → { status, type, body (JSON text), records } or null when the path is not one of these routes
+function answer(view, method, rawUrl, text, { hideStore = false } = {}) {
+  const u = new URL(rawUrl, 'http://x'), p = u.pathname;
+  if (!isQueryPath(p)) return null;
+  try {
+    if (p === `${PREFIX}/schema` && method === 'GET') {
+      const ds = u.searchParams.get('dataset');
+      const s = Catalog.schemaOf(view, { dataset: ds === null || ds === '' ? undefined : ds });
+      if (hideStore) delete s.store;                                    // a scoped caller doesn't learn the server's paths
+      return json(200, s, s.datasets.length);
+    }
+    if (p === `${PREFIX}/saved` && method === 'GET') { const l = Saved.listSaved(); return json(200, l, l.length); }
+    if (![PREFIX, `${PREFIX}/saved`, `${PREFIX}/schema`].includes(p)) return { status: 404, type: 'text/plain', body: 'not found\n' };
+    if (method !== 'POST' || p === `${PREFIX}/schema`) return { status: 405, type: 'text/plain', body: 'method not allowed\n' };
+    let b;
+    try { b = JSON.parse(text && text.length ? text : '{}'); } catch (e) { return json(400, { error: `the body is not JSON (${e.message})` }); }
+    if (!b || typeof b !== 'object' || Array.isArray(b)) return json(400, { error: 'the body must be a JSON object' });
+    let tree;
+    if (p === `${PREFIX}/saved`) {
+      if (typeof b.name !== 'string') return json(400, { error: 'name is required: one of the saved queries (GET /api/fleet-query/saved)' });
+      const params = b.params && typeof b.params === 'object' && !Array.isArray(b.params) ? Object.assign(Object.create(null), b.params) : Object.create(null);
+      tree = Saved.savedTree(b.name, params);
+    } else if (typeof b.query === 'string') tree = Parse.parse(b.query);
+    else if (b.query && typeof b.query === 'object' && !Array.isArray(b.query)) tree = Parse.checkTree(b.query);
+    else return json(400, { error: 'query is required: the query text, or the JSON query tree' });
+    const opts = optsOf(b);
+    if (b.explain === true) return json(200, Engine.explain(tree, opts), 0);
+    const r = Engine.run(view, tree, opts);
+    return json(200, r, r.rows.length);
+  } catch (e) {
+    if (e instanceof Parse.QueryError) return errorOf(e);
+    return json(400, { error: e.message });
+  }
+}
+
+return { PREFIX, isQueryPath, atOf, answer };
+})();
+// fleetops/src/query/load.mjs
+const __m9 = (() => {
+// Records by kind ({ kind: [records] }, the shape of examples/query/fleet.json) into a store, with no node built-ins:
+// `fleetops query demo` and `query ui --demo` load the demo fleet with it (example.mjs), and the hosted Infrascry page
+// loads the same fleet into a store in memory in the browser.
+const { KINDS } = __m0;
+
+function loadRecords(store, records) {
+  const out = {};
+  for (const [kind, recs] of Object.entries(records || {})) if (Object.hasOwn(KINDS, kind)) out[kind] = store.append(kind, recs, { dedupe: true }).written;
+  if (typeof store.flush === 'function') store.flush();
+  return out;
+}
+
+return { loadRecords };
+})();
+// the demo fleet (examples/query/fleet.json) in a store in memory, and the query routes answered on it
+const store = new __m2.MemStore();
+__m9.loadRecords(store, {"inventory":[{"t":1796083140,"node":"sd-gpu-01","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","devices":4,"deviceMemGB":80,"gpus":[{"gpu":"0","uuid":"GPU-sd01-0","pci":"0000:1a:00.0"},{"gpu":"1","uuid":"GPU-sd01-1","pci":"0000:1b:00.0"},{"gpu":"2","uuid":"GPU-sd01-2","pci":"0000:1c:00.0","mig":[{"uuid":"MIG-sd01-2-a","profile":"1g.10gb"}]},{"gpu":"3","uuid":"GPU-sd01-3","pci":"0000:1d:00.0"}],"versions":{"driver":"580.95.05","cuda":"13.0"},"source":"nvidia-smi"},{"t":1796083140,"node":"neo-gpu-01","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","devices":4,"deviceMemGB":141,"gpus":[{"gpu":"0","uuid":"GPU-neo01-0","pci":"0000:1a:00.0"},{"gpu":"1","uuid":"GPU-neo01-1","pci":"0000:1b:00.0"},{"gpu":"2","uuid":"GPU-neo01-2","pci":"0000:1c:00.0"},{"gpu":"3","uuid":"GPU-neo01-3","pci":"0000:1d:00.0"}],"versions":{"driver":"570.172.08","cuda":"12.8"},"source":"dra"},{"t":1796083140,"node":"sd-gpu-02","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA L40S","devices":2,"source":"k8s-nodes"}],"placement":[{"t":1796083200,"job":"chat","pod":"chat-a","namespace":"llm","source":"k8s-pods","pool":"chat-70b","class":"inference","owner":"team-chat","start":1796083200,"end":1796086800,"node":"sd-gpu-01","gpuCount":2,"devices":[{"node":"sd-gpu-01","gpu":"0"},{"node":"sd-gpu-01","gpu":"1"}]},{"t":1796086800,"job":"chat","pod":"chat-b","namespace":"llm","source":"k8s-pods","pool":"chat-70b","class":"inference","owner":"team-chat","start":1796086800,"node":"sd-gpu-01","gpuCount":2,"devices":[{"node":"sd-gpu-01","gpu":"1"},{"node":"sd-gpu-01","gpu":"3"}]},{"t":1796086800,"job":"batch-x","pod":"batch-x","namespace":"llm","source":"k8s-pods","class":"batch","owner":"team-data","start":1796086800,"end":1796090400,"node":"sd-gpu-01","gpuCount":1,"devices":[{"node":"sd-gpu-01","gpu":"0"}]},{"t":1796083200,"job":"chat","pod":"chat-neo","namespace":"llm","source":"k8s-pods","pool":"chat-70b","class":"inference","owner":"team-chat","start":1796083200,"node":"neo-gpu-01","gpuCount":1,"devices":[{"uuid":"GPU-neo01-0"}]},{"t":1796083200,"job":"embed","pod":"embed-mig","namespace":"llm","source":"k8s-pods","pool":"embed","class":"inference","owner":"team-search","start":1796083200,"node":"sd-gpu-01","gpuCount":0,"devices":[{"uuid":"MIG-sd01-2-a","parentUUID":"GPU-sd01-2"}]},{"t":1796083200,"job":"train-n","pod":"train-n","namespace":"llm","source":"k8s-pods","class":"batch","owner":"team-ml","start":1796083200,"node":"sd-gpu-02","gpuCount":2},{"t":1796083200,"job":"dup","pod":"dup-a","namespace":"llm","source":"k8s-pods","class":"batch","owner":"team-x","start":1796083200,"node":"neo-gpu-01","gpuCount":1,"devices":[{"node":"neo-gpu-01","gpu":"2"}]},{"t":1796083200,"job":"dup","pod":"dup-b","namespace":"llm","source":"k8s-pods","class":"batch","owner":"team-y","start":1796083200,"node":"neo-gpu-01","gpuCount":1,"devices":[{"node":"neo-gpu-01","gpu":"2"}]}],"log":[{"t":1796085000,"source":"kernel","node":"sd-gpu-01","pci":"0000:1a:00.0","code":"XID 79","class":"bus","severity":"hard","msg":"NVRM: Xid (PCI:0000:1a:00): 79, GPU has fallen off the bus"},{"t":1796086800,"source":"kernel","node":"sd-gpu-01","gpu":"0","code":"XID 79","class":"bus","severity":"hard","msg":"NVRM: Xid 79 at the reschedule boundary"},{"t":1796088600,"source":"nvsentinel","node":"sd-gpu-01","gpuUuid":"GPU-sd01-0","code":"XID 48","class":"ecc","severity":"hard","msg":"NVRM: Xid 48, DBE"},{"t":1796085000,"source":"kernel","node":"neo-gpu-01","gpu":"0","code":"XID 13","class":"app","severity":"soft","msg":"NVRM: Xid 13, graphics engine exception"},{"t":1796085200,"source":"kernel","node":"sd-gpu-02","gpu":"1","code":"XID 31","class":"app","severity":"soft","msg":"NVRM: Xid 31, MMU fault"},{"t":1796085700,"source":"kernel","node":"neo-gpu-01","gpu":"2","code":"XID 94","class":"ecc","severity":"soft","msg":"NVRM: Xid 94, contained ECC error"},{"t":1796086200,"source":"kernel","node":"sd-gpu-01","gpuUuid":"MIG-sd01-2-a","code":"XID 63","class":"ecc","severity":"soft","msg":"NVRM: Xid 63, row remap"},{"t":1796086500,"source":"kernel","node":"lost-node","gpu":"0","code":"XID 79","class":"bus","severity":"hard","msg":"NVRM: Xid 79 on a node with no inventory"}],"device":[{"t":1796083200,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.3,"powerW":300,"tempC":55,"eccDbeTotal":0,"source":"exporter"},{"t":1796083200,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.35,"powerW":320,"tempC":58,"eccDbeTotal":0,"source":"exporter"},{"t":1796083200,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.4,"powerW":340,"tempC":61,"eccDbeTotal":0,"source":"exporter"},{"t":1796083200,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.45,"powerW":360,"tempC":64,"eccDbeTotal":0,"source":"exporter"},{"t":1796083200,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.3,"powerW":300,"tempC":57,"eccDbeTotal":0,"source":"exporter"},{"t":1796083200,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.35,"powerW":320,"tempC":60,"eccDbeTotal":0,"source":"exporter"},{"t":1796083200,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.4,"powerW":340,"tempC":63,"eccDbeTotal":0,"source":"exporter"},{"t":1796083200,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.45,"powerW":360,"eccDbeTotal":0,"source":"exporter"},{"t":1796083800,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.31,"powerW":305,"tempC":56,"eccDbeTotal":0,"source":"exporter"},{"t":1796083800,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.36,"powerW":325,"tempC":59,"eccDbeTotal":0,"source":"exporter"},{"t":1796083800,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.41,"powerW":345,"tempC":62,"eccDbeTotal":0,"source":"exporter"},{"t":1796083800,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.46,"powerW":365,"tempC":65,"eccDbeTotal":0,"source":"exporter"},{"t":1796083800,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.31,"powerW":305,"tempC":58,"eccDbeTotal":0,"source":"exporter"},{"t":1796083800,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.36,"powerW":325,"tempC":61,"eccDbeTotal":0,"source":"exporter"},{"t":1796083800,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.41,"powerW":345,"tempC":64,"eccDbeTotal":0,"source":"exporter"},{"t":1796083800,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.46,"powerW":365,"eccDbeTotal":0,"source":"exporter"},{"t":1796084400,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.32,"powerW":310,"tempC":57,"eccDbeTotal":0,"source":"exporter"},{"t":1796084400,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.37,"powerW":330,"tempC":60,"eccDbeTotal":0,"source":"exporter"},{"t":1796084400,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.42,"powerW":350,"tempC":63,"eccDbeTotal":0,"source":"exporter"},{"t":1796084400,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.47,"powerW":370,"tempC":66,"eccDbeTotal":0,"source":"exporter"},{"t":1796084400,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.32,"powerW":310,"tempC":59,"eccDbeTotal":0,"source":"exporter"},{"t":1796084400,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.37,"powerW":330,"tempC":62,"eccDbeTotal":0,"source":"exporter"},{"t":1796084400,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.42,"powerW":350,"tempC":65,"eccDbeTotal":0,"source":"exporter"},{"t":1796084400,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.47,"powerW":370,"eccDbeTotal":0,"source":"exporter"},{"t":1796085000,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.33,"powerW":315,"tempC":58,"eccDbeTotal":0,"source":"exporter"},{"t":1796085000,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.38,"powerW":335,"tempC":61,"eccDbeTotal":0,"source":"exporter"},{"t":1796085000,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.43,"powerW":355,"tempC":64,"eccDbeTotal":0,"source":"exporter"},{"t":1796085000,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.48,"powerW":375,"tempC":67,"eccDbeTotal":0,"source":"exporter"},{"t":1796085000,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.33,"powerW":315,"tempC":60,"eccDbeTotal":0,"source":"exporter"},{"t":1796085000,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.38,"powerW":335,"tempC":63,"eccDbeTotal":0,"source":"exporter"},{"t":1796085000,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.43,"powerW":355,"tempC":66,"eccDbeTotal":0,"source":"exporter"},{"t":1796085000,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.48,"powerW":375,"eccDbeTotal":0,"source":"exporter"},{"t":1796085600,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.34,"powerW":320,"tempC":59,"eccDbeTotal":1,"source":"exporter"},{"t":1796085600,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.39,"powerW":340,"tempC":62,"eccDbeTotal":0,"source":"exporter"},{"t":1796085600,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.44,"powerW":360,"tempC":65,"eccDbeTotal":0,"source":"exporter"},{"t":1796085600,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.49,"powerW":380,"tempC":68,"eccDbeTotal":0,"source":"exporter"},{"t":1796085600,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.34,"powerW":320,"tempC":61,"eccDbeTotal":0,"source":"exporter"},{"t":1796085600,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.39,"powerW":340,"tempC":64,"eccDbeTotal":0,"source":"exporter"},{"t":1796085600,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.44,"powerW":360,"tempC":67,"eccDbeTotal":0,"source":"exporter"},{"t":1796085600,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.49,"powerW":380,"eccDbeTotal":0,"source":"exporter"},{"t":1796086200,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.35,"powerW":325,"tempC":60,"eccDbeTotal":1,"source":"exporter"},{"t":1796086200,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.4,"powerW":345,"tempC":63,"eccDbeTotal":0,"source":"exporter"},{"t":1796086200,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.45,"powerW":365,"tempC":66,"eccDbeTotal":0,"source":"exporter"},{"t":1796086200,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.5,"powerW":385,"tempC":69,"eccDbeTotal":0,"source":"exporter"},{"t":1796086200,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.35,"powerW":325,"tempC":62,"eccDbeTotal":0,"source":"exporter"},{"t":1796086200,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.4,"powerW":345,"tempC":65,"eccDbeTotal":0,"source":"exporter"},{"t":1796086200,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.45,"powerW":365,"tempC":68,"eccDbeTotal":0,"source":"exporter"},{"t":1796086200,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.5,"powerW":385,"eccDbeTotal":0,"source":"exporter"},{"t":1796086800,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.36,"powerW":330,"tempC":61,"eccDbeTotal":1,"source":"exporter"},{"t":1796086800,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.41,"powerW":350,"tempC":64,"eccDbeTotal":0,"source":"exporter"},{"t":1796086800,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.46,"powerW":370,"tempC":67,"eccDbeTotal":0,"source":"exporter"},{"t":1796086800,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.51,"powerW":390,"tempC":70,"eccDbeTotal":0,"source":"exporter"},{"t":1796086800,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.36,"powerW":330,"tempC":63,"eccDbeTotal":0,"source":"exporter"},{"t":1796086800,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.41,"powerW":350,"tempC":66,"eccDbeTotal":0,"source":"exporter"},{"t":1796086800,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.46,"powerW":370,"tempC":69,"eccDbeTotal":0,"source":"exporter"},{"t":1796086800,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.51,"powerW":390,"eccDbeTotal":0,"source":"exporter"},{"t":1796087400,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.37,"powerW":335,"tempC":62,"eccDbeTotal":1,"source":"exporter"},{"t":1796087400,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.42,"powerW":355,"tempC":65,"eccDbeTotal":0,"source":"exporter"},{"t":1796087400,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.47,"powerW":375,"tempC":68,"eccDbeTotal":0,"source":"exporter"},{"t":1796087400,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.52,"powerW":395,"tempC":71,"eccDbeTotal":0,"source":"exporter"},{"t":1796087400,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.37,"powerW":335,"tempC":64,"eccDbeTotal":0,"source":"exporter"},{"t":1796087400,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.42,"powerW":355,"tempC":67,"eccDbeTotal":0,"source":"exporter"},{"t":1796087400,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.47,"powerW":375,"tempC":70,"eccDbeTotal":0,"source":"exporter"},{"t":1796087400,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.52,"powerW":395,"eccDbeTotal":0,"source":"exporter"},{"t":1796088000,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.38,"powerW":340,"tempC":63,"eccDbeTotal":2,"source":"exporter"},{"t":1796088000,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.43,"powerW":360,"tempC":66,"eccDbeTotal":0,"source":"exporter"},{"t":1796088000,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.48,"powerW":380,"tempC":69,"eccDbeTotal":0,"source":"exporter"},{"t":1796088000,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.53,"powerW":400,"tempC":72,"eccDbeTotal":0,"source":"exporter"},{"t":1796088000,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.38,"powerW":340,"tempC":65,"eccDbeTotal":0,"source":"exporter"},{"t":1796088000,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.43,"powerW":360,"tempC":68,"eccDbeTotal":0,"source":"exporter"},{"t":1796088000,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.48,"powerW":380,"tempC":71,"eccDbeTotal":0,"source":"exporter"},{"t":1796088000,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.53,"powerW":400,"eccDbeTotal":0,"source":"exporter"},{"t":1796088600,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.39,"powerW":345,"tempC":64,"eccDbeTotal":2,"source":"exporter"},{"t":1796088600,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.44,"powerW":365,"tempC":67,"eccDbeTotal":0,"source":"exporter"},{"t":1796088600,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.49,"powerW":385,"tempC":70,"eccDbeTotal":0,"source":"exporter"},{"t":1796088600,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.54,"powerW":405,"tempC":73,"eccDbeTotal":0,"source":"exporter"},{"t":1796088600,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.39,"powerW":345,"tempC":66,"eccDbeTotal":0,"source":"exporter"},{"t":1796088600,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.44,"powerW":365,"tempC":69,"eccDbeTotal":0,"source":"exporter"},{"t":1796088600,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.49,"powerW":385,"tempC":72,"eccDbeTotal":0,"source":"exporter"},{"t":1796088600,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.54,"powerW":405,"eccDbeTotal":0,"source":"exporter"},{"t":1796089200,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.4,"powerW":350,"tempC":65,"eccDbeTotal":2,"source":"exporter"},{"t":1796089200,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.45,"powerW":370,"tempC":68,"eccDbeTotal":0,"source":"exporter"},{"t":1796089200,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.5,"powerW":390,"tempC":71,"eccDbeTotal":0,"source":"exporter"},{"t":1796089200,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.55,"powerW":410,"tempC":74,"eccDbeTotal":0,"source":"exporter"},{"t":1796089200,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.4,"powerW":350,"tempC":67,"eccDbeTotal":0,"source":"exporter"},{"t":1796089200,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.45,"powerW":370,"tempC":70,"eccDbeTotal":0,"source":"exporter"},{"t":1796089200,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.5,"powerW":390,"tempC":73,"eccDbeTotal":0,"source":"exporter"},{"t":1796089200,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.55,"powerW":410,"eccDbeTotal":0,"source":"exporter"},{"t":1796089800,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.41,"powerW":355,"tempC":66,"eccDbeTotal":2,"source":"exporter"},{"t":1796089800,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.46,"powerW":375,"tempC":69,"eccDbeTotal":0,"source":"exporter"},{"t":1796089800,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.51,"powerW":395,"tempC":72,"eccDbeTotal":0,"source":"exporter"},{"t":1796089800,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.56,"powerW":415,"tempC":75,"eccDbeTotal":0,"source":"exporter"},{"t":1796089800,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.41,"powerW":355,"tempC":68,"eccDbeTotal":0,"source":"exporter"},{"t":1796089800,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.46,"powerW":375,"tempC":71,"eccDbeTotal":0,"source":"exporter"},{"t":1796089800,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.51,"powerW":395,"tempC":74,"eccDbeTotal":0,"source":"exporter"},{"t":1796089800,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.56,"powerW":415,"eccDbeTotal":0,"source":"exporter"},{"t":1796090400,"node":"sd-gpu-01","gpu":"0","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.42,"powerW":360,"tempC":67,"eccDbeTotal":3,"source":"exporter"},{"t":1796090400,"node":"sd-gpu-01","gpu":"1","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.47,"powerW":380,"tempC":70,"eccDbeTotal":0,"source":"exporter"},{"t":1796090400,"node":"sd-gpu-01","gpu":"2","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.52,"powerW":400,"tempC":73,"eccDbeTotal":0,"source":"exporter"},{"t":1796090400,"node":"sd-gpu-01","gpu":"3","site":"sd","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H100 80GB HBM3","sm":0.57,"powerW":420,"tempC":76,"eccDbeTotal":0,"source":"exporter"},{"t":1796090400,"node":"neo-gpu-01","gpu":"0","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.42,"powerW":360,"tempC":69,"eccDbeTotal":0,"source":"exporter"},{"t":1796090400,"node":"neo-gpu-01","gpu":"1","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.47,"powerW":380,"tempC":72,"eccDbeTotal":0,"source":"exporter"},{"t":1796090400,"node":"neo-gpu-01","gpu":"2","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.52,"powerW":400,"tempC":75,"eccDbeTotal":0,"source":"exporter"},{"t":1796090400,"node":"neo-gpu-01","gpu":"3","site":"neo","vendor":"nvidia","kind":"gpu","sku":"NVIDIA H200","sm":0.57,"powerW":420,"eccDbeTotal":0,"source":"exporter"}],"serving":[{"t":1796083500,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":11,"ttftP50":0.2,"ttftP99":0.7,"tpotP99":0.04,"kvUsage":0.52,"queued":2,"source":"vllm"},{"t":1796083500,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796083800,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":12,"ttftP50":0.2,"ttftP99":0.8,"tpotP99":0.04,"kvUsage":0.54,"queued":2,"source":"vllm"},{"t":1796083800,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796084100,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":13,"ttftP50":0.2,"ttftP99":0.6,"tpotP99":0.04,"kvUsage":0.56,"queued":2,"source":"vllm"},{"t":1796084100,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796084400,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":14,"ttftP50":0.2,"ttftP99":0.7,"tpotP99":0.04,"kvUsage":0.58,"queued":2,"source":"vllm"},{"t":1796084400,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796084700,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":10,"ttftP50":0.2,"ttftP99":0.8,"tpotP99":0.04,"kvUsage":0.6,"queued":2,"source":"vllm"},{"t":1796084700,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796085000,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":11,"ttftP50":0.2,"ttftP99":0.6,"tpotP99":0.04,"kvUsage":0.62,"queued":2,"source":"vllm"},{"t":1796085000,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796085300,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":12,"ttftP50":0.2,"ttftP99":0.7,"tpotP99":0.04,"kvUsage":0.64,"queued":2,"source":"vllm"},{"t":1796085300,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796085600,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":13,"ttftP50":0.2,"ttftP99":0.8,"tpotP99":0.04,"kvUsage":0.66,"queued":2,"source":"vllm"},{"t":1796085600,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796085900,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":14,"ttftP50":0.2,"ttftP99":0.6,"tpotP99":0.04,"kvUsage":0.68,"queued":2,"source":"vllm"},{"t":1796085900,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796086200,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":10,"ttftP50":0.2,"ttftP99":3.5,"tpotP99":0.04,"kvUsage":0.7,"queued":30,"source":"vllm"},{"t":1796086200,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796086500,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":11,"ttftP50":0.2,"ttftP99":3.6,"tpotP99":0.04,"kvUsage":0.72,"queued":30,"source":"vllm"},{"t":1796086500,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796086800,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":12,"ttftP50":0.2,"ttftP99":3.7,"tpotP99":0.04,"kvUsage":0.74,"queued":30,"source":"vllm"},{"t":1796086800,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796087100,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":13,"ttftP50":0.2,"ttftP99":3.8,"tpotP99":0.04,"kvUsage":0.76,"queued":30,"source":"vllm"},{"t":1796087100,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796087400,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":14,"ttftP50":0.2,"ttftP99":0.8,"tpotP99":0.04,"kvUsage":0.78,"queued":2,"source":"vllm"},{"t":1796087400,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796087700,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":10,"ttftP50":0.2,"ttftP99":0.6,"tpotP99":0.04,"kvUsage":0.8,"queued":2,"source":"vllm"},{"t":1796087700,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796088000,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":11,"ttftP50":0.2,"ttftP99":0.7,"tpotP99":0.04,"kvUsage":0.82,"queued":2,"source":"vllm"},{"t":1796088000,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796088300,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":12,"ttftP50":0.2,"ttftP99":0.8,"tpotP99":0.04,"kvUsage":0.84,"queued":2,"source":"vllm"},{"t":1796088300,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796088600,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":13,"ttftP50":0.2,"ttftP99":0.6,"tpotP99":0.04,"kvUsage":0.86,"queued":2,"source":"vllm"},{"t":1796088600,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796088900,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":14,"ttftP50":0.2,"ttftP99":0.7,"tpotP99":0.04,"kvUsage":0.88,"queued":2,"source":"vllm"},{"t":1796088900,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796089200,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":10,"ttftP50":0.2,"ttftP99":0.8,"tpotP99":0.04,"kvUsage":0.9,"queued":2,"source":"vllm"},{"t":1796089200,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796089500,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":11,"ttftP50":0.2,"ttftP99":0.6,"tpotP99":0.04,"kvUsage":0.92,"queued":2,"source":"vllm"},{"t":1796089500,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796089800,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":12,"ttftP50":0.2,"ttftP99":0.7,"tpotP99":0.04,"kvUsage":0.94,"queued":2,"source":"vllm"},{"t":1796089800,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796090100,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":13,"ttftP50":0.2,"ttftP99":0.8,"tpotP99":0.04,"kvUsage":0.96,"queued":2,"source":"vllm"},{"t":1796090100,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"},{"t":1796090400,"pool":"chat-70b","model":"llama-3.3-70b","gpu":"H100","windowS":300,"rate":14,"ttftP50":0.2,"ttftP99":0.6,"tpotP99":0.04,"kvUsage":0.98,"queued":2,"source":"vllm"},{"t":1796090400,"pool":"embed","model":"bge-m3","gpu":"H100","windowS":300,"rate":40,"ttftP50":0.02,"ttftP99":0.05,"kvUsage":0.2,"source":"vllm"}],"flow":[{"t":1796085000,"pool":"chat-70b","priority":"0","windowS":1800,"arrivals":1000,"dispatched":1000,"shed":0,"capacityRejected":0,"ttlEvicted":0,"noEndpoints":0,"cancelled":3,"waitP99":0.05,"saturation":0.75,"tenants":{"acme":{"arrivals":1000,"dispatched":1000,"shed":0}},"source":"epp"},{"t":1796085000,"pool":"chat-70b","priority":"10","windowS":1800,"arrivals":1000,"dispatched":850,"shed":150,"capacityRejected":150,"ttlEvicted":0,"noEndpoints":0,"cancelled":3,"waitP99":1.5,"saturation":0.75,"tenants":{"beta":{"arrivals":600,"dispatched":450,"shed":150},"gamma":{"arrivals":400,"dispatched":350,"shed":50}},"source":"epp"},{"t":1796086800,"pool":"chat-70b","priority":"0","windowS":1800,"arrivals":1000,"dispatched":1000,"shed":0,"capacityRejected":0,"ttlEvicted":0,"noEndpoints":0,"cancelled":3,"waitP99":0.05,"saturation":0.8,"tenants":{"acme":{"arrivals":1000,"dispatched":1000,"shed":0}},"source":"epp"},{"t":1796086800,"pool":"chat-70b","priority":"10","windowS":1800,"arrivals":1000,"dispatched":800,"shed":200,"capacityRejected":200,"ttlEvicted":0,"noEndpoints":0,"cancelled":3,"waitP99":1.5,"saturation":0.8,"tenants":{"beta":{"arrivals":600,"dispatched":450,"shed":150},"gamma":{"arrivals":400,"dispatched":300,"shed":100}},"source":"epp"},{"t":1796088600,"pool":"chat-70b","priority":"0","windowS":1800,"arrivals":1000,"dispatched":1000,"shed":0,"capacityRejected":0,"ttlEvicted":0,"noEndpoints":0,"cancelled":3,"waitP99":0.05,"saturation":0.85,"tenants":{"acme":{"arrivals":1000,"dispatched":1000,"shed":0}},"source":"epp"},{"t":1796088600,"pool":"chat-70b","priority":"10","windowS":1800,"arrivals":1000,"dispatched":750,"shed":250,"capacityRejected":250,"ttlEvicted":0,"noEndpoints":0,"cancelled":3,"waitP99":1.5,"saturation":0.85,"tenants":{"beta":{"arrivals":600,"dispatched":450,"shed":150},"gamma":{"arrivals":400,"dispatched":250,"shed":150}},"source":"epp"},{"t":1796090400,"pool":"chat-70b","priority":"0","windowS":1800,"arrivals":1000,"dispatched":1000,"shed":0,"capacityRejected":0,"ttlEvicted":0,"noEndpoints":0,"cancelled":3,"waitP99":0.05,"saturation":0.9,"tenants":{"acme":{"arrivals":1000,"dispatched":1000,"shed":0}},"source":"epp"},{"t":1796090400,"pool":"chat-70b","priority":"10","windowS":1800,"arrivals":1000,"dispatched":700,"shed":300,"capacityRejected":300,"ttlEvicted":0,"noEndpoints":0,"cancelled":3,"waitP99":1.5,"saturation":0.9,"tenants":{"beta":{"arrivals":600,"dispatched":450,"shed":150},"gamma":{"arrivals":400,"dispatched":200,"shed":200}},"source":"epp"}],"memtier":[{"t":1796083200,"server":"mooncake","tier":"dram","pool":"chat-70b","capacityBytes":549755813888,"usedBytes":329853488333,"lookups":0,"hitTokens":0,"requestedTokens":0,"evictions":0,"source":"mooncake"},{"t":1796083200,"server":"mooncake","tier":"ssd","pool":"chat-70b","capacityBytes":4398046511104,"usedBytes":879609302221,"source":"mooncake"},{"t":1796085000,"server":"mooncake","tier":"dram","pool":"chat-70b","capacityBytes":549755813888,"usedBytes":379331511583,"lookups":1000,"hitTokens":400000,"requestedTokens":1000000,"evictions":10,"source":"mooncake"},{"t":1796085000,"server":"mooncake","tier":"ssd","pool":"chat-70b","capacityBytes":4398046511104,"usedBytes":967570232443,"source":"mooncake"},{"t":1796086800,"server":"mooncake","tier":"dram","pool":"chat-70b","capacityBytes":549755813888,"usedBytes":428809534833,"lookups":2000,"hitTokens":800000,"requestedTokens":2000000,"evictions":40,"source":"mooncake"},{"t":1796086800,"server":"mooncake","tier":"ssd","pool":"chat-70b","capacityBytes":4398046511104,"usedBytes":1055531162665,"source":"mooncake"},{"t":1796088600,"server":"mooncake","tier":"dram","pool":"chat-70b","capacityBytes":549755813888,"usedBytes":478287558083,"lookups":3000,"hitTokens":1200000,"requestedTokens":3000000,"evictions":90,"source":"mooncake"},{"t":1796088600,"server":"mooncake","tier":"ssd","pool":"chat-70b","capacityBytes":4398046511104,"usedBytes":1143492092887,"source":"mooncake"},{"t":1796090400,"server":"mooncake","tier":"dram","pool":"chat-70b","capacityBytes":549755813888,"usedBytes":527765581332,"lookups":4000,"hitTokens":1600000,"requestedTokens":4000000,"evictions":160,"source":"mooncake"},{"t":1796090400,"server":"mooncake","tier":"ssd","pool":"chat-70b","capacityBytes":4398046511104,"usedBytes":1231453023109,"source":"mooncake"}],"gateway":[{"t":1796085000,"gateway":"litellm","model":"llama-3.3-70b","windowS":1800,"rate":6,"failRate":0.001,"spend":0,"ttftP99":1.2,"source":"litellm"},{"t":1796085000,"gateway":"litellm","model":"gpt-5","windowS":1800,"rate":6,"failRate":0.02,"spend":41,"ttftP99":1.2,"source":"litellm"},{"t":1796085000,"gateway":"litellm","model":"claude-sonnet","windowS":1800,"rate":6,"failRate":0.001,"spend":27,"ttftP99":1.2,"source":"litellm"},{"t":1796086800,"gateway":"litellm","model":"llama-3.3-70b","windowS":1800,"rate":7,"failRate":0.001,"spend":0,"ttftP99":1.2,"source":"litellm"},{"t":1796086800,"gateway":"litellm","model":"gpt-5","windowS":1800,"rate":7,"failRate":0.02,"spend":42,"ttftP99":1.2,"source":"litellm"},{"t":1796086800,"gateway":"litellm","model":"claude-sonnet","windowS":1800,"rate":7,"failRate":0.001,"spend":29,"ttftP99":1.2,"source":"litellm"},{"t":1796088600,"gateway":"litellm","model":"llama-3.3-70b","windowS":1800,"rate":8,"failRate":0.001,"spend":0,"ttftP99":1.2,"source":"litellm"},{"t":1796088600,"gateway":"litellm","model":"gpt-5","windowS":1800,"rate":8,"failRate":0.02,"spend":43,"ttftP99":1.2,"source":"litellm"},{"t":1796088600,"gateway":"litellm","model":"claude-sonnet","windowS":1800,"rate":8,"failRate":0.001,"spend":31,"ttftP99":1.2,"source":"litellm"},{"t":1796090400,"gateway":"litellm","model":"llama-3.3-70b","windowS":1800,"rate":9,"failRate":0.001,"spend":0,"ttftP99":1.2,"source":"litellm"},{"t":1796090400,"gateway":"litellm","model":"gpt-5","windowS":1800,"rate":9,"failRate":0.02,"spend":44,"ttftP99":1.2,"source":"litellm"},{"t":1796090400,"gateway":"litellm","model":"claude-sonnet","windowS":1800,"rate":9,"failRate":0.001,"spend":33,"ttftP99":1.2,"source":"litellm"}],"job":[{"t":1796090400,"job":"batch-x","status":"ok","cause":"unknown","start":1796086800,"end":1796090400,"gpus":1,"source":"sacct"},{"t":1796085300,"job":"train-n","status":"failed","cause":"device","start":1796083200,"end":1796085300,"gpus":2,"source":"sacct"},{"t":1796087200,"job":"etl-7","status":"failed","cause":"app","start":1796084200,"end":1796087200,"gpus":1,"source":"sacct"},{"t":1796088200,"job":"etl-8","status":"failed","cause":"app","start":1796085200,"end":1796088200,"gpus":1,"source":"sacct"},{"t":1796089200,"job":"eval-1","status":"timeout","cause":"infra","start":1796086200,"end":1796089200,"gpus":4,"source":"sacct"}],"port":[{"t":1796083200,"switch":"leaf-1","port":"1","symbolErrors":1,"linkDowned":0,"rcvErrors":0,"source":"perfquery"},{"t":1796083200,"switch":"leaf-1","port":"2","symbolErrors":5,"linkDowned":0,"rcvErrors":0,"source":"perfquery"},{"t":1796083200,"switch":"leaf-1","port":"3","symbolErrors":1,"linkDowned":0,"rcvErrors":10,"source":"perfquery"},{"t":1796090400,"switch":"leaf-1","port":"1","symbolErrors":1,"linkDowned":0,"rcvErrors":0,"source":"perfquery"},{"t":1796090400,"switch":"leaf-1","port":"2","symbolErrors":905,"linkDowned":2,"rcvErrors":0,"source":"perfquery"},{"t":1796090400,"switch":"leaf-1","port":"3","symbolErrors":1,"linkDowned":0,"rcvErrors":50,"source":"perfquery"}],"request":[{"t":1796083300,"traceId":"tr-0","pool":"chat-70b","replica":"chat-a","node":"sd-gpu-01","isl":2000,"osl":300,"cached":500,"ttft":0.3,"e2e":10.3,"stages":{"router":0.01,"queue":0.05,"prefill":0.2,"decode":9.5},"source":"otlp"},{"t":1796083400,"traceId":"tr-1","pool":"chat-70b","replica":"chat-b","node":"sd-gpu-01","isl":2100,"osl":300,"cached":500,"ttft":0.4,"e2e":10.4,"stages":{"router":0.01,"queue":0.1,"prefill":0.25,"decode":9.5},"source":"otlp"},{"t":1796086300,"traceId":"tr-2","pool":"chat-70b","replica":"chat-a","node":"sd-gpu-01","isl":2200,"osl":300,"cached":500,"ttft":2.9,"e2e":12.9,"stages":{"router":0.01,"queue":2.4,"prefill":0.4,"decode":9.5},"source":"otlp"},{"t":1796086400,"traceId":"tr-3","pool":"chat-70b","replica":"chat-b","node":"sd-gpu-01","isl":2300,"osl":300,"cached":500,"ttft":3.4,"e2e":13.4,"stages":{"router":0.01,"queue":2.8,"prefill":0.5,"decode":9.5},"source":"otlp"},{"t":1796086500,"traceId":"tr-4","pool":"chat-70b","replica":"chat-a","node":"sd-gpu-01","isl":2400,"osl":300,"cached":500,"ttft":0.5,"e2e":10.5,"stages":{"router":0.01,"queue":0.1,"prefill":0.3,"decode":9.5},"source":"otlp"},{"t":1796089200,"traceId":"tr-5","pool":"chat-70b","replica":"chat-b","node":"sd-gpu-01","isl":2500,"osl":300,"cached":500,"ttft":0.6,"e2e":10.6,"stages":{"router":0.01,"queue":0.05,"prefill":0.5,"decode":9.5},"source":"otlp"}],"finding":[{"t":1796086800,"command":"fleetops qos","severity":"high","entity":{"type":"pool","id":"chat-70b"},"title":"priority 10 shed while priority 0 is served","action":"raise priority 10's band capacity","evidence":[{"rule":"priority-inversion","count":300}],"source":"findings"},{"t":1796088600,"command":"fleetops impact","severity":"critical","entity":{"type":"gpu","id":"sd-gpu-01/0"},"title":"hard faults on sd-gpu-01/0 (XID 79, XID 48)","action":"checkpoint and requeue batch-x off sd-gpu-01/0, then drain it through gpu-health's approvals","evidence":[{"code":"XID 48"}],"source":"findings"},{"t":1796089200,"command":"aiinfra inference drift","severity":"note","entity":{"type":"model","id":"llama-3.3-70b"},"title":"max_model_len differs across sites","action":"align max_model_len across sites","evidence":[],"source":"findings"}]});
+window.InfrascryEngine = {
+  call(method, url, text) { return __m8.answer(store, method, url, text, { hideStore: true }) || { status: 404, type: 'text/plain', body: 'not found' }; },
+};
+})();</script>
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+// hosted (the Pages site): the demo fleet runs in this page (window.InfrascryEngine), or Connect calls your fleetops
+var HOSTED=document.documentElement.getAttribute('data-mode')==='hosted';
+var ENGINE=HOSTED?window.InfrascryEngine:null;
+var MODE=HOSTED?(sessionStorage.getItem('is_mode')==='connect'?'connect':'demo'):'server';
+var BASE=MODE==='connect'?(sessionStorage.getItem('is_base')||''):'';
+var TOKEN=MODE==='demo'?'':(sessionStorage.getItem('fo_token')||'');
+var schema=null,saved=[],current=null,last=null,sortCol=null,sortDir=1,pending=null;
+var ENT={node:1,gpu:1,pod:1,job:1,pool:1};
+function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=String(text);return e}
+function clear(n){while(n.firstChild)n.removeChild(n.firstChild)}
+function iso(t){return typeof t==='number'&&isFinite(t)?new Date(t*1000).toISOString().replace('.000Z','Z'):String(t)}
+function answered(status,t){var j=null;try{j=JSON.parse(t)}catch(e){}
+  if(status===401){showLogin(true);throw {silent:true}}
+  if(status<200||status>299)throw {status:status,body:j||{error:String(t).trim()||('HTTP '+status)}};return j}
+function api(path,body){
+  if(MODE==='demo')return Promise.resolve().then(function(){var r=ENGINE.call(body===undefined?'GET':'POST',path,body===undefined?'':JSON.stringify(body));return answered(r.status,r.body)});
+  if(MODE==='connect'&&!BASE){showLogin(false);return Promise.reject({silent:true})}
+  var o={headers:{}};if(TOKEN)o.headers.authorization='Bearer '+TOKEN;
+  if(body!==undefined){o.method='POST';o.headers['content-type']='application/json';o.body=JSON.stringify(body)}
+  return fetch(BASE+path,o).then(function(r){return r.text().then(function(t){return answered(r.status,t)})},
+    function(){throw {status:0,body:{error:MODE==='connect'?'Could not reach '+BASE+'. Check the address, that the server is https (or on localhost), and that it allows this page: fleetops serve --cors-origin '+location.origin:'The server did not answer.'}}})}
+function showLogin(bad){$('app').hidden=true;$('login').hidden=false;$('loginmsg').textContent=bad&&TOKEN?'That token was not accepted.':'';TOKEN='';sessionStorage.removeItem('fo_token');if(HOSTED){$('srv').value=BASE;(BASE?$('tok'):$('srv')).focus()}else $('tok').focus()}
+function login(){
+  if(HOSTED){var b=$('srv').value.trim().replace(/\/+$/,'');if(!/^https?:\/\/[^\/\s]+$/.test(b)){$('loginmsg').textContent='The server address is scheme://host[:port], e.g. https://fleetops.example.com';$('srv').focus();return}
+    BASE=b;sessionStorage.setItem('is_base',BASE);sessionStorage.setItem('is_mode','connect');MODE='connect'}
+  TOKEN=$('tok').value.trim();if(TOKEN)sessionStorage.setItem('fo_token',TOKEN);$('tok').value='';$('login').hidden=true;$('app').hidden=false;renderMode();boot()}
+function renderMode(){
+  if(!HOSTED)return;
+  $('mdemo').classList.toggle('on',MODE==='demo');$('mconn').classList.toggle('on',MODE==='connect');$('signout').hidden=MODE==='demo';
+  $('banner').textContent=MODE==='demo'?'Demo fleet: synthetic data (two sites: GPUs, pods, faults, serving, KV cache and gateway spend). The engine runs in this page; nothing is sent anywhere.'
+    :'Connected to '+BASE+' (read-only; the token stays in this tab).'}
+function setMode(m){
+  if(!HOSTED||m===MODE&&!(m==='connect'&&!BASE))return;
+  sessionStorage.setItem('is_mode',m);MODE=m;last=null;clear($('tbl'));clear($('warn'));$('status').textContent='';hideError();
+  if(m==='demo'){BASE='';TOKEN='';$('login').hidden=true;$('app').hidden=false;renderMode();boot();return}
+  BASE=sessionStorage.getItem('is_base')||'';TOKEN=sessionStorage.getItem('fo_token')||'';
+  if(!BASE){showLogin(false);return}
+  renderMode();boot()}
+function fmtNum(v){return Number.isInteger(v)?String(v):String(+v.toFixed(4))}
+function rangeText(c){return c.records.toLocaleString('en-US')+' rec · '+iso(c.from).slice(0,10)+(iso(c.to).slice(0,10)!==iso(c.from).slice(0,10)?' → '+iso(c.to).slice(0,10):'')}
+function fit(){var q=$('q');q.rows=Math.min(16,Math.max(5,q.value.split('\n').length+1))}
+function insert(text){var q=$('q'),s=q.selectionStart,e=q.selectionEnd;q.value=q.value.slice(0,s)+text+q.value.slice(e);q.focus();q.selectionStart=q.selectionEnd=s+text.length;fit()}
+function renderDatasets(){
+  var box=$('datasets');clear(box);
+  var list=schema.datasets.slice().sort(function(a,b){return (b.coverage?1:0)-(a.coverage?1:0)||a.name.localeCompare(b.name)});
+  list.forEach(function(d){
+    var c=d.coverage,item=el('div','ds'+(c?'':' absent')),head=el('button','ds-head');head.type='button';
+    head.appendChild(el('span','ds-name',d.name));head.appendChild(el('span','ds-meta',c?rangeText(c):'not in this store'));
+    head.title=d.grain;item.appendChild(head);
+    var detail=el('div',null);detail.hidden=true;
+    detail.appendChild(el('div','ds-detail',d.grain+(c?' · sources: '+Object.keys(c.sources).join(', '):' · nothing stored: not answerable here, not zero')));
+    var use=el('button','btn','FROM '+d.name);use.type='button';use.addEventListener('click',function(){if(!$('q').value.trim())$('q').value='FROM '+d.name+' | SINCE 1h | LIMIT 100';else insert(d.name);$('q').focus()});
+    detail.appendChild(use);
+    var ul=el('ul','fields'),names=Object.keys(d.fields);
+    if(c)Object.keys(c.fields).forEach(function(f){if(names.indexOf(f)<0)names.push(f)});
+    names.sort().forEach(function(f){var m=d.fields[f]||{},li=el('li'),b=el('button');b.type='button';
+      b.appendChild(el('span','f-name',f));b.appendChild(el('span','f-type',(m.type||'')+(m.unit?' · '+m.unit:'')+(m.percentile?' · percentile':'')+(m.counter?' · counter':'')));
+      b.appendChild(el('span','f-fill',c&&c.fields[f]?Math.round(c.fields[f].fill*100)+'%':''));
+      b.title=m.desc||'uncatalogued';b.addEventListener('click',function(){insert(f)});li.appendChild(b);ul.appendChild(li)});
+    detail.appendChild(ul);item.appendChild(detail);
+    head.addEventListener('click',function(){detail.hidden=!detail.hidden});
+    box.appendChild(item)})}
+function literal(type,v){if(type==='number'&&v!==''&&isFinite(+v))return String(+v);if(type==='duration'&&/^\d+(ms|s|m|h|d)$/.test(v))return v;return '"'+String(v).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"'}
+function renderSaved(){
+  var box=$('saved');clear(box);var form=el('div','form');form.id='savedform';box.appendChild(form);
+  saved.forEach(function(s){var b=el('button','sv');b.type='button';b.appendChild(el('b',null,s.name));b.appendChild(el('span',null,s.description));
+    b.addEventListener('click',function(){pickSaved(s.name)});b.dataset.name=s.name;box.appendChild(b)})}
+function pickSaved(name,values){
+  var s=saved.filter(function(x){return x.name===name})[0];if(!s)return;
+  Array.prototype.forEach.call(document.querySelectorAll('.sv'),function(b){b.classList.toggle('on',b.dataset.name===name)});
+  var f=$('savedform');clear(f);$('saved').scrollTop=0;f.appendChild(el('b',null,s.name));
+  var inputs={};Object.keys(s.params).forEach(function(k){var p=s.params[k],lab=el('label',null,k+' ('+p.type+(p.required?', required':'')+')');var id='p_'+k;lab.htmlFor=id;
+    var i=el('input');i.id=id;i.type=p.type==='number'?'number':'text';i.placeholder=p.default!==undefined?String(p.default):'';if(p.desc)i.title=p.desc;
+    if(values&&values[k]!==undefined)i.value=values[k];inputs[k]=i;f.appendChild(lab);f.appendChild(i)});
+  f.appendChild(el('pre',null,s.text));
+  var bar=el('div','bar'),run=el('button','btn primary','Run'),open=el('button','btn','Open in editor');run.type=open.type='button';
+  function vals(){var v={};Object.keys(inputs).forEach(function(k){if(inputs[k].value!=='')v[k]=s.params[k].type==='number'?+inputs[k].value:inputs[k].value});return v}
+  run.addEventListener('click',function(){runSaved(name,vals())});
+  open.addEventListener('click',function(){var v=vals(),t=s.text;Object.keys(s.params).forEach(function(k){var x=v[k]!==undefined?v[k]:s.params[k].default;if(x!==undefined)t=t.split('$'+k).join(literal(s.params[k].type,String(x)))});$('q').value=t.replace(/ \| /g,'\n| ');fit();$('q').focus()});
+  bar.appendChild(run);bar.appendChild(open);f.appendChild(bar)}
+function opts(){var o={},a=$('at').value.trim(),m=$('max').value.trim();if(a)o.at=/^\d+(\.\d+)?$/.test(a)?+a:a;if(m)o.maxRows=+m;return o}
+function setHash(h){h.at=$('at').value.trim();h.max=$('max').value.trim();var u=new URLSearchParams();Object.keys(h).forEach(function(k){if(h[k]!==''&&h[k]!==undefined)u.set(k,h[k])});history.replaceState(null,'','#'+u.toString())}
+function busy(on){$('run').disabled=$('explain').disabled=on;$('status').textContent=on?'running…':$('status').textContent}
+function runText(explain){var text=$('q').value;if(!text.trim())return;current={kind:'text'};setHash({q:text});var b=opts();b.query=text;if(explain)b.explain=true;go(api('/api/fleet-query',b),explain)}
+function runSaved(name,params){current={kind:'saved',name:name,params:params};setHash({saved:name,p:JSON.stringify(params)});var b=opts();b.name=name;b.params=params;go(api('/api/fleet-query/saved',b),false)}
+function go(p,explain){hideError();busy(true);p.then(function(r){busy(false);if(explain)showPlan(r);else showResult(r)}).catch(function(e){busy(false);if(!e||e.silent)return;showError(e)})}
+function hideError(){$('err').hidden=true;$('loc').textContent=''}
+function showError(e){var b=(e&&e.body)||{error:String(e)};$('err').hidden=false;$('err').textContent=(e.status===422?'Over budget: ':e.status===413?'Too large: ':'')+(b.error||b.message);$('status').textContent='';
+  if(b.line&&current&&current.kind==='text'){var q=$('q'),lines=q.value.split('\n'),off=0;for(var i=0;i<b.line-1&&i<lines.length;i++)off+=lines[i].length+1;off+=Math.max(0,b.column-1);
+    var end=Math.min(q.value.length,off+1);q.focus();q.setSelectionRange(off,end);var lh=parseFloat(getComputedStyle(q).lineHeight)||20;q.scrollTop=Math.max(0,(b.line-2)*lh);
+    $('loc').textContent='at line '+b.line+', column '+b.column}}
+function showPlan(r){last=null;$('plan').hidden=false;$('plan').textContent=r.text+'\n\n'+JSON.stringify({grain:r.grain,window:r.window,clock:r.clock,stages:r.stages,fanout:r.fanout,budgets:r.budgets,warnings:r.warnings},null,2);
+  clear($('tbl'));$('status').textContent='plan only: nothing was scanned';clear($('warn'));$('csv').disabled=$('jsonx').disabled=true;$('grain').textContent=''}
+function cellText(v,c){if(v===null||v===undefined)return null;if(c.time&&typeof v==='number')return iso(v);if(typeof v==='number')return fmtNum(v);if(typeof v==='object')return JSON.stringify(v);return String(v)}
+function base(name){var i=name.lastIndexOf('.');return i<0?name:name.slice(i+1)}
+function showResult(r){
+  last=r;sortCol=null;sortDir=1;$('plan').hidden=true;
+  if(current&&current.kind==='saved'&&r.text)$('q').value=r.text.replace(/ \| /g,'\n| ');fit();
+  var st=$('status');clear(st);
+  function item(label,value){var s=el('span');s.appendChild(document.createTextNode(label+' '));s.appendChild(el('b',null,value));st.appendChild(s)}
+  item('clock',r.clock?iso(r.clock.at)+' ('+r.clock.from+')':'–');item('rows',r.rows.length.toLocaleString('en-US'));item('scanned',r.stats.scanned.toLocaleString('en-US'));item('time',r.stats.elapsedMs+' ms');
+  st.appendChild(el('span','pill '+r.status,r.status));
+  var w=$('warn');clear(w);(r.warnings||[]).forEach(function(x){w.appendChild(el('li',null,x))});
+  $('grain').textContent=r.grain||'';$('csv').disabled=$('jsonx').disabled=false;renderTable()}
+function cmp(a,b){if(a===b)return 0;if(a===null||a===undefined)return 1;if(b===null||b===undefined)return -1;if(typeof a==='number'&&typeof b==='number')return (a-b)*sortDir;return String(a).localeCompare(String(b))*sortDir}
+function renderTable(){
+  var r=last,t=$('tbl');clear(t);if(!r)return;
+  if(!r.rows.length){var tr0=el('tr'),td0=el('td','empty','No rows. Check the time window (the clock is the latest record unless at is set) and the dataset\'s coverage on the left.');tr0.appendChild(td0);t.appendChild(tr0);return}
+  var rows=r.rows.slice();if(sortCol!==null)rows.sort(function(a,b){return cmp(a[sortCol],b[sortCol])});
+  var thead=el('thead'),hr=el('tr');
+  r.columns.forEach(function(c){var th=el('th');th.appendChild(document.createTextNode(c.name));if(sortCol===c.name)th.appendChild(el('span','s',sortDir>0?'▲':'▼'));
+    th.appendChild(el('span','u',c.time?'UTC':(c.unit||c.type||'')));th.title='sort by '+c.name;
+    th.addEventListener('click',function(){if(sortCol===c.name)sortDir=-sortDir;else{sortCol=c.name;sortDir=1}renderTable()});hr.appendChild(th)});
+  thead.appendChild(hr);t.appendChild(thead);
+  var tb=el('tbody');
+  rows.forEach(function(row){var tr=el('tr');r.columns.forEach(function(c){var v=row[c.name],txt=cellText(v,c),td=el('td');
+    if(txt===null){td.appendChild(el('span','unk','unknown'))}
+    else if(/(^|\.)certainty$/.test(c.name)){td.appendChild(el('span','badge '+(/^(observed|inferred|unknown)$/.test(txt)?txt:'unknown'),txt))}
+    else if(typeof v==='object'){td.appendChild(el('span','obj',txt))}
+    else{td.textContent=txt;if(c.time&&typeof v==='number')td.className='time';else if(typeof v==='number')td.className='num'}
+    if(txt!==null&&ENT[base(c.name)]&&typeof v!=='object'){td.classList.add('ent');td.title='filter: '+c.name+' = '+txt;td.addEventListener('click',function(){drill(c.name,v)})}
+    tr.appendChild(td)});tb.appendChild(tr)});
+  t.appendChild(tb)}
+function drill(col,v){var text=(last&&last.text&&current&&current.kind==='saved')?last.text.replace(/ \| /g,'\n| '):$('q').value.replace(/\s+$/,'');
+  var lit=typeof v==='number'?String(v):'"'+String(v).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';$('q').value=text+'\n| WHERE '+col+' = '+lit;fit();runText(false)}
+function download(name,type,text){var a=el('a');a.href=URL.createObjectURL(new Blob([text],{type:type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},0)}
+function csvCell(v,c){var s=cellText(v,c);if(s===null)return '';if(/^[=+\-@\t\r]/.test(s))s="'"+s;return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
+function exportCsv(){if(!last)return;var cols=last.columns,lines=[cols.map(function(c){return csvCell(c.name,{})}).join(',')];last.rows.forEach(function(r){lines.push(cols.map(function(c){return csvCell(r[c.name],c)}).join(','))});download('fleet-query.csv','text/csv',lines.join('\r\n')+'\r\n')}
+function exportJson(){if(last)download('fleet-query.json','application/json',JSON.stringify(last,null,1))}
+function fromHash(){var h=new URLSearchParams(location.hash.slice(1));if(h.get('at'))$('at').value=h.get('at');if(h.get('max'))$('max').value=h.get('max');
+  if(h.get('q')){$('q').value=h.get('q');return {kind:'text'}}
+  if(h.get('saved')){var p={};try{p=JSON.parse(h.get('p')||'{}')}catch(e){p={}}return {kind:'saved',name:h.get('saved'),params:p&&typeof p==='object'?p:{}}}
+  return null}
+function tab(name){Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(b){b.classList.toggle('on',b.dataset.tab===name)});$('datasets').hidden=name!=='datasets';$('saved').hidden=name!=='saved'}
+function boot(){
+  Promise.all([api('/api/fleet-query/schema'),api('/api/fleet-query/saved')]).then(function(x){schema=x[0];saved=x[1];renderDatasets();renderSaved();
+    var n=schema.datasets.filter(function(d){return d.coverage}).length;$('who').textContent=n+' of '+schema.datasets.length+' datasets in '+(MODE==='demo'?'the demo fleet':'this store');
+    if(pending){var p=pending;pending=null;if(p.kind==='text')runText(false);else{tab('saved');pickSaved(p.name,p.params);runSaved(p.name,p.params)}}
+    else if(!$('q').value.trim()){var first=saved[0];if(first){tab('saved');pickSaved(first.name)}}})
+  .catch(function(e){if(!e||e.silent)return;showError(e)})}
+document.addEventListener('DOMContentLoaded',function(){
+  $('run').addEventListener('click',function(){runText(false)});$('explain').addEventListener('click',function(){runText(true)});
+  $('q').addEventListener('input',fit);$('q').addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();runText(false)}});
+  $('csv').addEventListener('click',exportCsv);$('jsonx').addEventListener('click',exportJson);
+  $('signin').addEventListener('click',login);$('tok').addEventListener('keydown',function(e){if(e.key==='Enter')login()});
+  $('signout').addEventListener('click',function(){showLogin(false)});
+  if(HOSTED){$('mdemo').addEventListener('click',function(){setMode('demo')});$('mconn').addEventListener('click',function(){setMode('connect')});
+    $('todemo').addEventListener('click',function(){setMode('demo')});$('srv').addEventListener('keydown',function(e){if(e.key==='Enter')$('tok').focus()})}
+  if(MODE==='connect'&&!BASE){MODE='demo';sessionStorage.setItem('is_mode','demo')}
+  renderMode();
+  Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(b){b.addEventListener('click',function(){tab(b.dataset.tab)})});
+  pending=fromHash();fit();boot()});
+})();
+</script>
+</body></html>
