@@ -40,8 +40,10 @@ how complete each field is); `fleetops query run NAME` runs one of twelve saved 
 radius, XID timeline, pools over a TTFT target…); `fleetops query run --query 'FROM log | SINCE 24h | FOLLOW holder AS
 h | …'` runs any other, read-only, with FOLLOW resolving a GPU to the pod that held it at that moment. Over MCP it is
 `fleet_schema`, `fleet_saved_query` and `fleet_query`. See [docs/QUERY.md](docs/QUERY.md); `fleetops query demo` tries it.
-In a browser, `fleetops query ui` (or `/query` on `fleetops serve`) runs queries and shows the results as a table, with
-CSV and JSON export; `POST /api/fleet-query` is the same over HTTP, scoped to the token's tenant.
+In a browser, Infrascry, the query page (`aiinfra query ui`, or `/query` on `fleetops serve`), runs queries and shows
+the results as a table, with CSV and JSON export; `POST /api/fleet-query` is the same over HTTP, scoped to the token's
+tenant. [Infrascry on the Pages site](https://hardikashah-eng.github.io/AIInfraTools/infrascry/) runs the same engine
+on a demo fleet in the browser, or connects to your fleetops (`--cors-origin`).
 
 ## Signals for diagnosis
 
