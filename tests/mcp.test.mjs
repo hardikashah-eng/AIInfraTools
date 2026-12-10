@@ -48,8 +48,8 @@ test('handshake: negotiates the protocol, names the server, answers ping; notifi
   assert.equal(c.unsolicited.length, 0);
 });
 
-// 29 typed tools, run_command, and one inference_* tool per installed inference command
-const N = 30 + inferenceTools().length;
+// 30 typed tools, run_command, and one inference_* tool per installed inference command
+const N = 31 + inferenceTools().length;
 
 test(`tools/list: ${N} tools, valid input and output schemas, nothing that acts on infrastructure`, async () => {
   tools = (await c.send('tools/list')).result.tools;
@@ -126,6 +126,15 @@ test('calls: the fleet query layer (schema, a saved query, a query as a tree and
   assert.ok(bad.isError); assert.match(bad.content[0].text, /not allowed as a name/);
   const p = await call('fleet_saved_query', { store, name: 'gpu_blast_radius', params: { node: 'x', gpu: '0', live: '--live' } });
   assert.ok(p.isError, 'an unknown parameter is refused'); assert.match(p.content[0].text, /unknown parameter "live"/);
+  // a plain-English question: the queries it became, their results and the sentences, as the CLI gives them
+  const ak = checked('fleet_ask', await call('fleet_ask', { store, question: 'What is the TTFT in EU?' }));
+  assert.match(ak.ask.answer[0], /^In eu-west, pool chat-eu, over the 24 h/);
+  assert.deepEqual(ak.ask.runs.map(r => r.purpose), ['value', 'exact']);
+  assert.equal(JSON.parse(cli('fleetops', 'query', 'ask', 'What is the TTFT in EU?', '--store', store, '--json')).ask.answer.join(' '), ak.ask.answer.join(' '));
+  const why = checked('fleet_ask', await call('fleet_ask', { store, question: 'When did TTFT degrade, and was it concurrency or context length?' }));
+  assert.deepEqual(why.ask.runs.map(r => r.purpose), ['episodes', 'drivers', 'series']);
+  const odd = checked('fleet_ask', await call('fleet_ask', { store, question: '--live TTFT in EU' }));
+  assert.ok(odd.ask.runs.length, 'a question that starts with dashes is a question, not a flag');
 });
 
 test('calls: Hybrid Path Doctor on evidence and on a LiteLLM export', { timeout: 300000 }, async () => {

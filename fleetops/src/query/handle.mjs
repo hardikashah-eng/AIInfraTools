@@ -6,12 +6,15 @@
 //   GET  /api/fleet-query/schema[?dataset=X]
 //   GET  /api/fleet-query/saved
 //   POST /api/fleet-query/saved    { name, params?, at?, maxRows?, … }
+//   POST /api/fleet-query/ask      { question, at?, maxRows? }   a plain-English question → the queries it became,
+//                                  their results and a few sentences (ask.mjs); no model, the same engine
 //
 // A bad query is a 400 with the line and column; running out of a budget is a 422, never a partial result.
 import * as Catalog from './catalog.mjs';
 import * as Parse from './parse.mjs';
 import * as Engine from './engine.mjs';
 import * as Saved from './saved.mjs';
+import * as Ask from './ask.mjs';
 
 export const PREFIX = '/api/fleet-query';
 export const isQueryPath = p => p === PREFIX || p.startsWith(PREFIX + '/');
@@ -47,11 +50,17 @@ export function answer(view, method, rawUrl, text, { hideStore = false } = {}) {
       return json(200, s, s.datasets.length);
     }
     if (p === `${PREFIX}/saved` && method === 'GET') { const l = Saved.listSaved(); return json(200, l, l.length); }
-    if (![PREFIX, `${PREFIX}/saved`, `${PREFIX}/schema`].includes(p)) return { status: 404, type: 'text/plain', body: 'not found\n' };
+    if (p === `${PREFIX}/ask` && method === 'GET') return json(200, { examples: Ask.EXAMPLES }, 0);
+    if (![PREFIX, `${PREFIX}/saved`, `${PREFIX}/schema`, `${PREFIX}/ask`].includes(p)) return { status: 404, type: 'text/plain', body: 'not found\n' };
     if (method !== 'POST' || p === `${PREFIX}/schema`) return { status: 405, type: 'text/plain', body: 'method not allowed\n' };
     let b;
     try { b = JSON.parse(text && text.length ? text : '{}'); } catch (e) { return json(400, { error: `the body is not JSON (${e.message})` }); }
     if (!b || typeof b !== 'object' || Array.isArray(b)) return json(400, { error: 'the body must be a JSON object' });
+    if (p === `${PREFIX}/ask`) {
+      if (typeof b.question !== 'string') return json(400, { error: 'question is required: a plain-English question, e.g. "What is the TTFT in EU?"' });
+      const a = Ask.ask(view, b.question, optsOf(b));
+      return json(200, a, a.runs.reduce((n, r) => n + (r.result ? r.result.rows.length : 0), 0));
+    }
     let tree;
     if (p === `${PREFIX}/saved`) {
       if (typeof b.name !== 'string') return json(400, { error: 'name is required: one of the saved queries (GET /api/fleet-query/saved)' });

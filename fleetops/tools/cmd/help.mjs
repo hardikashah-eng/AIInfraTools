@@ -154,6 +154,11 @@ Query (one typed catalog over the store; read-only; see docs/QUERY.md):
         (default: the dataset's latest record); budgets can only be lowered; --explain shows the plan, scans nothing;
         --html FILE writes the result as one standalone page (no script)
         FOLLOW holder|gpus|node|pool AS b: what a row names, at the row's own time, with b.certainty and b.via
+        DEGRADATIONS metric [BY key] [THRESHOLD k]: windows above median + k × MAD, merged into episodes;
+        DRIVERS metric FROM f1, f2 [BY key]: which fields moved with it (Spearman rho, lift in degraded windows)
+  fleetops query ask "QUESTION" [--at T] [--max-rows N]   a plain-English question ("What is the TTFT in EU?",
+        "When did TTFT degrade, and was it concurrency or context length?"): the queries it became, their results
+        and a few sentences; no model and no network, names matched against the store, what it didn't understand listed
   fleetops query run NAME [--param k=v]...   a saved query (parameters bind as typed values, never as text)
   fleetops query saved                  the saved queries, their parameters and text
   fleetops query demo [--store DIR]     load the synthetic two-site fleet and run three saved queries on it
