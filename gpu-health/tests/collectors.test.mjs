@@ -12,7 +12,9 @@ import { VENDORS, CHECKS } from '../src/vendors.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EX = f => path.join(ROOT, 'examples', 'collectors', f);
 const ex = f => ({ file: EX(f), text: fs.readFileSync(EX(f), 'utf8') });
-const cli = args => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gpu-health.mjs'), 'collectors', ...args], { encoding: 'utf8' });
+// the CLI runs in a child process: its coverage goes to a scratch directory, not into this package's floor
+const ENV = Object.assign({}, process.env, { NODE_V8_COVERAGE: fs.mkdtempSync(path.join(os.tmpdir(), 'gh-col-cov-')) });
+const cli = args => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gpu-health.mjs'), 'collectors', ...args], { encoding: 'utf8', env: ENV });
 const csv = (...lines) => lines.join('\n') + '\n';
 const run = (files, o = {}) => collectors({ files: files.map(([file, text]) => ({ file, text })), ...o });
 const rules = r => r.findings.map(f => `${f.severity}:${f.rule}`);
