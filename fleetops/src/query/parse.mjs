@@ -67,6 +67,11 @@ function lex(text) {
       else toks.push({ k: 'num', v: +num[1], at });
       adv(num[0].length); continue;
     }
+    if (c === '$') {
+      const pm = /^\$([A-Za-z_][A-Za-z0-9_]*)/.exec(text.slice(i, i + 200));
+      if (!pm) throw new QueryError('expected a parameter name after "$"', at);
+      toks.push({ k: 'param', v: pm[1], at }); adv(pm[0].length); continue;
+    }
     const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(text.slice(i, i + 200));
     if (id) { toks.push({ k: 'id', v: id[0], at }); adv(id[0].length); continue; }
     const two = text.slice(i, i + 2);
@@ -79,8 +84,11 @@ function lex(text) {
 }
 
 // ---- parser --------------------------------------------------------------------------------------------------------
-export function parse(text) {
+// With { params: true } (saved queries), $name stands for a value bound later by bind(): in an expression, SINCE,
+// BETWEEN or LIMIT. The tree it returns is checked only after binding.
+export function parse(text, { params = false } = {}) {
   const t = lex(text);
+  if (!params) { const x = t.find(k => k.k === 'param'); if (x) throw new QueryError(`$${x.v}: parameters belong to saved queries (fleetops query run NAME --param ${x.v}=…)`, x.at); }
   let p = 0;
   const peek = (o = 0) => t[Math.min(p + o, t.length - 1)];
   const next = () => t[p++];
@@ -135,6 +143,7 @@ export function parse(text) {
   function literal() {
     const x = peek();
     if (x.k === 'str' || x.k === 'num' || x.k === 'dur') { next(); return { lit: x.v }; }
+    if (x.k === 'param') { next(); return { param: x.v }; }
     if (isOp(x, '-') && (peek(1).k === 'num' || peek(1).k === 'dur')) { next(); return { lit: -next().v }; }
     if (isKw(x, 'true') || isKw(x, 'false')) { next(); return { lit: x.v.toLowerCase() === 'true' }; }
     if (isKw(x, 'null')) { next(); return { lit: null }; }
@@ -143,7 +152,7 @@ export function parse(text) {
   function primary() {
     const x = peek();
     if (isOp(x, '(')) { next(); const e = expr(); op(')'); return e; }
-    if (x.k === 'str' || x.k === 'num' || x.k === 'dur' || isKw(x, 'true') || isKw(x, 'false') || isKw(x, 'null')) return literal();
+    if (x.k === 'str' || x.k === 'num' || x.k === 'dur' || x.k === 'param' || isKw(x, 'true') || isKw(x, 'false') || isKw(x, 'null')) return literal();
     if (x.k === 'id' && isOp(peek(1), '(')) {
       const fn = x.v.toLowerCase();
       if (!Object.hasOwn(FUNCS, fn)) throw new QueryError(AGGS.has(fn) ? `${fn}() is an aggregate: use it in SUMMARIZE` : `unknown function ${x.v}(): one of ${Object.keys(FUNCS).join(', ')}`, x.at);
@@ -170,13 +179,15 @@ export function parse(text) {
     const s = next(), w = s.k === 'id' ? s.v.toLowerCase() : null;
     if (w === 'since') {
       const d = next();
-      if (d.k !== 'dur') throw new QueryError('SINCE takes a duration such as 30m, 6h or 7d', d.at);
-      tree.stages.push({ since: d.v });
+      if (d.k === 'param') tree.stages.push({ since: { param: d.v } });
+      else if (d.k !== 'dur') throw new QueryError('SINCE takes a duration such as 30m, 6h or 7d', d.at);
+      else tree.stages.push({ since: d.v });
     } else if (w === 'between') {
-      const a = next(); if (a.k !== 'str' && a.k !== 'num') throw new QueryError('BETWEEN takes a time: "2026-12-01T00:00:00Z" or epoch seconds', a.at);
+      const tv = x => (x.k === 'param' ? { param: x.v } : x.v);
+      const a = next(); if (a.k !== 'str' && a.k !== 'num' && a.k !== 'param') throw new QueryError('BETWEEN takes a time: "2026-12-01T00:00:00Z" or epoch seconds', a.at);
       kw('and');
-      const b = next(); if (b.k !== 'str' && b.k !== 'num') throw new QueryError('BETWEEN … AND takes a time', b.at);
-      tree.stages.push({ between: [a.v, b.v] });
+      const b = next(); if (b.k !== 'str' && b.k !== 'num' && b.k !== 'param') throw new QueryError('BETWEEN … AND takes a time', b.at);
+      tree.stages.push({ between: [tv(a), tv(b)] });
     } else if (w === 'where') tree.stages.push({ where: expr() });
     else if (w === 'extend') {
       const list = [];
@@ -228,11 +239,48 @@ export function parse(text) {
       tree.stages.push({ sort: list });
     } else if (w === 'limit') {
       const n = next();
-      if (n.k !== 'num' || !Number.isInteger(n.v) || n.v < 1) throw new QueryError('LIMIT takes a whole number of rows', n.at);
-      tree.stages.push({ limit: n.v });
+      if (n.k === 'param') tree.stages.push({ limit: { param: n.v } });
+      else if (n.k !== 'num' || !Number.isInteger(n.v) || n.v < 1) throw new QueryError('LIMIT takes a whole number of rows', n.at);
+      else tree.stages.push({ limit: n.v });
     } else throw new QueryError(`unknown stage ${JSON.stringify(s.v)}: one of SINCE, BETWEEN, WHERE, EXTEND, FOLLOW, SUMMARIZE, SELECT, SORT, LIMIT`, s.at);
   }
-  return checkTree(tree);
+  return params ? tree : checkTree(tree);
+}
+
+// Binds saved-query parameters into a tree parsed with { params: true }: each $name becomes a typed literal (never
+// text spliced into the query), then the tree is checked like any other. spec: { name: { type, required, default } }.
+export function bind(tree, values, spec) {
+  const vals = Object.assign(Object.create(null), values || {});
+  for (const k of Object.keys(vals)) if (!Object.hasOwn(spec, k)) throw new QueryError(`unknown parameter "${k}": ${Object.keys(spec).join(', ') || 'this query takes none'}`);
+  const valueOf = name => {
+    if (!Object.hasOwn(spec, name)) throw new QueryError(`$${name} is not a parameter of this query`);
+    const s = spec[name], v = Object.hasOwn(vals, name) ? vals[name] : s.default;
+    if (v === undefined || v === null || v === '') { if (s.required) throw new QueryError(`missing parameter "${name}" (${s.type}${s.desc ? `: ${s.desc}` : ''})`); return null; }
+    if (s.type === 'number') { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; if (!Number.isFinite(n)) throw new QueryError(`parameter "${name}" takes a number (got ${JSON.stringify(v)})`); return n; }
+    if (s.type === 'duration') return durationOf(v, `parameter ${name}`);
+    if (s.type === 'time') return toEpoch(v, `parameter ${name}`);
+    if (typeof v !== 'string' && typeof v !== 'number') throw new QueryError(`parameter "${name}" takes text (got ${JSON.stringify(v)})`);
+    const str = String(v);
+    if (str.length > 1000) throw new QueryError(`parameter "${name}" is longer than 1000 characters`);
+    return str;
+  };
+  const isParam = x => x !== null && typeof x === 'object' && !Array.isArray(x) && Object.keys(x).length === 1 && typeof x.param === 'string';
+  const walk = x => {
+    if (Array.isArray(x)) return x.map(walk);
+    if (x === null || typeof x !== 'object') return x;
+    if (isParam(x)) return { lit: valueOf(x.param) };
+    const o = {};
+    for (const k of Object.keys(x)) o[k] = walk(x[k]);
+    return o;
+  };
+  const out = walk(tree);
+  // in SINCE, BETWEEN and LIMIT the parameter is the value itself, not an expression
+  for (const s of out.stages || []) {
+    if (s.since && typeof s.since === 'object') s.since = s.since.lit;
+    if (s.limit && typeof s.limit === 'object') s.limit = s.limit.lit;
+    if (Array.isArray(s.between)) s.between = s.between.map(v => (v && typeof v === 'object' ? v.lit : v));
+  }
+  return checkTree(out);
 }
 
 // ---- the tree: validated whether it came from text or from a caller -----------------------------------------------

@@ -37,6 +37,10 @@ const SKILLS = {
     // (disagg reads YAML and vLLM arguments with inference-ops' readers)
     with: { 'gpu-health': ['src', 'tools', 'package.json'], 'fleetscope': ['src', 'package.json'], 'inference-sizer': ['src', 'package.json'], 'inference-ops': ['src/cli.mjs', 'src/drift.mjs', 'package.json'] },
     refs: docRefs('fleetops'), assets: {} },
+  // one query layer over the fleetops store: the same code as the fleetops skill, with the query reference
+  'fleet-query': { tool: 'fleetops', code: ['src', 'tools', 'examples', 'package.json'],
+    with: { 'gpu-health': ['src', 'tools', 'package.json'], 'fleetscope': ['src', 'package.json'], 'inference-sizer': ['src', 'package.json'], 'inference-ops': ['src/cli.mjs', 'src/drift.mjs', 'package.json'] },
+    refs: { 'docs/QUERY.md': 'QUERY.md', 'docs/DATA-LAYER.md': 'DATA-LAYER.md' }, assets: {} },
   'gpu-ledger': { tool: 'gpu-ledger', code: ['src', 'tools', 'examples', 'package.json'], with: { 'inference-sizer': ['src', 'package.json'] }, refs: { 'README.md': 'OVERVIEW.md', 'docs/METHOD.md': 'METHOD.md' }, assets: { 'examples/ledger.example.json': 'ledger.example.json', 'examples/people.example.csv': 'people.example.csv' } },
   // harness-ledger prices self-hosted calls with gpu-ledger's rate card, which reads the accelerator registry
   // economics sizes self-hosting with FleetScope's agentic path and the Inference Sizer

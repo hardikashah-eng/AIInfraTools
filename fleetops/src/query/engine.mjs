@@ -339,15 +339,25 @@ function finish(result, p, rows, ctx, window, budgets) {
   for (const r of out.slice(0, 500)) for (const k of Object.keys(r)) if (!names.includes(k)) names.push(k);
   const last = [...p.stages].reverse().find(s => s.kind === 'summarize' || s.kind === 'select');
   const grain = last && last.kind === 'summarize' ? (last.by.length ? `one row per ${last.by.map(b => b.name).join(', ')}` : 'one row') : `${Catalog.dataset(p.dataset).grain}${p.fanout ? `, once per row FOLLOW ${p.fanout} returned` : ''}`;
-  const unitOf = name => {
+  // the catalog's metadata for a column: a field of the root or a FOLLOW alias, or the field an aggregate reads
+  const aliasDs = Object.fromEntries(p.stages.filter(s => s.kind === 'follow').map(s => [s.as, Catalog.RELATIONS[s.relation].to]));
+  const metaOfPath = path => {
+    const segs = path.split('.');
+    if (segs.length > 1 && Object.hasOwn(aliasDs, segs[0])) return Catalog.fieldMeta(aliasDs[segs[0]], segs[1]);
+    if (segs.length > 1 && segs[0] === p.rootAlias) return Catalog.fieldMeta(p.dataset, segs[1]);
+    return Catalog.fieldMeta(p.dataset, segs[0]);
+  };
+  const metaOf = name => {
     if (last && last.kind === 'summarize') {
       const a = last.aggs.find(x => x.name === name);
-      if (a) { if (a.fn === 'count' || a.fn === 'count_distinct') return 'count'; if (a.arg && a.arg.field) { const m = Catalog.fieldMeta(p.dataset, a.arg.field.split('.').pop()); return m && m.unit ? m.unit : null; } return null; }
+      if (a) return a.fn === 'count' || a.fn === 'count_distinct' ? { unit: 'count' } : a.arg && a.arg.field ? metaOfPath(a.arg.field) : null;
     }
-    const m = Catalog.fieldMeta(p.dataset, name.split('.').pop());
-    return m && m.unit ? m.unit : null;
+    return metaOfPath(name);
   };
-  const columns = names.map(n => { const ts = [...new Set(out.map(r => typeOf(r[n])).filter(t => t !== 'null'))]; const u = unitOf(n); return Object.assign({ name: n, type: ts.length === 1 ? ts[0] : ts.length ? ts.sort().join('|') : 'null' }, u ? { unit: u } : {}); });
+  const columns = names.map(n => {
+    const ts = [...new Set(out.map(r => typeOf(r[n])).filter(t => t !== 'null'))], m = metaOf(n);
+    return Object.assign({ name: n, type: ts.length === 1 ? ts[0] : ts.length ? ts.sort().join('|') : 'null' }, m && m.type === 'time' ? { unit: 'epoch s', time: true } : m && m.unit ? { unit: m.unit } : {});
+  });
   if (truncated) ctx.warnings.push(`${rows.length} rows; returned the first ${budgets.maxRows} (add SUMMARIZE, a filter or LIMIT)`);
   return Object.assign(result, {
     grain, columns, rows: out, warnings: ctx.warnings, status: truncated ? 'truncated' : 'complete',

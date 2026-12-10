@@ -2,6 +2,8 @@
 import * as Catalog from '../../src/query/catalog.mjs';
 import * as Parse from '../../src/query/parse.mjs';
 import * as Engine from '../../src/query/engine.mjs';
+import * as Saved from '../../src/query/saved.mjs';
+import { loadExample } from '../../src/query/example.mjs';
 import { J, OUT, say, fmt, read, time } from './common.mjs';
 
 // fleetops query schema [--dataset X]: the datasets, their fields and units, and what this store holds of each
@@ -29,16 +31,24 @@ function schemaCmd(store, o) {
 }
 
 const USAGE = `fleetops query schema [--dataset X] --store DIR
-fleetops query run --store DIR (--query TEXT | --file F | --json-query F) [--at T] [--max-rows N] [--explain] [--json]`;
+fleetops query run --store DIR (--query TEXT | --file F | --json-query F | --tree JSON | NAME [--param k=v]...) [--at T] [--max-rows N] [--explain] [--json]
+fleetops query saved
+fleetops query demo`;
 
-// the query tree, from text (--query, --file) or from JSON (--json-query): one of them
-export function treeFrom(o) {
-  const given = ['query', 'file', 'json-query'].filter(k => o[k] !== undefined && o[k] !== true);
-  if (given.length !== 1) throw new Error(`give exactly one of --query TEXT, --file F or --json-query F\n\n${USAGE}`);
+// the query tree, from text (--query, --file), JSON (--json-query) or a saved query's name (with --param): one of them
+export function treeFrom(o, name) {
+  const given = ['query', 'file', 'json-query', 'tree'].filter(k => o[k] !== undefined && o[k] !== true);
+  if (name) {
+    if (given.length) throw new Error(`a saved query (${name}) or --${given[0]}, not both`);
+    return Saved.savedTree(name, Saved.paramsFrom(o.param));
+  }
+  if (o.param) throw new Error('--param goes with a saved query: fleetops query run NAME --param k=v (fleetops query saved lists them)');
+  if (given.length !== 1) throw new Error(`give exactly one of --query TEXT, --file F, --json-query F, --tree JSON or a saved query NAME\n\n${USAGE}`);
   if (given[0] === 'query') return Parse.parse(String(o.query));
   if (given[0] === 'file') return Parse.parse(read(o.file));
+  const src = given[0] === 'tree' ? String(o.tree) : read(o['json-query']), what = given[0] === 'tree' ? '--tree' : o['json-query'];
   let x;
-  try { x = JSON.parse(read(o['json-query'])); } catch (e) { throw new Error(`${o['json-query']}: not JSON (${e.message})`); }
+  try { x = JSON.parse(src); } catch (e) { throw new Error(`${what}: not JSON (${e.message})`); }
   return Parse.checkTree(x);
 }
 const atOf = o => {
@@ -55,18 +65,20 @@ export function printResult(r) {
   say(`${r.text.replace(/\n/g, ' ')}`);
   say(`clock ${r.clock ? `${fmt(r.clock.at)} (${r.clock.from})` : '–'}; ${r.grain}; scanned ${r.stats.scanned}, ${r.rows.length} row(s), ${r.stats.elapsedMs} ms${r.status === 'truncated' ? ', TRUNCATED' : ''}`);
   if (r.rows.length) {
-    const cols = r.columns.map(c => c.name).slice(0, 12);
-    const w = cols.map(c => Math.min(40, Math.max(c.length, ...r.rows.slice(0, 200).map(x => cell(x[c]).length))));
+    const cols = r.columns.map(c => c.name).slice(0, 12), isTime = new Set(r.columns.filter(c => c.time).map(c => c.name));
+    const show = (x, c) => (isTime.has(c) && typeof x[c] === 'number' ? fmt(x[c]) : cell(x[c]));
+    const w = cols.map(c => Math.min(40, Math.max(c.length, ...r.rows.slice(0, 200).map(x => show(x, c).length))));
     say('');
     say(cols.map((c, i) => c.padEnd(w[i])).join('  '));
-    for (const x of r.rows.slice(0, 200)) say(cols.map((c, i) => cell(x[c]).slice(0, 40).padEnd(w[i])).join('  '));
+    for (const x of r.rows.slice(0, 200)) say(cols.map((c, i) => show(x, c).slice(0, 40).padEnd(w[i])).join('  '));
     if (r.rows.length > 200) say(`… ${r.rows.length - 200} more (use --json)`);
   }
   for (const w of r.warnings) say(`note: ${w}`);
 }
 
-function runCmd(store, o) {
-  const tree = treeFrom(o), opts = runOpts(o);
+function runCmd(store, rest, o) {
+  if (rest.length > 1) throw new Error(`one saved query at a time (got ${rest.join(' ')})`);
+  const tree = treeFrom(o, rest[0]), opts = runOpts(o);
   if (o.explain) {
     const x = Engine.explain(tree, opts);
     if (J) { OUT.explain = x; return; }
@@ -78,8 +90,34 @@ function runCmd(store, o) {
   printResult(r);
 }
 
+// fleetops query saved: the named queries and their parameters
+function savedCmd() {
+  const list = Saved.listSaved();
+  if (J) { OUT.saved = list; return; }
+  for (const s of list) {
+    say(`${s.name}: ${s.description}`);
+    say(`  params: ${Object.entries(s.params).map(([k, p]) => `${k} (${p.type}${p.required ? ', required' : `, default ${p.default}`})`).join(', ') || 'none'}`);
+    say(`  ${s.text}\n`);
+  }
+}
+
+// fleetops query demo: the synthetic two-site fleet in a store, and three saved queries on it
+const DEMO = [['xid_timeline', {}], ['gpu_blast_radius', { node: 'sd-gpu-01', gpu: '0' }], ['pools_over_ttft', { target_s: '1' }]];
+function demoCmd(store) {
+  const loaded = loadExample(store);
+  const runs = DEMO.map(([name, params]) => ({ name, params, result: Engine.run(store, Saved.savedTree(name, params)) }));
+  if (J) { OUT.demo = { store: store.dir, loaded, runs }; return; }
+  say(`store ${store.dir}: ${Object.entries(loaded).map(([k, n]) => `${k} ${n}`).join(', ')} (examples/query/fleet.json; nothing new when it was loaded before)`);
+  for (const r of runs) {
+    say(`\n== fleetops query run ${r.name}${Object.entries(r.params).map(([k, v]) => ` --param ${k}=${v}`).join('')} --store ${store.dir}`);
+    printResult(r.result);
+  }
+}
+
 export async function queryCmd(store, cmd, rest, o) {
   if (cmd === 'schema') return schemaCmd(store, o);
-  if (cmd === 'run') return runCmd(store, o);
+  if (cmd === 'run') return runCmd(store, rest, o);
+  if (cmd === 'saved') return savedCmd();
+  if (cmd === 'demo') return demoCmd(store);
   throw new Error(USAGE);
 }

@@ -186,7 +186,7 @@ export function apply(store, rows, s, ctx) {
     for (const b of targets) {
       ctx.tick(1);
       const alias = Object.assign(Object.create(null), row.alias); alias[s.as] = b;
-      out.push({ rec: r, alias, ext: Object.assign(Object.create(null), row.ext), flat: null });
+      out.push({ rec: row.rec, alias, ext: Object.assign(Object.create(null), row.ext), flat: null });
     }
   }
   if (ctx.ambiguous > before) ctx.warnings.push(`FOLLOW ${s.relation}: ${ctx.ambiguous - before} row(s) matched more than one candidate; the candidates are listed, none was chosen (certainty unknown)`);
