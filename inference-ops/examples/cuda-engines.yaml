@@ -1,0 +1,98 @@
+# Engines across a mixed fleet the week vLLM 0.35 moved its default CUDA build to 13.2.1. Shapes as in the vLLM
+# production-stack and llm-d guides (Deployment, LeaderWorkerSet), SGLang 1.0's image, NVIDIA Dynamo 1.7's runtime
+# images, and AMD's ROCm build of vLLM. Pools are karpenter.sh/nodepool labels; the nodes are in cuda-nodes.json.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-vllm
+  labels: {app: chat-vllm}
+spec:
+  replicas: 4
+  template:
+    metadata:
+      labels: {app: chat-vllm}
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0
+          args: ["--model", "Qwen/Qwen3-32B", "--tensor-parallel-size", "2"]
+          resources:
+            limits: {nvidia.com/gpu: "2"}
+---
+apiVersion: leaderworkerset.x-k8s.io/v1
+kind: LeaderWorkerSet
+metadata:
+  name: llmd-decode
+spec:
+  replicas: 2
+  leaderWorkerTemplate:
+    size: 2
+    leaderTemplate:
+      spec:
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - {key: nvidia.com/gpu.product, operator: In, values: [NVIDIA-H100-80GB-HBM3]}
+        containers:
+          - name: vllm
+            image: ghcr.io/llm-d/llm-d-cuda:v0.8.0
+            resources:
+              limits: {nvidia.com/gpu: "8"}
+    workerTemplate:
+      spec:
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - {key: nvidia.com/gpu.product, operator: In, values: [NVIDIA-H100-80GB-HBM3]}
+        containers:
+          - name: vllm
+            image: ghcr.io/llm-d/llm-d-cuda:v0.8.0
+            resources:
+              limits: {nvidia.com/gpu: "8"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: batch-sglang
+spec:
+  template:
+    spec:
+      nodeSelector:
+        karpenter.sh/nodepool: a100-legacy
+      containers:
+        - name: sglang
+          image: lmsysorg/sglang:v1.0.0
+          resources:
+            limits: {nvidia.com/gpu: "8"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trtllm-worker
+spec:
+  template:
+    spec:
+      nodeSelector:
+        karpenter.sh/nodepool: h100-old
+      containers:
+        - name: worker
+          image: nvcr.io/nvidia/ai-dynamo/tensorrtllm-runtime:1.7.1
+          resources:
+            limits: {nvidia.com/gpu: "8"}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: embed-rocm
+spec:
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: rocm/vllm:rocm7.0_vllm_0.11.1
+          resources:
+            limits: {amd.com/gpu: "1"}

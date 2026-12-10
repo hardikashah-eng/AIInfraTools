@@ -34,6 +34,15 @@ export const INFERENCE = {
       profile: str('Path to local JSON or YAML profile'), target: str('Target SGLang version (0.5.x or 1.0.x)') } },
     cli: i => ['inference', 'sglang-preflight', '--profile', i.profile, '--target', i.target, '--json'],
   },
+  'cuda-preflight': {
+    name: 'inference_cuda_preflight', title: 'Will each engine image start on the GPU nodes it can schedule to', annotations: T,
+    description: 'Check engine images (from Kubernetes manifests incl. LeaderWorkerSet and llm-d DisaggregatedSet, or {image, nodeSelector} profiles) against the nodes their nodeSelector and required node affinity allow (kubectl get nodes with GPU Feature Discovery labels, DRA ResourceSlices, or a CSV), without starting anything: the CUDA driver floor of the image\'s CUDA major (13.x needs 580+), GPU architectures CUDA 13 removed (Maxwell, Pascal, Volta), drivers below the toolkit\'s own driver (minor-version compatibility: runtime PTX JIT fails), and ROCm/CUDA vendor mismatches. Reports rollouts that would half-fail and the driver upgrade that clears them. Unknown evidence is reported as unknown, never as a pass.',
+    input: { type: 'object', required: ['profiles', 'nodes'], properties: {
+      profiles: strs('Paths to engine manifests or profiles {name?, image, env?, nodeSelector?, vendor?}'),
+      nodes: strs('Paths to kubectl get nodes JSON/YAML, DRA ResourceSlices, or a CSV node,pool,vendor,driver,gpu,computeCapability'),
+      cuda: strs('IMAGE=VERSION overrides: the CUDA an image was built with (a repository matches every tag; =rocm marks a ROCm image)') } },
+    cli: i => ['inference', 'cuda-preflight', ...flags(i, { profiles: '--profile', nodes: '--nodes', cuda: '--cuda' }), '--json'],
+  },
   'vllm-preflight': {
     name: 'inference_vllm_preflight', title: 'vLLM 0.34 upgrade preflight across a fleet', annotations: T,
     description: 'Check vLLM engine configs (vllm serve command lines, Kubernetes manifests incl. LeaderWorkerSet and llm-d DisaggregatedSet P/D roles, or JSON/YAML profiles) for the known 0.34 changes without running an engine: removed Model Runner V1, fp_quant and Keye-VL, VLLM_MARLIN_INPUT_DTYPE, the block size default 16 to 64 and the extensible KV cache memory default; and across profiles, prefill/decode roles or replicas of one model whose KV block size will no longer match.',

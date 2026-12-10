@@ -41,3 +41,6 @@ an engine:
 - [vllm-preflight](docs/vllm-preflight.md): vLLM 0.34 across a fleet's command lines, manifests and llm-d P/D roles,
   including prefill and decode (or CUDA and ROCm replicas) whose KV block size will no longer match.
 - [sglang-preflight](docs/sglang-preflight.md): SGLang 1.0 removed flags and choice values in one profile.
+- [cuda-preflight](docs/cuda-preflight.md): whether each engine image starts on the GPU nodes it can be scheduled to:
+  the CUDA driver floor, architectures CUDA 13 removed, minor-version compatibility and ROCm/CUDA mismatches, from
+  manifests and `kubectl get nodes` or DRA ResourceSlices; rollouts that would half-fail and the driver that clears them.
