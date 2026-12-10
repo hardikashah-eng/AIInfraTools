@@ -172,3 +172,18 @@ test('fleetops: demo → diagnose names the planted cause, game day is a dry run
   assert.match(run(d, 'bash', ['scripts/fleetops/install/install-serving.sh', '--model', 'llama33-70b', '--gpu', 'H100', '--rate', '20', '--isl', '8000', '--osl', '300', '--mode', 'disagg', '--store', 'sv', '--dry-run']), /kind: DisaggregatedSet/);
   assert.ok(st.waiting.some(a => a.kind === 'swap-at-checkpoint'));
 });
+
+test('fleet-query: schema, a saved query, a text query and the same as a tree, from an isolated copy', () => {
+  const d = isolate('fleet-query'), cli = 'scripts/fleetops/tools/fleetops.mjs';
+  const demo = json(d, [cli, 'query', 'demo', '--store', 'fq', '--json']).demo;
+  assert.equal(demo.runs.find(r => r.name === 'gpu_blast_radius').result.rows.length, 4);
+  const sc = json(d, [cli, 'query', 'schema', '--store', 'fq', '--json']).schema;
+  assert.ok(sc.absent.includes('span') && sc.datasets.find(x => x.name === 'device').coverage.records > 0);
+  assert.ok(json(d, [cli, 'query', 'saved', '--store', 'fq', '--json']).saved.length >= 12);
+  const r = json(d, [cli, 'query', 'run', 'hottest_gpus', '--param', 'limit=3', '--store', 'fq', '--json']).query;
+  assert.equal(r.rows.length, 3);
+  const text = json(d, [cli, 'query', 'run', '--query', 'FROM job | SINCE 1d | SUMMARIZE n = count() BY status | SORT n DESC', '--store', 'fq', '--json']).query;
+  const tree = json(d, [cli, 'query', 'run', '--tree', JSON.stringify(text.query), '--store', 'fq', '--json']).query;
+  assert.deepEqual(tree.rows, text.rows);
+  assert.ok(fs.existsSync(path.join(d, 'references', 'QUERY.md')));
+});

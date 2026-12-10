@@ -48,8 +48,8 @@ test('handshake: negotiates the protocol, names the server, answers ping; notifi
   assert.equal(c.unsolicited.length, 0);
 });
 
-// 26 typed tools, run_command, and one inference_* tool per installed inference command
-const N = 27 + inferenceTools().length;
+// 29 typed tools, run_command, and one inference_* tool per installed inference command
+const N = 30 + inferenceTools().length;
 
 test(`tools/list: ${N} tools, valid input and output schemas, nothing that acts on infrastructure`, async () => {
   tools = (await c.send('tools/list')).result.tools;
@@ -106,6 +106,26 @@ test('calls on data: GPU health, the ledger, root cause, power, trace skew', { t
   const g = generate({ requests: 60 }); fs.writeFileSync(path.join(dir, 'traces.json'), JSON.stringify(g.request));
   const sk = checked('fix_trace_skew', await call('fix_trace_skew', { traces: path.join(dir, 'traces.json') }));
   assert.ok(sk.after.startBeforeParent <= sk.before.startBeforeParent);
+});
+
+test('calls: the fleet query layer (schema, a saved query, a query as a tree and as text, explain)', { timeout: 300000 }, async () => {
+  const cli = (...a) => execFileSync(process.execPath, [path.join(ROOT, 'bin', 'aiinfra.mjs'), ...a], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const store = path.join(dir, 'q');
+  cli('fleetops', 'query', 'demo', '--store', store, '--json');
+  const sc = checked('fleet_schema', await call('fleet_schema', { store }));
+  assert.ok(sc.schema.absent.includes('span') && sc.schema.datasets.find(d => d.name === 'log').coverage.records === 8);
+  const sv = checked('fleet_saved_query', await call('fleet_saved_query', { store, name: 'gpu_blast_radius', params: { node: 'sd-gpu-01', gpu: 0 } }));
+  assert.deepEqual(sv.query.rows.map(r => r['h.pod']), ['chat-a', 'chat-a', 'batch-x', 'batch-x']);
+  const tree = { from: 'job', stages: [{ since: '1d' }, { summarize: { aggs: [{ name: 'n', fn: 'count' }], by: [{ name: 'status', expr: { field: 'status' } }] } }, { sort: [{ field: 'n', desc: true }] }] };
+  const a = checked('fleet_query', await call('fleet_query', { store, query: tree })), b = checked('fleet_query', await call('fleet_query', { store, query: 'FROM job | SINCE 1d | SUMMARIZE n = count() BY status | SORT n DESC' }));
+  assert.deepEqual(a.query.rows, b.query.rows);
+  assert.deepEqual(a.query.rows[0], { status: 'failed', n: 3 });
+  const x = checked('fleet_query', await call('fleet_query', { store, query: 'FROM log | FOLLOW holder AS h', explain: true }));
+  assert.deepEqual(x.explain.stages, ['follow']);
+  const bad = await call('fleet_query', { store, query: 'FROM log | WHERE __proto__ = 1' });
+  assert.ok(bad.isError); assert.match(bad.content[0].text, /not allowed as a name/);
+  const p = await call('fleet_saved_query', { store, name: 'gpu_blast_radius', params: { node: 'x', gpu: '0', live: '--live' } });
+  assert.ok(p.isError, 'an unknown parameter is refused'); assert.match(p.content[0].text, /unknown parameter "live"/);
 });
 
 test('calls: Hybrid Path Doctor on evidence and on a LiteLLM export', { timeout: 300000 }, async () => {

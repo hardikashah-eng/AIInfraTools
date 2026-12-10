@@ -28,6 +28,7 @@ import * as Custom from '../../src/adapters/custom.mjs';
 import { FSIN, J, OUT, say, read, time, fmt } from './common.mjs';
 import { HELP } from './help.mjs';
 import * as Mem from '../../src/adapters/memtier.mjs';
+import * as Findings from '../../src/query/findings.mjs';
 
 // PCI address → GPU index per node, from the latest nvidia-smi -q or amd-smi static inventory in the store (for kernel logs).
 export function pciMap(store) {
@@ -105,6 +106,14 @@ export function importSource(store, src, files, o) {
       case 'lmcache': put('memtier', Mem.lmcache(read(f), { node: nodeOf(f), pool: o.pool && o.pool !== true ? o.pool : undefined, t: tOf(f), capacityBytes: o['capacity-gb'] ? +o['capacity-gb'] * 2 ** 30 : undefined, remote: o.remote && o.remote !== true ? o.remote : undefined })); break;
       case 'memtier': put('memtier', read(f).split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l))); break;
       case 'racks': put('topology', Topo.racks(read(f), { t: tOf(f) })); break;
+      // a diagnostic command's --json output (fleetops qos, disagg, impact, dra; aiinfra inference …; any { findings: [...] })
+      case 'findings': {
+        const r = Findings.normalize(JSON.parse(read(f)), { command: o.command && o.command !== true ? String(o.command) : undefined, t: tOf(f) });
+        if (!r.recognized) console.error(`${f}: no findings in a shape fleetops knows (a findings array, or fleetops impact/dra, or aiinfra inference drift/survive/exit output): pass the command's --json output`);
+        else if (r.skipped) console.error(`${f}: ${r.skipped} item(s) had no severity or message and were skipped`);
+        put('finding', r.findings);
+        break;
+      }
       case 'kernel-log': put('log', Logs.kernelLog(read(f), { node: o.node && o.node !== true ? o.node : undefined, boot: time(o.boot), year: o.year ? +o.year : undefined, utcOffset: o['utc-offset'] ? +o['utc-offset'] : 0, pciMap: pciMap(store) })); break;
       case 'app-log': put('log', Logs.ncclLog(read(f), { node: o.node && o.node !== true ? o.node : undefined, job: o.job && o.job !== true ? o.job : undefined, t: o.t ? time(o.t) : tOf(f) })); break;
       case 'k8s-events': { const e = Live.k8sEvents(read(f)); put('change', e.changes); put('log', e.logs); break; }

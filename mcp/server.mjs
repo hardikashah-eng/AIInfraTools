@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { TOOLS as CLI } from '../bin/aiinfra.mjs';
 import { inferenceTools } from './inference.mjs';
 import { RUNNABLE, runArgv } from './catalog.mjs';
+import { SAVED } from '../fleetops/src/query/saved.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -182,6 +183,25 @@ export const TOOLS = [
       rules: str('Path to a JSON rules file: site_keys, allow_content, pii, secrets, ignore_keys'),
       allowContent: { type: 'boolean', description: 'Do not report captured prompt or completion content' } } },
     cli: i => opt(['hybrid', 'lint', '--input', i.input], '--rules', i.rules).concat(i.allowContent ? ['--allow-content'] : [], '--json') },
+  // one query layer over the fleetops store (fleetops/docs/QUERY.md): what the store holds, saved questions, any query
+  { name: 'fleet_schema', title: 'What the fleet store holds', schema: 'fleetops.query.schema', annotations: T,
+    description: 'The datasets in a fleetops store (one per record kind: device, log, placement, serving, flow, memtier, gateway, job, port, request, finding…), each field\'s type and unit and whether it is a window percentile or a cumulative counter, the FOLLOW relations, and what THIS store holds: records, time range, sources and field fill rates. Call it first: a dataset listed as absent cannot answer a question here.',
+    input: { type: 'object', required: ['store'], properties: { store: str('fleetops store folder'), dataset: str('Only this dataset') } },
+    cli: i => opt(['fleetops', 'query', 'schema', '--store', i.store], '--dataset', i.dataset).concat('--json') },
+  { name: 'fleet_saved_query', title: 'Run a saved fleet query', schema: 'fleetops.query.run', annotations: T,
+    description: 'Runs a named, parameterized question over the fleetops store: ' + SAVED.map(s => `${s.name} (${s.description.replace(/\.$/, '')}${Object.keys(s.params).length ? `; params: ${Object.entries(s.params).map(([k, p]) => `${k}${p.required ? '' : '?'}`).join(', ')}` : ''})`).join('; ') + '. Prefer these over writing a query.',
+    input: { type: 'object', required: ['store', 'name'], properties: { store: str('fleetops store folder'), name: str('The saved query', { enum: SAVED.map(s => s.name) }),
+      params: { type: 'object', additionalProperties: { type: ['string', 'number'] }, description: 'Its parameters, e.g. {"node": "gpu-07", "gpu": "3", "since": "6h"}' },
+      at: str('Query clock (default: the dataset\'s latest record)'), maxRows: num('Rows at most (default 1000, at most 10000)') } },
+    cli: i => opt(opt(['fleetops', 'query', 'run', i.name, '--store', i.store, ...Object.entries(i.params || {}).flatMap(([k, v]) => ['--param', `${k}=${v}`])], '--at', i.at), '--max-rows', i.maxRows).concat('--json') },
+  { name: 'fleet_query', title: 'Query the fleet store', annotations: T,
+    description: 'Runs one read-only query over the fleetops store. Give query as the JSON tree (schemas/fleetops.query.tree.schema.json: {"from": "log", "stages": [{"since": "24h"}, {"where": {"op": "=", "args": [{"field": "severity"}, {"lit": "hard"}]}}, {"summarize": {"aggs": [{"name": "n", "fn": "count"}], "by": [{"name": "node", "expr": {"field": "node"}}]}}]}) or as text ("FROM log | SINCE 24h | WHERE severity = \'hard\' | SUMMARIZE n = count() BY node"). FOLLOW holder|gpus|node|pool AS b goes from a row to what it names at that row\'s time, with b.certainty. Missing values are unknown, not zero; percentiles are exact; a percentile of a window percentile or a sum of a cumulative counter is refused; after a FOLLOW that fans out, count_distinct the root instead of summing it. explain shows the plan without scanning.',
+    input: { type: 'object', required: ['store', 'query'], properties: { store: str('fleetops store folder'),
+      query: { type: ['object', 'string'], description: 'The query tree (an object) or its text' },
+      at: str('Query clock (default: the dataset\'s latest record)'), maxRows: num('Rows at most (default 1000, at most 10000)'),
+      explain: { type: 'boolean', description: 'Show the plan; scan nothing' } } },
+    cli: i => opt(opt(['fleetops', 'query', 'run', '--store', i.store, ...(typeof i.query === 'string' ? ['--query', i.query] : ['--tree', JSON.stringify(i.query)])], '--at', i.at), '--max-rows', i.maxRows)
+      .concat(i.explain ? ['--explain'] : [], '--json') },
   // the read-only commands without a typed tool of their own (mcp/catalog.mjs lists every command and how it is reached)
   { name: 'run_command', title: 'Run a read-only AIInfraTools command', annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     description: 'Runs one AIInfraTools CLI command that has no typed tool here: imports, demos, data queries, calibration, goodput, tuning recommendations and their verification, rollout and admission checks, power, incidents (read), agentic profiles and sizing, prompt lint, prefix-cache doctor, FleetScope compare and power, live-twin forecasts, enterprise finops. Add --json to args for structured output. ' +
