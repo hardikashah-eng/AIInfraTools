@@ -39,7 +39,8 @@ export function authenticate(tokens, header) {
 export const can = (who, role) => !!who && (who.roles.includes(role) || who.roles.includes('admin'));
 
 // Does a record belong to the caller's tenant scope?
-const INFRA = new Set(['device', 'log', 'topology', 'inventory', 'health', 'benchmark', 'calibration', 'drift']);
+// findings name GPUs, nodes, pools and providers across teams: an infra scope only
+const INFRA = new Set(['device', 'log', 'topology', 'inventory', 'health', 'benchmark', 'calibration', 'drift', 'finding']);
 // serving pools, LLM gateways and flow-control bands: every one to an infra scope, a team's own pools to its scope
 const FLEET = new Set(['serving', 'gateway', 'flow']);
 export function visible(tenant, kind, r, ctx = {}) {

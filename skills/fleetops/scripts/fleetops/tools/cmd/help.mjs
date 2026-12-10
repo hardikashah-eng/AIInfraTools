@@ -93,6 +93,9 @@ Sources (SOURCE):
   azure-llm        Azure LLM inference trace CSV            [--pool P] [--limit N]
   mlperf           MLPerf mlperf_log_summary.txt files      [--isl N] (the path names the system, model and scenario)
   acme             AcmeTrace job trace CSV                  [--cluster NAME]
+  findings         a diagnostic command's --json output     [--command NAME] [--t EPOCH]  one finding record per finding
+                   (fleetops qos, disagg, impact, dra; aiinfra inference preflights, keys, policy, bom, drift, survive,
+                   exit; any JSON with a findings array), for FROM finding in fleetops query
 
 Calibration (fits are stored as calibration records; profiles are JSON files the tools read):
   fleetops calibrate benchmarks [--isl N] [--no-fleetscope] [--profile OUT]
@@ -137,6 +140,20 @@ Real labels from a real fleet:
         pull each confirmed incident's window and score root-cause analysis on it (misses name the incident)
   fleetops gameday PLAN.json --allow FILE [--live] [--cooldown 900] [--prom URL --loki URL]
         run injections one after another on a TEST cluster (dry run unless --live), then score detection and diagnosis
+
+Query (one typed catalog over the store; read-only; see docs/QUERY.md):
+  fleetops query schema [--dataset X]   the datasets (one per record kind), each field's type, unit and whether it is
+                                        a percentile or a cumulative counter, FOLLOW relations, and what THIS store
+                                        holds: records, days, time range, sources and field fill rates
+  fleetops query run (--query TEXT | --file F | --json-query F | --tree JSON) [--at T] [--max-rows N] [--max-scan N]
+                     [--deadline-ms N] [--explain]
+        FROM dataset [AS a] | SINCE 1h | WHERE … | EXTEND … | SUMMARIZE n = count() BY … | SELECT … | SORT … | LIMIT n;
+        --json-query (a file) and --tree (inline) take the JSON query tree (schemas/fleetops.query.tree.schema.json); --at sets the query clock
+        (default: the dataset's latest record); budgets can only be lowered; --explain shows the plan, scans nothing
+        FOLLOW holder|gpus|node|pool AS b: what a row names, at the row's own time, with b.certainty and b.via
+  fleetops query run NAME [--param k=v]...   a saved query (parameters bind as typed values, never as text)
+  fleetops query saved                  the saved queries, their parameters and text
+  fleetops query demo [--store DIR]     load the synthetic two-site fleet and run three saved queries on it
 
 Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving, flow control and the fabric):
   fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h]

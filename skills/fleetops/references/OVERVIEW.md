@@ -35,6 +35,12 @@ The store is a directory with one folder per record kind and one file per UTC da
 
 The full field list is in [docs/DATA-LAYER.md](DATA-LAYER.md).
 
+**Asking the store a question.** `fleetops query schema` says what the store holds (one dataset per kind, units, and
+how complete each field is); `fleetops query run NAME` runs one of twelve saved questions (hottest GPUs, a GPU's blast
+radius, XID timeline, pools over a TTFT target…); `fleetops query run --query 'FROM log | SINCE 24h | FOLLOW holder AS
+h | …'` runs any other, read-only, with FOLLOW resolving a GPU to the pod that held it at that moment. Over MCP it is
+`fleet_schema`, `fleet_saved_query` and `fleet_query`. See [docs/QUERY.md](QUERY.md); `fleetops query demo` tries it.
+
 ## Signals for diagnosis
 
 Beyond metrics and job outcomes, the store holds:

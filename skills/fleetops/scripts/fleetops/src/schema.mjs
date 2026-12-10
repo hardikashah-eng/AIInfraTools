@@ -38,6 +38,8 @@
 //   rollout    a step of a version rollout: { id, event: applied|verified|rolled-back|halted, stage, field, version, nodes }
 //   suggestion a change worth making, from aiinfra suggest: { id, change, status: open|accepted|dismissed|snoozed, layer, title,
 //              goal, effect, saves, risk, confidence, command, sessions }   (the latest per id is current: /api/suggestions)
+//   finding    one finding from a diagnostic command's --json output (fleetops data import findings; src/query/findings.mjs):
+//              { command, severity: critical|high|warning|note, entity: { type, id }, title, action?, evidence: [...] }
 // Later PRs add calibration, drift, incident and optimization records.
 
 export const KINDS = {
@@ -73,6 +75,7 @@ export const KINDS = {
   rollout: ['id', 'event'],
   suggestion: ['id', 'change', 'status'],
   prediction: ['id', 'event'],
+  finding: ['command', 'severity'],
 };
 
 export const KERNEL_LEVELS = new Set(['timeline', 'category', 'op', 'kernel', 'roofline', 'collective']);
@@ -81,6 +84,7 @@ export const MEM_TIERS = new Set(['dram', 'cxl', 'ssd', 'dfs', 'remote']);
 export const CAUSES = new Set(['device', 'app', 'infra', 'unknown']);
 export const LOG_CLASSES = new Set(['ecc', 'bus', 'link', 'firmware', 'pcie', 'network', 'storage', 'host-memory', 'cpu', 'node', 'app', 'info']);
 export const SEVERITIES = new Set(['hard', 'soft', 'ignore', 'info']);
+export const FINDING_SEVERITIES = new Set(['critical', 'high', 'warning', 'note']);
 // tune: a recommendation from fleetops tune, recorded as applied (it can be the cause of what follows, like any change)
 export const CHANGE_KINDS = new Set(['deploy', 'driver', 'firmware', 'config', 'scale', 'model', 'policy', 'hardware', 'tune', 'other']);
 
@@ -98,6 +102,7 @@ export function validate(kind, r) {
   if (kind === 'change' && r.kind && !CHANGE_KINDS.has(r.kind)) out.push(`change kind "${r.kind}" is not one of ${[...CHANGE_KINDS].join(', ')}`);
   if (kind === 'log' && r.class && !LOG_CLASSES.has(r.class)) out.push(`log class "${r.class}" is not one of ${[...LOG_CLASSES].join(', ')}`);
   if (kind === 'memtier' && r.tier && !MEM_TIERS.has(r.tier)) out.push(`tier "${r.tier}" is not one of ${[...MEM_TIERS].join(', ')}`);
+  if (kind === 'finding' && r.severity && !FINDING_SEVERITIES.has(r.severity)) out.push(`severity "${r.severity}" is not one of ${[...FINDING_SEVERITIES].join(', ')}`);
   if (kind === 'log' && r.severity && !SEVERITIES.has(r.severity)) out.push(`severity "${r.severity}" is not one of ${[...SEVERITIES].join(', ')}`);
   return out;
 }
