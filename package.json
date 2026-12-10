@@ -52,6 +52,7 @@
     "CHANGELOG.md",
     "NOTICE",
     "README.md",
+    "site/tools-menu.js",
     "fleetops/",
     "gpu-health/",
     "gpu-ledger/",

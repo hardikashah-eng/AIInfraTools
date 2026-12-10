@@ -15,6 +15,8 @@ on:
       - 'inference-sizer/docs/img/**'
       - 'fleetscope/docs/img/**'
       - 'hybrid-tracing/dist/**'
+      - 'fleetops/dist/**'
+      - 'fleetops/docs/img/infrascry.png'
       - 'hybrid-tracing/docs/img/**'
       - 'scripts/build-site.mjs'
       - '.github/workflows/pages.yml'

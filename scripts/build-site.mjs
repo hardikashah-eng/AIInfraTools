@@ -12,14 +12,16 @@ export const PAGES = {
   'sizer/index.html': 'inference-sizer/dist/index.html',
   'fleetscope/index.html': 'fleetscope/dist/index.html',
   'pathdoctor/index.html': 'hybrid-tracing/dist/index.html',
+  'infrascry/index.html': 'fleetops/dist/infrascry/index.html',
   'img/sizer.png': 'inference-sizer/docs/img/overview.png',
   'img/what-fits.png': 'inference-sizer/docs/img/what-fits.png',
   'img/fleetscope.png': 'fleetscope/docs/img/editor.png',
   'img/path-doctor.png': 'hybrid-tracing/docs/img/path-doctor.png',
+  'img/infrascry.png': 'fleetops/docs/img/infrascry.png',
 };
 
 // Tool pages that carry the side menu, and the menu id of each.
-export const TOOL_PAGES = { 'sizer/index.html': 'sizer', 'fleetscope/index.html': 'fleetscope', 'pathdoctor/index.html': 'pathdoctor' };
+export const TOOL_PAGES = { 'sizer/index.html': 'sizer', 'fleetscope/index.html': 'fleetscope', 'pathdoctor/index.html': 'pathdoctor', 'infrascry/index.html': 'infrascry' };
 
 export function withMenu(html, current) {
   const menu = fs.readFileSync(path.join(ROOT, 'site/tools-menu.js'), 'utf8');
