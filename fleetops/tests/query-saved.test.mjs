@@ -58,7 +58,8 @@ test('hottest_gpus, pools_over_ttft, flow_shed_by_band, kv_tier_pressure', () =>
   assert.equal(saved('hottest_gpus', { min_c: '75' }).rows.length, 2);
   assert.equal(saved('hottest_gpus', { limit: 1 }).rows.length, 1);
   const p = saved('pools_over_ttft');
-  assert.deepEqual(p.rows, [{ pool: 'chat-70b', windows_over: 4, worst_ttft_p99_s: 3.8, first: T0 + 3000, last: T0 + 3900 }]);
+  assert.deepEqual(p.rows, [{ pool: 'chat-70b', windows_over: 4, worst_ttft_p99_s: 3.8, first: T0 + 3000, last: T0 + 3900 },
+    { pool: 'docs-us', windows_over: 5, worst_ttft_p99_s: 2.85, first: T0 + 7800, last: T0 + 9000 }, { pool: 'chat-eu', windows_over: 5, worst_ttft_p99_s: 2.73, first: T0 + 5400, last: T0 + 6600 }]);
   assert.deepEqual(saved('pools_over_ttft', { target_s: 10 }).rows, []);
   const f = saved('flow_shed_by_band');
   assert.deepEqual(pick(f.rows, 'priority', 'arrivals', 'shed', 'shed_share', 'worst_wait_p99_s'), [['10', 4000, 900, 0.225, 1.5], ['0', 4000, 0, 0, 0.05]]);
@@ -69,7 +70,7 @@ test('hottest_gpus, pools_over_ttft, flow_shed_by_band, kv_tier_pressure', () =>
 
 test('slow_request_stages, gateway_spend_by_model, failed_jobs_by_cause, noisy_ports', () => {
   const s = saved('slow_request_stages');
-  assert.deepEqual(pick(s.rows, 'traceId', 'ttft', 'stages.queue', 'stages.prefill'), [['tr-3', 3.4, 2.8, 0.5], ['tr-2', 2.9, 2.4, 0.4]]);
+  assert.deepEqual(pick(s.rows, 'traceId', 'ttft', 'stages.queue', 'stages.prefill'), [['tr-3', 3.4, 2.8, 0.5], ['tr-2', 2.9, 2.4, 0.4], ['tr-eu-6', 2.3, 1.95, 0.25], ['tr-eu-5', 1.9, 1.55, 0.25]]);
   const g = saved('gateway_spend_by_model');
   assert.deepEqual(pick(g.rows, 'model', 'spend_usd', 'windows'), [['gpt-5', 170, 4], ['claude-sonnet', 120, 4], ['llama-3.3-70b', 0, 4]]);
   assert.equal(g.columns.find(c => c.name === 'spend_usd').unit, 'USD');
@@ -102,7 +103,7 @@ test('CLI: query saved, run NAME --param, demo', () => {
   const cli = (...a) => spawnSync(process.execPath, [CLI, 'query', ...a, '--store', dir], { encoding: 'utf8' });
   const d = cli('demo', '--json');
   assert.equal(d.status, 0, d.stderr);
-  assert.deepEqual(JSON.parse(d.stdout).demo.runs.map(r => [r.name, r.result.rows.length]), [['xid_timeline', 8], ['gpu_blast_radius', 4], ['pools_over_ttft', 1]]);
+  assert.deepEqual(JSON.parse(d.stdout).demo.runs.map(r => [r.name, r.result.rows.length]), [['xid_timeline', 8], ['gpu_blast_radius', 4], ['pools_over_ttft', 3]]);
   const r = cli('run', 'gpu_blast_radius', '--param', 'node=sd-gpu-01', '--param', 'gpu=0', '--json');
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).query.rows.length, 4);

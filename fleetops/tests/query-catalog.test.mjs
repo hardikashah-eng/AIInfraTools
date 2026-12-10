@@ -61,7 +61,7 @@ test('CLI: fleetops query schema [--dataset X] --json', () => {
   const r = spawnSync(process.execPath, [CLI, 'query', 'schema', '--store', dir, '--json'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const x = JSON.parse(r.stdout).schema;
-  assert.ok(x.datasets.find(d => d.name === 'serving').coverage.records === 48);
+  assert.ok(x.datasets.find(d => d.name === 'serving').coverage.records === 120);
   assert.ok(x.absent.includes('span'));
   const one = spawnSync(process.execPath, [CLI, 'query', 'schema', '--dataset', 'serving', '--store', dir], { encoding: 'utf8' });
   assert.equal(one.status, 0, one.stderr);

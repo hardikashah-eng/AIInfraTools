@@ -9,9 +9,13 @@
 //   - Budgets: rows scanned, rows returned and a deadline. Running out is an error, never a partial aggregate.
 //   - The query clock: --at, or the latest record of the dataset (an offline store is history, not now). SINCE counts
 //     back from it; the result says which it was.
+//   - DEGRADATIONS and DRIVERS (analyze.mjs) run on records, per series in time order, before any SUMMARIZE or SELECT
+//     and never after a FOLLOW that fans out (a window repeated per GPU would weigh that window several times). The
+//     method goes in the result's notes; a DRIVERS verdict is correlation, and the notes say so.
 import { QueryError, checkTree, format, CMP } from './parse.mjs';
 import * as Catalog from './catalog.mjs';
 import * as Follow from './follow.mjs';
+import * as Analyze from './analyze.mjs';
 
 export const DEFAULTS = { maxScan: 2_000_000, maxRows: 1000, deadlineMs: 10_000 };
 export const HARD = { maxRows: 10_000 };
@@ -193,6 +197,23 @@ export function plan(tree0, { at } = {}) {
       p.stages.push({ kind: 'summarize', aggs: z.aggs, by: z.by });
       continue;
     }
+    if (s.degradations || s.drivers) {
+      const kind = s.degradations ? 'degradations' : 'drivers', z = s[kind], NAME = kind.toUpperCase();
+      if (phase.flat) throw new QueryError(`${NAME} reads records in time order: put it before SUMMARIZE and SELECT`, { path: at_ });
+      if (phase.fanout) throw new QueryError(`${NAME} after FOLLOW ${phase.fanout}: each ${p.dataset} row now appears once per followed row, so one window would count several times. Put ${NAME} before the FOLLOW`, { path: at_ });
+      for (const f of [z.metric, ...(z.from || [])]) {
+        const o = originOf(p, f, phase), m = o && Catalog.fieldMeta(o.dataset, o.field);
+        if (m && m.type !== 'number') throw new QueryError(`${NAME} ${f}: ${o.field} is ${m.type === 'time' ? 'a time' : `a ${m.type}`}, not a number`, { path: at_ });
+        if (m && m.counter) throw new QueryError(`${NAME} ${f}: ${o.field} is a cumulative counter (a running total that only grows), so its level is not a series to compare. Use a field per window instead`, { path: at_ });
+      }
+      const st = { kind, metric: z.metric, by: z.by || null, threshold: z.threshold ?? Analyze.DEFAULT_K };
+      if (kind === 'drivers') st.from = z.from;
+      phase.flat = true;
+      phase.cols = new Set(kind === 'degradations' ? [...(z.by ? [z.by] : []), 'start', 'end', 'windows', 'peak', 'peakAt', 'baseline', 'peakRatio']
+        : [...(z.by ? [z.by] : []), 'driver', 'n', 'coverage', 'rho', 'meanDegraded', 'meanBaseline', 'lift', 'constant', 'verdict', 'reason', 'degradedWindows']);
+      p.stages.push(st);
+      continue;
+    }
     if (s.select) { phase.flat = true; phase.cols = new Set(s.select); p.stages.push({ kind: 'select', fields: s.select }); continue; }
     if (s.sort) { p.stages.push({ kind: 'sort', keys: s.sort }); continue; }
     if (s.limit) { p.stages.push({ kind: 'limit', n: s.limit }); continue; }
@@ -227,7 +248,7 @@ function budgetsOf(o = {}) {
 export function run(store, tree, opts = {}) {
   const t0 = Date.now(), budgets = budgetsOf(opts);
   const p = plan(tree, opts);
-  const ctx = { rootAlias: p.rootAlias, dataset: p.dataset, divZero: 0, scanned: 0, budgets, t0, warnings: [...p.warnings] };
+  const ctx = { rootAlias: p.rootAlias, dataset: p.dataset, divZero: 0, scanned: 0, budgets, t0, warnings: [...p.warnings], notes: [] };
   ctx.tick = n => {
     ctx.scanned += n;
     if (ctx.scanned > budgets.maxScan) throw new BudgetError(`the query scanned more than ${budgets.maxScan.toLocaleString('en-US')} records: narrow the time window or filter on a key`);
@@ -266,6 +287,8 @@ export function run(store, tree, opts = {}) {
     else if (s.kind === 'select') rows = rows.map(r => ({ flat: Object.fromEntries(s.fields.map(f => { const v = get(r, f); return [f, v === undefined ? null : v]; })) }));
     else if (s.kind === 'sort') rows = sortRows(rows, s.keys, get);
     else if (s.kind === 'limit') rows = rows.slice(0, s.n);
+    else if (s.kind === 'degradations') rows = degradations(rows, s, get, ctx);
+    else if (s.kind === 'drivers') rows = drivers(rows, s, get, ctx);
   }
   // fields asked for that no scanned row has
   const asked = new Set();
@@ -273,6 +296,7 @@ export function run(store, tree, opts = {}) {
   for (const s of p.stages) {
     if (s.kind === 'summarize') { for (const a of s.aggs) walkE(a.arg); for (const b of s.by) walkE(b.expr); break; }
     if (s.kind === 'select') { for (const f of s.fields) asked.add(f); break; }
+    if (s.kind === 'degradations' || s.kind === 'drivers') { for (const f of [s.metric, ...(s.from || []), ...(s.by ? [s.by] : [])]) asked.add(f); break; }
     if (s.expr) walkE(s.expr);
     for (const x of s.list || []) walkE(x.expr);
   }
@@ -302,6 +326,45 @@ function summarize(rows, s, ev, ctx) {
     out.push({ flat });
   }
   s.aggs.forEach((a, i) => { if (skipped[i]) ctx.warnings.push(`${a.name} = ${a.fn}(…): ${skipped[i]} row(s) had no value and were skipped`); });
+  return out;
+}
+
+// ---- DEGRADATIONS and DRIVERS ----------------------------------------------------------------------------------------
+// one series per BY key, each in time order: [{ key, rows }]
+function seriesOf(rows, by, get) {
+  const groups = new Map();
+  for (const r of rows) {
+    const key = by ? get(r, by) : undefined, k = keyOf(key === undefined ? null : key);
+    if (!groups.has(k)) groups.set(k, { key: key === undefined ? null : key, rows: [] });
+    groups.get(k).rows.push(r);
+  }
+  for (const g of groups.values()) g.rows.sort((a, b) => a.rec.t - b.rec.t);
+  return [...groups.values()];
+}
+const label = (by, key) => (by ? `${by} ${key === null ? '(none)' : key}: ` : '');
+function degradations(rows, s, get, ctx) {
+  const out = [];
+  let skipped = 0, rule = null;
+  for (const g of seriesOf(rows, s.by, get)) {
+    const pts = [];
+    for (const r of g.rows) { const v = numLike(get(r, s.metric)); if (v === null) { skipped++; continue; } const w = numLike(get(r, 'windowS')); pts.push({ t: r.rec.t, v, w }); }
+    const d = Analyze.findDegradations(pts, s.threshold);
+    if (!d.enough) { if (pts.length) ctx.warnings.push(`${label(s.by, g.key)}${pts.length} window(s) with ${s.metric}, fewer than ${Analyze.MIN_POINTS}: not enough to tell a degradation from noise`); continue; }
+    rule = rule || d.rule;
+    for (const e of d.episodes) out.push({ flat: Object.assign(s.by ? { [s.by]: g.key } : {}, { start: e.start, end: e.end, windows: e.windows, peak: e.peak, peakAt: e.peakAt, baseline: e.baseline, peakRatio: e.peakRatio }) });
+  }
+  if (skipped) ctx.warnings.push(`${skipped} row(s) had no ${s.metric} and were left out of the series`);
+  ctx.notes.push(`DEGRADATIONS ${s.metric}: per series in time order, baseline = the median over the window, spread = MAD × 1.4826; a window is degraded when it is above baseline + ${s.threshold} × spread (when the spread is 0: above ${Analyze.RELATIVE} × the baseline). Neighbouring degraded windows are one episode; start is the beginning of its first window (t − windowS when records carry windowS), end the end of its last.`);
+  return out;
+}
+function drivers(rows, s, get, ctx) {
+  const out = [];
+  for (const g of seriesOf(rows, s.by, get)) {
+    const series = g.rows.map(r => ({ t: r.rec.t, v: numLike(get(r, s.metric)), d: Object.fromEntries(s.from.map(f => [f, numLike(get(r, f))])) }));
+    const st = Analyze.driverStats(series, s.from, s.threshold);
+    for (const d of st.drivers) out.push({ flat: Object.assign(s.by ? { [s.by]: g.key } : {}, d, { degradedWindows: st.degraded }) });
+  }
+  ctx.notes.push(`DRIVERS ${s.metric}: per series, rho is Spearman's rank correlation of each field with ${s.metric} over the windows that have both; lift is the field's mean in degraded windows (the DEGRADATIONS rule, k = ${s.threshold}) over its mean in the others. Verdicts: moves with it (rho ≥ 0.6, lift ≥ 1.3), moves against it (rho ≤ −0.6, lift ≤ 0.77), no relation (|rho| < 0.3, lift within 15%), weak (in between), not enough data (under ${Analyze.MIN_POINTS} windows with both, or under half the windows). Correlation, not cause: it says where to look next.`);
   return out;
 }
 
@@ -337,8 +400,11 @@ function finish(result, p, rows, ctx, window, budgets) {
   // columns: names in order of appearance, with a type, and a unit where the catalog knows the field
   const names = [];
   for (const r of out.slice(0, 500)) for (const k of Object.keys(r)) if (!names.includes(k)) names.push(k);
-  const last = [...p.stages].reverse().find(s => s.kind === 'summarize' || s.kind === 'select');
-  const grain = last && last.kind === 'summarize' ? (last.by.length ? `one row per ${last.by.map(b => b.name).join(', ')}` : 'one row') : `${Catalog.dataset(p.dataset).grain}${p.fanout ? `, once per row FOLLOW ${p.fanout} returned` : ''}`;
+  const last = [...p.stages].reverse().find(s => ['summarize', 'select', 'degradations', 'drivers'].includes(s.kind));
+  const grain = last && last.kind === 'summarize' ? (last.by.length ? `one row per ${last.by.map(b => b.name).join(', ')}` : 'one row')
+    : last && last.kind === 'degradations' ? `one row per degradation episode of ${last.metric}${last.by ? ` per ${last.by}` : ''}`
+      : last && last.kind === 'drivers' ? `one row per field compared with ${last.metric}${last.by ? ` per ${last.by}` : ''}`
+        : `${Catalog.dataset(p.dataset).grain}${p.fanout ? `, once per row FOLLOW ${p.fanout} returned` : ''}`;
   // the catalog's metadata for a column: a field of the root or a FOLLOW alias, or the field an aggregate reads
   const aliasDs = Object.fromEntries(p.stages.filter(s => s.kind === 'follow').map(s => [s.as, Catalog.RELATIONS[s.relation].to]));
   const metaOfPath = path => {
@@ -348,6 +414,18 @@ function finish(result, p, rows, ctx, window, budgets) {
     return Catalog.fieldMeta(p.dataset, segs[0]);
   };
   const metaOf = name => {
+    if (last && last.kind === 'degradations') {
+      if (['start', 'end', 'peakAt'].includes(name)) return { type: 'time' };
+      if (name === 'peak' || name === 'baseline') return metaOfPath(last.metric);
+      if (name === 'windows') return { unit: 'count' };
+      if (name === 'peakRatio') return { unit: '× baseline' };
+    }
+    if (last && last.kind === 'drivers') {
+      if (name === 'n' || name === 'degradedWindows') return { unit: 'count' };
+      if (name === 'coverage') return { unit: 'ratio' };
+      if (name === 'lift') return { unit: '× baseline' };
+      if (['driver', 'rho', 'verdict', 'reason', 'constant', 'meanDegraded', 'meanBaseline'].includes(name)) return null;
+    }
     if (last && last.kind === 'summarize') {
       const a = last.aggs.find(x => x.name === name);
       if (a) return a.fn === 'count' || a.fn === 'count_distinct' ? { unit: 'count' } : a.arg && a.arg.field ? metaOfPath(a.arg.field) : null;
@@ -360,7 +438,7 @@ function finish(result, p, rows, ctx, window, budgets) {
   });
   if (truncated) ctx.warnings.push(`${rows.length} rows; returned the first ${budgets.maxRows} (add SUMMARIZE, a filter or LIMIT)`);
   return Object.assign(result, {
-    grain, columns, rows: out, warnings: ctx.warnings, status: truncated ? 'truncated' : 'complete',
+    grain, columns, rows: out, warnings: ctx.warnings, ...(ctx.notes && ctx.notes.length ? { notes: ctx.notes } : {}), status: truncated ? 'truncated' : 'complete',
     coverage: { datasets: [p.dataset, ...p.stages.filter(s => s.kind === 'follow').map(s => Catalog.RELATIONS[s.relation].to)], from: window.from, to: window.to, scanned: ctx.scanned },
     stats: { scanned: ctx.scanned, rows: out.length, elapsedMs: Date.now() - ctx.t0 },
   });
