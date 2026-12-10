@@ -9,7 +9,7 @@ export function args(argv) {
   const o = { _: [], where: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a.startsWith('--')) { const k = a.slice(2), nx = argv[i + 1], v = nx === undefined || nx.startsWith('--') ? true : (i++, nx); if (k === 'where') o.where.push(v); else if (k === 'param') (o.param = o.param || []).push(v); else o[k] = v; }
+    if (a.startsWith('--')) { const k = a.slice(2), nx = argv[i + 1], v = nx === undefined || nx.startsWith('--') ? true : (i++, nx); if (k === 'where') o.where.push(v); else if (k === 'param' || k === 'cors-origin') (o[k] = o[k] || []).push(v); else o[k] = v; }
     else o._.push(a);
   }
   return o;

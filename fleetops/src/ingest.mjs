@@ -22,6 +22,7 @@ import { snappyDecompress, decodeWriteRequest, decodeOtlp } from './proto.mjs';
 import { authenticate, can, redact } from './security.mjs';
 import { handleApi } from './api.mjs';
 import { queryRoutes, servePage } from './query/api.mjs';
+import { cors as corsOf } from './query/cors.mjs';
 import { seriesToServing, seriesToGateway, VLLM_RE, GATEWAY_RE } from './stream-serving.mjs';
 
 const VENDOR_RE = Object.entries(VENDORS).filter(([, p]) => p.detect).map(([k, p]) => [k, new RegExp(p.detect)]);
@@ -194,16 +195,20 @@ export class Pipeline {
 // extra: optional (req, res, who, send) → true when it answered (the live dashboard's routes); page: HTML served at /live
 // The query page (/query) and its API (/api/fleet-query…, role read, scoped to the token's tenant) are always on.
 // streamWindowS: the shortest window a serving or gateway record covers (counters are read as differences over it)
-export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = null, store = pipe.store, extra = null, page = null, streamWindowS = 60 } = {}) {
+// corsOrigins: origins allowed to call the query routes from a browser, e.g. the hosted Infrascry page (query/cors.mjs)
+export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = null, store = pipe.store, extra = null, page = null, streamWindowS = 60, corsOrigins = [] } = {}) {
   const streams = { vllm: new Map(), gateway: new Map() }; // the last snapshot per stream, to difference against
   const read = req => new Promise((res, rej) => { const parts = []; let n = 0; req.on('data', d => { n += d.length; if (n > maxBody) { rej(Object.assign(new Error('body too large'), { code: 413 })); req.destroy(); } else parts.push(d); }); req.on('end', () => res(Buffer.concat(parts))); req.on('error', rej); });
-  const query = queryRoutes(store, { audit });
+  const query = queryRoutes(store, { audit }), cors = corsOf(corsOrigins);
   const send = (res, code, body = '', type = 'text/plain') => { res.writeHead(code, Object.assign({ 'content-type': type }, code === 429 ? { 'retry-after': '1' } : {})); res.end(body); };
   return http.createServer(async (req, res) => {
     try {
       if (req.method === 'GET' && req.url === '/healthz') return send(res, 200, 'ok\n');
       // the pages hold no data: their API calls carry the token
       if (servePage(req, res)) return;
+      // the query routes, called from another origin the server allows (off unless --cors-origin names one)
+      if (cors.preflight(req, res)) return;
+      cors.headers(req, res);
       if (page && req.method === 'GET' && (req.url === '/live' || req.url === '/')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' }); return res.end(page); }
       const who = authenticate(tokens, req.headers.authorization);
       if (!who) return send(res, 401, 'a valid bearer token is required\n');
