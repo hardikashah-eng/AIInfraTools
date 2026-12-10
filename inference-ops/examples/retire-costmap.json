@@ -1,0 +1,8 @@
+{
+ "_note": "An excerpt in the shape of LiteLLM's model cost map (model_prices_and_context_window.json), for the examples and tests only; use the live map or your gateway's copy. Dates as published in LiteLLM's release notes: claude-opus-4-5 2027-01-22 (v1.113.0-rc.1, #53883), databricks-gpt-5-nano 2026-12-11 (#53907), grok-build-0.1 2026-11-19 (v1.112.0, #53167).",
+ "sample_spec": { "litellm_provider": "one of https://docs.litellm.ai/docs/providers", "mode": "chat", "deprecation_date": "date when the model becomes deprecated in the format YYYY-MM-DD" },
+ "claude-opus-4-5": { "litellm_provider": "anthropic", "mode": "chat", "deprecation_date": "2027-01-22" },
+ "databricks/databricks-gpt-5-nano": { "litellm_provider": "databricks", "mode": "chat", "deprecation_date": "2026-12-11" },
+ "xai/grok-build-0.1": { "litellm_provider": "xai", "mode": "chat", "deprecation_date": "2026-11-19" },
+ "gpt-4.1": { "litellm_provider": "openai", "mode": "chat" }
+}

@@ -1,0 +1,29 @@
+# A gateway the week before LiteLLM's deprecation feed lights up. Retirement dates come from the cost map excerpt
+# (retire-costmap.json) and one planned on-prem decommission (retire-notices.csv).
+model_list:
+  - model_name: coding-agent
+    litellm_params: { model: anthropic/claude-opus-4-5, rpm: 400 }
+    model_info: { id: coding-anthropic }
+  - model_name: coding-agent
+    litellm_params: { model: hosted_vllm/Qwen/Qwen3-Coder-480B-A35B-Instruct, api_base: "http://vllm.dc1.internal:8000/v1", rpm: 600 }
+    model_info: { id: coding-dc1 }
+  - model_name: nano-batch
+    litellm_params: { model: databricks/databricks-gpt-5-nano }
+    model_info: { id: nano-databricks }
+  - model_name: build-agent
+    litellm_params: { model: xai/grok-build-0.1 }
+    model_info: { id: build-xai }
+  - model_name: summarizer
+    litellm_params: { model: openai/gpt-4.1 }
+    model_info: { id: summarizer-openai }
+  - model_name: long-context
+    litellm_params: { model: hosted_vllm/meta-llama/Llama-3.1-70B-Instruct, api_base: "http://vllm.dc1.internal:8001/v1" }
+    model_info: { id: long-dc1 }
+  - model_name: chat
+    litellm_params: { model: hosted_vllm/meta-llama/Llama-3.3-70B-Instruct, api_base: "http://vllm.dc1.internal:8002/v1" }
+    model_info: { id: chat-dc1 }
+  - model_name: "openai/*"
+    litellm_params: { model: "openai/*" }
+router_settings:
+  fallbacks: [{"nano-batch": ["chat"]}]
+  context_window_fallbacks: [{"summarizer": ["long-context"]}]

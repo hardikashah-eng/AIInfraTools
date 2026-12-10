@@ -1,0 +1,2 @@
+model,date,source,replacement
+hosted_vllm/meta-llama/Llama-3.1-*,2026-12-31,dc1 decommission plan (example),meta-llama/Llama-3.3-70B-Instruct

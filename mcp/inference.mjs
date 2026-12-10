@@ -173,6 +173,16 @@ export const INFERENCE = {
     cli: i => ['inference', 'bom', ...Object.entries(i.sites || {}).flatMap(([s, f]) => ['--site', `${s}=${[].concat(f).join(',')}`]),
       ...Object.entries(i.engine_versions || {}).flatMap(([s, v]) => ['--engine-version', `${s}=${v}`]),
       ...flags(i, { gateway: '--gateway', policy: '--policy', advisories: '--advisories', cyclonedx: '--cyclonedx', at: '--at', strict: '--strict' }), '--json'],
+  },  retire: {
+    name: 'inference_retire', title: 'Which gateway model groups survive their models\' retirement', annotations: T,
+    description: 'For each LiteLLM model group on one or more gateways, whether requests are still served once its models retire: ok, degraded (some deployments retire; share of rpm/tpm lost), fallback-only, dead or retired-now, and fallback targets that retire (the failover of the groups pointing there dies). Dates from model_info.deprecation_date, provider notices and the LiteLLM cost map\'s deprecation_date; a deployment with no date is unknown, never safe. Offline: reads files only.',
+    input: { type: 'object', required: ['configs'], properties: {
+      configs: strs('Paths to LiteLLM proxy configs, optionally SITE=PATH to name each gateway'),
+      catalog: str('Path to LiteLLM\'s model cost map (model_prices_and_context_window.json) with deprecation_date per model'),
+      retire: strs('Paths to notices (CSV/JSON: model,date[,source,replacement]; model may be a glob) for models the cost map does not date'),
+      usage: strs('Paths to usage rows (model_group, requests, spend?, site?) to rank groups by traffic'),
+      date: str('The day to judge from, YYYY-MM-DD (default today, UTC)'), days: num('How far ahead a retirement counts (default 30)') } },
+    cli: i => ['inference', 'retire', ...flags(i, { configs: '--config', catalog: '--catalog', retire: '--retire', usage: '--usage', date: '--date', days: '--days' }), '--json'],
   },
 };
 

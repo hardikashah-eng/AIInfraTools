@@ -1,0 +1,6 @@
+model_group,requests,spend
+coding-agent,120000,8400.50
+summarizer,9000,210.00
+nano-batch,3400,4.10
+long-context,800,
+build-agent,0,0
