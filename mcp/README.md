@@ -42,6 +42,7 @@ From a clone instead of npm: `"command": "node", "args": ["/path/to/AIInfraTools
 | `list_suggestions` | the changes worth making to an agent workload, ranked: effect, risk, counted or modelled, the sessions most affected, the dry-run command (reads only; no suggestion state) | `harness-ledger.suggest` |
 | `shadow_verdict` | an infra change judged against the baseline at matched load: from store records, or a canary's vLLM metrics in Prometheus; records the verdict, and with a plan refits the sizer's calibration | `fleetops.shadow.compare` / `fleetops.shadow.prom` |
 | `canary_status` | where an llm-d canary stands: share, status, a step waiting for approval (advancing and approving stay with a person) | `fleetops.shadow.canary` |
+| `fleet_schema` · `fleet_saved_query` · `fleet_query` | what the fleet store holds; twelve saved questions; any read-only query (JSON tree or text) with FOLLOW from a GPU to its pod, GPUs, node or pool at that moment ([QUERY.md](../fleetops/docs/QUERY.md)) | `fleetops.query.schema` / `fleetops.query.run` |
 | `rca_detect` · `rca_diagnose` | incidents in a window; ranked root causes with evidence | `fleetops.rca.diagnose` |
 | `power_report` · `power_plan` | power against budget; a plan of GPU power caps | `fleetops.power.*` |
 | `fix_trace_skew` | clock offsets and ordering violations in OTLP traces | `fix-skew.demo` |

@@ -1,0 +1,351 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/fleetops.query.run.schema.json",
+ "title": "aiinfra fleetops query run (NAME [--param k=v]… | --query TEXT | --tree JSON) --store DIR --json",
+ "type": "object",
+ "properties": {
+  "query": {
+   "type": "object",
+   "properties": {
+    "clock": {
+     "type": [
+      "null",
+      "object"
+     ],
+     "properties": {
+      "at": {
+       "type": "number"
+      },
+      "from": {
+       "type": "string"
+      },
+      "iso": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "at",
+      "from",
+      "iso"
+     ]
+    },
+    "columns": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "time": {
+        "type": "boolean"
+       },
+       "type": {
+        "type": "string"
+       },
+       "unit": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "name",
+       "type"
+      ]
+     }
+    },
+    "coverage": {
+     "type": "object",
+     "properties": {
+      "datasets": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "from": {
+       "type": [
+        "null",
+        "number"
+       ]
+      },
+      "scanned": {
+       "type": "number"
+      },
+      "to": {
+       "type": [
+        "null",
+        "number"
+       ]
+      }
+     },
+     "required": [
+      "datasets",
+      "from",
+      "scanned",
+      "to"
+     ]
+    },
+    "dataset": {
+     "type": "string"
+    },
+    "grain": {
+     "type": "string"
+    },
+    "query": {
+     "type": "object",
+     "properties": {
+      "from": {
+       "type": "string"
+      },
+      "stages": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "as": {
+          "type": "string"
+         },
+         "follow": {
+          "type": "string"
+         },
+         "limit": {
+          "type": "number"
+         },
+         "select": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "since": {
+          "type": "number"
+         },
+         "sort": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          }
+         },
+         "summarize": {
+          "type": "object",
+          "properties": {
+           "aggs": {
+            "type": "array"
+           },
+           "by": {
+            "type": "array"
+           }
+          },
+          "required": [
+           "aggs",
+           "by"
+          ]
+         },
+         "where": {
+          "type": "object",
+          "properties": {
+           "args": {
+            "type": "array"
+           },
+           "op": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "args",
+           "op"
+          ]
+         }
+        }
+       }
+      },
+      "version": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "from",
+      "stages",
+      "version"
+     ]
+    },
+    "rows": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": {
+       "type": [
+        "array",
+        "null",
+        "number",
+        "object",
+        "string"
+       ],
+       "properties": {
+        "candidates": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "certainty": {
+         "type": "string"
+        },
+        "class": {
+         "type": "string"
+        },
+        "cuda": {
+         "type": "string"
+        },
+        "deviceMemGB": {
+         "type": "number"
+        },
+        "devices": {
+         "type": "number"
+        },
+        "driver": {
+         "type": "string"
+        },
+        "end": {
+         "type": "number"
+        },
+        "gpu": {
+         "type": "string"
+        },
+        "inventoryAt": {
+         "type": "number"
+        },
+        "job": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string"
+        },
+        "mig": {
+         "type": "string"
+        },
+        "namespace": {
+         "type": "string"
+        },
+        "node": {
+         "type": "string"
+        },
+        "owner": {
+         "type": "string"
+        },
+        "pod": {
+         "type": "string"
+        },
+        "pool": {
+         "type": "string"
+        },
+        "shared": {
+         "type": "boolean"
+        },
+        "site": {
+         "type": "string"
+        },
+        "sku": {
+         "type": "string"
+        },
+        "start": {
+         "type": "number"
+        },
+        "vendor": {
+         "type": "string"
+        },
+        "versions": {
+         "type": "object",
+         "properties": {
+          "cuda": {
+           "type": "string"
+          },
+          "driver": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "cuda",
+          "driver"
+         ]
+        },
+        "via": {
+         "type": "string"
+        }
+       },
+       "items": {
+        "type": "object",
+        "properties": {
+         "gpu": {
+          "type": "string"
+         },
+         "mig": {
+          "type": "array"
+         },
+         "pci": {
+          "type": "string"
+         },
+         "uuid": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "gpu",
+         "pci",
+         "uuid"
+        ]
+       }
+      }
+     }
+    },
+    "stats": {
+     "type": "object",
+     "properties": {
+      "elapsedMs": {
+       "type": "number"
+      },
+      "rows": {
+       "type": "number"
+      },
+      "scanned": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "elapsedMs",
+      "rows",
+      "scanned"
+     ]
+    },
+    "status": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "warnings": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "clock",
+    "columns",
+    "coverage",
+    "dataset",
+    "grain",
+    "query",
+    "rows",
+    "stats",
+    "status",
+    "text",
+    "warnings"
+   ]
+  }
+ },
+ "required": [
+  "query"
+ ]
+}

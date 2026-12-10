@@ -1,0 +1,283 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/fleetops.query.schema.schema.json",
+ "title": "aiinfra fleetops query schema --store DIR --json",
+ "type": "object",
+ "properties": {
+  "schema": {
+   "type": "object",
+   "properties": {
+    "absent": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "datasets": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "coverage": {
+        "type": [
+         "null",
+         "object"
+        ],
+        "properties": {
+         "days": {
+          "type": "number"
+         },
+         "fields": {
+          "type": "object",
+          "additionalProperties": {
+           "type": "object"
+          }
+         },
+         "from": {
+          "type": "number"
+         },
+         "records": {
+          "type": "number"
+         },
+         "sampled": {
+          "type": "number"
+         },
+         "sources": {
+          "type": "object",
+          "properties": {
+           "dra": {
+            "type": "number"
+           },
+           "epp": {
+            "type": "number"
+           },
+           "exporter": {
+            "type": "number"
+           },
+           "findings": {
+            "type": "number"
+           },
+           "k8s-nodes": {
+            "type": "number"
+           },
+           "k8s-pods": {
+            "type": "number"
+           },
+           "kernel": {
+            "type": "number"
+           },
+           "litellm": {
+            "type": "number"
+           },
+           "mooncake": {
+            "type": "number"
+           },
+           "nvidia-smi": {
+            "type": "number"
+           },
+           "nvsentinel": {
+            "type": "number"
+           },
+           "otlp": {
+            "type": "number"
+           },
+           "perfquery": {
+            "type": "number"
+           },
+           "sacct": {
+            "type": "number"
+           },
+           "vllm": {
+            "type": "number"
+           }
+          }
+         },
+         "to": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "days",
+         "fields",
+         "from",
+         "records",
+         "sampled",
+         "sources",
+         "to"
+        ]
+       },
+       "documented": {
+        "type": "boolean"
+       },
+       "fields": {
+        "type": "object",
+        "additionalProperties": {
+         "type": "object",
+         "properties": {
+          "counter": {
+           "type": "boolean"
+          },
+          "desc": {
+           "type": "string"
+          },
+          "key": {
+           "type": "boolean"
+          },
+          "percentile": {
+           "type": "boolean"
+          },
+          "type": {
+           "type": "string"
+          },
+          "unit": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "desc",
+          "type"
+         ]
+        }
+       },
+       "grain": {
+        "type": "string"
+       },
+       "keys": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "coverage",
+       "documented",
+       "fields",
+       "grain",
+       "keys",
+       "name"
+      ]
+     }
+    },
+    "relations": {
+     "type": "object",
+     "properties": {
+      "gpus": {
+       "type": "object",
+       "properties": {
+        "desc": {
+         "type": "string"
+        },
+        "fanout": {
+         "type": "boolean"
+        },
+        "from": {
+         "type": "string"
+        },
+        "to": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "desc",
+        "fanout",
+        "from",
+        "to"
+       ]
+      },
+      "holder": {
+       "type": "object",
+       "properties": {
+        "desc": {
+         "type": "string"
+        },
+        "fanout": {
+         "type": "boolean"
+        },
+        "from": {
+         "type": "string"
+        },
+        "to": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "desc",
+        "fanout",
+        "from",
+        "to"
+       ]
+      },
+      "node": {
+       "type": "object",
+       "properties": {
+        "desc": {
+         "type": "string"
+        },
+        "fanout": {
+         "type": "boolean"
+        },
+        "from": {
+         "type": "string"
+        },
+        "to": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "desc",
+        "fanout",
+        "from",
+        "to"
+       ]
+      },
+      "pool": {
+       "type": "object",
+       "properties": {
+        "desc": {
+         "type": "string"
+        },
+        "fanout": {
+         "type": "boolean"
+        },
+        "from": {
+         "type": "string"
+        },
+        "to": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "desc",
+        "fanout",
+        "from",
+        "to"
+       ]
+      }
+     },
+     "required": [
+      "gpus",
+      "holder",
+      "node",
+      "pool"
+     ]
+    },
+    "store": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "absent",
+    "datasets",
+    "relations",
+    "store"
+   ]
+  }
+ },
+ "required": [
+  "schema"
+ ]
+}

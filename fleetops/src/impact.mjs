@@ -16,7 +16,7 @@
 // Then: which pools lose which share of their replicas, which tenants and priority bands are behind them, and an action
 // for a person to take through the tools that already gate it (gpu-health's approvals, inference-ops' shift plan).
 import { nodeLinks, linkEvidence, counters } from './fabric-impact.mjs';
-import { isUuid, latestBy, safeQuery, identityIndex, deviceKeys, activeWorkloads } from './identity.mjs';
+import { isUuid, latestBy, safeQuery, identityIndex, activeWorkloads } from './identity.mjs';
 
 // identityIndex lives in identity.mjs (shared with the query layer); re-exported for existing importers
 export { identityIndex };

@@ -5,6 +5,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New: one query layer for agents
+
+- **`aiinfra query` (`fleetops query`): one typed, read-only way to ask the fleet store anything.** `query schema` lists one dataset per record kind with each field's unit and whether it is a window percentile or a cumulative counter, and what this store holds (absent is not zero); `query run NAME --param k=v` runs twelve saved questions (a GPU's blast radius, XID timeline, pools over a TTFT target, shed by priority band, noisy ports…); `query run --query 'FROM log | SINCE 24h | FOLLOW holder AS h | …'` or `--tree JSON` runs any other, with FOLLOW resolving a GPU, pod, node or pool at each row's own time and saying how sure it is. Missing values stay unknown, percentiles are exact, a percentile of a percentile or a sum of a counter is refused, budgets can only be lowered. New record kind `finding` (`fleetops data import findings`) puts every diagnostic command's findings in one shape. MCP tools `fleet_schema`, `fleet_saved_query`, `fleet_query`; skill `fleet-query`; new `--json` schemas `fleetops.query.schema` and `fleetops.query.run`, and the input schema `fleetops.query.tree`. See `fleetops/docs/QUERY.md`.
+
 ### New
 
 - **Your own tools in the fleet data layer.** `fleetops data import custom FILE --map MAP` turns JSON, JSON lines, CSV or Prometheus text from any tool into records of any kind, checked against the schema, with `--dry-run` to preview. Examples cover a fabric manager's port export and a RoCE exporter. See `fleetops/docs/CUSTOM-SOURCES.md`.
