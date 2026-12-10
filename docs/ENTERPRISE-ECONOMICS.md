@@ -9,7 +9,7 @@ Generate native reports for the same UTC epoch-second window and mutually exclus
     node bin/aiinfra.mjs ledger report --usage usage.jsonl --config ledger.json --from 0 --to 3600 --json > gpu.json
     node bin/aiinfra.mjs harness-ledger report api-only-calls.jsonl --json > api.json
 
-The second command expects a prefiltered API-only export covering precisely the declared window. Do not include self-hosted calls in it. The GPU ledger already charges allocated GPU time, including shared allocation. Use raw totals, not loaded group costs. Capacity inventory must be non-overlapping and account for the same GPU pool. Do not combine overlapping scopes, invoices or duplicate task outcomes.
+The second command expects a prefiltered API-only export covering precisely the declared window. Do not include self-hosted calls in it. The GPU ledger already charges allocated GPU time, including shared allocation. Use raw totals, not loaded group costs. Capacity inventory must be non-overlapping and account for the same GPU pool. Do not combine overlapping scopes, invoices or duplicate task outcomes. To find where a cloud bill's FOCUS export and an AI gateway's FOCUS export overlap, and to write one allocation that counts the spend once, run `aiinfra ledger focus-reconcile` ([gpu-ledger/docs/FOCUS-RECONCILE.md](../gpu-ledger/docs/FOCUS-RECONCILE.md)).
 
 Create manifest.json next to the exports:
 

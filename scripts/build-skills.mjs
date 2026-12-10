@@ -37,7 +37,7 @@ const SKILLS = {
     // (disagg reads YAML and vLLM arguments with inference-ops' readers)
     with: { 'gpu-health': ['src', 'tools', 'package.json'], 'fleetscope': ['src', 'package.json'], 'inference-sizer': ['src', 'package.json'], 'inference-ops': ['src/cli.mjs', 'src/drift.mjs', 'package.json'] },
     refs: docRefs('fleetops'), assets: {} },
-  'gpu-ledger': { tool: 'gpu-ledger', code: ['src', 'tools', 'examples', 'package.json'], with: { 'inference-sizer': ['src', 'package.json'] }, refs: { 'README.md': 'OVERVIEW.md', 'docs/METHOD.md': 'METHOD.md' }, assets: { 'examples/ledger.example.json': 'ledger.example.json', 'examples/people.example.csv': 'people.example.csv' } },
+  'gpu-ledger': { tool: 'gpu-ledger', code: ['src', 'tools', 'examples', 'package.json'], with: { 'inference-sizer': ['src', 'package.json'] }, refs: { 'README.md': 'OVERVIEW.md', 'docs/METHOD.md': 'METHOD.md', 'docs/FOCUS-RECONCILE.md': 'FOCUS-RECONCILE.md' }, assets: { 'examples/ledger.example.json': 'ledger.example.json', 'examples/people.example.csv': 'people.example.csv' } },
   // harness-ledger prices self-hosted calls with gpu-ledger's rate card, which reads the accelerator registry
   // economics sizes self-hosting with FleetScope's agentic path and the Inference Sizer
   'harness-ledger': { tool: 'harness-ledger', code: ['src', 'tools', 'package.json'], with: { 'gpu-ledger': ['src/core.mjs', 'package.json'], 'inference-sizer': ['src/accelerators.js', 'src/catalog.js', 'src/model.js', 'package.json'], fleetscope: ['src/agentic.js', 'tools/tracelab-data.mjs', 'package.json'] }, refs: docRefs('harness-ledger'), assets: {} },

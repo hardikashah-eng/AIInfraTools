@@ -5,6 +5,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New: cost
+
+- **The cloud bill against the AI gateway (`gpu-ledger focus-reconcile`).** It compares the cloud bills' FOCUS exports with LiteLLM's FOCUS export per provider and day. It reports what a plain union counts twice, model spend that never went through the gateway, gateway prices above the bill, and `ServiceProviderName` vs `ProviderName` drift (LiteLLM v1.112.0 stopped writing `ProviderName`). `--emit` writes the bill's model rows split by caller and model, adding up to the bill exactly. See `gpu-ledger/docs/FOCUS-RECONCILE.md`.
+
 ### New
 
 - **Your own tools in the fleet data layer.** `fleetops data import custom FILE --map MAP` turns JSON, JSON lines, CSV or Prometheus text from any tool into records of any kind, checked against the schema, with `--dry-run` to preview. Examples cover a fabric manager's port export and a RoCE exporter. See `fleetops/docs/CUSTOM-SOURCES.md`.
