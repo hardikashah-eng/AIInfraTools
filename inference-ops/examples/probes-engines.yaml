@@ -1,0 +1,165 @@
+# A mixed serving fleet the week vLLM 0.35 and SGLang 1.0 shipped. Each manifest follows the shape of its project's
+# own deployment docs: vLLM's Kubernetes Deployment, the LeaderWorkerSet multi-node vLLM example, an SGLang Deployment
+# and one role of llm-d's P/D disaggregation guide (DisaggregatedSet). The probes are what such fleets commonly carry.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-70b
+  namespace: serving
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: llama-70b }
+  template:
+    metadata:
+      labels: { app: llama-70b }
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0
+          command: ["vllm", "serve"]
+          args: ["meta-llama/Llama-3.3-70B-Instruct", "--tensor-parallel-size", "4"]
+          ports:
+            - containerPort: 8000
+          resources:
+            limits: { nvidia.com/gpu: "4" }
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 60
+            periodSeconds: 5
+---
+apiVersion: leaderworkerset.x-k8s.io/v1
+kind: LeaderWorkerSet
+metadata:
+  name: deepseek-v4
+spec:
+  replicas: 1
+  leaderWorkerTemplate:
+    size: 2
+    restartPolicy: RecreateGroupOnPodRestart
+    leaderTemplate:
+      metadata:
+        labels: { role: leader }
+      spec:
+        terminationGracePeriodSeconds: 120
+        containers:
+          - name: vllm-leader
+            image: vllm/vllm-openai:v0.34.1
+            command:
+              - sh
+              - -c
+              - |
+                bash /vllm-workspace/examples/online_serving/multi-node-serving.sh leader --ray_cluster_size=$(LWS_GROUP_SIZE);
+                python3 -m vllm.entrypoints.openai.api_server --port 8080 --model deepseek-ai/DeepSeek-V4 --tensor-parallel-size 8 --pipeline-parallel-size 2
+            resources:
+              limits: { nvidia.com/gpu: "8" }
+            ports:
+              - containerPort: 8080
+            startupProbe:
+              tcpSocket: { port: 8080 }
+              periodSeconds: 10
+              failureThreshold: 90
+            readinessProbe:
+              tcpSocket: { port: 8080 }
+              initialDelaySeconds: 15
+              periodSeconds: 10
+    workerTemplate:
+      spec:
+        containers:
+          - name: vllm-worker
+            image: vllm/vllm-openai:v0.34.1
+            command:
+              - sh
+              - -c
+              - "bash /vllm-workspace/examples/online_serving/multi-node-serving.sh worker --ray_address=$(LWS_LEADER_ADDRESS)"
+            resources:
+              limits: { nvidia.com/gpu: "8" }
+            readinessProbe:
+              httpGet: { path: /health, port: 8080 }
+              periodSeconds: 10
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qwen-sglang
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: qwen-sglang }
+  template:
+    metadata:
+      labels: { app: qwen-sglang }
+      annotations:
+        aiinfra.io/load-seconds: "240"
+    spec:
+      terminationGracePeriodSeconds: 90
+      containers:
+        - name: sglang
+          image: lmsysorg/sglang:v1.0.0
+          command: ["python3", "-m", "sglang.launch_server"]
+          args: ["--model-path", "Qwen/Qwen3-32B", "--host", "0.0.0.0", "--port", "30000", "--tp", "2"]
+          ports:
+            - name: http
+              containerPort: 30000
+          resources:
+            limits: { nvidia.com/gpu: "2" }
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: { path: /health_generate, port: http }
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 5
+---
+apiVersion: disaggregatedset.x-k8s.io/v1
+kind: DisaggregatedSet
+metadata:
+  name: pd-disagg-vllm
+  labels:
+    llm-d.ai/model: gpt-oss-120b
+spec:
+  slices: 1
+  roles:
+    - name: decode
+      spec:
+        replicas: 1
+        leaderWorkerTemplate:
+          size: 1
+          workerTemplate:
+            metadata:
+              labels:
+                llm-d.ai/role: decode
+            spec:
+              containers:
+                - name: modelserver
+                  image: ghcr.io/llm-d/llm-d-cuda:v0.8.0
+                  command: ["vllm", "serve"]
+                  args: ["openai/gpt-oss-120b", "--tensor-parallel-size=4", "--port=8200", "--shutdown-timeout=45"]
+                  ports:
+                    - name: modelserver
+                      containerPort: 8200
+                  resources:
+                    limits: { nvidia.com/gpu: "4" }
+                  startupProbe:
+                    httpGet: { path: /v1/models, port: modelserver }
+                    initialDelaySeconds: 15
+                    periodSeconds: 30
+                    timeoutSeconds: 5
+                    failureThreshold: 120
+                  livenessProbe:
+                    httpGet: { path: /health, port: modelserver }
+                    periodSeconds: 10
+                    timeoutSeconds: 5
+                    failureThreshold: 3
+                  readinessProbe:
+                    httpGet: { path: /v1/models, port: modelserver }
+                    periodSeconds: 5
+                    timeoutSeconds: 2
+                    failureThreshold: 3
