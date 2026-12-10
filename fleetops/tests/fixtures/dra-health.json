@@ -1,0 +1,1002 @@
+{
+ "apiVersion": "v1",
+ "kind": "List",
+ "metadata": {
+  "resourceVersion": ""
+ },
+ "items": [
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceSlice",
+   "metadata": {
+    "name": "node-a-gpu.nvidia.com-x1",
+    "creationTimestamp": "2026-12-09T10:00:00Z"
+   },
+   "spec": {
+    "driver": "gpu.nvidia.com",
+    "nodeName": "node-a",
+    "pool": {
+     "name": "node-a",
+     "generation": 1,
+     "resourceSliceCount": 1
+    },
+    "devices": [
+     {
+      "name": "gpu-0",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-aa000000-1111-4222-8333-444455556660"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "index": {
+        "int": 0
+       },
+       "minor": {
+        "int": 0
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:18:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "80Gi"
+       }
+      },
+      "taints": [
+       {
+        "key": "gpu.nvidia.com/xid",
+        "value": "79",
+        "effect": "NoSchedule",
+        "timeAdded": "2026-12-09T11:40:00Z"
+       }
+      ]
+     },
+     {
+      "name": "gpu-1",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-aa000001-1111-4222-8333-444455556661"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "index": {
+        "int": 1
+       },
+       "minor": {
+        "int": 1
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:28:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "80Gi"
+       }
+      }
+     },
+     {
+      "name": "gpu-2",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-aa000002-1111-4222-8333-444455556662"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "index": {
+        "int": 2
+       },
+       "minor": {
+        "int": 2
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:38:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "80Gi"
+       }
+      }
+     },
+     {
+      "name": "gpu-3",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-aa000003-1111-4222-8333-444455556663"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "index": {
+        "int": 3
+       },
+       "minor": {
+        "int": 3
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:48:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "80Gi"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceSlice",
+   "metadata": {
+    "name": "node-b-gpu.nvidia.com-x1",
+    "creationTimestamp": "2026-12-09T10:00:00Z"
+   },
+   "spec": {
+    "driver": "gpu.nvidia.com",
+    "nodeName": "node-b",
+    "pool": {
+     "name": "node-b",
+     "generation": 1,
+     "resourceSliceCount": 1
+    },
+    "devices": [
+     {
+      "name": "gpu-0",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-bb000000-1111-4222-8333-444455556660"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "index": {
+        "int": 0
+       },
+       "minor": {
+        "int": 0
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:18:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "80Gi"
+       }
+      }
+     },
+     {
+      "name": "gpu-1",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-bb000001-1111-4222-8333-444455556661"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "index": {
+        "int": 1
+       },
+       "minor": {
+        "int": 1
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:28:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "80Gi"
+       }
+      }
+     },
+     {
+      "name": "gpu-1-mig-1g.10gb-19-0",
+      "attributes": {
+       "type": {
+        "string": "mig"
+       },
+       "uuid": {
+        "string": "MIG-bb000001-0000-4000-8000-000000000001"
+       },
+       "parentUUID": {
+        "string": "GPU-bb000001-1111-4222-8333-444455556661"
+       },
+       "profile": {
+        "string": "1g.10gb"
+       },
+       "minor": {
+        "int": 1
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "10Gi"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceSlice",
+   "metadata": {
+    "name": "node-c-gpu.nvidia.com-x1",
+    "creationTimestamp": "2026-12-09T10:00:00Z"
+   },
+   "spec": {
+    "driver": "gpu.nvidia.com",
+    "nodeName": "node-c",
+    "pool": {
+     "name": "node-c",
+     "generation": 1,
+     "resourceSliceCount": 1
+    },
+    "devices": [
+     {
+      "name": "gpu-0",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-cc000000-1111-4222-8333-444455556660"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "index": {
+        "int": 0
+       },
+       "minor": {
+        "int": 0
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:18:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "80Gi"
+       }
+      },
+      "taints": [
+       {
+        "key": "gpu.nvidia.com/gpu-lost",
+        "effect": "NoSchedule",
+        "timeAdded": "2026-12-08T03:00:00Z"
+       }
+      ]
+     },
+     {
+      "name": "gpu-1",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-cc000001-1111-4222-8333-444455556661"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "index": {
+        "int": 1
+       },
+       "minor": {
+        "int": 1
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:28:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "80Gi"
+       }
+      },
+      "taints": [
+       {
+        "key": "gpu.nvidia.com/unmonitored",
+        "effect": "None",
+        "timeAdded": "2026-12-09T10:00:00Z"
+       }
+      ]
+     },
+     {
+      "name": "gpu-2",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-cc000002-1111-4222-8333-444455556662"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "index": {
+        "int": 2
+       },
+       "minor": {
+        "int": 2
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:38:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "80Gi"
+       }
+      },
+      "taints": [
+       {
+        "key": "gpu.nvidia.com/xid",
+        "value": "13",
+        "effect": "None",
+        "timeAdded": "2026-12-09T09:00:00Z"
+       }
+      ]
+     },
+     {
+      "name": "gpu-3",
+      "attributes": {
+       "type": {
+        "string": "gpu"
+       },
+       "uuid": {
+        "string": "GPU-cc000003-1111-4222-8333-444455556663"
+       },
+       "productName": {
+        "string": "NVIDIA H100 80GB HBM3"
+       },
+       "index": {
+        "int": 3
+       },
+       "minor": {
+        "int": 3
+       },
+       "driverVersion": {
+        "version": "580.95.5"
+       },
+       "cudaDriverVersion": {
+        "version": "13.0.0"
+       },
+       "resource.kubernetes.io/pciBusID": {
+        "string": "0000:48:00.0"
+       }
+      },
+      "capacity": {
+       "memory": {
+        "value": "80Gi"
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "DeviceTaintRule",
+   "metadata": {
+    "name": "evict-node-a-gpu-1",
+    "creationTimestamp": "2026-12-09T11:00:00Z"
+   },
+   "spec": {
+    "deviceSelector": {
+     "driver": "gpu.nvidia.com",
+     "pool": "node-a",
+     "device": "gpu-1"
+    },
+    "taint": {
+     "key": "example.com/maintenance",
+     "value": "hbm",
+     "effect": "NoExecute"
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "type": "EvictionInProgress",
+      "status": "False",
+      "reason": "Completed",
+      "message": "1 pod evicted since starting the controller.",
+      "lastTransitionTime": "2026-12-09T11:02:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "DeviceTaintRule",
+   "metadata": {
+    "name": "drain-node-b-gpu-0",
+    "creationTimestamp": "2026-12-09T11:10:00Z"
+   },
+   "spec": {
+    "deviceSelector": {
+     "driver": "gpu.nvidia.com",
+     "pool": "node-b",
+     "device": "gpu-0"
+    },
+    "taint": {
+     "key": "example.com/drain",
+     "effect": "NoExecute"
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "type": "EvictionInProgress",
+      "status": "True",
+      "reason": "PodsPendingEviction",
+      "message": "1 pod pending eviction, 0 evicted",
+      "lastTransitionTime": "2026-12-09T11:10:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "DeviceTaintRule",
+   "metadata": {
+    "name": "dryrun-node-c",
+    "creationTimestamp": "2026-12-09T11:30:00Z"
+   },
+   "spec": {
+    "deviceSelector": {
+     "driver": "gpu.nvidia.com",
+     "pool": "node-c"
+    },
+    "taint": {
+     "key": "example.com/firmware",
+     "value": "96.00.a1",
+     "effect": "None"
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "type": "EvictionInProgress",
+      "status": "False",
+      "reason": "NoEffect",
+      "message": "1 pod would be evicted in 1 namespace if the effect was NoExecute",
+      "lastTransitionTime": "2026-12-09T11:30:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceClaim",
+   "metadata": {
+    "name": "chat-0-gpu",
+    "namespace": "serving",
+    "uid": "a85e5873-fc49-4554-a151-de159f528001",
+    "creationTimestamp": "2026-12-09T10:00:00Z"
+   },
+   "spec": {
+    "devices": {
+     "requests": [
+      {
+       "name": "gpu",
+       "exactly": {
+        "deviceClassName": "gpu.nvidia.com",
+        "allocationMode": "ExactCount",
+        "count": 1
+       }
+      }
+     ]
+    }
+   },
+   "status": {
+    "allocation": {
+     "devices": {
+      "results": [
+       {
+        "request": "gpu",
+        "driver": "gpu.nvidia.com",
+        "pool": "node-a",
+        "device": "gpu-0"
+       }
+      ]
+     }
+    },
+    "reservedFor": [
+     {
+      "resource": "pods",
+      "name": "chat-0",
+      "uid": "pod-chat-0"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "chat-0",
+    "namespace": "serving",
+    "uid": "pod-chat-0",
+    "ownerReferences": [
+     {
+      "kind": "ReplicaSet",
+      "name": "chat"
+     }
+    ]
+   },
+   "spec": {
+    "nodeName": "node-a",
+    "resourceClaims": [
+     {
+      "name": "gpu",
+      "resourceClaimName": "chat-0-gpu"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "startTime": "2026-12-09T10:00:00Z",
+    "resourceClaimStatuses": [
+     {
+      "name": "gpu",
+      "resourceClaimName": "chat-0-gpu"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": true,
+      "allocatedResourcesStatus": [
+       {
+        "name": "claim:gpu/gpu",
+        "resources": [
+         {
+          "resourceID": "k8s.gpu.nvidia.com/claim=a85e5873-fc49-4554-a151-de159f528001-gpu-0",
+          "health": "Unhealthy",
+          "message": "fatal XID 79 reported by NVML"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceClaim",
+   "metadata": {
+    "name": "train-0-gpu",
+    "namespace": "research",
+    "uid": "a85e5873-fc49-4554-a151-de159f528002",
+    "creationTimestamp": "2026-12-09T10:00:00Z"
+   },
+   "spec": {
+    "devices": {
+     "requests": [
+      {
+       "name": "gpu",
+       "exactly": {
+        "deviceClassName": "gpu.nvidia.com",
+        "allocationMode": "ExactCount",
+        "count": 1,
+        "tolerations": [
+         {
+          "key": "example.com/maintenance",
+          "operator": "Exists",
+          "effect": "NoExecute"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "status": {
+    "allocation": {
+     "devices": {
+      "results": [
+       {
+        "request": "gpu",
+        "driver": "gpu.nvidia.com",
+        "pool": "node-a",
+        "device": "gpu-1"
+       }
+      ]
+     }
+    },
+    "reservedFor": [
+     {
+      "resource": "pods",
+      "name": "train-0",
+      "uid": "pod-train-0"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "train-0",
+    "namespace": "research",
+    "uid": "pod-train-0",
+    "ownerReferences": [
+     {
+      "kind": "Job",
+      "name": "train"
+     }
+    ]
+   },
+   "spec": {
+    "nodeName": "node-a",
+    "resourceClaims": [
+     {
+      "name": "gpu",
+      "resourceClaimName": "train-0-gpu"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "startTime": "2026-12-09T10:00:00Z",
+    "resourceClaimStatuses": [
+     {
+      "name": "gpu",
+      "resourceClaimName": "train-0-gpu"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": true,
+      "allocatedResourcesStatus": [
+       {
+        "name": "claim:gpu/gpu",
+        "resources": [
+         {
+          "resourceID": "k8s.gpu.nvidia.com/claim=a85e5873-fc49-4554-a151-de159f528002-gpu-1",
+          "health": "Healthy"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceClaim",
+   "metadata": {
+    "name": "web-0-gpu",
+    "namespace": "serving",
+    "uid": "a85e5873-fc49-4554-a151-de159f528003",
+    "creationTimestamp": "2026-12-09T10:00:00Z"
+   },
+   "spec": {
+    "devices": {
+     "requests": [
+      {
+       "name": "gpu",
+       "exactly": {
+        "deviceClassName": "gpu.nvidia.com",
+        "allocationMode": "ExactCount",
+        "count": 1
+       }
+      }
+     ]
+    }
+   },
+   "status": {
+    "allocation": {
+     "devices": {
+      "results": [
+       {
+        "request": "gpu",
+        "driver": "gpu.nvidia.com",
+        "pool": "node-b",
+        "device": "gpu-0"
+       }
+      ]
+     }
+    },
+    "reservedFor": [
+     {
+      "resource": "pods",
+      "name": "web-0",
+      "uid": "pod-web-0"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "web-0",
+    "namespace": "serving",
+    "uid": "pod-web-0",
+    "ownerReferences": [
+     {
+      "kind": "ReplicaSet",
+      "name": "web"
+     }
+    ]
+   },
+   "spec": {
+    "nodeName": "node-b",
+    "resourceClaims": [
+     {
+      "name": "gpu",
+      "resourceClaimName": "web-0-gpu"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "startTime": "2026-12-09T10:00:00Z",
+    "resourceClaimStatuses": [
+     {
+      "name": "gpu",
+      "resourceClaimName": "web-0-gpu"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": true,
+      "allocatedResourcesStatus": [
+       {
+        "name": "claim:gpu/gpu",
+        "resources": [
+         {
+          "resourceID": "gpu.nvidia.com/node-b/gpu-0",
+          "health": "Healthy"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1",
+   "kind": "ResourceClaim",
+   "metadata": {
+    "name": "embed-0-gpu",
+    "namespace": "serving",
+    "uid": "a85e5873-fc49-4554-a151-de159f528004",
+    "creationTimestamp": "2026-12-09T10:00:00Z"
+   },
+   "spec": {
+    "devices": {
+     "requests": [
+      {
+       "name": "gpu",
+       "exactly": {
+        "deviceClassName": "gpu.nvidia.com",
+        "allocationMode": "ExactCount",
+        "count": 1,
+        "tolerations": [
+         {
+          "operator": "Exists"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "status": {
+    "allocation": {
+     "devices": {
+      "results": [
+       {
+        "request": "gpu",
+        "driver": "gpu.nvidia.com",
+        "pool": "node-c",
+        "device": "gpu-1"
+       }
+      ]
+     }
+    },
+    "reservedFor": [
+     {
+      "resource": "pods",
+      "name": "embed-0",
+      "uid": "pod-embed-0"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "embed-0",
+    "namespace": "serving",
+    "uid": "pod-embed-0",
+    "ownerReferences": [
+     {
+      "kind": "ReplicaSet",
+      "name": "embed"
+     }
+    ]
+   },
+   "spec": {
+    "nodeName": "node-c",
+    "resourceClaims": [
+     {
+      "name": "gpu",
+      "resourceClaimName": "embed-0-gpu"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "startTime": "2026-12-09T10:00:00Z",
+    "resourceClaimStatuses": [
+     {
+      "name": "gpu",
+      "resourceClaimName": "embed-0-gpu"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": true,
+      "allocatedResourcesStatus": [
+       {
+        "name": "claim:gpu/gpu",
+        "resources": [
+         {
+          "resourceID": "k8s.gpu.nvidia.com/claim=a85e5873-fc49-4554-a151-de159f528004-gpu-1",
+          "health": "Unknown",
+          "message": "device health is not monitored by NVML"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "name": "odd-0",
+    "namespace": "serving",
+    "uid": "pod-odd-0",
+    "ownerReferences": [
+     {
+      "kind": "ReplicaSet",
+      "name": "odd"
+     }
+    ]
+   },
+   "spec": {
+    "nodeName": "node-c",
+    "resourceClaims": [
+     {
+      "name": "gpu",
+      "resourceClaimName": "odd-0-gpu"
+     }
+    ]
+   },
+   "status": {
+    "phase": "Running",
+    "startTime": "2026-12-09T10:00:00Z",
+    "resourceClaimStatuses": [
+     {
+      "name": "gpu",
+      "resourceClaimName": "odd-0-gpu"
+     }
+    ],
+    "containerStatuses": [
+     {
+      "name": "main",
+      "ready": true,
+      "allocatedResourcesStatus": [
+       {
+        "name": "claim:gpu/gpu",
+        "resources": [
+         {
+          "resourceID": "example.com/odd-device-7",
+          "health": "Unhealthy",
+          "message": "driver says bad"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
