@@ -9,9 +9,16 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 - **`aiinfra query` (`fleetops query`): one typed, read-only way to ask the fleet store anything.** `query schema` lists one dataset per record kind with each field's unit and whether it is a window percentile or a cumulative counter, and what this store holds (absent is not zero); `query run NAME --param k=v` runs twelve saved questions (a GPU's blast radius, XID timeline, pools over a TTFT target, shed by priority band, noisy ports…); `query run --query 'FROM log | SINCE 24h | FOLLOW holder AS h | …'` or `--tree JSON` runs any other, with FOLLOW resolving a GPU, pod, node or pool at each row's own time and saying how sure it is. Missing values stay unknown, percentiles are exact, a percentile of a percentile or a sum of a counter is refused, budgets can only be lowered. New record kind `finding` (`fleetops data import findings`) puts every diagnostic command's findings in one shape. MCP tools `fleet_schema`, `fleet_saved_query`, `fleet_query`; skill `fleet-query`; new `--json` schemas `fleetops.query.schema` and `fleetops.query.run`, and the input schema `fleetops.query.tree`. See `fleetops/docs/QUERY.md`.
 
+### New: cost
+
+- **The cloud bill against the AI gateway (`gpu-ledger focus-reconcile`).** It compares the cloud bills' FOCUS exports with LiteLLM's FOCUS export per provider and day. It reports what a plain union counts twice, model spend that never went through the gateway, gateway prices above the bill, and `ServiceProviderName` vs `ProviderName` drift (LiteLLM v1.112.0 stopped writing `ProviderName`). `--emit` writes the bill's model rows split by caller and model, adding up to the bill exactly. See `gpu-ledger/docs/FOCUS-RECONCILE.md`.
+
 ### New
 
+- **DRA device health against the fleet's evidence (`fleetops dra-health`).** Reads the device taints DRA drivers publish, DeviceTaintRules, claims' tolerations and the health the kubelet reports in pod status (Kubernetes 1.36/1.37), and with `--store` compares them with gpu-health, NVSentinel and XID evidence by UUID or PCI address: pods on Unhealthy devices, tolerated NoExecute taints, stuck evictions, faulty GPUs nothing taints (with a dry-run DeviceTaintRule from `--emit`) and GPUs stranded by stale taints. Also over MCP through `run_command`. See `fleetops/docs/DRA-HEALTH.md`.
+
 - **Your own tools in the fleet data layer.** `fleetops data import custom FILE --map MAP` turns JSON, JSON lines, CSV or Prometheus text from any tool into records of any kind, checked against the schema, with `--dry-run` to preview. Examples cover a fabric manager's port export and a RoCE exporter. See `fleetops/docs/CUSTOM-SOURCES.md`.
+- **Will each engine image start on its nodes (`aiinfra inference cuda-preflight`).** Reads engine manifests and `kubectl get nodes` (GPU Feature Discovery labels), DRA ResourceSlices or a CSV, and checks each image's CUDA version against the nodes its selectors allow: the driver floor (13.x needs 580+), architectures CUDA 13 removed, drivers below the toolkit's own (runtime PTX JIT fails), ROCm/CUDA mismatches; rollouts that would half-fail and the driver that clears them. Knows vLLM 0.35's move to CUDA 13.2.1. Typed MCP tool `inference_cuda_preflight`.
 
 ## 0.7.0 (2026-12-08)
 

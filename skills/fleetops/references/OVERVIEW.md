@@ -162,6 +162,16 @@ It also works from a canary's own metrics and inside the rollout tools people al
 
 The numbers are the Inference Sizer's, from spec sheets unless `fleetops calibrate` has fitted them to your benchmarks. See [docs/SERVING.md](SERVING.md).
 
+## Device health in Kubernetes (DRA)
+
+`fleetops dra-health FILE [--store DIR]` compares what Kubernetes says about each GPU with what the fleet knows. It reads
+the taints DRA drivers publish on devices, DeviceTaintRules, claims' tolerations and the health the kubelet reports in
+each pod's status (Kubernetes 1.36 and later), and, with a store, gpu-health's states, open NVSentinel faults and fatal
+XIDs by UUID or PCI address. It finds pods still running on a device Kubernetes calls Unhealthy, NoExecute taints a pod
+tolerates, evictions that do not finish, faulty GPUs with no taint to keep new claims off them, and GPUs left idle by a
+taint nobody cleared. `--emit` writes a DeviceTaintRule for each faulty untainted GPU, as a dry run. It applies nothing.
+See [docs/DRA-HEALTH.md](DRA-HEALTH.md).
+
 ## KV-cache memory tiers
 
 `fleetops memtier` checks the memory that holds KV cache outside the GPU: DRAM memory servers, CXL pools, local or NVMe-oF SSD, and remote stores. For each server and tier it shows headroom, hit rate, how much was evicted against capacity, failed allocations and slow reads. It names the serving pools that depend on the tier, with their TTFT, and gives one verdict: unhealthy, full, thrashing, slow, near-full or ok. Mooncake Store and LMCache metrics import directly; any other tier imports as JSON lines or through a mapping file. See [docs/MEMORY-TIERS.md](MEMORY-TIERS.md).
@@ -250,6 +260,7 @@ src/adapters/logs.mjs    kernel and NCCL/PyTorch logs → log records (XID class
 src/adapters/topology.mjs nvidia-smi -q / topo -m, ibnetdiscover, racks, shared-component groups, version changes
 src/adapters/time.mjs    timestamps with zones and US Pacific daylight saving
 src/adapters/disagg.mjs  DisaggregatedSet (LeaderWorkerSet P/D) → per-role health, stranded GPUs, pairing checks
+src/dra-health.mjs       DRA device taints, DeviceTaintRules and pod-reported health against the store's fault evidence
 src/export.mjs           store → gpu-health inputs, FleetScope trace CSV
 src/calibrate.mjs        FleetScope pool and Inference Sizer fits, held-out checks, drift, profiles
 src/rca.mjs              incident detection, causal rules, ranked hypotheses with evidence, evaluation

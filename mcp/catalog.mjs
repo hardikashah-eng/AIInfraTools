@@ -17,7 +17,7 @@ export const CATALOG = {
   'fleetops data import': RUN, 'fleetops data summary': RUN, 'fleetops data query': RUN, 'fleetops data node': RUN, 'fleetops data requests': RUN, 'fleetops data export': RUN,
   'fleetops data rollup': MAINT, 'fleetops data compact': MAINT, 'fleetops data migrate': MAINT,
   'fleetops send': ex('sends the store to another fleetops server'), 'fleetops serve': SERVER, 'fleetops token create': ex('creates credentials'), 'fleetops token list': ex('lists credentials'),
-  'fleetops procure aws-blocks': RUN, 'fleetops procure gcp-calendar': RUN, 'fleetops demo': RUN, 'fleetops evidence': RUN, 'fleetops dra': RUN, 'fleetops disagg': RUN,
+  'fleetops procure aws-blocks': RUN, 'fleetops procure gcp-calendar': RUN, 'fleetops demo': RUN, 'fleetops evidence': RUN, 'fleetops dra': RUN, 'fleetops dra-health': RUN, 'fleetops disagg': RUN,
   'fleetops calibrate benchmarks': RUN, 'fleetops calibrate serving': RUN, 'fleetops calibrate drift': RUN, 'fleetops calibrate apply': RUN,
   'fleetops rca detect': 'rca_detect', 'fleetops logs': RUN, 'fleetops rca diagnose': 'rca_diagnose', 'fleetops rca eval': RUN, 'fleetops rca bench': RUN,
   'fleetops incidents open': ex('opens incidents people are asked to act on'), 'fleetops incidents list': RUN, 'fleetops incidents show': RUN, 'fleetops incidents timeline': RUN, 'fleetops incidents postmortem': RUN,
@@ -43,7 +43,7 @@ export const CATALOG = {
   'harness-ledger profile': RUN, 'harness-ledger doctor': RUN, 'harness-ledger advise': 'optimize_metric', 'harness-ledger suggest': 'list_suggestions', 'harness-ledger lint': RUN, 'harness-ledger mooncake': RUN, 'harness-ledger demo': RUN, 'harness-ledger formats': RUN,
   // gpu-ledger
   'ledger import k8s': RUN, 'ledger import slurm': RUN, 'ledger import opencost': RUN, 'ledger import csv': RUN, 'ledger import aws-cur': RUN, 'ledger import gcp-billing': RUN, 'ledger import acme': RUN, 'ledger import philly': RUN,
-  'ledger report': 'ledger_report', 'ledger insights': 'ledger_insights', 'ledger showback': RUN, 'ledger focus': RUN, 'ledger rates': RUN, 'ledger demo': RUN,
+  'ledger report': 'ledger_report', 'ledger insights': 'ledger_insights', 'ledger showback': RUN, 'ledger focus': RUN, 'ledger focus-reconcile': RUN, 'ledger rates': RUN, 'ledger demo': RUN,
   // fleetscope and its tools
   'fleetscope templates': 'fleetscope_templates', 'fleetscope template': RUN, 'fleetscope run': 'fleetscope_run', 'fleetscope ask': 'fleetscope_ask', 'fleetscope compare': RUN, 'fleetscope examples': RUN, 'fleetscope power': RUN,
   'agentic fit': RUN, 'agentic synth': RUN, 'agentic stats': RUN, 'agentic size': RUN, 'agentic validate': RUN,

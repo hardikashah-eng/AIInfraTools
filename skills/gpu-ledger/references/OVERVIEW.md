@@ -78,6 +78,23 @@ Out: a text or markdown report, JSON, a single-file HTML page, a showback CSV, a
 rows (`gpu-ledger focus`). FOCUS is the FinOps Foundation's open billing format, so the rows load into tools that read
 FOCUS cloud bills, next to them. The useful, idle and lost GPU-hours ride in `x_` columns.
 
+## The bill against the AI gateway
+
+Spend on Bedrock, Vertex AI and Azure OpenAI is in the cloud bill's FOCUS export and again in the gateway's (LiteLLM
+writes one), so a table holding both counts it twice. The two files also name the provider in different columns:
+`ServiceProviderName` (FOCUS 1.3+) against `ProviderName`, which 1.3 deprecated and LiteLLM v1.112.0 stopped writing.
+
+`gpu-ledger focus-reconcile --bill aws.csv,gcp.json --gateway litellm.csv` compares the two per provider and day. It
+reports:
+
+- what a plain union counts twice;
+- model spend that never went through the gateway;
+- days where the gateway priced above the bill;
+- the column drift between the files.
+
+`--emit allocation.csv` writes the bill's model rows split by caller (`PrincipalId`, `CredentialId`) and model. The
+rows add up to the bill exactly. See [docs/FOCUS-RECONCILE.md](FOCUS-RECONCILE.md).
+
 ## Prices
 
 On-prem GPUs are priced as amortized cost: capex over its life, plus power × PUE × $/kWh, plus opex per year, per

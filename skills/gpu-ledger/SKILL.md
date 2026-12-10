@@ -1,6 +1,6 @@
 ---
 name: gpu-ledger
-description: GPU billing and waste for any cluster. Imports Kubernetes pods with DCGM and vLLM metrics, Slurm sacct, OpenCost allocations, CSV or a fleetops store, then reports GPU-hours and cost by org, team, person, project, use case, GPU type and model, split into useful, idle and lost-to-failure hours, with unallocated capacity, budgets and coverage. Ranks savings per month with evidence and owner (idle notebooks, jobs holding idle GPUs, repeated failures, a cheaper GPU type, GPU sharing, serving cost per token, over-provisioned replicas, model and hardware matching, unused commitments) and exports FOCUS 1.4 and showback CSV. Use for GPU chargeback or showback, who is wasting GPUs, cost per team or person, cost per million tokens, which GPU a model or job should run on, or GPU budgets.
+description: GPU billing and waste for any cluster. Imports Kubernetes pods with DCGM and vLLM metrics, Slurm sacct, OpenCost allocations, CSV or a fleetops store, then reports GPU-hours and cost by org, team, person, project, use case, GPU type and model, split into useful, idle and lost-to-failure hours, with unallocated capacity, budgets and coverage. Ranks savings per month with evidence and owner (idle notebooks, jobs holding idle GPUs, repeated failures, a cheaper GPU type, GPU sharing, serving cost per token, over-provisioned replicas, model and hardware matching, unused commitments) and exports FOCUS 1.4 and showback CSV. Reconciles a cloud bill's FOCUS export with an AI gateway's (LiteLLM) to find double-counted model spend. Use for GPU chargeback or showback, who is wasting GPUs, cost per team or person, cost per million tokens, which GPU a model or job should run on, GPU budgets, or Bedrock/Vertex/Azure OpenAI spend counted twice.
 license: Apache-2.0 (see LICENSE.txt)
 ---
 
@@ -51,3 +51,10 @@ Requires Node.js 22+. Paths are relative to this skill's folder. The CLI is `scr
 5. **Bill it:**
    - `gpu-ledger showback --period month --out showback.csv` for finance;
    - `gpu-ledger focus --out focus.csv` gives FOCUS 1.4 rows, which load next to cloud bills in FinOps tools.
+6. **The bill against the AI gateway:** when the user has a cloud bill's FOCUS export and their gateway's (LiteLLM,
+   `FOCUS_FORMAT=csv`), run `gpu-ledger focus-reconcile --bill aws.csv,gcp.json --gateway litellm.csv --json`.
+   - `totals`: the plain union, `doubleCounted`, `gatewayAboveBill`, `deduplicated`.
+   - `providers`: per bill provider, compared and not-compared periods.
+   - `findings`: worst first, each with an `action`.
+   - `--emit allocation.csv` splits the bill's model rows by caller and model. Never add the gateway's costs to the
+     bill's. How it matches is in [references/FOCUS-RECONCILE.md](references/FOCUS-RECONCILE.md).
