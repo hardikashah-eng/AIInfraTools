@@ -146,14 +146,18 @@ Query (one typed catalog over the store; read-only; see docs/QUERY.md):
                                         a percentile or a cumulative counter, FOLLOW relations, and what THIS store
                                         holds: records, days, time range, sources and field fill rates
   fleetops query run (--query TEXT | --file F | --json-query F | --tree JSON) [--at T] [--max-rows N] [--max-scan N]
-                     [--deadline-ms N] [--explain]
+                     [--deadline-ms N] [--explain] [--html FILE]
         FROM dataset [AS a] | SINCE 1h | WHERE … | EXTEND … | SUMMARIZE n = count() BY … | SELECT … | SORT … | LIMIT n;
         --json-query (a file) and --tree (inline) take the JSON query tree (schemas/fleetops.query.tree.schema.json); --at sets the query clock
-        (default: the dataset's latest record); budgets can only be lowered; --explain shows the plan, scans nothing
+        (default: the dataset's latest record); budgets can only be lowered; --explain shows the plan, scans nothing;
+        --html FILE writes the result as one standalone page (no script)
         FOLLOW holder|gpus|node|pool AS b: what a row names, at the row's own time, with b.certainty and b.via
   fleetops query run NAME [--param k=v]...   a saved query (parameters bind as typed values, never as text)
   fleetops query saved                  the saved queries, their parameters and text
   fleetops query demo [--store DIR]     load the synthetic two-site fleet and run three saved queries on it
+  fleetops query ui [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--demo]
+        the query page in a browser (http://127.0.0.1:9401/query): datasets and coverage, saved queries with a form,
+        an editor, results as a table, CSV/JSON export; read-only, only the query routes; fleetops serve has it at /query
 
 Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving, flow control and the fabric):
   fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h]

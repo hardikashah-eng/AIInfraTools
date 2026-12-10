@@ -22,7 +22,7 @@ fleetops query run --store fleet-data --query 'FROM log | SINCE 24h | WHERE seve
 ```
 
 Agents reach the same through MCP: `fleet_schema`, `fleet_saved_query` and `fleet_query` (see [mcp/README.md](../../mcp/README.md)),
-and the `fleet-query` skill.
+and the `fleet-query` skill. People can use the page in the browser: `fleetops query ui` ([In the browser](#in-the-browser)).
 
 ## The language
 
@@ -172,13 +172,72 @@ action. Results come back with the query that ran, its clock, the columns with t
 `status`. Results are read-only: an action still goes through the tool that gates it (gpu-health's approvals,
 `aiinfra inference shift`).
 
+## In the browser
+
+A page to run queries and read the results as a table, without the command line:
+
+```bash
+fleetops query ui --store fleet-data                 # http://127.0.0.1:9401/query, this machine only
+fleetops query ui --store /tmp/fq --demo             # the synthetic two-site fleet, to look around
+fleetops serve --store /data --tokens tokens.jsonl   # the same page at /query on the fleetops service
+fleetops query run xid_timeline --store fleet-data --html xid.html   # one result as a standalone page, to attach or share
+```
+
+- **Left:** the datasets with what this store holds of each (records, days, sources); one with nothing stored is
+  greyed, "not in this store". Open one for its fields, type, unit and how often each is filled; a click puts the name
+  in the editor. The **Saved queries** tab has a form for each saved query's parameters, Run, and Open in editor.
+- **Editor:** Run (or Ctrl/⌘ + Enter), Explain (the plan, nothing scanned), the query clock `at` and max rows. An error
+  names the line and column, and the editor selects the spot.
+- **Results:** a table with each column's unit, numbers right-aligned, times in UTC, missing values as *unknown* (not
+  blank, not zero), `*.certainty` as observed / inferred / unknown badges. Click a header to sort. Click a node, GPU,
+  pod, job or pool to add `| WHERE col = "value"` and run again. Above the table: the clock and what it was taken from,
+  rows, records scanned, time, complete or truncated, and every warning. Export CSV or JSON. The query and its
+  parameters are in the page's address, so a link reopens it (the token never is).
+
+The page holds no data. It asks the API with a bearer token kept in that browser tab only, and its
+Content-Security-Policy lets it run only its own script and talk only to its own server. Every value is put on the page
+as text, so a log line with markup in it shows as text. `fleetops query ui` serves only the page and the query API: no
+ingest, no agent, no other routes. Like `fleetops serve`, it refuses to listen beyond this machine without `--tokens`.
+
+### The API
+
+On `fleetops serve` and `fleetops query ui`, role `read`, every call audited:
+
+| Route | Body / returns |
+|---|---|
+| `POST /api/fleet-query` | `{ query: "text" \| {tree}, at?, maxRows?, maxScan?, deadlineMs?, explain? }` → what `query run --json` returns |
+| `GET /api/fleet-query/schema[?dataset=X]` | what `query schema --json` returns |
+| `GET /api/fleet-query/saved` | the saved queries and their parameters |
+| `POST /api/fleet-query/saved` | `{ name, params?, at?, maxRows? }` → a saved query's result |
+
+A bad query is a 400 with `{ error, line, column }`; running out of a budget is a 422, never a partial result; a body
+over 64 KiB is a 413. The budgets are the command line's, and a caller can only lower them.
+
+**Per-tenant scoping.** A token scoped to namespaces, owners, pools or clusters queries a view of the store that holds
+only its tenant's records, applied to every record before the query sees it (the same rule as `/api/query`). Filters,
+aggregates, FOLLOW hops and the schema's coverage counts are all built from those records. A hop to a record the token
+may not see is *unknown*, exactly like a hop to a record that is not there, so a query cannot be used to learn that a
+hidden record exists. GPU samples, logs, inventory and findings are infrastructure: an infra-scoped token sees them, a
+team token does not. A scoped token is not told the store's path.
+
+**Grafana.** With the Infinity data source (as `deploy/grafana-dashboard.json` uses), a saved query becomes a table
+panel:
+
+```text
+Type: JSON · Parser: Backend · Source: URL · Method: POST
+URL: http://fleetops:9400/api/fleet-query/saved
+Headers: Authorization: Bearer <read token>, Content-Type: application/json
+Body: {"name": "pools_over_ttft", "params": {"target_s": 1}}
+Rows/root: rows
+```
+
 ## What it is not (yet)
 
-- Local and read-only. There is no REST endpoint and no tenant-scoped query on the fleetops server yet: scoping joins
-  per tenant (a team token following a GPU to another team's pod) needs its own design and tests before it ships.
+- Read-only, one process. Scoped per tenant on the server (see [The API](#the-api)), but the scoped view filters as it
+  scans, so a team token's query reads as much of the store as an unscoped one.
 - No `CORRELATE` (a time-window join between two datasets), no streaming or saved alerts, no approximate aggregates.
 - Percentiles over raw values only; the hourly rollups are not used for percentiles.
 - One process over the existing stores. A distributed backend (ClickHouse) only if a measured workload needs it.
 
-Follow-ups: `CORRELATE … WITHIN`, server mode with per-tenant scoping at every scan and FOLLOW step, rollup-aware
-percentiles from histogram buckets, and a query page in the browser tools.
+Follow-ups: `CORRELATE … WITHIN`, rollup-aware percentiles from histogram buckets, pushing the tenant filter down to
+the Parquet backend, and the query page in the shared browser tools menu.

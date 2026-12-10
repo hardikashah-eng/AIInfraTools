@@ -4,16 +4,17 @@ import * as Parse from '../../src/query/parse.mjs';
 import * as Engine from '../../src/query/engine.mjs';
 import * as Saved from '../../src/query/saved.mjs';
 import { loadExample } from '../../src/query/example.mjs';
+import { uiServer } from '../../src/query/api.mjs';
+import { resultHtml } from '../../src/query/page.mjs';
+import * as Sec from '../../src/security.mjs';
+import fs from 'node:fs';
 import { J, OUT, say, fmt, read, time } from './common.mjs';
 
 // fleetops query schema [--dataset X]: the datasets, their fields and units, and what this store holds of each
 function schemaCmd(store, o) {
   const only = o.dataset && o.dataset !== true ? String(o.dataset) : undefined;
-  const cat = Catalog.catalog();
-  if (only && !Catalog.isDataset(only)) throw new Error(`no dataset "${only}": one of ${cat.datasets.map(d => d.name).join(', ')}`);
-  const cov = Catalog.coverage(store, { dataset: only });
-  const datasets = cat.datasets.filter(d => !only || d.name === only).map(d => Object.assign({}, d, { coverage: cov.datasets[d.name] || null }));
-  if (J) { OUT.schema = { store: store.dir, datasets, relations: cat.relations, absent: cov.absent }; return; }
+  const schema = Catalog.schemaOf(store, { dataset: only }), { datasets } = schema;
+  if (J) { OUT.schema = schema; return; }
   for (const d of datasets) {
     const c = d.coverage;
     if (!only && !c) continue;
@@ -26,14 +27,15 @@ function schemaCmd(store, o) {
       if (only || (c && c.fields[f])) say(`  ${f.padEnd(18)} ${(m ? m.type : '').padEnd(7)} ${(m && m.unit ? m.unit : '').padEnd(7)} ${fill.padStart(5)}  ${flags ? `[${flags}] ` : ''}${m ? m.desc : ''}`);
     }
   }
-  if (!only) say(`\nNot in this store (not answerable here): ${cov.absent.join(', ') || 'none'}`);
-  say(`\nFOLLOW relations: ${Object.entries(cat.relations).map(([k, r]) => `${k} (${r.desc})`).join('; ')}`);
+  if (!only) say(`\nNot in this store (not answerable here): ${schema.absent.join(', ') || 'none'}`);
+  say(`\nFOLLOW relations: ${Object.entries(schema.relations).map(([k, r]) => `${k} (${r.desc})`).join('; ')}`);
 }
 
 const USAGE = `fleetops query schema [--dataset X] --store DIR
-fleetops query run --store DIR (--query TEXT | --file F | --json-query F | --tree JSON | NAME [--param k=v]...) [--at T] [--max-rows N] [--explain] [--json]
+fleetops query run --store DIR (--query TEXT | --file F | --json-query F | --tree JSON | NAME [--param k=v]...) [--at T] [--max-rows N] [--explain] [--html FILE] [--json]
 fleetops query saved
-fleetops query demo`;
+fleetops query demo
+fleetops query ui --store DIR [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--demo]`;
 
 // the query tree, from text (--query, --file), JSON (--json-query) or a saved query's name (with --param): one of them
 export function treeFrom(o, name) {
@@ -86,8 +88,24 @@ function runCmd(store, rest, o) {
     return;
   }
   const r = Engine.run(store, tree, opts);
+  if (o.html && o.html !== true) { fs.writeFileSync(o.html, resultHtml(r)); if (!J) say(`wrote ${o.html}: ${r.rows.length} row(s)`); }
   if (J) { OUT.query = r; return; }
-  printResult(r);
+  if (!o.html) printResult(r);
+}
+
+// fleetops query ui: the query page and its API on this machine, read-only (no ingest, no agent, no other routes)
+async function uiCmd(store, o) {
+  if (o.demo) { const loaded = loadExample(store); say(`store ${store.dir}: ${Object.entries(loaded).map(([k, n]) => `${k} ${n}`).join(', ')} (the demo fleet)`); }
+  const port = o.port !== undefined && o.port !== true ? +o.port : 9401, host = o.host && o.host !== true ? String(o.host) : '127.0.0.1';
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`--port takes a port number (got ${o.port})`);
+  const tokens = o.tokens && o.tokens !== true ? Sec.loadTokens(o.tokens) : null;
+  const srv = uiServer(store, { tokens, audit: Sec.auditor(store.dir), host, noAuth: !!o['no-auth'] });
+  await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(port, host, resolve); });
+  const shown = host.includes(':') ? `[${host}]` : host;
+  console.log(`fleetops query on http://${shown}:${srv.address().port}/query  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : 'open (no tokens)'}  (Ctrl+C stops it)`);
+  const stop = () => { srv.close(); if (store.close) store.close(); process.exit(0); };
+  process.on('SIGINT', stop); process.on('SIGTERM', stop);
+  await new Promise(() => {});
 }
 
 // fleetops query saved: the named queries and their parameters
@@ -119,5 +137,6 @@ export async function queryCmd(store, cmd, rest, o) {
   if (cmd === 'run') return runCmd(store, rest, o);
   if (cmd === 'saved') return savedCmd();
   if (cmd === 'demo') return demoCmd(store);
+  if (cmd === 'ui') return uiCmd(store, o);
   throw new Error(USAGE);
 }
