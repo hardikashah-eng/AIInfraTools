@@ -152,6 +152,15 @@ export function coverage(store, { dataset: only, sample = 2000 } = {}) {
   return { store: store.dir, datasets: present, absent };
 }
 
+// `fleetops query schema --json`: the catalog joined with this store's coverage (the same object over the read API)
+export function schemaOf(store, { dataset: only } = {}) {
+  const cat = catalog();
+  if (only !== undefined && !isDataset(only)) throw new Error(`no dataset "${only}": one of ${cat.datasets.map(d => d.name).join(', ')}`);
+  const cov = coverage(store, { dataset: only });
+  const datasets = cat.datasets.filter(d => !only || d.name === only).map(d => Object.assign({}, d, { coverage: cov.datasets[d.name] || null }));
+  return { store: store.dir, datasets, relations: cat.relations, absent: cov.absent };
+}
+
 // The latest t of a dataset in the store (the default query clock for an offline store), or null when empty.
 export function latestT(store, kind) {
   const days = typeof store.days === 'function' ? store.days(kind) : [];
