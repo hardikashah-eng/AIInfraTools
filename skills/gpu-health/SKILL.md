@@ -110,6 +110,28 @@ FILE is a Grafana dashboard JSON (or the API's `{dashboard: …}`), a Prometheus
 2. **`changed` renames need a rewrite**, not a name swap: give the suggestion's query, and say why the old one measured something else.
 3. **Read-only.** Propose the edits; don't change the user's dashboards or rules unless asked. `unchecked` lists metrics from exporters no scrape covered. Details: [references/METRICS-LINT.md](references/METRICS-LINT.md).
 
+## Is the exporter collecting what the checks need?
+
+Use this when gpu-health reports nothing for ECC, row remapping, XID or utilization on a fleet that should have
+something, when someone trims or upgrades the dcgm-exporter collector list, or before a dcgm-exporter upgrade.
+
+```bash
+kubectl get ds,cm -n gpu-monitoring -o yaml > exporters.yaml
+node scripts/gpu-health/tools/gpu-health.mjs collectors exporters.yaml --scrape dcgm.prom --json
+```
+
+FILE is a collector CSV, a ConfigMap holding one, a v1 YAML config, or the exporter's DaemonSet. `checks` lists each
+gpu-health check as `covered`, `blind` or `not-exported`; `findings` have `rule` (`blind-check`, `not-exported`,
+`retired`, `malformed`, `bad-type`, `old-name`, `no-pod-attribution`, `source-missing`, `preset`…), `severity`,
+`message` and `fix`.
+
+1. **Blind is not healthy.** Say plainly that a blind check's silence means no data. A blind `faults` check (no XID)
+   is an error: no GPU is drained for a hard fault.
+2. **A `retired` error stops the exporter** on 4.8.4 and later: that comes before coverage.
+3. **Read-only.** Propose the lines to add or replace; don't edit the user's ConfigMaps or Helm values unless asked.
+   A `preset` or `source-missing` exporter's coverage is unknown: ask for the file. Details:
+   [references/COLLECTORS.md](references/COLLECTORS.md).
+
 ## Risk triage
 
 Use this when asked which GPUs are likely to fail, whether a GPU is safe for a critical job, or where to place one.
