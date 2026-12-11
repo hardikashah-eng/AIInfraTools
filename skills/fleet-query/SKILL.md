@@ -17,6 +17,12 @@ One read-only query layer over a fleetops store. Requires Node.js 22+. The tool 
    `node F query run NAME --param k=v --store DIR --json`.
 3. **Otherwise a query.** `node F query run --store DIR --query '…' --json`, or the JSON tree with `--tree '{…}'`.
    Add `--explain` to check the plan without scanning.
+   For a simple question, `node F query ask "What is the TTFT in EU?" --store DIR --json` (MCP `fleet_ask`) writes the
+   queries itself, with no model: it returns `answer`, `interpretation`, `unknown` and `runs` (each query as text and
+   tree, with its result). Read the queries before repeating the answer; refine one with `query run` for anything
+   more. It never guesses a name: when nothing matches it runs nothing and says what the store holds.
+   `DEGRADATIONS ttftP99 BY pool` finds when a series rose above its baseline; `DRIVERS ttftP99 FROM running, islMean
+   BY pool` says which fields moved with it (correlation, not cause).
 4. **Act through the gated tools.** Rows carry node/GPU, pod and pool names: pass them to
    `node F impact TARGET --store DIR --json` for the blast radius and the one action, which a person takes through
    gpu-health's approvals. A query never changes anything.

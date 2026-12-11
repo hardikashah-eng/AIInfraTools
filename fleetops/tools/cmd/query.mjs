@@ -3,6 +3,7 @@ import * as Catalog from '../../src/query/catalog.mjs';
 import * as Parse from '../../src/query/parse.mjs';
 import * as Engine from '../../src/query/engine.mjs';
 import * as Saved from '../../src/query/saved.mjs';
+import { ask } from '../../src/query/ask.mjs';
 import { loadExample } from '../../src/query/example.mjs';
 import { uiServer } from '../../src/query/api.mjs';
 import { resultHtml, NAME } from '../../src/query/page.mjs';
@@ -34,6 +35,7 @@ function schemaCmd(store, o) {
 
 const USAGE = `fleetops query schema [--dataset X] --store DIR
 fleetops query run --store DIR (--query TEXT | --file F | --json-query F | --tree JSON | NAME [--param k=v]...) [--at T] [--max-rows N] [--explain] [--html FILE] [--json]
+fleetops query ask "QUESTION" --store DIR [--at T] [--max-rows N] [--json]
 fleetops query saved
 fleetops query demo
 fleetops query ui --store DIR [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--cors-origin ORIGIN]... [--demo]`;
@@ -110,6 +112,30 @@ async function uiCmd(store, o) {
   await new Promise(() => {});
 }
 
+// fleetops query ask "QUESTION": the question as queries on the same engine, their results and a few sentences
+function askCmd(store, rest, o) {
+  const q = o.question && o.question !== true ? String(o.question) : rest.join(' ');
+  if (!q.trim()) throw new Error(`a question, in quotes: fleetops query ask "What is the TTFT in EU?"\n\n${USAGE}`);
+  const a = ask(store, q, runOpts(o));
+  if (J) { OUT.ask = a; return; }
+  for (const line of a.answer) say(line);
+  say('\nWhat I understood:');
+  for (const line of a.interpretation) say(`  - ${line}`);
+  for (const n of a.notes) say(`  note: ${n}`);
+  if (a.suggestions) {
+    say('\nSaved queries that may help:');
+    for (const s of a.suggestions.saved) say(`  fleetops query run ${s.name}    ${s.description}`);
+    say('Questions it understands, for example:');
+    for (const x of a.suggestions.questions) say(`  "${x}"`);
+  }
+  for (const r of a.runs) {
+    say(`\n== ${r.purpose} (the query; fleetops query run --query '…' runs it again)`);
+    if (r.error) { say(`${r.query.replace(/\n/g, ' ')}\nerror: ${r.error}`); continue; }
+    if (r.purpose === 'series') { say(`${r.query.replace(/\n/g, ' ')}\n${r.result.rows.length} row(s): the series behind the chart (--json for the rows)`); continue; }
+    printResult(r.result);
+  }
+}
+
 // fleetops query saved: the named queries and their parameters
 function savedCmd() {
   const list = Saved.listSaved();
@@ -138,6 +164,7 @@ export async function queryCmd(store, cmd, rest, o) {
   if (cmd === 'schema') return schemaCmd(store, o);
   if (cmd === 'run') return runCmd(store, rest, o);
   if (cmd === 'saved') return savedCmd();
+  if (cmd === 'ask') return askCmd(store, rest, o);
   if (cmd === 'demo') return demoCmd(store);
   if (cmd === 'ui') return uiCmd(store, o);
   throw new Error(USAGE);

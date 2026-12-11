@@ -153,6 +153,88 @@ text, duration, time), never spliced into the text; an unknown parameter is refu
 Each one runs on the synthetic fleet in `examples/query/fleet.json` in the tests, with its result checked against what
 the fleet is known to hold.
 
+## DEGRADATIONS and DRIVERS: when a series got worse, and what moved with it
+
+Two stages read records in time order, one series per `BY` key, before any `SUMMARIZE` or `SELECT`:
+
+```text
+FROM serving | SINCE 1d | DEGRADATIONS ttftP99 BY pool | SORT start
+FROM serving | SINCE 1d | DRIVERS ttftP99 FROM running, islMean BY pool
+```
+
+- **`DEGRADATIONS metric [BY key] [THRESHOLD k]`**: the baseline is the median of the metric over the window and the
+  spread is its MAD (median absolute deviation) × 1.4826. A window is degraded when it is above baseline + k × spread
+  (k = 3 by default); when the spread is 0 (most windows identical), when it is above 1.5 × the baseline. Neighbouring
+  degraded windows are one episode: `start` (the start of its first window: t − windowS when the records carry
+  `windowS`), `end`, `windows`, `peak`, `peakAt`, `baseline` and `peakRatio`. A median and a MAD, not a mean and a
+  standard deviation, so the degradation does not raise the baseline it is measured against. A series with fewer than
+  6 windows gets no verdict, and the result says so.
+- **`DRIVERS metric FROM f1, f2, … [BY key] [THRESHOLD k]`**: for each field, Spearman's rank correlation `rho` with
+  the metric over the windows that have both (ties get their average rank), its mean in degraded windows (the same
+  rule) against its mean in the others (`lift`), `n` and `coverage`, and a `verdict`: **moves with it** (rho ≥ 0.6 and
+  lift ≥ 1.3), **moves against it** (rho ≤ −0.6, lift ≤ 0.77), **no relation** (|rho| < 0.3 and lift within 15%, or a
+  field that never changed), **weak** (in between), **not enough data** (under 6 windows with both, under half the
+  windows, or a metric that never changed; `reason` says which).
+
+Both refuse what would make them wrong: a non-numeric field, a cumulative counter (its level only grows), any use after
+`SUMMARIZE` or `SELECT`, and any use after a `FOLLOW` that fans out (a window repeated per GPU would weigh several
+times). The method goes in the result's `notes`. A `DRIVERS` verdict is correlation over one window of one series, not
+a cause: it says where to look next.
+
+## Plain-English questions: `query ask`
+
+```bash
+fleetops query ask "What is the TTFT in EU?" --store fleet-data
+fleetops query ask "When did TTFT degrade, and was it concurrency or context length?" --store fleet-data --json
+```
+
+`query ask` (`fleet_ask` over MCP, `POST /api/fleet-query/ask`, the Ask box in Infrascry) reads a question with a fixed
+vocabulary, writes the queries it means in this language, runs them on the same engine, and answers in a few sentences
+built only from their results. **No model, no API key, no network**: the same question gives the same queries and
+answer every time, offline and in the hosted page. It always returns the queries it ran (text and tree), so the answer
+can be checked, rerun and refined in the editor; and what it understood, in a list.
+
+On the demo fleet:
+
+> **What is the TTFT in EU?** In eu-west, pool chat-eu, over the 24 h to 2026-12-01 03:00 UTC, TTFT p99 per 5-minute
+> window ranged from 0.43 s to 2.73 s across 36 windows. These are p99s of each window from the serving engine, not a
+> p99 over requests. Over 12 requests in pool chat-eu, TTFT was p50 0.43 s, p95 2.08 s and p99 2.26 s (exact, from
+> request records).
+>
+> **When does TTFT degrade, and is it related to concurrent sessions or a large context window?** TTFT p99 in pool
+> chat-eu degraded 01:25–01:50 UTC (5 windows, peak 2.73 s at 01:50, 5.8× its 0.47 s baseline). … In pool chat-eu,
+> concurrent requests (running) rose with it (ρ 0.82, 2.7× higher in degraded windows) and mean prompt length
+> (islMean) showed no relation (ρ 0.11, about the same in degraded windows). … In pool docs-us, mean prompt length
+> (islMean) rose with it (ρ 0.86, 7.7× higher in degraded windows) and concurrent requests (running) showed no relation
+> (ρ −0.03, about the same in degraded windows). This is correlation over one window, not proof of cause; check queued
+> and kvUsage next.
+
+What it understands:
+
+| | |
+| --- | --- |
+| Measures | TTFT, TPOT, queue wait, end-to-end latency, concurrency (running), queue depth, prompt length (islMean), output length, KV cache usage, preemptions, prefix-cache hits, request rate, GPU temperature, power and utilization, GPU faults and XIDs, gateway spend, requests shed, with their usual synonyms |
+| Places | any region, site, pool, model or node **the store holds**, matched case-insensitively; region words (EU/Europe, US, APAC/Asia) match values such as `eu-west`, `europe-west4`, `ap-south-1`. "US" counts as a place when written in capitals or after "in", "for", "vs" |
+| Times | last N minutes/hours/days/weeks, N h ago, today, yesterday, since 2026-12-01T02:00; otherwise the 24 h before the latest record of the dataset (the query clock), and the answer says which |
+| Shapes | a value (best and worst window, average and peak, a total, a count), a comparison ("EU vs US", "by pool"), a trend ("over time", "hourly"), a ranking ("which pools have the worst …", "top 5"), and degradations with their drivers ("when did … degrade", "spike", "why is … high", "related to", "because of") |
+
+What it does on purpose:
+
+- **Names are never guessed.** A place that matches nothing runs nothing: "There is no region or site … matching 'APAC'
+  in this store's serving records; regions: us-west, eu-west; …". A word that matches several values uses them all and
+  says so ("chat" matched 2 pools: chat-70b, chat-eu).
+- **The query layer's rules hold.** A window p99 is reported as best and worst windows, never averaged ("average TTFT"
+  says why); exact request percentiles come from `request` records, in the pools the place covers, and are left out
+  when grouping by a field requests don't carry (region). Missing data is said to be missing, not zero.
+- **What it didn't understand is listed**, not dropped. A question with nothing to measure gets three saved queries and
+  three example questions instead of an answer.
+- **Drivers from another dataset are named, not mixed in**: "GPU temperature is in device records, not in these
+  serving windows, so it is not compared here."
+
+What it doesn't do: free-form language beyond that vocabulary, joins across datasets, or a cause. An optional model
+that turns any question into a query (shown, validated by the same parser, and run the same way) is a follow-up; the
+deterministic interpreter stays the default and the fallback.
+
 ## Findings: one shape across the tools
 
 `fleetops data import findings FILE` reads a diagnostic command's `--json` output into `finding` records:
@@ -167,7 +249,8 @@ tokens only.
 ## For agents
 
 The order that costs the fewest tokens: `fleet_schema` (what the store holds) → `fleet_saved_query` (if one fits) →
-`fleet_query` (otherwise; `explain: true` to check a plan first) → the entity IDs in the rows → `fleetops impact` for the
+`fleet_ask` (a plain-English question; read the queries it returns) → `fleet_query` (otherwise, or to refine what
+`fleet_ask` wrote; `explain: true` to check a plan first) → the entity IDs in the rows → `fleetops impact` for the
 action. Results come back with the query that ran, its clock, the columns with their units and grain, warnings, and
 `status`. Results are read-only: an action still goes through the tool that gates it (gpu-health's approvals,
 `aiinfra inference shift`).
@@ -271,6 +354,7 @@ Rows/root: rows
 - Read-only, one process. Scoped per tenant on the server (see [The API](#the-api)), but the scoped view filters as it
   scans, so a team token's query reads as much of the store as an unscoped one.
 - No `CORRELATE` (a time-window join between two datasets), no streaming or saved alerts, no approximate aggregates.
+- `query ask` understands a fixed vocabulary, not any sentence; `DRIVERS` compares fields of one dataset's series.
 - Percentiles over raw values only; the hourly rollups are not used for percentiles.
 - One process over the existing stores. A distributed backend (ClickHouse) only if a measured workload needs it.
 

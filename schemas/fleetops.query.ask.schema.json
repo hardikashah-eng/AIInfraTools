@@ -1,0 +1,372 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/fleetops.query.ask.schema.json",
+ "title": "aiinfra fleetops query ask \"QUESTION\" --store DIR --json",
+ "type": "object",
+ "properties": {
+  "ask": {
+   "type": "object",
+   "properties": {
+    "answer": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "chart": {
+     "type": "object",
+     "properties": {
+      "driver": {
+       "type": "string"
+      },
+      "driverLabel": {
+       "type": "string"
+      },
+      "episodes": {
+       "type": "number"
+      },
+      "group": {
+       "type": "string"
+      },
+      "groupField": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string"
+      },
+      "label": {
+       "type": "string"
+      },
+      "metric": {
+       "type": "string"
+      },
+      "metricLabel": {
+       "type": "string"
+      },
+      "run": {
+       "type": "number"
+      },
+      "series": {
+       "type": "number"
+      },
+      "unit": {
+       "type": "string"
+      },
+      "x": {
+       "type": "string"
+      },
+      "y": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "group",
+      "kind",
+      "unit"
+     ]
+    },
+    "intent": {
+     "type": "string"
+    },
+    "interpretation": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "notes": {
+     "type": "array"
+    },
+    "query": {
+     "type": "string"
+    },
+    "question": {
+     "type": "string"
+    },
+    "runs": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "purpose": {
+        "type": "string"
+       },
+       "query": {
+        "type": "string"
+       },
+       "result": {
+        "type": "object",
+        "properties": {
+         "clock": {
+          "type": "object",
+          "properties": {
+           "at": {
+            "type": "number"
+           },
+           "from": {
+            "type": "string"
+           },
+           "iso": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "at",
+           "from",
+           "iso"
+          ]
+         },
+         "columns": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          }
+         },
+         "coverage": {
+          "type": "object",
+          "properties": {
+           "datasets": {
+            "type": "array"
+           },
+           "from": {
+            "type": "number"
+           },
+           "scanned": {
+            "type": "number"
+           },
+           "to": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "datasets",
+           "from",
+           "scanned",
+           "to"
+          ]
+         },
+         "dataset": {
+          "type": "string"
+         },
+         "grain": {
+          "type": "string"
+         },
+         "notes": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "query": {
+          "type": "object",
+          "properties": {
+           "from": {
+            "type": "string"
+           },
+           "stages": {
+            "type": "array"
+           },
+           "version": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "from",
+           "stages",
+           "version"
+          ]
+         },
+         "rows": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          }
+         },
+         "stats": {
+          "type": "object",
+          "properties": {
+           "elapsedMs": {
+            "type": "number"
+           },
+           "rows": {
+            "type": "number"
+           },
+           "scanned": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "elapsedMs",
+           "rows",
+           "scanned"
+          ]
+         },
+         "status": {
+          "type": "string"
+         },
+         "text": {
+          "type": "string"
+         },
+         "warnings": {
+          "type": "array"
+         }
+        },
+        "required": [
+         "clock",
+         "columns",
+         "coverage",
+         "dataset",
+         "grain",
+         "query",
+         "rows",
+         "stats",
+         "status",
+         "text",
+         "warnings"
+        ]
+       },
+       "tree": {
+        "type": "object",
+        "properties": {
+         "from": {
+          "type": "string"
+         },
+         "stages": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          }
+         },
+         "version": {
+          "type": "number"
+         }
+        },
+        "required": [
+         "from",
+         "stages",
+         "version"
+        ]
+       }
+      },
+      "required": [
+       "purpose",
+       "query",
+       "result",
+       "tree"
+      ]
+     }
+    },
+    "tree": {
+     "type": "object",
+     "properties": {
+      "from": {
+       "type": "string"
+      },
+      "stages": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "degradations": {
+          "type": "object",
+          "properties": {
+           "by": {
+            "type": "string"
+           },
+           "metric": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "by",
+           "metric"
+          ]
+         },
+         "limit": {
+          "type": "number"
+         },
+         "since": {
+          "type": "number"
+         },
+         "sort": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          }
+         },
+         "summarize": {
+          "type": "object",
+          "properties": {
+           "aggs": {
+            "type": "array"
+           },
+           "by": {
+            "type": "array"
+           }
+          },
+          "required": [
+           "aggs",
+           "by"
+          ]
+         },
+         "where": {
+          "type": "object",
+          "properties": {
+           "args": {
+            "type": "array"
+           },
+           "op": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "args",
+           "op"
+          ]
+         }
+        }
+       }
+      },
+      "version": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "from",
+      "stages",
+      "version"
+     ]
+    },
+    "unknown": {
+     "type": "array"
+    },
+    "window": {
+     "type": "object",
+     "properties": {
+      "since": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "since"
+     ]
+    }
+   },
+   "required": [
+    "answer",
+    "intent",
+    "interpretation",
+    "notes",
+    "query",
+    "question",
+    "runs",
+    "tree",
+    "unknown",
+    "window"
+   ]
+  }
+ },
+ "required": [
+  "ask"
+ ]
+}
