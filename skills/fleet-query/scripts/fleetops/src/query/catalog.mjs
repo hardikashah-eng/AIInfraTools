@@ -42,7 +42,7 @@ export const META = {
   job: { grain: 'one job: how it ended', fields: { job: S('job'), status: S('ok | failed | killed | cancelled | timeout | retried'), cause: S('device | app | infra | unknown'),
     start: T('start'), end: T('end'), gpus: N('count', 'GPUs'), owner: S('owner') } },
   serving: { grain: 'one serving pool over a window (windowS ending at t)', fields: {
-    pool: S('serving pool'), model: S('model'), gpu: S('GPU type'), site: S('site the pool serves from'), region: S('region the pool serves from (e.g. eu-west)'), windowS: N('s', 'window length'), rate: N('req/s', 'request rate'), islMean: N('tokens', 'mean input length'), oslMean: N('tokens', 'mean output length'),
+    pool: S('serving pool'), serviceType: S('service type from source labels, e.g. chat or embedding'), model: S('model'), gpu: S('GPU type'), site: S('site the pool serves from'), region: S('region the pool serves from (e.g. eu-west)'), windowS: N('s', 'window length'), rate: N('req/s', 'request rate'), islMean: N('tokens', 'mean input length'), oslMean: N('tokens', 'mean output length'),
     ttftP50: P('s', 'time to first token, p50 over the window'), ttftP99: P('s', 'time to first token, p99 over the window'),
     tpotP50: P('s', 'time per output token, p50 over the window'), tpotP99: P('s', 'time per output token, p99 over the window'),
     kvUsage: R('KV cache in use'), running: N('count', 'requests running'), queued: N('count', 'requests queued'), preemptions: N('count', 'preemptions in the window'),

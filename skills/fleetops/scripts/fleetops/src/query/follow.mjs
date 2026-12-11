@@ -91,7 +91,7 @@ class Timeline {
 const active = (list, t) => (list || []).filter(e => e.start <= t && t < e.end);
 // distinct workloads (a pod re-imported many times is one holder)
 const distinct = list => { const m = new Map(); for (const e of list) { const p = m.get(e.id); if (!p || p.p.t <= e.p.t) m.set(e.id, e); } return [...m.values()]; };
-const holderOf = (e, extra) => clean(Object.assign({ pod: e.p.pod, job: String(e.p.job).split('#')[0], namespace: e.p.namespace, pool: e.p.pool, owner: e.p.owner, class: e.p.class, start: e.start, end: Number.isFinite(e.end) ? e.end : undefined }, extra));
+const holderOf = (e, extra) => clean(Object.assign({ pod: e.p.pod, job: String(e.p.job).split('#')[0], namespace: e.p.namespace, pool: e.p.pool, owner: e.p.owner, class: e.p.class, serviceType: e.p.serviceType, start: e.start, end: Number.isFinite(e.end) ? e.end : undefined }, extra));
 const clean = o => { for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k]; return o; };
 const unknown = (via, extra) => Object.assign({ certainty: 'unknown', via }, extra || {});
 
@@ -141,7 +141,7 @@ function node(tl, r, t) {
   const x = at(tl.inv.byNode.get(String(n)), t);
   if (!x) return unknown(`no inventory for ${n}`, { node: String(n) });
   const i = x.e;
-  return clean({ node: i.node, site: i.site, vendor: i.vendor, kind: i.kind, sku: i.sku, devices: i.devices, deviceMemGB: i.deviceMemGB, versions: i.versions, inventoryAt: i.t,
+  return clean({ node: i.node, site: i.site, region: i.region, vendor: i.vendor, kind: i.kind, sku: i.sku, devices: i.devices, deviceMemGB: i.deviceMemGB, versions: i.versions, inventoryAt: i.t,
     certainty: x.inferred ? 'inferred' : 'observed', via: `${via}; inventory ${x.inferred ? 'taken after this time (the earliest)' : 'at or before this time'}` });
 }
 

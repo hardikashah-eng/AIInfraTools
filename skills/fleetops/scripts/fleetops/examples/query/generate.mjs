@@ -62,8 +62,8 @@ export function fleet() {
   }
   for (let k = 1; k <= 24; k++) {
     const spike = k >= 10 && k <= 13;
-    add('serving', { t: T0 + k * 300, pool: 'chat-70b', model: 'llama-3.3-70b', gpu: 'H100', site: 'sd', region: 'us-west', windowS: 300, rate: 10 + (k % 5), ttftP50: 0.2, ttftP99: spike ? +(2.5 + k / 10).toFixed(2) : +(0.6 + (k % 3) / 10).toFixed(2), tpotP99: 0.04, kvUsage: +Math.min(0.99, 0.5 + k / 50).toFixed(2), queued: spike ? 30 : 2, source: 'vllm' });
-    add('serving', { t: T0 + k * 300, pool: 'embed', model: 'bge-m3', gpu: 'H100', site: 'sd', region: 'us-west', windowS: 300, rate: 40, ttftP50: 0.02, ttftP99: 0.05, kvUsage: 0.2, source: 'vllm' });
+    add('serving', { t: T0 + k * 300, pool: 'chat-70b', serviceType: 'chat', model: 'llama-3.3-70b', gpu: 'H100', site: 'sd', region: 'us-west', windowS: 300, rate: 10 + (k % 5), ttftP50: 0.2, ttftP99: spike ? +(2.5 + k / 10).toFixed(2) : +(0.6 + (k % 3) / 10).toFixed(2), tpotP99: 0.04, kvUsage: +Math.min(0.99, 0.5 + k / 50).toFixed(2), queued: spike ? 30 : 2, source: 'vllm' });
+    add('serving', { t: T0 + k * 300, pool: 'embed', serviceType: 'embedding', model: 'bge-m3', gpu: 'H100', site: 'sd', region: 'us-west', windowS: 300, rate: 40, ttftP50: 0.02, ttftP99: 0.05, kvUsage: 0.2, source: 'vllm' });
   }
   // chat-eu: TTFT follows concurrency (running), and turns steep past ~50 requests in flight; prompt length is flat
   // docs-us: TTFT follows prompt length (islMean); long documents arrive in a burst; concurrency is flat
@@ -71,11 +71,11 @@ export function fleet() {
     const t = T0 + k * 300, busy = k >= 18 && k <= 22, docs = k >= 26 && k <= 30;
     const running = busy ? 58 + 3 * (k - 18) : 20 + ((k * 7) % 9), islEu = 1800 + ((k * 11) % 13) * 15;
     const ttftEu = +(0.3 + running * 0.006 + Math.max(0, running - 50) * 0.1 + ((k * 3) % 5) * 0.01).toFixed(3);
-    add('serving', { t, pool: 'chat-eu', model: 'llama-3.3-70b', gpu: 'H200', site: 'neo', region: 'eu-west', windowS: 300, rate: +(8 + running / 5).toFixed(1),
+    add('serving', { t, pool: 'chat-eu', serviceType: 'chat', model: 'llama-3.3-70b', gpu: 'H200', site: 'neo', region: 'eu-west', windowS: 300, rate: +(8 + running / 5).toFixed(1),
       islMean: islEu, oslMean: 350, ttftP50: +(ttftEu * 0.4).toFixed(3), ttftP99: ttftEu, tpotP99: 0.035, kvUsage: +(0.4 + running / 200).toFixed(2), running, queued: running > 50 ? 12 : 1, source: 'vllm' });
     const isl = docs ? 22000 + 2000 * (k - 26) : 3000 + ((k * 5) % 7) * 120, runUs = 12 + ((k * 13) % 5);
     const ttftUs = +(0.35 + isl / 12000 + ((k * 2) % 3) * 0.02).toFixed(3);
-    add('serving', { t, pool: 'docs-us', model: 'qwen3-32b', gpu: 'L40S', site: 'sd', region: 'us-west', windowS: 300, rate: 4,
+    add('serving', { t, pool: 'docs-us', serviceType: 'report-generation', model: 'qwen3-32b', gpu: 'L40S', site: 'sd', region: 'us-west', windowS: 300, rate: 4,
       islMean: isl, oslMean: 600, ttftP50: +(ttftUs * 0.5).toFixed(3), ttftP99: ttftUs, tpotP99: 0.05, kvUsage: +(0.3 + isl / 100000).toFixed(2), running: runUs, queued: 1, source: 'vllm' });
   }
   for (let k = 1; k <= 4; k++) for (const pr of ['0', '10']) {

@@ -4,6 +4,7 @@ import * as Parse from '../../src/query/parse.mjs';
 import * as Engine from '../../src/query/engine.mjs';
 import * as Saved from '../../src/query/saved.mjs';
 import { ask } from '../../src/query/ask.mjs';
+import { makeSnapshot, SNAPSHOT_MAX_BYTES } from '../../src/query/snapshot.mjs';
 import { loadExample } from '../../src/query/example.mjs';
 import { uiServer } from '../../src/query/api.mjs';
 import { resultHtml, NAME } from '../../src/query/page.mjs';
@@ -36,6 +37,7 @@ function schemaCmd(store, o) {
 const USAGE = `fleetops query schema [--dataset X] --store DIR
 fleetops query run --store DIR (--query TEXT | --file F | --json-query F | --tree JSON | NAME [--param k=v]...) [--at T] [--max-rows N] [--explain] [--html FILE] [--json]
 fleetops query ask "QUESTION" --store DIR [--at T] [--max-rows N] [--json]
+fleetops query snapshot --store DIR --from T --to T --out FILE
 fleetops query saved
 fleetops query demo
 fleetops query ui --store DIR [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--cors-origin ORIGIN]... [--demo]`;
@@ -161,6 +163,16 @@ function demoCmd(store) {
 }
 
 export async function queryCmd(store, cmd, rest, o) {
+  if (cmd === 'snapshot') {
+    if (typeof o.out !== 'string') throw new Error('Provide --out FILE.');
+    const snapshot = makeSnapshot(store, time(o.from), time(o.to));
+    const data = JSON.stringify(snapshot);
+    if (Buffer.byteLength(data) > SNAPSHOT_MAX_BYTES) throw new Error('Snapshot exceeds 10 MiB; export a smaller time range.');
+    fs.writeFileSync(o.out, data, { flag: 'wx', mode: 0o600 });
+    const count = Object.values(snapshot.records).reduce((n, rows) => n + rows.length, 0);
+    if (J) OUT.snapshot = { file: o.out, count }; else say('Wrote ' + count + ' records to ' + o.out + ' (review sensitive fields before sharing).');
+    return;
+  }
   if (cmd === 'schema') return schemaCmd(store, o);
   if (cmd === 'run') return runCmd(store, rest, o);
   if (cmd === 'saved') return savedCmd();

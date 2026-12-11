@@ -15,6 +15,7 @@ import * as Parse from './parse.mjs';
 import * as Engine from './engine.mjs';
 import * as Saved from './saved.mjs';
 import * as Ask from './ask.mjs';
+import { normalizeScope, scopeChoices } from './scope.mjs';
 
 export const PREFIX = '/api/fleet-query';
 export const isQueryPath = p => p === PREFIX || p.startsWith(PREFIX + '/');
@@ -27,7 +28,7 @@ export function atOf(v) {
   if (!Number.isFinite(t)) throw new Parse.QueryError(`at takes a time: "2026-12-01T00:00:00Z" or epoch seconds (got ${JSON.stringify(v)})`);
   return t;
 }
-const optsOf = b => ({ at: atOf(b.at), maxRows: b.maxRows, maxScan: b.maxScan, deadlineMs: b.deadlineMs });
+const optsOf = b => ({ at: atOf(b.at), maxRows: b.maxRows, maxScan: b.maxScan, deadlineMs: b.deadlineMs, scope: normalizeScope(b.scope) });
 
 function errorOf(e) {
   const at = e.at || {};
@@ -51,11 +52,12 @@ export function answer(view, method, rawUrl, text, { hideStore = false } = {}) {
     }
     if (p === `${PREFIX}/saved` && method === 'GET') { const l = Saved.listSaved(); return json(200, l, l.length); }
     if (p === `${PREFIX}/ask` && method === 'GET') return json(200, { examples: Ask.EXAMPLES }, 0);
-    if (![PREFIX, `${PREFIX}/saved`, `${PREFIX}/schema`, `${PREFIX}/ask`].includes(p)) return { status: 404, type: 'text/plain', body: 'not found\n' };
+    if (![PREFIX, `${PREFIX}/saved`, `${PREFIX}/schema`, `${PREFIX}/ask`, `${PREFIX}/scope`].includes(p)) return { status: 404, type: 'text/plain', body: 'not found\n' };
     if (method !== 'POST' || p === `${PREFIX}/schema`) return { status: 405, type: 'text/plain', body: 'method not allowed\n' };
     let b;
     try { b = JSON.parse(text && text.length ? text : '{}'); } catch (e) { return json(400, { error: `the body is not JSON (${e.message})` }); }
     if (!b || typeof b !== 'object' || Array.isArray(b)) return json(400, { error: 'the body must be a JSON object' });
+    if (p === `${PREFIX}/scope`) return json(200, scopeChoices(view, normalizeScope(b.scope)), 0);
     if (p === `${PREFIX}/ask`) {
       if (typeof b.question !== 'string') return json(400, { error: 'question is required: a plain-English question, e.g. "What is the TTFT in EU?"' });
       const a = Ask.ask(view, b.question, optsOf(b));

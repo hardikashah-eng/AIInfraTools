@@ -36,10 +36,10 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
 
 Sources (SOURCE):
   exporter         DCGM / AMD / SambaNova exporter text      [--vendor V] [--t EPOCH] [--site S]
-  vllm             vLLM /metrics snapshot                   --pool P [--before FILE | --window S] [--model M] [--gpu G] [--t EPOCH]
+  vllm             vLLM /metrics snapshot                   --pool P [--before FILE | --window S] [--model M] [--gpu G] [--t EPOCH] [--site S] [--region R] [--service-type T] [--infrastructure-region R]
   epp              llm-d / Inference Gateway EPP /metrics   [--before FILE --window S] [--pool P]  flow control per pool and
                                                              priority band: dispatched, shed, no endpoints, wait, tenants
-  prom-range       Prometheus query_range JSON              --field ttftP99|tpotP99|rate|kvUsage|… [--pool P]
+  prom-range       Prometheus query_range JSON              --field ttftP99|tpotP99|rate|kvUsage|… [--pool P] [--site S] [--region R] [--service-type T] [--infrastructure-region R]
   k8s-nodes        kubectl get nodes -o json                 inventory with versions; rack and zone edges
   k8s-pods         kubectl get pods -A -o json
   dra              kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json
@@ -160,6 +160,7 @@ Query (one typed catalog over the store; read-only; see docs/QUERY.md):
         "When did TTFT degrade, and was it concurrency or context length?"): the queries it became, their results
         and a few sentences; no model and no network, names matched against the store, what it didn't understand listed
   fleetops query run NAME [--param k=v]...   a saved query (parameters bind as typed values, never as text)
+  fleetops query snapshot --from T --to T --out FILE   normalized JSON for offline Infrascry (max 10 MiB / 50k records)
   fleetops query saved                  the saved queries, their parameters and text
   fleetops query demo [--store DIR]     load the synthetic two-site fleet and run three saved queries on it
   fleetops query ui [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--cors-origin ORIGIN]... [--demo]

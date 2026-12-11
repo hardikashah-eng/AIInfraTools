@@ -126,6 +126,11 @@ pre#plan{background:var(--panel);border:1px solid var(--line);border-radius:8px;
 [hidden]{display:none!important}
 .ask{padding:10px}
 .ask .lbl{font-size:12px;color:var(--muted)}
+.scope-card{margin-bottom:4px;padding:12px}
+.scope-card h2,.ask h2{font-size:15px;margin:0 0 6px}.scope-help{color:var(--muted);font-size:12px;margin:5px 0}.source-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.editor>summary{cursor:pointer;font-weight:600}.source-tools input{max-width:100%}
+.scope-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
+.scope-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+.scope-grid select,.scope-grid input{width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--bg)}
 .askrow{display:flex;gap:8px;margin-top:4px}
 .askrow input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:15px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -162,9 +167,11 @@ var $=function(id){return document.getElementById(id)};
 // hosted (the Pages site): the demo fleet runs in this page (window.InfrascryEngine), or Connect calls your fleetops
 var HOSTED=document.documentElement.getAttribute('data-mode')==='hosted';
 var ENGINE=HOSTED?window.InfrascryEngine:null;
-var MODE=HOSTED?(sessionStorage.getItem('is_mode')==='connect'?'connect':'demo'):'server';
-var BASE=MODE==='connect'?(sessionStorage.getItem('is_base')||''):'';
-var TOKEN=MODE==='demo'?'':(sessionStorage.getItem('fo_token')||'');
+var storage={getItem:function(k){try{return sessionStorage.getItem(k)}catch(e){return null}},setItem:function(k,v){try{sessionStorage.setItem(k,v)}catch(e){}},removeItem:function(k){try{sessionStorage.removeItem(k)}catch(e){}}};
+var MODE=HOSTED?(storage.getItem('is_mode')==='connect'?'connect':'demo'):'server';
+var BASE=MODE==='connect'?(storage.getItem('is_base')||''):'';
+var TOKEN=MODE==='demo'?'':(storage.getItem('fo_token')||'');
+var sourceSeq=0, fileSeq=0, offlineName='';
 var schema=null,saved=[],current=null,last=null,sortCol=null,sortDir=1,pending=null;
 var ENT={node:1,gpu:1,pod:1,job:1,pool:1};
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=String(text);return e}
@@ -174,33 +181,57 @@ function answered(status,t){var j=null;try{j=JSON.parse(t)}catch(e){}
   if(status===401){showLogin(true);throw {silent:true}}
   if(status<200||status>299)throw {status:status,body:j||{error:String(t).trim()||('HTTP '+status)}};return j}
 function api(path,body){
-  if(MODE==='demo')return Promise.resolve().then(function(){var r=ENGINE.call(body===undefined?'GET':'POST',path,body===undefined?'':JSON.stringify(body));return answered(r.status,r.body)});
+  var seq=sourceSeq,mode=MODE;
+  if(mode==='demo'||mode==='offline')return Promise.resolve().then(function(){if(seq!==sourceSeq)throw {silent:true};var r=ENGINE.call(body===undefined?'GET':'POST',path,body===undefined?'':JSON.stringify(body),mode==='offline');return answered(r.status,r.body)});
   if(MODE==='connect'&&!BASE){showLogin(false);return Promise.reject({silent:true})}
   var o={headers:{}};if(TOKEN)o.headers.authorization='Bearer '+TOKEN;
   if(body!==undefined){o.method='POST';o.headers['content-type']='application/json';o.body=JSON.stringify(body)}
-  return fetch(BASE+path,o).then(function(r){return r.text().then(function(t){return answered(r.status,t)})},
+  return fetch(BASE+path,o).then(function(r){return r.text().then(function(t){if(seq!==sourceSeq)throw {silent:true};return answered(r.status,t)})},
     function(){throw {status:0,body:{error:MODE==='connect'?'Could not reach '+BASE+'. Check the address, that the server is https (or on localhost), and that it allows this page: fleetops serve --cors-origin '+location.origin:'The server did not answer.'}}})}
-function showLogin(bad){$('app').hidden=true;$('login').hidden=false;$('loginmsg').textContent=bad&&TOKEN?'That token was not accepted.':'';TOKEN='';sessionStorage.removeItem('fo_token');if(HOSTED){$('srv').value=BASE;(BASE?$('tok'):$('srv')).focus()}else $('tok').focus()}
-function login(){
+function showLogin(bad){resetSource();$('app').hidden=true;$('login').hidden=false;$('loginmsg').textContent=bad&&TOKEN?'That token was not accepted.':'';TOKEN='';storage.removeItem('fo_token');if(HOSTED){$('srv').value=BASE;(BASE?$('tok'):$('srv')).focus()}else $('tok').focus()}
+function login(){sourceSeq++;
   if(HOSTED){var b=$('srv').value.trim().replace(/\\/+$/,'');if(!/^https?:\\/\\/[^\\/\\s]+$/.test(b)){$('loginmsg').textContent='The server address is scheme://host[:port], e.g. https://fleetops.example.com';$('srv').focus();return}
-    BASE=b;sessionStorage.setItem('is_base',BASE);sessionStorage.setItem('is_mode','connect');MODE='connect'}
-  TOKEN=$('tok').value.trim();if(TOKEN)sessionStorage.setItem('fo_token',TOKEN);$('tok').value='';$('login').hidden=true;$('app').hidden=false;renderMode();boot()}
+    BASE=b;storage.setItem('is_base',BASE);storage.setItem('is_mode','connect');MODE='connect'}
+  TOKEN=$('tok').value.trim();if(TOKEN)storage.setItem('fo_token',TOKEN);else storage.removeItem('fo_token');$('tok').value='';$('login').hidden=true;$('app').hidden=false;renderMode();boot()}
 function renderMode(){
+  var local=MODE==='demo'||MODE==='offline';
+  Array.prototype.forEach.call($('scope-time').options,function(o){o.disabled=local&&o.value.indexOf('live:')===0});
+  if(local&&$('scope-time').value.indexOf('live:')===0)$('scope-time').value='query';
+  scopeControls();
   if(!HOSTED)return;
-  $('mdemo').classList.toggle('on',MODE==='demo');$('mconn').classList.toggle('on',MODE==='connect');$('signout').hidden=MODE==='demo';
-  $('banner').textContent=MODE==='demo'?'Demo fleet: synthetic data (two sites: GPUs, pods, faults, serving, KV cache and gateway spend). The engine runs in this page; nothing is sent anywhere.'
-    :'Connected to '+BASE+' (read-only; the token stays in this tab).'}
+  $('mdemo').classList.toggle('on',MODE==='demo');$('mconn').classList.toggle('on',MODE==='connect');$('moffline').classList.toggle('on',MODE==='offline');$('signout').hidden=local;
+  $('offline-tools').hidden=MODE!=='offline';
+  $('banner').textContent=MODE==='demo'?'Sample data · synthetic historical fleet. Nothing is sent to a server.'
+    :MODE==='offline'?'Offline snapshot · '+(offlineName||'Choose a file to start')+'. Data stays in this tab; no server queries.'
+    :'Connected to '+BASE+' (read-only; select Live or Historical below).'}
+function resetSource(){
+  sourceSeq++;scopeSeq++;markScopeChanged();desiredScope={};schema=null;saved=[];current=null;pending=null;
+  clear($('datasets'));clear($('saved'));SCOPE_FIELDS.forEach(function(k){var sel=$('scope-'+k);clear(sel);addChoice(sel,'');sel.options[0].textContent='All'});
+  $('scope-time').value=(MODE==='connect'||MODE==='server')?'live:3600':'query';$('scope-from').value=$('scope-to').value='';$('at').value='';$('who').textContent='';$('coverage').textContent='';$('scope-msg').textContent='';$('grain').textContent='';$('q').value='';$('askq').value='';fit();hideError();scopeControls();
+  try{history.replaceState(null,'',location.href.split('#')[0])}catch(e){}
+}
 function setMode(m){
   if(!HOSTED||m===MODE&&!(m==='connect'&&!BASE))return;
-  sessionStorage.setItem('is_mode',m);MODE=m;last=null;clear($('tbl'));clear($('warn'));$('status').textContent='';hideError();$('answer').hidden=true;
-  if(m==='demo'){BASE='';TOKEN='';$('login').hidden=true;$('app').hidden=false;renderMode();boot();return}
-  BASE=sessionStorage.getItem('is_base')||'';TOKEN=sessionStorage.getItem('fo_token')||'';
+  fileSeq++;if(MODE==='offline'){ENGINE.clearSnapshot();offlineName='';$('snapshot-file').value=''}
+  storage.setItem('is_mode',m==='offline'?'demo':m);MODE=m;resetSource();
+  if(m==='demo'||m==='offline'){BASE='';TOKEN='';$('login').hidden=true;$('app').hidden=false;renderMode();if(m==='demo')boot();else{$('snapshot-msg').textContent='Choose a normalized FleetOps snapshot (JSON). No upload.';$('snapshot-file').focus()}return}
+  BASE=storage.getItem('is_base')||'';TOKEN=storage.getItem('fo_token')||'';
   if(!BASE){showLogin(false);return}
   renderMode();boot()}
+function openSnapshot(){
+  var f=$('snapshot-file').files[0];if(!f)return;var seq=++fileSeq;
+  if(f.size>10*1024*1024){$('snapshot-msg').textContent='File exceeds 10 MiB. Export a smaller range.';return}
+  $('snapshot-msg').textContent='Reading local file…';
+  f.text().then(function(t){if(seq!==fileSeq||MODE!=='offline')return;
+    var counts=ENGINE.loadSnapshot(JSON.parse(t));
+    resetSource();offlineName=f.name;renderMode();$('snapshot-msg').textContent=Object.keys(counts).length+' datasets loaded. Ready to ask.';
+    boot()
+  }).catch(function(e){if(seq===fileSeq&&MODE==='offline')$('snapshot-msg').textContent='File not loaded: '+e.message+(offlineName?' (previous snapshot retained)':'')})
+}
 function fmtNum(v){return Number.isInteger(v)?String(v):String(+v.toFixed(4))}
 function rangeText(c){return c.records.toLocaleString('en-US')+' rec · '+iso(c.from).slice(0,10)+(iso(c.to).slice(0,10)!==iso(c.from).slice(0,10)?' → '+iso(c.to).slice(0,10):'')}
 function fit(){var q=$('q');q.rows=Math.min(16,Math.max(5,q.value.split('\\n').length+1))}
-function insert(text){var q=$('q'),s=q.selectionStart,e=q.selectionEnd;q.value=q.value.slice(0,s)+text+q.value.slice(e);q.focus();q.selectionStart=q.selectionEnd=s+text.length;fit()}
+function insert(text){$('advanced').open=true;var q=$('q'),s=q.selectionStart,e=q.selectionEnd;q.value=q.value.slice(0,s)+text+q.value.slice(e);q.focus();q.selectionStart=q.selectionEnd=s+text.length;fit()}
 function renderDatasets(){
   var box=$('datasets');clear(box);
   var list=schema.datasets.slice().sort(function(a,b){return (b.coverage?1:0)-(a.coverage?1:0)||a.name.localeCompare(b.name)});
@@ -237,20 +268,36 @@ function pickSaved(name,values){
   var bar=el('div','bar'),run=el('button','btn primary','Run'),open=el('button','btn','Open in editor');run.type=open.type='button';
   function vals(){var v={};Object.keys(inputs).forEach(function(k){if(inputs[k].value!=='')v[k]=s.params[k].type==='number'?+inputs[k].value:inputs[k].value});return v}
   run.addEventListener('click',function(){runSaved(name,vals())});
-  open.addEventListener('click',function(){var v=vals(),t=s.text;Object.keys(s.params).forEach(function(k){var x=v[k]!==undefined?v[k]:s.params[k].default;if(x!==undefined)t=t.split('$'+k).join(literal(s.params[k].type,String(x)))});$('q').value=t.replace(/ \\| /g,'\\n| ');fit();$('q').focus()});
+  open.addEventListener('click',function(){$('advanced').open=true;var v=vals(),t=s.text;Object.keys(s.params).forEach(function(k){var x=v[k]!==undefined?v[k]:s.params[k].default;if(x!==undefined)t=t.split('$'+k).join(literal(s.params[k].type,String(x)))});$('q').value=t.replace(/ \\| /g,'\\n| ');fit();$('q').focus()});
   bar.appendChild(run);bar.appendChild(open);f.appendChild(bar)}
-function opts(){var o={},a=$('at').value.trim(),m=$('max').value.trim();if(a)o.at=/^\\d+(\\.\\d+)?$/.test(a)?+a:a;if(m)o.maxRows=+m;return o}
-function setHash(h){h.at=$('at').value.trim();h.max=$('max').value.trim();var u=new URLSearchParams();Object.keys(h).forEach(function(k){if(h[k]!==''&&h[k]!==undefined)u.set(k,h[k])});history.replaceState(null,'','#'+u.toString())}
+var SCOPE_FIELDS=['region','servingRegion','site','pool','serviceType'];
+var scopeSeq=0, runSeq=0, desiredScope={};
+function dateScope(){var mode=$('scope-time').value;if(mode==='custom')return {from:$('scope-from').value+'Z',to:$('scope-to').value+'Z'};
+  if(mode.indexOf('live:')===0){var end=Date.now()/1000;return {from:end-Number(mode.slice(5)),to:end}}return {}}
+function scopeBody(){var s=dateScope();SCOPE_FIELDS.forEach(function(k){var v=$('scope-'+k).value;if(v)s[k]=v});return s}
+function scopeControls(){var custom=$('scope-time').value==='custom';$('scope-dates').hidden=!custom;$('at').disabled=$('scope-time').value!=='query'}
+function addChoice(sel,value){var o=el('option',null,value);o.value=value;sel.appendChild(o)}
+function refreshChoices(){var seq=++scopeSeq;var keep={};SCOPE_FIELDS.forEach(function(k){keep[k]=desiredScope[k]||$('scope-'+k).value});
+  $('scope-msg').textContent='Loading selectors from visible data…';
+  api('/api/fleet-query/scope',{scope:dateScope()}).then(function(r){if(seq!==scopeSeq)return;
+    SCOPE_FIELDS.forEach(function(k){var sel=$('scope-'+k);clear(sel);var all=el('option',null,'All');all.value='';sel.appendChild(all);
+      (r.values[k]||[]).forEach(function(v){addChoice(sel,v)});if(keep[k]&&!(r.values[k]||[]).includes(keep[k]))addChoice(sel,keep[k]);sel.value=keep[k]||''});
+    desiredScope={};$('scope-msg').textContent=(r.truncated?'Sampled selector values (not exhaustive). ':'')+(r.sampled?r.sampled+' metadata records sampled. Missing or ambiguous labels are excluded, not counted as zero.':'No selector metadata in this period. Try another time range or verify ingestion.');
+  }).catch(function(e){if(seq!==scopeSeq||!e||e.silent)return;$('scope-msg').textContent='Could not load scoped selector values: '+((e.body||{}).error||'server unavailable')})}
+function markScopeChanged(){runSeq++;hideError();busy(false);last=null;clear($('tbl'));clear($('warn'));$('answer').hidden=true;$('plan').hidden=true;$('csv').disabled=$('jsonx').disabled=true;$('status').textContent='Scope changed — run or refresh a query.'}
+function rerun(){if(!current){$('status').textContent='Choose a question below to begin.';return}if(current&&current.kind==='ask')runAsk($('askq').value);else if(current&&current.kind==='saved')runSaved(current.name,current.params);else runText(false)}
+function opts(){var o={},a=$('at').value.trim(),m=$('max').value.trim();if(a&&!$('at').disabled)o.at=/^\\d+(\\.\\d+)?$/.test(a)?+a:a;if(m)o.maxRows=+m;var scope=scopeBody();if(Object.keys(scope).length)o.scope=scope;return o}
+function setHash(h){if(MODE==='offline')return;h.at=$('at').value.trim();h.max=$('max').value.trim();h.scopeTime=$('scope-time').value;h.scopeFrom=$('scope-from').value;h.scopeTo=$('scope-to').value;SCOPE_FIELDS.forEach(function(k){h['scope-'+k]=$('scope-'+k).value});var u=new URLSearchParams();Object.keys(h).forEach(function(k){if(h[k]!==''&&h[k]!==undefined)u.set(k,h[k])});try{history.replaceState(null,'','#'+u.toString())}catch(e){}}
 function busy(on){$('run').disabled=$('explain').disabled=$('askbtn').disabled=on;$('status').textContent=on?'running…':$('status').textContent}
 function runText(explain){var text=$('q').value;if(!text.trim())return;current={kind:'text'};setHash({q:text});var b=opts();b.query=text;if(explain)b.explain=true;go(api('/api/fleet-query',b),explain)}
 function runSaved(name,params){current={kind:'saved',name:name,params:params};setHash({saved:name,p:JSON.stringify(params)});var b=opts();b.name=name;b.params=params;go(api('/api/fleet-query/saved',b),false)}
-function go(p,explain){hideError();busy(true);p.then(function(r){busy(false);if(explain)showPlan(r);else showResult(r)}).catch(function(e){busy(false);if(!e||e.silent)return;showError(e)})}
+function go(p,explain){var seq=++runSeq;hideError();busy(true);p.then(function(r){if(seq!==runSeq)return;busy(false);if(explain)showPlan(r);else showResult(r)}).catch(function(e){if(seq!==runSeq)return;busy(false);if(!e||e.silent)return;showError(e)})}
 function hideError(){$('err').hidden=true;$('loc').textContent=''}
 function showError(e){var b=(e&&e.body)||{error:String(e)};$('err').hidden=false;$('err').textContent=(e.status===422?'Over budget: ':e.status===413?'Too large: ':'')+(b.error||b.message);$('status').textContent='';
   if(b.line&&current&&current.kind==='text'){var q=$('q'),lines=q.value.split('\\n'),off=0;for(var i=0;i<b.line-1&&i<lines.length;i++)off+=lines[i].length+1;off+=Math.max(0,b.column-1);
     var end=Math.min(q.value.length,off+1);q.focus();q.setSelectionRange(off,end);var lh=parseFloat(getComputedStyle(q).lineHeight)||20;q.scrollTop=Math.max(0,(b.line-2)*lh);
     $('loc').textContent='at line '+b.line+', column '+b.column}}
-function showPlan(r){last=null;$('plan').hidden=false;$('plan').textContent=r.text+'\\n\\n'+JSON.stringify({grain:r.grain,window:r.window,clock:r.clock,stages:r.stages,fanout:r.fanout,budgets:r.budgets,warnings:r.warnings},null,2);
+function showPlan(r){last=null;$('plan').hidden=false;$('plan').textContent=r.text+'\\n\\n'+JSON.stringify({grain:r.grain,window:r.window,scope:r.scope,clock:r.clock,stages:r.stages,fanout:r.fanout,budgets:r.budgets,warnings:r.warnings},null,2);
   clear($('tbl'));$('status').textContent='plan only: nothing was scanned';clear($('warn'));$('csv').disabled=$('jsonx').disabled=true;$('grain').textContent=''}
 function cellText(v,c){if(v===null||v===undefined)return null;if(c.time&&typeof v==='number')return iso(v);if(typeof v==='number')return fmtNum(v);if(typeof v==='object')return JSON.stringify(v);return String(v)}
 function base(name){var i=name.lastIndexOf('.');return i<0?name:name.slice(i+1)}
@@ -259,7 +306,7 @@ function showResult(r){
   if(current&&(current.kind==='saved'||current.kind==='ask')&&r.text)$('q').value=r.text.replace(/ \\| /g,'\\n| ');fit();
   var st=$('status');clear(st);
   function item(label,value){var s=el('span');s.appendChild(document.createTextNode(label+' '));s.appendChild(el('b',null,value));st.appendChild(s)}
-  item('clock',r.clock?iso(r.clock.at)+' ('+r.clock.from+')':'–');item('rows',r.rows.length.toLocaleString('en-US'));item('scanned',r.stats.scanned.toLocaleString('en-US'));item('time',r.stats.elapsedMs+' ms');
+  if(r.coverage&&r.coverage.from!=null&&r.coverage.to!=null)item('range',iso(r.coverage.from)+' → '+iso(r.coverage.to));if(r.scope)item('scope',SCOPE_FIELDS.filter(function(k){return r.scope[k]}).map(function(k){return k+'='+r.scope[k]}).join(', ')||'all visible entities');item('clock',r.clock?iso(r.clock.at)+' ('+r.clock.from+')':'–');item('rows',r.rows.length.toLocaleString('en-US'));item('scanned',r.stats.scanned.toLocaleString('en-US'));item('time',r.stats.elapsedMs+' ms');
   st.appendChild(el('span','pill '+r.status,r.status));
   var w=$('warn');clear(w);(r.warnings||[]).forEach(function(x){w.appendChild(el('li',null,x))});
   $('grain').textContent=r.grain||'';$('csv').disabled=$('jsonx').disabled=false;renderTable()}
@@ -282,23 +329,23 @@ function renderTable(){
     if(txt!==null&&ENT[base(c.name)]&&typeof v!=='object'){td.classList.add('ent');td.title='filter: '+c.name+' = '+txt;td.addEventListener('click',function(){drill(c.name,v)})}
     tr.appendChild(td)});tb.appendChild(tr)});
   t.appendChild(tb)}
-function drill(col,v){var text=(last&&last.text&&current&&current.kind==='saved')?last.text.replace(/ \\| /g,'\\n| '):$('q').value.replace(/\\s+$/,'');
+function drill(col,v){$('advanced').open=true;var text=(last&&last.text&&current&&current.kind==='saved')?last.text.replace(/ \\| /g,'\\n| '):$('q').value.replace(/\\s+$/,'');
   var lit=typeof v==='number'?String(v):'"'+String(v).replace(/\\\\/g,'\\\\\\\\').replace(/"/g,'\\\\"')+'"';$('q').value=text+'\\n| WHERE '+col+' = '+lit;fit();runText(false)}
 function download(name,type,text){var a=el('a');a.href=URL.createObjectURL(new Blob([text],{type:type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},0)}
 function csvCell(v,c){var s=cellText(v,c);if(s===null)return '';if(/^[=+\\-@\\t\\r]/.test(s))s="'"+s;return /[",\\n\\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
 function exportCsv(){if(!last)return;var cols=last.columns,lines=[cols.map(function(c){return csvCell(c.name,{})}).join(',')];last.rows.forEach(function(r){lines.push(cols.map(function(c){return csvCell(r[c.name],c)}).join(','))});download('fleet-query.csv','text/csv',lines.join('\\r\\n')+'\\r\\n')}
 function exportJson(){if(last)download('fleet-query.json','application/json',JSON.stringify(last,null,1))}
-function fromHash(){var h=new URLSearchParams(location.hash.slice(1));if(h.get('at'))$('at').value=h.get('at');if(h.get('max'))$('max').value=h.get('max');
+function fromHash(){var h=new URLSearchParams(location.hash.slice(1));if(h.get('scopeTime'))$('scope-time').value=h.get('scopeTime');if(!$('scope-time').value)$('scope-time').value='query';if(h.get('scopeFrom'))$('scope-from').value=h.get('scopeFrom');if(h.get('scopeTo'))$('scope-to').value=h.get('scopeTo');SCOPE_FIELDS.forEach(function(k){if(h.get('scope-'+k))desiredScope[k]=h.get('scope-'+k)});scopeControls();if(h.get('at'))$('at').value=h.get('at');if(h.get('max'))$('max').value=h.get('max');
   if(h.get('ask')){$('askq').value=h.get('ask');return {kind:'ask',q:h.get('ask')}}
-  if(h.get('q')){$('q').value=h.get('q');return {kind:'text'}}
+  if(h.get('q')){$('advanced').open=true;$('q').value=h.get('q');return {kind:'text'}}
   if(h.get('saved')){var p={};try{p=JSON.parse(h.get('p')||'{}')}catch(e){p={}}return {kind:'saved',name:h.get('saved'),params:p&&typeof p==='object'?p:{}}}
   return null}
 function tab(name){Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(b){b.classList.toggle('on',b.dataset.tab===name)});$('datasets').hidden=name!=='datasets';$('saved').hidden=name!=='saved'}
 // ---- Ask: a plain-English question, the queries it became, their results and a few sentences ----
 var PURPOSE={value:'The values',exact:'Exact request percentiles',episodes:'Degradations (DEGRADATIONS)',drivers:'What moved with it (DRIVERS)',series:'The series behind the chart',trend:'Over time',top:'Ranked'};
-function runAsk(q){q=String(q||'').trim();if(!q)return;$('askq').value=q;current={kind:'ask'};setHash({ask:q});hideError();busy(true);
+function runAsk(q){if(MODE==='offline'&&!offlineName){$('status').textContent='Open a snapshot file first.';return}q=String(q||'').trim();if(!q)return;$('askq').value=q;current={kind:'ask'};setHash({ask:q});var seq=++runSeq;hideError();busy(true);
   var b=opts();b.question=q;
-  api('/api/fleet-query/ask',b).then(function(a){busy(false);showAnswer(a)}).catch(function(e){busy(false);if(!e||e.silent)return;showError(e)})}
+  api('/api/fleet-query/ask',b).then(function(a){if(seq!==runSeq)return;busy(false);showAnswer(a)}).catch(function(e){if(seq!==runSeq)return;busy(false);if(!e||e.silent)return;showError(e)})}
 function showAnswer(a){
   var box=$('answer');box.hidden=false;var tx=$('ans-text');clear(tx);(a.answer||[]).forEach(function(s){tx.appendChild(el('p',null,s))});
   var il=$('ans-int');clear(il);(a.interpretation||[]).forEach(function(s){il.appendChild(el('li',null,s))});(a.notes||[]).forEach(function(s){il.appendChild(el('li','note','Note: '+s))});
@@ -313,7 +360,7 @@ function showAnswer(a){
     d.appendChild(el('pre',null,r.query));if(r.error)d.appendChild(el('div','err',r.error));
     var bar=el('div','bar'),show=el('button','btn','Show table'),open=el('button','btn','Open in editor');show.type=open.type='button';show.disabled=!r.result;
     show.addEventListener('click',function(){if(r.result){current={kind:'ask'};showResult(r.result)}});
-    open.addEventListener('click',function(){$('q').value=r.query;fit();$('q').focus();$('q').scrollIntoView({block:'center'})});
+    open.addEventListener('click',function(){$('advanced').open=true;$('q').value=r.query;fit();$('q').focus();$('q').scrollIntoView({block:'center'})});
     bar.appendChild(show);bar.appendChild(open);d.appendChild(bar);rb.appendChild(d)});
   drawChart(a);
   var first=(a.runs||[]).filter(function(r){return r.result})[0];
@@ -354,13 +401,25 @@ function drawChart(a){
   [tmin,(tmin+tmax)/2,tmax].forEach(function(t,i){svg.appendChild(sv('text',{x:x(t).toFixed(1),y:H-6,'text-anchor':i===0?'start':i===2?'end':'middle','class':'ch-text'},hhmm(t)+(i===2?' UTC':'')))});
   lines.forEach(function(l){var r=l.axis==='R'?RR:RL,d='';l.pts.slice().sort(function(p,q){return p.t-q.t}).forEach(function(p,i){d+=(i?'L':'M')+x(p.t).toFixed(1)+' '+y(p.v,r).toFixed(1)});svg.appendChild(sv('path',{d:d,'class':l.cls}))});
   svg.setAttribute('aria-label',title);box.appendChild(el('div','ans-h',title));box.appendChild(svg);box.appendChild(legend(items));box.hidden=false}
+function renderCoverage(){
+  var covered=schema.datasets.filter(function(d){return d.coverage}),n=covered.length;$('who').textContent=n+' datasets available';
+  $('coverage').textContent=n?'Data available (overall): '+iso(Math.min.apply(null,covered.map(function(d){return d.coverage.from})))+' → '+iso(Math.max.apply(null,covered.map(function(d){return d.coverage.to})))+' · UTC. Individual datasets may have gaps.':'No records in this source yet. Ask your administrator to connect telemetry or import history.';
+}
+function refreshCoverage(){var seq=sourceSeq;api('/api/fleet-query/schema').then(function(r){if(seq!==sourceSeq)return;schema=r;renderCoverage();renderDatasets()}).catch(function(){})}
 function boot(){
-  Promise.all([api('/api/fleet-query/schema'),api('/api/fleet-query/saved')]).then(function(x){schema=x[0];saved=x[1];renderDatasets();renderSaved();
-    var n=schema.datasets.filter(function(d){return d.coverage}).length;$('who').textContent=n+' of '+schema.datasets.length+' datasets in '+(MODE==='demo'?'the demo fleet':'this store');
+  var seq=sourceSeq;
+  Promise.all([api('/api/fleet-query/schema'),api('/api/fleet-query/saved')]).then(function(x){if(seq!==sourceSeq)return;schema=x[0];saved=x[1];renderDatasets();renderSaved();
+    var dates=schema.datasets.filter(function(d){return d.coverage}).map(function(d){return d.coverage.to});if(dates.length&&!$('scope-to').value){var latest=Math.max.apply(null,dates);$('scope-to').value=new Date((latest+1)*1000).toISOString().slice(0,19);$('scope-from').value=new Date((latest-86400)*1000).toISOString().slice(0,19)}
+    SCOPE_FIELDS.forEach(function(k){if(desiredScope[k]){var sel=$('scope-'+k);addChoice(sel,desiredScope[k]);sel.value=desiredScope[k]}});refreshChoices();
+    renderCoverage();
     if(pending){var p=pending;pending=null;if(p.kind==='text')runText(false);else if(p.kind==='ask')runAsk(p.q);else{tab('saved');pickSaved(p.name,p.params);runSaved(p.name,p.params)}}
-    else if(!$('q').value.trim()){var first=saved[0];if(first){tab('saved');pickSaved(first.name)}}})
-  .catch(function(e){if(!e||e.silent)return;showError(e)})}
+    })
+  .catch(function(e){if(seq!==sourceSeq||!e||e.silent)return;showError(e)})}
 document.addEventListener('DOMContentLoaded',function(){
+  $('scope-time').addEventListener('change',function(){scopeControls();markScopeChanged();refreshChoices()});
+  ['scope-from','scope-to'].forEach(function(id){$(id).addEventListener('change',function(){markScopeChanged();refreshChoices()})});
+  SCOPE_FIELDS.forEach(function(k){$('scope-'+k).addEventListener('change',markScopeChanged)});
+  $('scope-refresh').addEventListener('click',function(){if(MODE==='offline'&&!offlineName){$('status').textContent='Open a snapshot file first.';return}refreshCoverage();refreshChoices();rerun()});
   $('run').addEventListener('click',function(){runText(false)});$('explain').addEventListener('click',function(){runText(true)});
   $('q').addEventListener('input',fit);$('q').addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();runText(false)}});
   $('csv').addEventListener('click',exportCsv);$('jsonx').addEventListener('click',exportJson);
@@ -368,12 +427,12 @@ document.addEventListener('DOMContentLoaded',function(){
   Array.prototype.forEach.call(document.querySelectorAll('#chips button'),function(b){b.addEventListener('click',function(){runAsk(b.textContent)})});
   $('signin').addEventListener('click',login);$('tok').addEventListener('keydown',function(e){if(e.key==='Enter')login()});
   $('signout').addEventListener('click',function(){showLogin(false)});
-  if(HOSTED){$('mdemo').addEventListener('click',function(){setMode('demo')});$('mconn').addEventListener('click',function(){setMode('connect')});
+  if(HOSTED){$('moffline').addEventListener('click',function(){setMode('offline')});$('snapshot-file').addEventListener('change',openSnapshot);$('mdemo').addEventListener('click',function(){setMode('demo')});$('mconn').addEventListener('click',function(){setMode('connect')});
     $('todemo').addEventListener('click',function(){setMode('demo')});$('srv').addEventListener('keydown',function(e){if(e.key==='Enter')$('tok').focus()})}
-  if(MODE==='connect'&&!BASE){MODE='demo';sessionStorage.setItem('is_mode','demo')}
+  if(MODE==='connect'&&!BASE){MODE='demo';storage.setItem('is_mode','demo')}
   renderMode();
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(b){b.addEventListener('click',function(){tab(b.dataset.tab)})});
-  pending=fromHash();fit();if(!pending&&!$('app').hidden)$('askq').focus();boot()});
+  if((MODE==='connect'||MODE==='server')&&!location.hash)$('scope-time').value='live:3600';pending=fromHash();renderMode();fit();if(!pending&&!$('app').hidden)$('askq').focus();boot()});
 })();
 `;
 
@@ -397,7 +456,7 @@ const LOGIN_HOSTED = `<div id="login" class="card login" hidden><h2>Connect ${NA
 // csp: a <meta> Content-Security-Policy for a page served without headers; scripts: inline scripts to run before
 // the page's own (the hosted engine); after: HTML put just before </body> (the side menu).
 export function pageHtml({ hosted = false, csp = null, scripts = [], after = '' } = {}) {
-  const top = `<header class="top"><h1>${NAME}</h1><span class="sub">${esc(TAGLINE)}</span><span class="spacer"></span>${hosted ? '<span class="modes" role="group" aria-label="Data"><button type="button" id="mdemo" class="on">Demo fleet</button><button type="button" id="mconn">Your fleetops</button></span>' : ''}<span class="sub" id="who"></span><button id="signout" class="btn" type="button">Sign out</button></header>${hosted ? '<p id="banner" class="banner" role="status"></p>' : ''}`;
+  const top = `<header class="top"><h1>${NAME}</h1><span class="sub">${esc(TAGLINE)}</span><span class="spacer"></span>${hosted ? '<span class="modes" role="group" aria-label="Data"><button type="button" id="mdemo" class="on">Try sample data</button><button type="button" id="mconn">Connect fleet</button><button type="button" id="moffline">Open offline file</button></span>' : ''}<span class="sub" id="who"></span><button id="signout" class="btn" type="button">Sign out</button></header>${hosted ? '<p id="banner" class="banner" role="status"></p>' : ''}`;
   return `<!doctype html>
 <html lang="en"${hosted ? ' data-mode="hosted"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 ${csp ? `<meta http-equiv="Content-Security-Policy" content="${esc(csp)}">\n` : ''}<title>${NAME}: ${esc(TAGLINE)}</title><meta name="description" content="${NAME}: query GPUs, pods, serving, KV cache and cost across a fleet in one read-only language."><meta name="color-scheme" content="light dark"><style>${CSS}</style></head>
@@ -409,19 +468,32 @@ ${top}
 <aside class="side card"><div class="tabs" role="tablist"><button type="button" data-tab="datasets" class="on">Datasets</button><button type="button" data-tab="saved">Saved queries</button></div>
 <div id="datasets" class="panel"></div><div id="saved" class="panel" hidden></div></aside>
 <section class="work">
-<div class="ask card"><label for="askq" class="lbl">Ask in plain English: the answer comes from queries on the same engine, shown with it</label>
-<div class="askrow"><input id="askq" type="text" autocomplete="off" spellcheck="false" placeholder="What is the TTFT in EU?  ·  When did TTFT degrade, and was it concurrency or context length?"><button id="askbtn" class="btn primary" type="button">Ask</button></div>
-<div id="chips" class="chips" aria-label="Example questions">${EXAMPLES.slice(0, 5).map(x => `<button type="button">${esc(x)}</button>`).join('')}</div></div>
+<div class="card scope-card" aria-label="Query data scope"><h2>1. Choose the data to investigate</h2>
+${hosted ? '<div id="offline-tools" hidden><div class="source-tools"><label for="snapshot-file">FleetOps snapshot (.json)</label><input id="snapshot-file" type="file" accept=".json,application/json"></div><p id="snapshot-msg" class="scope-help" role="status">Open a normalized FleetOps snapshot exported by your administrator. Max 10 MiB / 50,000 records; no upload.</p></div>' : ''}
+<p id="coverage" class="scope-help" aria-live="polite"></p><p class="scope-help">Choose a live window or historical range, then narrow by location and workload. All filters apply to every question.</p>
+<div class="scope-grid">
+<label>Time range<select id="scope-time"><option value="query">Use question time / latest record</option><option value="live:900">Live · last 15 min</option><option value="live:3600">Live · last hour</option><option value="live:86400">Live · last 24 hours</option><option value="live:604800">Live · last 7 days</option><option value="custom">Historical · choose dates (UTC)</option></select></label>
+<label>Infrastructure region<select id="scope-region"><option value="">All</option></select></label>
+<label>Serving region<select id="scope-servingRegion"><option value="">All</option></select></label>
+<label>Site<select id="scope-site"><option value="">All</option></select></label>
+<label>Serving pool<select id="scope-pool"><option value="">All</option></select></label>
+<label>Service type / workload class<select id="scope-serviceType"><option value="">All</option></select></label>
+</div><div id="scope-dates" class="scope-grid" hidden><label>From (UTC, inclusive)<input id="scope-from" type="datetime-local" step="1"></label><label>To (UTC, exclusive)<input id="scope-to" type="datetime-local" step="1"></label></div>
+<div class="bar"><button id="scope-refresh" type="button" class="btn">Refresh &amp; rerun question</button><span id="scope-msg" class="hint" aria-live="polite">Selectors are based on visible metadata.</span></div>
+<small class="hint">Live uses wall-clock time on each run. A selected time range replaces the query's time clause; entity selectors narrow it. Demo records are historical.</small></div>
+<div class="ask card"><h2>2. Ask a question</h2><label for="askq" class="lbl">Use ordinary language or select an example. TTFT means time to first token (how quickly a response starts).</label>
+<div class="askrow"><input id="askq" type="text" autocomplete="off" spellcheck="false" placeholder="What is the TTFT in EU? · Which pools have the worst TTFT?"><button id="askbtn" class="btn primary" type="button">Ask</button></div>
+<div id="chips" class="chips" aria-label="Example questions">${EXAMPLES.map(x => `<button type="button">${esc(x)}</button>`).join('')}</div></div>
 <div id="answer" class="answer card" hidden role="region" aria-label="Answer"><div id="ans-text" class="ans-text" aria-live="polite"></div>
 <div id="chart" class="chart" hidden></div>
 <div class="ans-h">What I understood</div><ul id="ans-int" class="ans-int"></ul>
 <div id="ans-sugg" class="sugg" hidden></div>
 <div class="ans-h">The queries it ran</div><div id="ans-runs" class="runs"></div></div>
-<div class="editor card"><label for="q" class="lbl">Query: FROM dataset | SINCE 1h | WHERE … | FOLLOW holder AS h | SUMMARIZE … BY … | SORT … | LIMIT …</label>
+<details id="advanced" class="editor card"><summary>Advanced query editor (FleetQL)</summary><label for="q" class="lbl">Query: FROM dataset | SINCE 1h | WHERE … | FOLLOW holder AS h | SUMMARIZE … BY … | SORT … | LIMIT …</label>
 <textarea id="q" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea><div id="loc" class="loc"></div>
 <div class="bar"><button id="run" class="btn primary" type="button">Run</button><button id="explain" class="btn" type="button">Explain</button>
 <label>at <input id="at" placeholder="latest record" title="the query clock: an ISO time or epoch seconds; empty means the dataset's latest record"></label>
-<label>max rows <input id="max" type="number" min="1" max="10000" placeholder="1000"></label><span class="hint">Ctrl/⌘ + Enter runs</span></div></div>
+<label>max rows <input id="max" type="number" min="1" max="10000" placeholder="1000"></label><span class="hint">Ctrl/⌘ + Enter runs</span></div></details>
 <div id="err" class="err" hidden role="alert"></div>
 <div id="status" class="status" aria-live="polite"></div>
 <ul id="warn" class="warn"></ul>
