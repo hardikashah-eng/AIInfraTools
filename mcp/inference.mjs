@@ -51,6 +51,14 @@ export const INFERENCE = {
       cuda: strs('IMAGE=VERSION overrides: the CUDA an image was built with (a repository matches every tag; =rocm marks a ROCm image)') } },
     cli: i => ['inference', 'cuda-preflight', ...flags(i, { profiles: '--profile', nodes: '--nodes', cuda: '--cuda' }), '--json'],
   },
+  'dynamo-preflight': {
+    name: 'inference_dynamo_preflight', title: 'NVIDIA Dynamo upgrade preflight from the breaking-change ledger', annotations: T,
+    description: 'Check NVIDIA Dynamo deployments (DynamoGraphDeployment and DynamoGraphDeploymentRequest manifests, Kubernetes workloads running python -m dynamo.<component>, operator and platform Helm values, Router policy YAML, or command lines) against Dynamo\'s breaking-change ledger for v1.6.0 and v1.7.0 (released) and v1.8.0 and v1.9.0 (upcoming, marked so), without running anything: removed GlobalPlanner flags, the power-of-two router mode, KVBM, the KV DC Relay rename, workers refusing --default-chat-template-kwargs, the frontend admin API moving off the inference port, probes with no single handler, multinode components without roles, deprecated router scoring flags and environment variables, NATS_SERVER no longer opening NATS, the gb200_sxm SKU, the policy-family format, the Anthropic API options and the worker_id label change. Each component is checked only for the releases after the version it runs (from, else its ai-dynamo image tag); deprecations always.',
+    input: { type: 'object', required: ['profiles', 'target'], properties: {
+      profiles: strs('Paths to manifests, Helm values, Router policy files or command lines'),
+      target: str('Target Dynamo version, 1.6 or later'), from: str('The Dynamo version the components run today (default: per component from its ai-dynamo image tag, else unknown: every release up to the target)') } },
+    cli: i => ['inference', 'dynamo-preflight', ...flags(i, { profiles: '--profile', target: '--target', from: '--from' }), '--json'],
+  },
   'vllm-preflight': {
     name: 'inference_vllm_preflight', title: 'vLLM 0.34 upgrade preflight across a fleet', annotations: T,
     description: 'Check vLLM engine configs (vllm serve command lines, Kubernetes manifests incl. LeaderWorkerSet and llm-d DisaggregatedSet P/D roles, or JSON/YAML profiles) for the known 0.34 changes without running an engine: removed Model Runner V1, fp_quant and Keye-VL, VLLM_MARLIN_INPUT_DTYPE, the block size default 16 to 64 and the extensible KV cache memory default; and across profiles, prefill/decode roles or replicas of one model whose KV block size will no longer match.',

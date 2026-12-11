@@ -213,6 +213,7 @@ const INFERENCE_CALLS = {
   probes: [{ profiles: [EX('probes-engines.yaml')] }, r => r.verdict === 'failing' && r.blocking === 3 && r.engines.length === 5],
   'sglang-preflight': [{ profile: EX('sglang-upgrade.json'), target: '1.0' }, r => r.verdict === 'blocked' && r.blocking === 2],
   'cuda-preflight': [{ profiles: [EX('cuda-engines.yaml')], nodes: [EX('cuda-nodes.json')] }, r => r.verdict === 'blocked' && r.blocking === 2 && r.fleet.split.length === 1],
+  'dynamo-preflight': [{ profiles: [EX('dynamo-upgrade.yaml'), EX('dynamo-values.yaml')], target: '1.7' }, r => r.verdict === 'blocked' && r.blocking === 3 && r.components.length === 4],
   'vllm-preflight': [{ profiles: [EX('vllm-upgrade.yaml')], target: '0.34' }, r => r.verdict === 'blocked' && r.blocking === 1 && r.findings.some(f => f.id === 'pd-block-size')],
   'spec-decode': [{ metrics: [EX('spec-decode-before.prom'), EX('spec-decode-after.prom')], model: 'llama31-8b', method: 'eagle3' }, r => r.measured.positions === 3 && r.rows.length >= 3],
   'kv-tiers': [{ trace: EX('kv-tiers-trace.jsonl'), model: 'qwen3-32b', gpu: 'H100', replicas: 2, sizes: [0, 32, 64] }, r => r.sweep.rows.length === 3 && r.now.hit > 0],
