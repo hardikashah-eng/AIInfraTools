@@ -228,6 +228,7 @@ const INFERENCE_CALLS = {
   exit: [{ fleet: EX('exit-fleet.yaml') }, r => r.counts.notReady === 1 && r.providers[0].verdict === 'not-ready'],
   drift: [{ sites: { dc1: [EX('drift-dc1.yaml')], neocloud: [EX('drift-neocloud.args')], cloud: [EX('drift-cloud.args'), EX('drift-cloud.prom')] } }, r => r.behaviorDiffs === 4],
   bom: [{ sites: { dc1: [EX('bom-dc1.yaml')], neocloud: [EX('bom-neocloud.yaml')] }, advisories: [EX('bom-advisories.json')], cyclonedx: path.join(dir, 'bom.cdx.json') }, r => r.counts.skew === 1 && r.counts.advisories === 1 && fs.existsSync(path.join(dir, 'bom.cdx.json'))],
+  retire: [{ configs: [EX('retire-litellm.yaml')], catalog: EX('retire-costmap.json'), retire: [EX('retire-notices.csv')], usage: [EX('retire-usage.csv')], date: '2026-12-10', days: 45 }, r => r.counts['retired-now'] === 1 && r.counts.dead === 1 && r.counts.deadFallbacks === 1 && r.failing],
 };
 
 test('inference_*: every installed inference command has a tool, and each runs on its example', { timeout: 300000 }, async () => {
