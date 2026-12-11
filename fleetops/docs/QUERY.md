@@ -362,3 +362,112 @@ Rows/root: rows
 
 Follow-ups: `CORRELATE … WITHIN`, rollup-aware percentiles from histogram buckets, and pushing the tenant filter down
 to the Parquet backend.
+
+## Data scope: live and historical investigations
+
+The **Data scope** panel above Ask applies to plain English, FleetQL, Explain and
+saved queries. Select Query/latest record (the original offline behavior), a rolling
+live window (15 min, 1 h, 24 h, 7 d), or an explicit custom UTC range. A selected
+range replaces any query/question time clause; From is inclusive and To exclusive.
+Live fixes a new wall-clock range on each run, not a streaming subscription.
+Use **Refresh data & rerun** to query newly ingested records. The demo is historical;
+custom dates default to its last day. Select infrastructure region, serving region,
+site, serving pool and service type/workload class. Values come from the read
+token's visible records in a bounded sample, so the catalog can be incomplete.
+
+The server applies filters to root records before aggregation, degradation analysis,
+and explicit FOLLOW stages. Infrastructure region is a node's region (or an
+explicit infrastructureRegion on serving records); serving region is the serving
+record's region, or its explicit servingRegion. For a request that names a pool,
+serving-region and service-type attribution use only matching values observed in
+the preceding hour; conflicting values are unknown. Hardware record region can
+come from the node inventory at event time; a workload class/pool from an observed
+holder. Unknown/inferred labels are excluded, and when all candidate records
+are unknown the query refuses to answer. Scope is **not** an authorization
+mechanism: token visibility applies first. Scope details and the effective UTC
+range are shown with answers and included in JSON exports. Replaying generated
+queries requires the same scope; the time clause is included in effective query
+results but dimensions are separate typed context, not concatenated query text.
+
+### Feed the selectors with real data
+
+Use Prometheus target labels `site`, `pool` (or `llm_isvc_name`),
+`serving_region` (or `region`), `infrastructure_region`, and `service_type`
+on vLLM metric series. Use stable, preferably globally unique pool/node identities
+across sites. Streaming remote_write and the historical Prometheus range pull
+preserve these labels rather than adding an inferred geography. Kubernetes node
+inventory imports preserve `topology.kubernetes.io/region`. Explicit service
+types can be e.g. chat, coding-agent, embedding, report-generation; placement
+class can be inference/batch. These are source labels, not guesses from names.
+
+For an import from a saved scrape:
+```sh
+fleetops data import vllm after.prom --before before.prom --pool chat-eu \
+  --site eu1 --region eu-west --infrastructure-region eu-central \
+  --service-type chat --t 2026-12-01T10:00:00Z --store fleet-data
+```
+For existing Prometheus history, `fleetops pull` imports a bounded range; for an
+exported JSON range, `fleetops data import prom-range FILE --field ttftP99`
+also accepts the same labels as options. See [INSTALL.md](INSTALL.md) for the
+remote_write and OTel endpoints. Filters require collected labels or verified
+relationships; unsupported service data does not become zero. No new telemetry
+adapter is implied by a selector.
+
+### API
+
+All existing query POST routes accept optional `scope`:
+```json
+{"question":"What is the TTFT?", "scope":{"from":"2026-12-01T00:00:00Z","to":"2026-12-02T00:00:00Z","servingRegion":"eu-west","serviceType":"chat"}}
+```
+POST the example to `/api/fleet-query/ask`. The same scope works with
+`/api/fleet-query` (text or JSON tree) and `/api/fleet-query/saved`.
+`POST /api/fleet-query/scope` accepts a date-only scope and returns bounded visible
+selector values. The versioned query tree is unchanged; scope is an optional
+HTTP/engine context. Scope selection is currently for the browser and HTTP API;
+CLI/MCP retain their existing explicit query syntax and permissions.
+
+
+### Choose your source: live, historical, or offline
+
+Infrascry's hosted and standalone browser page now helps a non-expert start
+with **Connect fleet**, **Open offline file**, or **Try sample data**. Connecting
+a fleet uses its existing read-only server API; the **Time range** selector
+offers live rolling wall-clock ranges and historical date/time ranges (UTC).
+The default connected range is the last hour; click **Refresh & rerun question**
+to update coverage and run against freshly collected data. The overall coverage
+line reports observed timestamps, not a guarantee that every dataset is complete.
+If no latest data is collected, select historical dates rather than treating
+the result as zero. Pick a suggested question or type your own; the advanced
+FleetQL editor is collapsed until needed. Plain-English support is deterministic,
+limited to supported question patterns, and does not depend on an LLM.
+
+To investigate without a network connection, first export a **normalized** JSON
+snapshot on a trusted machine with authorized filesystem access:
+
+```sh
+fleetops query snapshot --store /data --from 2026-12-01T00:00:00Z \
+  --to 2026-12-02T00:00:00Z --out investigation.json
+```
+
+This is an administrator's local export, not a public API. The time interval is
+inclusive at the start and exclusive at the end. Export includes raw normalized
+records (potentially sensitive identifiers, logs and traces); review and redact
+as appropriate before sharing. The command refuses empty, oversized or invalid
+snapshots and will not overwrite an existing output. The browser accepts up to
+10 MiB and 50,000 records; the export uses a conservative size budget. Include
+enough preceding inventory/placement records for event-time joins.
+
+Save `fleetops/dist/infrascry/index.html` from the repository/build and open that
+file in a browser (or use the hosted page while online). Select **Open offline
+file**, choose the JSON, and use the same selectors, saved queries, and Ask.
+The file is parsed locally into a separate memory store; no network query or
+upload occurs in offline mode. No snapshot content is saved in browser storage;
+changing sources clears the snapshot and results. Reload requires reopening
+the file. Local snapshot questions are not put in the shareable URL. The sample
+fleet remains separate. Live intervals are disabled for frozen snapshots;
+choose a historical range or relative to the latest record instead. This workflow
+does not parse arbitrary Prometheus/CSV files directly; use FleetOps adapters to
+normalize those first. Large exports belong in a local FleetOps store served by
+`fleetops query ui`. The server's own /query page uses its attached store rather
+than a browser upload. The CLI snapshot command does not enforce tenant ACLs:
+only authorized administrators with store access should use it.

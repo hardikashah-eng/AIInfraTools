@@ -41,7 +41,8 @@ function group(series, re, keyOf) {
 // ---------- vLLM → serving ----------
 // The pool: llm-d's InferenceService name, else an explicit pool label, else the model; one stream per scrape target.
 const poolOf = L => L.llm_isvc_name || L.pool || L.model_name || L.instance || 'vllm';
-const vllmKey = (site, L) => [site || '', L.instance || '', poolOf(L), L.model_name || ''].join('|');
+const scopeLabels = L => ({ region: L.serving_region || L.region || undefined, infrastructureRegion: L.infrastructure_region || undefined, serviceType: L.service_type || undefined });
+const vllmKey = (site, L) => JSON.stringify([site || L.site || '', L.instance || '', poolOf(L), L.model_name || '', scopeLabels(L)]);
 
 export function seriesToServing(series, { site, state = new Map(), windowS = 60 } = {}) {
   const out = [];
@@ -54,7 +55,7 @@ export function seriesToServing(series, { site, state = new Map(), windowS = 60 
       state.set(key, { t, text });
       const total = txt => Cal.parseProm(txt).filter(s => s.name === 'vllm:request_success_total' || s.name === 'vllm:e2e_request_latency_seconds_count').reduce((a, s) => a + s.value, 0);
       if (total(text) < total(prev.text)) continue; // the engine restarted: this snapshot opens the next window
-      const base = { t, site, pool: poolOf(L), model: L.model_name, node: L.Hostname || L.instance, windowS: t - prev.t, source: 'remote-write:vllm' };
+      const base = { t, site: site || L.site, ...scopeLabels(L), pool: poolOf(L), model: L.model_name, node: L.Hostname || L.instance, windowS: t - prev.t, source: 'remote-write:vllm' };
       try {
         const m = Cal.fromVllmMetrics(text, { before: prev.text, windowS: t - prev.t });
         out.push(clean(Object.assign(base, { rate: m.rate, islMean: m.islMean, oslMean: m.oslMean, ttftP50: m.ttftP50, ttftP99: m.ttftP99, tpotP50: m.tpotP50, tpotP99: m.tpotP99, kvUsage: m.kvUsage, running: m.running, cachedShare: m.cachedShare })));

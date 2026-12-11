@@ -22,6 +22,7 @@ export const MODULES = [
   'src/query/catalog.mjs',
   'src/query/parse.mjs',
   'src/query/follow.mjs',
+  'src/query/scope.mjs',
   'src/query/analyze.mjs',
   'src/query/engine.mjs',
   'src/query/saved.mjs',
@@ -29,6 +30,7 @@ export const MODULES = [
   'src/query/ask.mjs',
   'src/query/handle.mjs',
   'src/query/load.mjs',
+  'src/query/snapshot.mjs',
 ];
 
 // The page fetches nothing in Demo mode; Connect may call an https server, or one on this machine over http
@@ -67,8 +69,19 @@ ${parts.join('\n')}
 // the demo fleet (examples/query/fleet.json) in a store in memory, and the query routes answered on it
 const store = new ${mod('src/memstore.mjs')}.MemStore();
 ${mod('src/query/load.mjs')}.loadRecords(store, ${data});
+let offline = null;
 window.InfrascryEngine = {
-  call(method, url, text) { return ${mod('src/query/handle.mjs')}.answer(store, method, url, text, { hideStore: true }) || { status: 404, type: 'text/plain', body: 'not found' }; },
+  loadSnapshot(snapshot) {
+    const records = ${mod('src/query/snapshot.mjs')}.snapshotRecords(snapshot);
+    const next = new ${mod('src/memstore.mjs')}.MemStore();
+    const counts = ${mod('src/query/load.mjs')}.loadRecords(next, records);
+    offline = next;
+    return counts;
+  },
+  clearSnapshot() { offline = null; },
+  call(method, url, text, local = false) {
+    if (local && !offline) throw new Error('Open a snapshot first.');
+    return ${mod('src/query/handle.mjs')}.answer(local ? offline : store, method, url, text, { hideStore: true }) || { status: 404, type: 'text/plain', body: 'not found' }; },
 };
 })();`;
 }

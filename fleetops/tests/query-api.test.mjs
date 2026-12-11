@@ -217,7 +217,7 @@ test('the page puts values on the page as text, never as HTML', () => {
   assert.ok(QUERY_HTML.includes(`<script>${script}</script>`));
   assert.doesNotThrow(() => new Function(script), 'the script parses');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function/.test(script), 'no HTML sinks and no eval in the page script');
-  assert.ok(!/localStorage/.test(script) && /sessionStorage\.getItem\('fo_token'\)/.test(script), 'the token stays in this tab, as /live keeps it');
+  assert.ok(!/localStorage/.test(script) && /storage\.getItem\('fo_token'\)/.test(script) && /sessionStorage\.getItem\(k\)/.test(script), 'the token stays in this tab, as /live keeps it');
   assert.ok(!/(src|action)="https?:|fetch\('https?:|url\(https?:/.test(QUERY_HTML), 'no external requests (links to the other tools are links, not requests)');
   assert.ok(!/ style="/.test(QUERY_HTML), 'no inline style attributes (the CSP would block them)');
 });
