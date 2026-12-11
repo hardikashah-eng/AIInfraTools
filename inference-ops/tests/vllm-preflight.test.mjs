@@ -6,11 +6,12 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { UsageError } from '../src/cli.mjs';
-import { parseTarget, fromCommand, fromProfile, fromManifest, readProfiles, settingsOf, checkOne, fleetChecks, preflight, NOTES } from '../src/vllm-preflight.mjs';
+import { parseTarget, parseFrom, imageVersion, vcmp, fromCommand, fromProfile, fromManifest, readProfiles, settingsOf, checkOne, fleetChecks, preflight, NOTES } from '../src/vllm-preflight.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GUIDE = path.join(ROOT, '..', 'fleetops', 'tests', 'fixtures', 'real', 'llm-d', 'pd-disaggregation.disaggregatedset.yaml');
 const EXAMPLE = path.join(ROOT, 'examples', 'vllm-upgrade.yaml');
+const EXAMPLE35 = path.join(ROOT, 'examples', 'vllm-035-upgrade.yaml');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vllm-preflight-'));
 const write = (name, text) => { const f = path.join(dir, name); fs.writeFileSync(f, text); return f; };
 const cli = (args, input) => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'inference.mjs'), 'vllm-preflight', ...args], { encoding: 'utf8', input });
@@ -24,14 +25,18 @@ const deploy = (name, args, { env = [], limits = { 'nvidia.com/gpu': '1' }, imag
 });
 
 test('target: 0.34 or later; earlier or malformed versions are usage errors', () => {
-  assert.deepEqual(parseTarget('0.34'), { version: '0.34', beyond: false });
-  assert.deepEqual(parseTarget('v0.34.2'), { version: '0.34.2', beyond: false });
-  assert.equal(parseTarget('0.35.0').beyond, true);
+  assert.deepEqual(parseTarget('0.34'), { version: '0.34', beyond: false, through: '0.34.0' });
+  assert.deepEqual(parseTarget('v0.34.2'), { version: '0.34.2', beyond: false, through: '0.34.0' });
+  assert.deepEqual(parseTarget('0.35'), { version: '0.35', beyond: false, through: '0.35.0' });
+  assert.equal(parseTarget('0.35.3').beyond, false);
+  assert.equal(parseTarget('0.36.0').beyond, true);
   assert.equal(parseTarget('1.0').beyond, true);
   for (const t of ['0.33.9', '0.9', 'latest', '', true, undefined, '0.34.x']) assert.throws(() => parseTarget(t), UsageError, String(t));
-  const later = preflight([prof(['--block-size', '16', '--gpu-memory-utilization', '1'])], { target: '0.35' });
-  assert.match(later.scope, /after 0\.34\.0 are not checked \(target 0\.35\)/);
-  assert.equal(later.checksThrough, '0.34.0');
+  const later = preflight([prof(['--block-size', '16', '--gpu-memory-utilization', '1'])], { target: '0.36' });
+  assert.match(later.scope, /through 0\.35\.0 only/); assert.match(later.scope, /after 0\.35\.0 are not checked \(target 0\.36\)/);
+  assert.equal(later.checksThrough, '0.35.0');
+  const at34 = preflight([prof(['--block-size', '16', '--gpu-memory-utilization', '1'])], { target: '0.34.1' });
+  assert.equal(at34.checksThrough, '0.34.0'); assert.doesNotMatch(at34.scope, /not checked/);
 });
 
 test('v1-runner: =0 blocks, =1 is a hint, a reference is a warning', () => {
@@ -245,6 +250,105 @@ test('fleet: replicas of one model on CUDA and ROCm split; unknown models are le
   const anon = preflight([prof([]), prof([], { platform: 'rocm' })], { target: '0.34' });
   assert.equal(find(anon, 'replica-block-size'), undefined);
   assert.deepEqual(anon.ungrouped, ['p', 'p#2'], 'repeated names get an index');
+});
+
+test('versions: --from, the vLLM image tag, and which releases apply', () => {
+  assert.equal(parseFrom(null), null); assert.equal(parseFrom('v0.34.1'), '0.34.1');
+  for (const f of ['x', '0.34.x', true, '']) assert.throws(() => parseFrom(f), UsageError, String(f));
+  assert.equal(vcmp('0.34', '0.34.0'), 0); assert.equal(vcmp('0.33.9', '0.34'), -1); assert.equal(vcmp('1.0', '0.35.2'), 1);
+  assert.equal(imageVersion('vllm/vllm-openai:v0.34.1'), '0.34.1');
+  assert.equal(imageVersion('docker.io/vllm/vllm-openai:v0.35.0-cu129'), '0.35.0');
+  assert.equal(imageVersion('vllm/vllm-openai-rocm:v0.35.0'), '0.35.0');
+  assert.equal(imageVersion('registry.local:5000/vllm/vllm:0.33.2@sha256:abc'), '0.33.2');
+  for (const i of ['vllm/vllm-openai', 'vllm/vllm-openai:latest', 'vllm/vllm-openai:nightly-2026', 'ghcr.io/llm-d/llm-d-cuda:v0.9.0', 'rocm/vllm:rocm7_vllm_0.10', 'registry.local:5000/vllm', null, 7])
+    assert.equal(imageVersion(i), null, String(i));
+  // an engine on 0.34 going to 0.35 gets only 0.35's changes: no block size or memory warnings, and its block size is already 64
+  const on34 = fromManifest(deploy('a', ['org/m', '--disable-cascade-attn'], { image: 'vllm/vllm-openai:v0.34.1' }), 'a.yaml');
+  const r = preflight(on34, { target: '0.35' });
+  assert.deepEqual(ids(r), ['image-defaults', 'removed-flag']);
+  assert.deepEqual(r.profiles[0].version, { current: '0.34.1', source: 'image' });
+  assert.deepEqual(r.profiles[0].blockSize, { explicit: null, before: 64, after: 64 });
+  assert.ok(r.findings.every(f => f.since === '0.35.0'));
+  // unknown version: both releases
+  const both = preflight([prof(['vllm', 'serve', 'org/m', '--disable-cascade-attn'])], { target: '0.35' });
+  assert.deepEqual(ids(both), ['block-size-default', 'gpu-memory-default', 'removed-flag']);
+  assert.deepEqual(both.findings.map(f => f.since).sort(), ['0.34.0', '0.34.0', '0.35.0']);
+  // --from beats the image; a target of 0.34 never checks 0.35
+  const flagged = preflight(on34, { target: '0.35', from: '0.33' });
+  assert.deepEqual(flagged.profiles[0].version, { current: '0.33', source: 'flag' }); assert.equal(flagged.from, '0.33');
+  assert.ok(ids(flagged).includes('block-size-default'));
+  assert.equal(find(preflight([prof(['vllm', 'serve', 'org/m', '--disable-cascade-attn'])], { target: '0.34' }), 'removed-flag'), undefined);
+  assert.throws(() => preflight(on34, { target: '0.35', from: '0.35' }), /not older than --target/);
+  assert.throws(() => preflight(on34, { target: '0.35', from: 'old' }), UsageError);
+  // already at the target: nothing to check, and the scope says so
+  const done = preflight(fromManifest(deploy('z', ['org/m', '--disable-cascade-attn'], { image: 'vllm/vllm-openai:v0.35.0' }), 'z.yaml'), { target: '0.35' });
+  assert.equal(done.findings.length, 0); assert.match(done.scope, /already at or past 0\.35 have nothing to check: z\/vllm/);
+  // fleet checks follow the versions: P/D roles already on 0.34 share 64 and are not split again
+  const pd = ['prefill', 'decode'].map(role => fromManifest(deploy(role, ['org/pd'], { image: 'vllm/vllm-openai:v0.34.0', labels: { 'llm-d.ai/role': role } }), 'pd.yaml')[0]);
+  assert.equal(find(preflight(pd, { target: '0.35' }), 'pd-block-size'), undefined);
+  const fleet = find(preflight([prof(['vllm', 'serve', 'org/r'], { name: 'nv' }), prof(['vllm', 'serve', 'org/r'], { name: 'amd', platform: 'rocm' })], { target: '0.35' }), 'replica-block-size');
+  assert.equal(fleet.since, '0.34.0');
+});
+
+test('0.35: removed flags fail at startup, in args, dotted or config', () => {
+  for (const [args, setting] of [[['--mamba-cache-mode', 'align'], '--mamba-cache-mode align'], [['--log-config-file=/etc/log.json'], '--log-config-file /etc/log.json'], [['--disable-cascade-attn'], '--disable-cascade-attn']]) {
+    const f = find(one(['vllm', 'serve', 'org/m', ...args], {}, { target: '0.35' }), 'removed-flag');
+    assert.equal(f.severity, 'error', setting); assert.equal(f.setting, setting); assert.match(f.message, /does not start/); assert.equal(f.since, '0.35.0');
+    assert.match(f.source, /^https:\/\/github\.com\/vllm-project\/vllm\/pull\/\d+$/);
+  }
+  assert.equal(find(one([], { config: { 'mamba-cache-mode': 'all' } }, { target: '0.35' }), 'removed-flag').setting, '--mamba-cache-mode all');
+  assert.equal(one(['vllm', 'serve', 'org/m', '--mamba-cache-mode', 'all', '--disable-cascade-attn'], {}, { target: '0.35' }).findings.filter(f => f.id === 'removed-flag').length, 2);
+  assert.equal(find(one(['vllm', 'serve', 'org/m', '--block-size', '16'], {}, { target: '0.35' }), 'removed-flag'), undefined);
+});
+
+test('0.35: the lm-format-enforcer backend, wherever it is set', () => {
+  for (const args of [['--structured-outputs-config.backend', 'lm-format-enforcer'], ['--structured-outputs-config', '{"backend": "lm_format_enforcer", "disable_fallback": true}'], ['--guided-decoding-backend', 'lm-format-enforcer']]) {
+    const f = find(one(['vllm', 'serve', 'org/m', ...args], {}, { target: '0.35' }), 'structured-outputs-backend');
+    assert.equal(f.severity, 'error', args.join(' ')); assert.match(f.advice, /xgrammar or guidance/);
+    assert.equal(f.source, 'https://github.com/vllm-project/vllm/pull/69564');
+  }
+  assert.equal(find(one([], { config: { structured_outputs_config: { backend: 'lm-format-enforcer' } } }, { target: '0.35' }), 'structured-outputs-backend').setting, '--structured-outputs-config.backend lm-format-enforcer');
+  assert.equal(find(one(['vllm', 'serve', 'org/m', '--structured-outputs-config.backend', 'xgrammar'], {}, { target: '0.35' }), 'structured-outputs-backend'), undefined);
+});
+
+test('0.35: removed models by served name; Mamba2 and Codestral Mamba stay', () => {
+  const sev = m => find(one(['vllm', 'serve', m], {}, { target: '0.35' }), 'removed-model')?.severity;
+  assert.equal(sev('state-spaces/mamba-2.8b-hf'), 'error');
+  assert.equal(sev('databricks/dbrx-instruct'), 'error');
+  assert.equal(sev('Tele-AI/TeleChat2-7B'), 'error'); assert.equal(sev('Tele-AI/TeleChat3-36B'), 'error');
+  assert.equal(sev('CofeAI/Tele-FLM'), 'error');
+  assert.equal(sev('FreedomIntelligence/openPangu-VL-7B'), 'error');
+  assert.equal(sev('jinaai/jina-embeddings-v5-text-small'), 'error');
+  assert.equal(sev('tiiuae/falcon-mamba-7b'), 'warning');
+  assert.equal(sev('ai21labs/AI21-Jamba-Mini-1.7'), 'warning');
+  for (const m of ['state-spaces/mamba2-2.7b', 'mistralai/Mamba-Codestral-7B-v0.1', 'Qwen/Qwen3-8B', 'jinaai/jina-embeddings-v4']) assert.equal(sev(m), undefined, m);
+  assert.match(find(one(['vllm', 'serve', 'databricks/dbrx-base'], {}, { target: '0.35' }), 'removed-model').message, /0\.35 removes DBRX/);
+});
+
+test('0.35: vocabulary LoRA becomes opt-in; TorchAO, legacy entrypoints and image defaults', () => {
+  const lora = find(one(['vllm', 'serve', 'org/m', '--enable-lora', '--lora-modules', 'sql=/a/sql'], {}, { target: '0.35' }), 'lora-vocab-modules');
+  assert.equal(lora.severity, 'warning'); assert.match(lora.message, /adapters: sql=\/a\/sql/); assert.match(lora.advice, /--lora-enable-vocab-modules/);
+  assert.equal(find(one(['vllm', 'serve', 'org/m', '--enable-lora', '--lora-enable-vocab-modules'], {}, { target: '0.35' }), 'lora-vocab-modules'), undefined);
+  assert.equal(find(one(['vllm', 'serve', 'org/m'], {}, { target: '0.35' }), 'lora-vocab-modules'), undefined);
+  assert.doesNotMatch(find(one(['vllm', 'serve', 'org/m', '--enable-lora'], {}, { target: '0.35' }), 'lora-vocab-modules').message, /adapters:/);
+  const ao = find(one(['vllm', 'serve', 'org/m', '--quantization', 'torchao'], {}, { target: '0.35' }), 'torchao');
+  assert.equal(ao.severity, 'info'); assert.match(ao.message, /removal in 0\.37\.0/);
+  for (const [mod, cmd] of [['vllm.entrypoints.openai.api_server', 'vllm serve'], ['vllm.entrypoints.api_server', 'vllm serve'], ['vllm.entrypoints.openai.run_batch', 'vllm run_batch'], ['vllm.entrypoints.grpc_server', 'vllm serve']]) {
+    const e = find(checkOne(fromCommand(`python3 -m ${mod} --model org/m`, 'c')[0], { target: '0.35' }), 'legacy-entrypoint');
+    assert.equal(e.severity, 'info', mod); assert.equal(e.setting, `python -m ${mod}`); assert.ok(e.advice.includes(cmd), mod);
+  }
+  assert.equal(find(checkOne(fromCommand('vllm serve org/m', 'c')[0], { target: '0.35' }), 'legacy-entrypoint'), undefined);
+  const img = find(preflight(fromManifest(deploy('a', ['org/m'], { image: 'vllm/vllm-openai:v0.34.0' }), 'a.yaml'), { target: '0.35' }), 'image-defaults');
+  assert.match(img.message, /Python 3\.14/); assert.match(img.advice, /cuda-preflight/);
+  assert.equal(find(preflight(fromManifest(deploy('a', ['org/m'], { image: 'ghcr.io/acme/serving:1' }), 'a.yaml'), { target: '0.35' }), 'image-defaults'), undefined, 'not an upstream vLLM image');
+});
+
+test('0.35 example: an engine on 0.34 and one of unknown version', () => {
+  const r = preflight(readProfiles(fs.readFileSync(EXAMPLE35, 'utf8'), EXAMPLE35), { target: '0.35' });
+  assert.equal(r.verdict, 'blocked'); assert.equal(r.checksThrough, '0.35.0');
+  assert.deepEqual(r.profiles.map(p => [p.name, p.version.current]), [['chat-onprem/vllm', '0.34.1'], ['legacy-dbrx/vllm', null]]);
+  assert.deepEqual(ids(r), ['block-size-default', 'gpu-memory-default', 'image-defaults', 'lora-vocab-modules', 'removed-flag', 'removed-model', 'structured-outputs-backend']);
+  assert.deepEqual(r.findings.filter(f => f.profile === 'chat-onprem/vllm').map(f => f.since), ['0.35.0', '0.35.0', '0.35.0']);
 });
 
 test('verdicts and counts', () => {

@@ -1,0 +1,46 @@
+# Two engines before a vLLM 0.35 upgrade (aiinfra inference vllm-preflight --target 0.35):
+# - chat-onprem already runs 0.34.1 (from its image tag), so only 0.35's changes apply: it still uses the
+#   lm-format-enforcer structured-outputs backend (removed) and serves LoRA adapters (embedding/lm_head LoRA becomes
+#   opt-in);
+# - legacy-dbrx runs an in-house image whose vLLM version is unknown, so 0.34's and 0.35's changes both apply: DBRX
+#   is removed and --disable-cascade-attn no longer exists.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-onprem
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.34.1
+          command: ["vllm", "serve"]
+          args:
+            - meta-llama/Llama-3.3-70B-Instruct
+            - --tensor-parallel-size=4
+            - --gpu-memory-utilization=0.9
+            - --enable-lora
+            - --lora-modules
+            - sql=/adapters/sql
+            - --structured-outputs-config.backend
+            - lm-format-enforcer
+          resources:
+            limits:
+              nvidia.com/gpu: "4"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: legacy-dbrx
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: ghcr.io/acme/vllm-serving:2025.10
+          command: ["sh", "-c", "vllm serve databricks/dbrx-instruct --tensor-parallel-size 8 --disable-cascade-attn"]
+          resources:
+            limits:
+              nvidia.com/gpu: "8"
