@@ -8,6 +8,7 @@
     { id: 'fit', href: 'sizer/#fit', name: 'What fits', what: 'Which models fit on the GPUs you have, and the load each carries' },
     { id: 'fleetscope', href: 'fleetscope/', name: 'FleetScope', what: 'Replay traffic on a modelled hybrid fleet; what-ifs' },
     { id: 'pathdoctor', href: 'pathdoctor/', name: 'Hybrid Path Doctor', what: 'Why a cross-site request was slow or out of policy' },
+    { id: 'infrascry', href: 'infrascry/', name: 'Infrascry', what: 'Query your fleet: GPUs, pods, serving, cost, one read-only language' },
   ];
   const active = id => id === current && (current !== 'sizer' || location.hash !== '#fit') || (id === 'fit' && current === 'sizer' && location.hash === '#fit');
 

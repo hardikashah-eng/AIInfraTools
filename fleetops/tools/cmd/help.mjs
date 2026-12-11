@@ -20,7 +20,9 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
         ingest (remote_write, OTLP over HTTP: protobuf or JSON) and serve the read API (/api/…); tokens scope reads to a tenant; every API read
         is audited in <store>/audit/api.jsonl; request content is redacted at ingest; --on-prem refuses outbound calls
         to hosts not listed (also FLEETOPS_EGRESS_ALLOW); --watch-k8s [SECONDS]: inside a cluster, also read its nodes,
-        pods, events and DRA objects every SECONDS (default 120; list-only RBAC, as the Helm chart sets up)
+        pods, events and DRA objects every SECONDS (default 120; list-only RBAC, as the Helm chart sets up);
+        --cors-origin ORIGIN (repeatable; also FLEETOPS_CORS_ORIGINS): a browser page at ORIGIN, such as the hosted
+        Infrascry, may call the query routes (/api/fleet-query…) with a token; off by default, never *
   fleetops token create --tokens FILE --name N [--roles read,ingest,admin] [--namespaces a,b] [--pools p] [--clusters c] [--infra]
   fleetops token list --tokens FILE
   fleetops data export gpu-health --out DIR [--from T] [--to T]   samples.jsonl, jobs.json, results.jsonl for gpu-health
@@ -155,9 +157,10 @@ Query (one typed catalog over the store; read-only; see docs/QUERY.md):
   fleetops query run NAME [--param k=v]...   a saved query (parameters bind as typed values, never as text)
   fleetops query saved                  the saved queries, their parameters and text
   fleetops query demo [--store DIR]     load the synthetic two-site fleet and run three saved queries on it
-  fleetops query ui [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--demo]
-        the query page in a browser (http://127.0.0.1:9401/query): datasets and coverage, saved queries with a form,
-        an editor, results as a table, CSV/JSON export; read-only, only the query routes; fleetops serve has it at /query
+  fleetops query ui [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--cors-origin ORIGIN]... [--demo]
+        Infrascry, the query page, in a browser (http://127.0.0.1:9401/query): datasets and coverage, saved queries
+        with a form, an editor, results as a table, CSV/JSON export; read-only, only the query routes; fleetops serve
+        has it at /query; --cors-origin (also FLEETOPS_CORS_ORIGINS) lets the hosted Infrascry page call this server
 
 Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving, flow control and the fabric):
   fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h]

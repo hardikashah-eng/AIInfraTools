@@ -24,7 +24,7 @@ test('every tool page carries the side menu once, and its links resolve in the s
   const out = build(fs.mkdtempSync(path.join(os.tmpdir(), 'site-')));
   const menu = fs.readFileSync(path.join(path.dirname(path.dirname(new URL(import.meta.url).pathname)), 'site/tools-menu.js'), 'utf8');
   const targets = [...menu.matchAll(/href: '([^'#]+)(?:#[^']*)?'/g)].map(m => m[1]);
-  assert.deepEqual(targets, ['sizer/', 'sizer/', 'fleetscope/', 'pathdoctor/']);
+  assert.deepEqual(targets, ['sizer/', 'sizer/', 'fleetscope/', 'pathdoctor/', 'infrascry/']);
   for (const t of targets) assert.ok(fs.existsSync(path.join(out, t, 'index.html')), `${t} exists in the site`);
   for (const [page, id] of Object.entries(TOOL_PAGES)) {
     const html = fs.readFileSync(path.join(out, page), 'utf8');
@@ -44,4 +44,21 @@ test('no mocks: the landing page and every tool render in headless Chrome', { sk
   assert.match(dom('sizer/index.html'), /id="fitview"/);
   assert.match(dom('fleetscope/index.html'), /FleetScope/);
   assert.match(dom('pathdoctor/index.html#sample'), /Synthetic example, not field evidence/);
+  // Infrascry runs a saved query on the demo fleet in the page itself
+  const iq = dom('infrascry/index.html#saved=xid_timeline');
+  assert.match(iq, /Demo fleet: synthetic data/);
+  assert.match(iq, /badge observed/);
+  assert.match(iq, /chat-a/);
+});
+
+test('Infrascry is on the landing page, in the side menu, and is the page fleetops builds', () => {
+  const root = path.dirname(path.dirname(new URL(import.meta.url).pathname));
+  const out = build(fs.mkdtempSync(path.join(os.tmpdir(), 'site-')));
+  const html = fs.readFileSync(path.join(out, 'infrascry/index.html'), 'utf8');
+  assert.ok(html.startsWith(fs.readFileSync(path.join(root, 'fleetops/dist/infrascry/index.html'), 'utf8').slice(0, 2000)));
+  assert.match(html, /data-mode="hosted"/);
+  assert.match(html, /<script data-root="\.\.\/" data-current="infrascry">/);
+  const landing = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+  assert.match(landing, /href="infrascry\/">Open Infrascry</);
+  assert.match(landing, /<img src="img\/infrascry.png"/);
 });

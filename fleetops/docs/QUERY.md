@@ -172,9 +172,16 @@ action. Results come back with the query that ran, its clock, the columns with t
 `status`. Results are read-only: an action still goes through the tool that gates it (gpu-health's approvals,
 `aiinfra inference shift`).
 
-## In the browser
+## In the browser: Infrascry
 
-A page to run queries and read the results as a table, without the command line:
+Infrascry, the query page (`aiinfra query ui`), runs queries and shows the results as a table, without the command
+line. It is in three places, all the same page:
+
+- **On the Pages site**, [hardikashah-eng.github.io/AIInfraTools/infrascry/](https://hardikashah-eng.github.io/AIInfraTools/infrascry/):
+  the engine runs in the page on the synthetic demo fleet, and nothing is sent anywhere. **Your fleetops** connects
+  the same page to your own server (below).
+- **On your machine**: `fleetops query ui` serves it with the query API, and nothing else.
+- **On the fleetops service**: `fleetops serve` serves it at `/query`.
 
 ```bash
 fleetops query ui --store fleet-data                 # http://127.0.0.1:9401/query, this machine only
@@ -183,12 +190,14 @@ fleetops serve --store /data --tokens tokens.jsonl   # the same page at /query o
 fleetops query run xid_timeline --store fleet-data --html xid.html   # one result as a standalone page, to attach or share
 ```
 
+The name is one constant (`NAME` in `src/query/page.mjs`); the commands stay `fleetops query …` and `aiinfra query …`.
+
 - **Left:** the datasets with what this store holds of each (records, days, sources); one with nothing stored is
   greyed, "not in this store". Open one for its fields, type, unit and how often each is filled; a click puts the name
   in the editor. The **Saved queries** tab has a form for each saved query's parameters, Run, and Open in editor.
 - **Editor:** Run (or Ctrl/⌘ + Enter), Explain (the plan, nothing scanned), the query clock `at` and max rows. An error
   names the line and column, and the editor selects the spot.
-- **Results:** a table with each column's unit, numbers right-aligned, times in UTC, missing values as *unknown* (not
+- **Results:** a table with each column's unit (a time column says UTC, as its cells show it), numbers right-aligned, missing values as *unknown* (not
   blank, not zero), `*.certainty` as observed / inferred / unknown badges. Click a header to sort. Click a node, GPU,
   pod, job or pool to add `| WHERE col = "value"` and run again. Above the table: the clock and what it was taken from,
   rows, records scanned, time, complete or truncated, and every warning. Export CSV or JSON. The query and its
@@ -198,6 +207,32 @@ The page holds no data. It asks the API with a bearer token kept in that browser
 Content-Security-Policy lets it run only its own script and talk only to its own server. Every value is put on the page
 as text, so a log line with markup in it shows as text. `fleetops query ui` serves only the page and the query API: no
 ingest, no agent, no other routes. Like `fleetops serve`, it refuses to listen beyond this machine without `--tokens`.
+The side menu links to the other browser tools on the Pages site (the server doesn't host them).
+
+### The hosted page and your own fleetops
+
+On the Pages site, Infrascry starts on the **Demo fleet**: the query engine (`src/query/*.mjs`, the same code the
+command line runs) and `examples/query/fleet.json` are built into the page with a store in memory
+(`npm run build` in `fleetops/` writes `dist/infrascry/index.html`; CI checks it is up to date, and a test checks every
+saved query gives the same rows in the page as on the command line). **Your fleetops** sends the same requests to a
+server you name, with a read token kept in that tab only. The server has to allow the page's origin:
+
+```bash
+fleetops serve --store /data --tokens tokens.jsonl --cors-origin https://hardikashah-eng.github.io
+fleetops query ui --store fleet-data --cors-origin https://hardikashah-eng.github.io      # on your laptop: http://localhost:9401
+FLEETOPS_CORS_ORIGINS=https://hardikashah-eng.github.io,https://grafana.example.com fleetops serve …
+```
+
+- CORS is **off** unless `--cors-origin` (repeatable) or `FLEETOPS_CORS_ORIGINS` (comma-separated) names an origin.
+  Only exact origins: `*` is refused at startup, since any site could then use a signed-in token. It applies only to
+  the `/api/fleet-query` routes; the preflight allows `GET`, `POST`, `Authorization` and `Content-Type`, and every
+  answer carries `Vary: Origin`. Tokens and tenant scoping are unchanged: the page still sends a token, the server still
+  checks it.
+- A page on https can call a server on `localhost` (browsers treat it as secure); when the browser asks first
+  (`Access-Control-Request-Private-Network: true`), an allowed origin gets `Access-Control-Allow-Private-Network: true`.
+  Any other server has to be https for an https page to reach it.
+- The hosted page's policy (a `<meta>` Content-Security-Policy) lets it connect only to `https:` servers and
+  `http://localhost` / `http://127.0.0.1`; in Demo mode it makes no request at all.
 
 ### The API
 
@@ -239,5 +274,7 @@ Rows/root: rows
 - Percentiles over raw values only; the hourly rollups are not used for percentiles.
 - One process over the existing stores. A distributed backend (ClickHouse) only if a measured workload needs it.
 
-Follow-ups: `CORRELATE … WITHIN`, rollup-aware percentiles from histogram buckets, pushing the tenant filter down to
-the Parquet backend, and the query page in the shared browser tools menu.
+- The hosted page's Demo fleet is synthetic. Connect needs a server that allows the page (`--cors-origin`).
+
+Follow-ups: `CORRELATE … WITHIN`, rollup-aware percentiles from histogram buckets, and pushing the tenant filter down
+to the Parquet backend.

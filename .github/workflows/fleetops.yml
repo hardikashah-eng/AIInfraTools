@@ -28,6 +28,10 @@ jobs:
       - name: Tests
         working-directory: fleetops
         run: npm run test:coverage   # the tests, with a floor on line and branch coverage (package.json)
+      # Infrascry on the Pages site is built from the query engine and the demo fleet: it must match what's committed
+      - name: dist/infrascry/index.html is up to date
+        working-directory: fleetops
+        run: node build-infrascry.mjs --check
       # Root-cause accuracy on the synthetic benchmark (a seed not used to tune the rules). Fails below the bar, so a
       # rule change that breaks a cause shows up in the PR. Accuracy on a real fleet needs injected or postmortem labels.
       - name: Root-cause benchmark

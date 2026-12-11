@@ -23,9 +23,10 @@ One read-only query layer over a fleetops store. Requires Node.js 22+. The tool 
 
 No store yet? `node F query demo --store /tmp/fq --json` loads a synthetic two-site fleet; say that it is synthetic.
 
-For a person who wants to look for themselves: `node F query ui --store DIR` serves a page at
+For a person who wants to look for themselves: Infrascry, the query page (`node F query ui --store DIR`), serves at
 http://127.0.0.1:9401/query (datasets and coverage, saved-query forms, an editor, results as a sortable table with CSV
-and JSON export), and `node F query run … --html FILE` writes one result as a standalone page. Suggest these; don't
+and JSON export); https://hardikashah-eng.github.io/AIInfraTools/infrascry/ is the same page on a synthetic demo fleet
+in the browser; and `node F query run … --html FILE` writes one result as a standalone page. Suggest these; don't
 start a server on someone's behalf.
 
 ## Ten queries
