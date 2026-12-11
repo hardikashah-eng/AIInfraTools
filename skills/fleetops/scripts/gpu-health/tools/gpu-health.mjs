@@ -15,6 +15,7 @@ import { createServer } from '../src/server.mjs';
 import { demoSamples, demoJobs, demoSteps, demoProbes, demoCluster, demoResults, demoMixed, demoHistory, toJsonl } from '../src/synth.mjs';
 import { flakinessFromState, flakinessHtml, flakinessMarkdown, flakinessDigest, recordTransitions, recordResults } from '../src/flakiness.mjs';
 import { metricsLint, metricsLintText, UsageError } from '../src/metrics-lint.mjs';
+import { collectors, collectorsText } from '../src/collectors.mjs';
 
 const HELP = `gpu-health — GPU health, efficiency and savings, with an approval queue for fixes
 
@@ -39,6 +40,10 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
                                                    Grafana dashboards and Prometheus rules that upstream metric renames broke
                                                    (FILE: dashboard JSON, rule file or PrometheusRule YAML; --scrape: exporters'
                                                    /metrics text; --fail exits 3 on any error; see docs/METRICS-LINT.md)
+  gpu-health collectors FILE... [--scrape F[,F]] [--exporter-version V] [--fail]
+                                                   which gpu-health checks the dcgm-exporter collector list leaves blind,
+                                                   lines the exporter refuses and fields 4.8.4 removed (FILE: collector CSV,
+                                                   ConfigMap, v1 config or dcgm-exporter manifest; see docs/COLLECTORS.md)
 
   Common: --state DIR (default ./gpu-health-state), --config F (JSON, merged over the defaults; see docs/CONFIG.md),
           --json (one JSON object on stdout, for scripts and LLM agents)`;
@@ -282,6 +287,20 @@ async function main() {
     const load = f => { try { return { file: f, text: read(f) }; } catch (e) { throw new UsageError(`cannot read ${f}: ${e.code || e.message}`); } };
     const r = metricsLint({ files: files.map(load), scrapes: scrapes.map(load) });
     if (J) Object.assign(OUT, r); else process.stdout.write(metricsLintText(r));
+    if (o.fail && r.summary.errors) process.exitCode = 3;
+    return;
+  }
+
+  if (cmd === 'collectors') {
+    const argv = process.argv.slice(2);
+    const scrapes = argv.flatMap((a, i) => (a === '--scrape' ? list(argv[i + 1]) : []));
+    if (o.scrape === true) throw new UsageError('--scrape needs a file: the /metrics text of a dcgm-exporter');
+    if (o['exporter-version'] === true) throw new UsageError('--exporter-version takes a version such as 4.8.4');
+    const files = o._.slice(1).concat(['fail', 'json'].filter(k => typeof o[k] === 'string').map(k => o[k]));
+    if (!files.length) throw new UsageError('give one or more collector CSVs, ConfigMaps, v1 exporter configs or dcgm-exporter manifests\n\n  gpu-health collectors FILE... [--scrape F[,F]] [--exporter-version V] [--fail] [--json]');
+    const load = f => { try { return { file: f, text: read(f) }; } catch (e) { throw new UsageError(`cannot read ${f}: ${e.code || e.message}`); } };
+    const r = collectors({ files: files.map(load), scrapes: scrapes.map(load), exporterVersion: o['exporter-version'] ?? null, vendors: config(o).vendors, mappings: config(o).ingest.mappings });
+    if (J) Object.assign(OUT, r); else process.stdout.write(collectorsText(r));
     if (o.fail && r.summary.errors) process.exitCode = 3;
     return;
   }

@@ -1,0 +1,90 @@
+# Two dcgm-exporter DaemonSets as two sites run them (synthetic; field names, flags, env and paths follow the
+# dcgm-exporter command-line reference, image tags its <dcgm-version>-<dcgm-exporter-version>-<variant> scheme).
+#   dc1:      4.8.4 with a custom list from a ConfigMap, Kubernetes mode on. The list still names a retired PCIe field.
+#   neocloud: 4.8.0 on the built-in default preset, Kubernetes mode off.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dcgm-collectors
+  namespace: gpu-monitoring
+data:
+  fleet-counters.csv: |
+    # field, type, help
+    DCGM_FI_DEV_SM_CLOCK, gauge, SM clock frequency (in MHz).
+    DCGM_FI_DEV_MAX_SM_CLOCK, gauge, Maximum SM clock (in MHz).
+    DCGM_FI_DEV_GPU_TEMP, gauge, GPU temperature (in C).
+    DCGM_FI_DEV_MEMORY_TEMP, gauge, Memory temperature (in C).
+    DCGM_FI_DEV_POWER_USAGE, gauge, Power draw (in W).
+    DCGM_FI_DEV_POWER_MGMT_LIMIT, gauge, Power management limit (in W).
+    DCGM_FI_DEV_CLOCKS_EVENT_REASONS, gauge, Current clock event reasons (bitmask).
+    DCGM_FI_PROF_SM_ACTIVE, gauge, Ratio of cycles an SM has at least 1 warp assigned.
+    DCGM_FI_PROF_PIPE_TENSOR_ACTIVE, gauge, Ratio of cycles the tensor (HMMA) pipe is active.
+    DCGM_FI_PROF_DRAM_ACTIVE, gauge, Ratio of cycles the device memory interface is active.
+    DCGM_FI_DEV_FB_USED, gauge, Framebuffer memory used (in MiB).
+    DCGM_FI_DEV_FB_TOTAL, gauge, Framebuffer memory total (in MiB).
+    DCGM_FI_DEV_XID_ERRORS, gauge, Value of the last XID error encountered.
+    DCGM_FI_DEV_ECC_SBE_AGG_TOTAL, counter, Total number of single-bit persistent ECC errors.
+    DCGM_FI_DEV_ECC_DBE_AGG_TOTAL, counter, Total number of double-bit persistent ECC errors.
+    DCGM_FI_DEV_ROW_REMAP_PENDING, gauge, Row remapping is pending.
+    DCGM_FI_DEV_ROW_REMAP_FAILURE, gauge, Whether remapping of rows has failed.
+    DCGM_FI_DEV_CORRECTABLE_REMAPPED_ROWS, counter, Number of remapped rows for correctable errors.
+    DCGM_FI_DEV_PCIE_LINK_WIDTH, gauge, PCIe link width.
+    DCGM_FI_DEV_PCIE_LINK_GEN, gauge, PCIe link generation.
+    DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_COUNT_TOTAL, counter, Total number of NVLink flow-control CRC errors.
+    DCGM_FI_DEV_PCIE_TX_THROUGHPUT, counter, Total number of bytes transmitted through PCIe TX (in KB) via NVML.
+    DCGM_FI_DRIVER_VERSION, label, Driver version.
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dcgm-exporter
+  namespace: gpu-monitoring
+  labels: { site: dc1 }
+spec:
+  selector:
+    matchLabels: { app: dcgm-exporter }
+  template:
+    metadata:
+      labels: { app: dcgm-exporter }
+    spec:
+      containers:
+        - name: exporter
+          image: nvcr.io/nvidia/k8s/dcgm-exporter:4.6.1-4.8.4-distroless
+          args: ["-f", "/etc/dcgm-exporter/fleet-counters.csv"]
+          env:
+            - name: DCGM_EXPORTER_KUBERNETES
+              value: "true"
+          ports:
+            - { name: metrics, containerPort: 9400 }
+          volumeMounts:
+            - name: collectors
+              mountPath: /etc/dcgm-exporter/fleet-counters.csv
+              subPath: fleet-counters.csv
+            - name: pod-resources
+              mountPath: /var/lib/kubelet/pod-resources
+      volumes:
+        - name: collectors
+          configMap:
+            name: dcgm-collectors
+        - name: pod-resources
+          hostPath:
+            path: /var/lib/kubelet/pod-resources
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dcgm-exporter-neocloud
+  namespace: gpu-monitoring
+  labels: { site: neocloud }
+spec:
+  selector:
+    matchLabels: { app: dcgm-exporter-neocloud }
+  template:
+    metadata:
+      labels: { app: dcgm-exporter-neocloud }
+    spec:
+      containers:
+        - name: exporter
+          image: nvcr.io/nvidia/k8s/dcgm-exporter:4.5.1-4.8.0-distroless
+          ports:
+            - { name: metrics, containerPort: 9400 }
