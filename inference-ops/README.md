@@ -46,3 +46,9 @@ an engine:
 - [cuda-preflight](docs/cuda-preflight.md): whether each engine image starts on the GPU nodes it can be scheduled to:
   the CUDA driver floor, architectures CUDA 13 removed, minor-version compatibility and ROCm/CUDA mismatches, from
   manifests and `kubectl get nodes` or DRA ResourceSlices; rollouts that would half-fail and the driver that clears them.
+
+## Serving health
+
+- [probes](docs/probes.md): whether each vLLM and SGLang container's startup, readiness and liveness probes fit the
+  engine: its serving port, the paths it serves, how long it takes to load, LeaderWorkerSet workers that serve no
+  HTTP, generation probes on liveness, and a grace period shorter than the engine's drain.

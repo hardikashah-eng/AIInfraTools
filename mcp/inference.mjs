@@ -27,6 +27,14 @@ const flags = (i, map) => Object.entries(map).flatMap(([k, flag]) => {
 const gpuModel = { model: str('Sizer catalog model id, e.g. llama33-70b (list_catalog)'), gpu: str('Sizer catalog GPU id, e.g. H100'), tp: num('GPUs per replica (tensor parallel)') };
 
 export const INFERENCE = {
+  probes: {
+    name: 'inference_probes', title: 'Engine health probes against what vLLM and SGLang serve and how long they load', annotations: T,
+    description: 'Check the startup, readiness and liveness probes and termination settings of every vLLM and SGLang container in Kubernetes manifests (Deployment, StatefulSet, Pod, LeaderWorkerSet leader and worker templates, llm-d DisaggregatedSet roles, a kubectl List), without running anything: a liveness probe that restarts the pod before the model loads, probes on a port the engine does not serve, LeaderWorkerSet or Ray workers that carry HTTP probes they can never pass, paths not in the engine\'s known list (and /health_generate before vLLM 0.35), liveness probes that run a generation, short generation timeouts, missing readiness, and a grace period shorter than the engine\'s drain (--shutdown-timeout). Unknown ports are reported as unknown, never a pass.',
+    input: { type: 'object', required: ['profiles'], properties: {
+      profiles: strs('Paths to Kubernetes manifests (YAML or JSON, several documents or a List)'),
+      load_seconds: num('How long an engine takes to load its model and serve, seconds (default 600, reported as an assumption; the pod annotation aiinfra.io/load-seconds overrides it)') } },
+    cli: i => ['inference', 'probes', ...flags(i, { profiles: '--profile', load_seconds: '--load-seconds' }), '--json'],
+  },
   'sglang-preflight': {
     name: 'inference_sglang_preflight', title: 'SGLang migration preflight', annotations: T,
     description: 'Check local SGLang profile arguments and configuration for known 0.5 to 1.0 compatibility changes without running an engine.',

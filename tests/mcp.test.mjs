@@ -210,6 +210,7 @@ test('run_command: the read-only commands without a typed tool, and nothing else
 // one call per installed inference command, on its example; every installed command has a tool
 const EX = p => path.join(ROOT, 'inference-ops', 'examples', p);
 const INFERENCE_CALLS = {
+  probes: [{ profiles: [EX('probes-engines.yaml')] }, r => r.verdict === 'failing' && r.blocking === 3 && r.engines.length === 5],
   'sglang-preflight': [{ profile: EX('sglang-upgrade.json'), target: '1.0' }, r => r.verdict === 'blocked' && r.blocking === 2],
   'cuda-preflight': [{ profiles: [EX('cuda-engines.yaml')], nodes: [EX('cuda-nodes.json')] }, r => r.verdict === 'blocked' && r.blocking === 2 && r.fleet.split.length === 1],
   'vllm-preflight': [{ profiles: [EX('vllm-upgrade.yaml')], target: '0.34' }, r => r.verdict === 'blocked' && r.blocking === 1 && r.findings.some(f => f.id === 'pd-block-size')],
