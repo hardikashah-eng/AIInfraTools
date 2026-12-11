@@ -10,6 +10,8 @@ COPY inference-ops/src/cli.mjs inference-ops/src/drift.mjs ./inference-ops/src/
 COPY fleetops/package.json ./fleetops/
 COPY fleetops/src ./fleetops/src
 COPY fleetops/tools ./fleetops/tools
+# the AIInfraTools side menu on the query page (/query): links to the browser tools on the Pages site
+COPY site/tools-menu.js ./site/
 WORKDIR /app/fleetops
 RUN npm install --no-save --no-package-lock --no-audit --no-fund @duckdb/node-api@2.0.1-r.1 && npm cache clean --force
 # ethtool: NIC counters for the node agent (tools/node-agent.sh, the chart's node-agent DaemonSet)

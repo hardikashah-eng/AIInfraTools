@@ -5,7 +5,8 @@ import * as Engine from '../../src/query/engine.mjs';
 import * as Saved from '../../src/query/saved.mjs';
 import { loadExample } from '../../src/query/example.mjs';
 import { uiServer } from '../../src/query/api.mjs';
-import { resultHtml } from '../../src/query/page.mjs';
+import { resultHtml, NAME } from '../../src/query/page.mjs';
+import { originsFrom } from '../../src/query/cors.mjs';
 import * as Sec from '../../src/security.mjs';
 import fs from 'node:fs';
 import { J, OUT, say, fmt, read, time } from './common.mjs';
@@ -35,7 +36,7 @@ const USAGE = `fleetops query schema [--dataset X] --store DIR
 fleetops query run --store DIR (--query TEXT | --file F | --json-query F | --tree JSON | NAME [--param k=v]...) [--at T] [--max-rows N] [--explain] [--html FILE] [--json]
 fleetops query saved
 fleetops query demo
-fleetops query ui --store DIR [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--demo]`;
+fleetops query ui --store DIR [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--cors-origin ORIGIN]... [--demo]`;
 
 // the query tree, from text (--query, --file), JSON (--json-query) or a saved query's name (with --param): one of them
 export function treeFrom(o, name) {
@@ -99,10 +100,11 @@ async function uiCmd(store, o) {
   const port = o.port !== undefined && o.port !== true ? +o.port : 9401, host = o.host && o.host !== true ? String(o.host) : '127.0.0.1';
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`--port takes a port number (got ${o.port})`);
   const tokens = o.tokens && o.tokens !== true ? Sec.loadTokens(o.tokens) : null;
-  const srv = uiServer(store, { tokens, audit: Sec.auditor(store.dir), host, noAuth: !!o['no-auth'] });
+  const corsOrigins = originsFrom(o['cors-origin']);
+  const srv = uiServer(store, { tokens, audit: Sec.auditor(store.dir), host, noAuth: !!o['no-auth'], corsOrigins });
   await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(port, host, resolve); });
   const shown = host.includes(':') ? `[${host}]` : host;
-  console.log(`fleetops query on http://${shown}:${srv.address().port}/query  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : 'open (no tokens)'}  (Ctrl+C stops it)`);
+  console.log(`${NAME} on http://${shown}:${srv.address().port}/query  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : 'open (no tokens)'}${corsOrigins.length ? `  query routes open to ${corsOrigins.join(', ')}` : ''}  (Ctrl+C stops it)`);
   const stop = () => { srv.close(); if (store.close) store.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   await new Promise(() => {});

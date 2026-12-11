@@ -10,6 +10,7 @@ import * as LiveView from '../../src/live.mjs';
 import { J, OUT, say, read, time, hdrs, lokiQueries, dur } from './common.mjs';
 import { importBundle, importSource } from './data.mjs';
 import * as K8s from '../../src/k8s-watch.mjs';
+import * as Cors from '../../src/query/cors.mjs';
 
 export function tokenCmd(cmd, o) {
   const file = o.tokens && o.tokens !== true ? o.tokens : null;
@@ -93,6 +94,8 @@ export async function serve(store, o) {
   const tokens = o.tokens && o.tokens !== true ? Sec.loadTokens(o.tokens) : null;
   // listening beyond this machine without tokens would expose every tenant's data: refuse unless asked for explicitly
   if (!tokens && !['127.0.0.1', 'localhost', '::1'].includes(host) && !o['no-auth']) throw new Error(`--host ${host} needs --tokens FILE (or --no-auth to run open on a trusted network)`);
+  // --cors-origin ORIGIN (repeatable) or FLEETOPS_CORS_ORIGINS: who may call the query routes from a browser page
+  const corsOrigins = Cors.originsFrom(o['cors-origin']);
   const pipe = new Ingest.Pipeline(store, { maxQueue: o['max-queue'] ? +o['max-queue'] : 200000, flushMs: o['flush-ms'] ? +o['flush-ms'] : 1000 }).start();
   let extra = null, page = null, agentRun = null;
   // POST /v1/bundle (role ingest): a trace bundle, imported as `data import bundle` would
@@ -120,9 +123,9 @@ export async function serve(store, o) {
     if (K8s.inCluster()) K8s.watch(store, importSource, { everyS: wk === true || wk === 'true' ? 120 : Math.max(15, +wk || 120) });
     else console.error('note: --watch-k8s needs to run inside the cluster (a service account token); skipped');
   }
-  const srv = Ingest.server(pipe, { site: o.site && o.site !== true ? o.site : undefined, tokens, audit: Sec.auditor(store.dir), extra, page, streamWindowS: +process.env.FLEETOPS_STREAM_WINDOW_S || 60 });
+  const srv = Ingest.server(pipe, { site: o.site && o.site !== true ? o.site : undefined, tokens, audit: Sec.auditor(store.dir), extra, page, streamWindowS: +process.env.FLEETOPS_STREAM_WINDOW_S || 60, corsOrigins });
   await new Promise(r => srv.listen(port, host, r));
-  console.log(`fleetops on http://${host}:${port}  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : 'open (no tokens)'}${process.env.FLEETOPS_EGRESS_ALLOW != null ? `  egress: ${process.env.FLEETOPS_EGRESS_ALLOW || 'none'}` : ''}\n  POST /api/v1/write /v1/metrics /v1/logs /v1/traces /v1/bundle   GET /api/summary /api/query /api/series /api/incidents /api/diagnose /metrics /healthz${o.agent ? `\n  agent every ${agentOpts(store, o).agent.intervalS ?? Agent.AGENT_DEFAULTS.intervalS} s${o.live ? ' (live: still needs policy.dryRun false)' : ' (dry run)'}; dashboard http://${host}:${port}/live` : ''}`);
+  console.log(`fleetops on http://${host}:${port}  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : 'open (no tokens)'}${process.env.FLEETOPS_EGRESS_ALLOW != null ? `  egress: ${process.env.FLEETOPS_EGRESS_ALLOW || 'none'}` : ''}${corsOrigins.length ? `  query routes open to ${corsOrigins.join(', ')}` : ''}\n  POST /api/v1/write /v1/metrics /v1/logs /v1/traces /v1/bundle   GET /api/summary /api/query /api/series /api/incidents /api/diagnose /metrics /healthz\n  Infrascry (query page) http://${host}:${port}/query   POST /api/fleet-query${o.agent ? `\n  agent every ${agentOpts(store, o).agent.intervalS ?? Agent.AGENT_DEFAULTS.intervalS} s${o.live ? ' (live: still needs policy.dryRun false)' : ' (dry run)'}; dashboard http://${host}:${port}/live` : ''}`);
   const stop = () => { if (agentRun) agentRun.stop(); srv.close(); pipe.stop(); if (store.close) store.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   await new Promise(() => {});
