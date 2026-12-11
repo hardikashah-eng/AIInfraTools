@@ -27,6 +27,7 @@ import { qualifyCmd } from './cmd/qualify.mjs';
 import { tokenCmd, agentCmd, serve } from './cmd/server.mjs';
 import { draCmd } from './cmd/dra.mjs';
 import { draHealthCmd } from './cmd/dra-health.mjs';
+import { nvsentinelCoverageCmd } from './cmd/nvsentinel-coverage.mjs';
 import { pullK8sCmd } from './cmd/k8s.mjs';
 import { disaggCmd } from './cmd/disagg.mjs';
 import { logsCmd } from './cmd/logs.mjs';
@@ -43,6 +44,7 @@ async function main() {
   if (area === 'send') return sendCmd(o);
   if (area === 'dra') return draCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'disagg') return disaggCmd([cmd, ...rest].filter(Boolean), o);
+  if (area === 'nvsentinel-coverage') return nvsentinelCoverageCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'dra-health') {
     // the store is optional: with it, the fleet's evidence is compared with what Kubernetes says
     if (!o.store || o.store === true) return draHealthCmd(null, [cmd, ...rest].filter(Boolean), o);

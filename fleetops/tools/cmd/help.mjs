@@ -303,6 +303,13 @@ Kubernetes Dynamic Resource Allocation (no store; dra-health reads one with --st
         that does not finish, a faulty GPU nothing taints (--store), GPUs stranded by a taint, health Unknown.
         --emit writes a DeviceTaintRule per faulty untainted GPU, effect None (a dry run); nothing is applied
 
+NVSentinel coverage (no store):
+  fleetops nvsentinel-coverage FILE... [--at T] [--monitor REGEX] [--json]
+        from kubectl get nodes -o json (and kubectl get pods -A -o json): which GPU nodes NVSentinel's GPU health
+        monitor watches. Blind: nvidia.com/gpu.deploy.client left paused or false, no monitor pod, or one not Ready;
+        at risk: DCGM 3.x (support removal due 2026-11-30); partial: NVLink with DCGM 4.7+ (no BER checks), the GPU
+        Operator's dcgm or dcgm-exporter paused. Per node status, the share of GPUs blind, one action per finding
+
 Disaggregated prefill/decode serving on LeaderWorkerSet (no store):
   fleetops disagg FILE... [--json]
         from kubectl get disaggregatedsets -A -o json (or -o yaml): per set and role, replicas desired, ready and

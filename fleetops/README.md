@@ -184,6 +184,15 @@ tolerates, evictions that do not finish, faulty GPUs with no taint to keep new c
 taint nobody cleared. `--emit` writes a DeviceTaintRule for each faulty untainted GPU, as a dry run. It applies nothing.
 See [docs/DRA-HEALTH.md](docs/DRA-HEALTH.md).
 
+## NVSentinel coverage
+
+`fleetops nvsentinel-coverage nodes.json [pods.json]` says which GPU nodes NVSentinel's GPU health monitor actually
+watches. A node goes blind quietly: the `nvidia.com/gpu.deploy.client` label is left at `paused-for-driver-upgrade`,
+or the monitor pod is missing or never Ready. It is at risk when it still runs DCGM 3.x, whose support was due for
+removal on 30 November 2026. It is partly watched when it has NVLink on DCGM 4.7 or later, which dropped the NVLink
+BER checks, or when the GPU Operator's DCGM operands are paused. You get a status per node, the share of the fleet's
+GPUs that are blind, and one action per finding. See [docs/NVSENTINEL-COVERAGE.md](docs/NVSENTINEL-COVERAGE.md).
+
 ## KV-cache memory tiers
 
 `fleetops memtier` checks the memory that holds KV cache outside the GPU: DRAM memory servers, CXL pools, local or NVMe-oF SSD, and remote stores. For each server and tier it shows headroom, hit rate, how much was evicted against capacity, failed allocations and slow reads. It names the serving pools that depend on the tier, with their TTFT, and gives one verdict: unhealthy, full, thrashing, slow, near-full or ok. Mooncake Store and LMCache metrics import directly; any other tier imports as JSON lines or through a mapping file. See [docs/MEMORY-TIERS.md](docs/MEMORY-TIERS.md).
@@ -273,6 +282,7 @@ src/adapters/topology.mjs nvidia-smi -q / topo -m, ibnetdiscover, racks, shared-
 src/adapters/time.mjs    timestamps with zones and US Pacific daylight saving
 src/adapters/disagg.mjs  DisaggregatedSet (LeaderWorkerSet P/D) → per-role health, stranded GPUs, pairing checks
 src/dra-health.mjs       DRA device taints, DeviceTaintRules and pod-reported health against the store's fault evidence
+src/nvsentinel-coverage.mjs  which GPU nodes NVSentinel's GPU health monitor watches (labels, monitor pods, DCGM)
 src/export.mjs           store → gpu-health inputs, FleetScope trace CSV
 src/calibrate.mjs        FleetScope pool and Inference Sizer fits, held-out checks, drift, profiles
 src/rca.mjs              incident detection, causal rules, ranked hypotheses with evidence, evaluation
