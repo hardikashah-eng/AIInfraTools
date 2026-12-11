@@ -362,3 +362,66 @@ Rows/root: rows
 
 Follow-ups: `CORRELATE … WITHIN`, rollup-aware percentiles from histogram buckets, and pushing the tenant filter down
 to the Parquet backend.
+
+## Data scope: live and historical investigations
+
+The **Data scope** panel above Ask applies to plain English, FleetQL, Explain and
+saved queries. Select Query/latest record (the original offline behavior), a rolling
+live window (15 min, 1 h, 24 h, 7 d), or an explicit custom UTC range. A selected
+range replaces any query/question time clause; From is inclusive and To exclusive.
+Live fixes a new wall-clock range on each run, not a streaming subscription.
+Use **Refresh data & rerun** to query newly ingested records. The demo is historical;
+custom dates default to its last day. Select infrastructure region, serving region,
+site, serving pool and service type/workload class. Values come from the read
+token's visible records in a bounded sample, so the catalog can be incomplete.
+
+The server applies filters to root records before aggregation, degradation analysis,
+and explicit FOLLOW stages. Infrastructure region is a node's region (or an
+explicit infrastructureRegion on serving records); serving region is the serving
+record's region, or its explicit servingRegion. For a request that names a pool,
+serving-region and service-type attribution use only matching values observed in
+the preceding hour; conflicting values are unknown. Hardware record region can
+come from the node inventory at event time; a workload class/pool from an observed
+holder. Unknown/inferred labels are excluded, and when all candidate records
+are unknown the query refuses to answer. Scope is **not** an authorization
+mechanism: token visibility applies first. Scope details and the effective UTC
+range are shown with answers and included in JSON exports. Replaying generated
+queries requires the same scope; the time clause is included in effective query
+results but dimensions are separate typed context, not concatenated query text.
+
+### Feed the selectors with real data
+
+Use Prometheus target labels `site`, `pool` (or `llm_isvc_name`),
+`serving_region` (or `region`), `infrastructure_region`, and `service_type`
+on vLLM metric series. Use stable, preferably globally unique pool/node identities
+across sites. Streaming remote_write and the historical Prometheus range pull
+preserve these labels rather than adding an inferred geography. Kubernetes node
+inventory imports preserve `topology.kubernetes.io/region`. Explicit service
+types can be e.g. chat, coding-agent, embedding, report-generation; placement
+class can be inference/batch. These are source labels, not guesses from names.
+
+For an import from a saved scrape:
+```sh
+fleetops data import vllm after.prom --before before.prom --pool chat-eu \
+  --site eu1 --region eu-west --infrastructure-region eu-central \
+  --service-type chat --t 2026-12-01T10:00:00Z --store fleet-data
+```
+For existing Prometheus history, `fleetops pull` imports a bounded range; for an
+exported JSON range, `fleetops data import prom-range FILE --field ttftP99`
+also accepts the same labels as options. See [INSTALL.md](INSTALL.md) for the
+remote_write and OTel endpoints. Filters require collected labels or verified
+relationships; unsupported service data does not become zero. No new telemetry
+adapter is implied by a selector.
+
+### API
+
+All existing query POST routes accept optional `scope`:
+```json
+{"question":"What is the TTFT?", "scope":{"from":"2026-12-01T00:00:00Z","to":"2026-12-02T00:00:00Z","servingRegion":"eu-west","serviceType":"chat"}}
+```
+POST the example to `/api/fleet-query/ask`. The same scope works with
+`/api/fleet-query` (text or JSON tree) and `/api/fleet-query/saved`.
+`POST /api/fleet-query/scope` accepts a date-only scope and returns bounded visible
+selector values. The versioned query tree is unchanged; scope is an optional
+HTTP/engine context. Scope selection is currently for the browser and HTTP API;
+CLI/MCP retain their existing explicit query syntax and permissions.

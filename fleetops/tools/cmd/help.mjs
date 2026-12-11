@@ -36,10 +36,10 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
 
 Sources (SOURCE):
   exporter         DCGM / AMD / SambaNova exporter text      [--vendor V] [--t EPOCH] [--site S]
-  vllm             vLLM /metrics snapshot                   --pool P [--before FILE | --window S] [--model M] [--gpu G] [--t EPOCH]
+  vllm             vLLM /metrics snapshot                   --pool P [--before FILE | --window S] [--model M] [--gpu G] [--t EPOCH] [--site S] [--region R] [--service-type T] [--infrastructure-region R]
   epp              llm-d / Inference Gateway EPP /metrics   [--before FILE --window S] [--pool P]  flow control per pool and
                                                              priority band: dispatched, shed, no endpoints, wait, tenants
-  prom-range       Prometheus query_range JSON              --field ttftP99|tpotP99|rate|kvUsage|… [--pool P]
+  prom-range       Prometheus query_range JSON              --field ttftP99|tpotP99|rate|kvUsage|… [--pool P] [--site S] [--region R] [--service-type T] [--infrastructure-region R]
   k8s-nodes        kubectl get nodes -o json                 inventory with versions; rack and zone edges
   k8s-pods         kubectl get pods -A -o json
   dra              kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json

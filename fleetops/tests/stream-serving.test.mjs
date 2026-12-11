@@ -102,3 +102,12 @@ test('remote_write end to end: a fleetops server streams vLLM and LiteLLM into s
     assert.equal(pipe.m.unmapped, 0);
   } finally { srv.close(); }
 });
+
+test('vLLM scope labels remain separate across regions and service types in live ingestion', () => {
+  const state = new Map(), eu = {...at, pool:'chat', site:'neo', serving_region:'eu-west', infrastructure_region:'eu-central', service_type:'chat'}, us = {...at, pool:'chat', site:'sd', serving_region:'us-west', infrastructure_region:'us-west', service_type:'report-generation'};
+  const samples = (n,t) => [...series(vllmText(n),t,eu),...series(vllmText(n),t,us)];
+  assert.deepEqual(seriesToServing(samples(400,T0),{state}),[]);
+  const rows=seriesToServing(samples(800,T0+100),{state});
+  assert.equal(rows.length,2);
+  assert.deepEqual(rows.map(r=>[r.site,r.region,r.infrastructureRegion,r.serviceType]).sort(),[['neo','eu-west','eu-central','chat'],['sd','us-west','us-west','report-generation']]);
+});

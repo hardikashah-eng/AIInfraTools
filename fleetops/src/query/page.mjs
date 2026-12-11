@@ -126,6 +126,10 @@ pre#plan{background:var(--panel);border:1px solid var(--line);border-radius:8px;
 [hidden]{display:none!important}
 .ask{padding:10px}
 .ask .lbl{font-size:12px;color:var(--muted)}
+.scope-card{margin-bottom:12px;padding:12px}
+.scope-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
+.scope-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
+.scope-grid select,.scope-grid input{width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--bg)}
 .askrow{display:flex;gap:8px;margin-top:4px}
 .askrow input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:15px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
@@ -192,7 +196,7 @@ function renderMode(){
     :'Connected to '+BASE+' (read-only; the token stays in this tab).'}
 function setMode(m){
   if(!HOSTED||m===MODE&&!(m==='connect'&&!BASE))return;
-  sessionStorage.setItem('is_mode',m);MODE=m;last=null;clear($('tbl'));clear($('warn'));$('status').textContent='';hideError();$('answer').hidden=true;
+  sessionStorage.setItem('is_mode',m);MODE=m;scopeSeq++;runSeq++;busy(false);desiredScope={};SCOPE_FIELDS.forEach(function(k){$('scope-'+k).value=''});$('scope-time').value='query';$('scope-from').value=$('scope-to').value='';scopeControls();last=null;clear($('tbl'));clear($('warn'));$('status').textContent='';hideError();$('answer').hidden=true;
   if(m==='demo'){BASE='';TOKEN='';$('login').hidden=true;$('app').hidden=false;renderMode();boot();return}
   BASE=sessionStorage.getItem('is_base')||'';TOKEN=sessionStorage.getItem('fo_token')||'';
   if(!BASE){showLogin(false);return}
@@ -239,18 +243,34 @@ function pickSaved(name,values){
   run.addEventListener('click',function(){runSaved(name,vals())});
   open.addEventListener('click',function(){var v=vals(),t=s.text;Object.keys(s.params).forEach(function(k){var x=v[k]!==undefined?v[k]:s.params[k].default;if(x!==undefined)t=t.split('$'+k).join(literal(s.params[k].type,String(x)))});$('q').value=t.replace(/ \\| /g,'\\n| ');fit();$('q').focus()});
   bar.appendChild(run);bar.appendChild(open);f.appendChild(bar)}
-function opts(){var o={},a=$('at').value.trim(),m=$('max').value.trim();if(a)o.at=/^\\d+(\\.\\d+)?$/.test(a)?+a:a;if(m)o.maxRows=+m;return o}
-function setHash(h){h.at=$('at').value.trim();h.max=$('max').value.trim();var u=new URLSearchParams();Object.keys(h).forEach(function(k){if(h[k]!==''&&h[k]!==undefined)u.set(k,h[k])});history.replaceState(null,'','#'+u.toString())}
+var SCOPE_FIELDS=['region','servingRegion','site','pool','serviceType'];
+var scopeSeq=0, runSeq=0, desiredScope={};
+function dateScope(){var mode=$('scope-time').value;if(mode==='custom')return {from:$('scope-from').value+'Z',to:$('scope-to').value+'Z'};
+  if(mode.indexOf('live:')===0){var end=Date.now()/1000;return {from:end-Number(mode.slice(5)),to:end}}return {}}
+function scopeBody(){var s=dateScope();SCOPE_FIELDS.forEach(function(k){var v=$('scope-'+k).value;if(v)s[k]=v});return s}
+function scopeControls(){var custom=$('scope-time').value==='custom';$('scope-dates').hidden=!custom;$('at').disabled=$('scope-time').value!=='query'}
+function addChoice(sel,value){var o=el('option',null,value);o.value=value;sel.appendChild(o)}
+function refreshChoices(){var seq=++scopeSeq;var keep={};SCOPE_FIELDS.forEach(function(k){keep[k]=desiredScope[k]||$('scope-'+k).value});
+  $('scope-msg').textContent='Loading selectors from visible data…';
+  api('/api/fleet-query/scope',{scope:dateScope()}).then(function(r){if(seq!==scopeSeq)return;
+    SCOPE_FIELDS.forEach(function(k){var sel=$('scope-'+k);clear(sel);var all=el('option',null,'All');all.value='';sel.appendChild(all);
+      (r.values[k]||[]).forEach(function(v){addChoice(sel,v)});if(keep[k]&&!(r.values[k]||[]).includes(keep[k]))addChoice(sel,keep[k]);sel.value=keep[k]||''});
+    desiredScope={};$('scope-msg').textContent=(r.truncated?'Sampled selector values (not exhaustive). ':'')+r.sampled+' metadata records sampled. Missing or ambiguous labels are excluded, not counted as zero.';
+  }).catch(function(e){if(seq!==scopeSeq||!e||e.silent)return;$('scope-msg').textContent='Could not load scoped selector values: '+((e.body||{}).error||'server unavailable')})}
+function markScopeChanged(){runSeq++;busy(false);last=null;clear($('tbl'));clear($('warn'));$('answer').hidden=true;$('plan').hidden=true;$('csv').disabled=$('jsonx').disabled=true;$('status').textContent='Scope changed — run or refresh a query.'}
+function rerun(){if(current&&current.kind==='ask')runAsk($('askq').value);else if(current&&current.kind==='saved')runSaved(current.name,current.params);else runText(false)}
+function opts(){var o={},a=$('at').value.trim(),m=$('max').value.trim();if(a&&!$('at').disabled)o.at=/^\\d+(\\.\\d+)?$/.test(a)?+a:a;if(m)o.maxRows=+m;var scope=scopeBody();if(Object.keys(scope).length)o.scope=scope;return o}
+function setHash(h){h.at=$('at').value.trim();h.max=$('max').value.trim();h.scopeTime=$('scope-time').value;h.scopeFrom=$('scope-from').value;h.scopeTo=$('scope-to').value;SCOPE_FIELDS.forEach(function(k){h['scope-'+k]=$('scope-'+k).value});var u=new URLSearchParams();Object.keys(h).forEach(function(k){if(h[k]!==''&&h[k]!==undefined)u.set(k,h[k])});history.replaceState(null,'','#'+u.toString())}
 function busy(on){$('run').disabled=$('explain').disabled=$('askbtn').disabled=on;$('status').textContent=on?'running…':$('status').textContent}
 function runText(explain){var text=$('q').value;if(!text.trim())return;current={kind:'text'};setHash({q:text});var b=opts();b.query=text;if(explain)b.explain=true;go(api('/api/fleet-query',b),explain)}
 function runSaved(name,params){current={kind:'saved',name:name,params:params};setHash({saved:name,p:JSON.stringify(params)});var b=opts();b.name=name;b.params=params;go(api('/api/fleet-query/saved',b),false)}
-function go(p,explain){hideError();busy(true);p.then(function(r){busy(false);if(explain)showPlan(r);else showResult(r)}).catch(function(e){busy(false);if(!e||e.silent)return;showError(e)})}
+function go(p,explain){var seq=++runSeq;hideError();busy(true);p.then(function(r){if(seq!==runSeq)return;busy(false);if(explain)showPlan(r);else showResult(r)}).catch(function(e){if(seq!==runSeq)return;busy(false);if(!e||e.silent)return;showError(e)})}
 function hideError(){$('err').hidden=true;$('loc').textContent=''}
 function showError(e){var b=(e&&e.body)||{error:String(e)};$('err').hidden=false;$('err').textContent=(e.status===422?'Over budget: ':e.status===413?'Too large: ':'')+(b.error||b.message);$('status').textContent='';
   if(b.line&&current&&current.kind==='text'){var q=$('q'),lines=q.value.split('\\n'),off=0;for(var i=0;i<b.line-1&&i<lines.length;i++)off+=lines[i].length+1;off+=Math.max(0,b.column-1);
     var end=Math.min(q.value.length,off+1);q.focus();q.setSelectionRange(off,end);var lh=parseFloat(getComputedStyle(q).lineHeight)||20;q.scrollTop=Math.max(0,(b.line-2)*lh);
     $('loc').textContent='at line '+b.line+', column '+b.column}}
-function showPlan(r){last=null;$('plan').hidden=false;$('plan').textContent=r.text+'\\n\\n'+JSON.stringify({grain:r.grain,window:r.window,clock:r.clock,stages:r.stages,fanout:r.fanout,budgets:r.budgets,warnings:r.warnings},null,2);
+function showPlan(r){last=null;$('plan').hidden=false;$('plan').textContent=r.text+'\\n\\n'+JSON.stringify({grain:r.grain,window:r.window,scope:r.scope,clock:r.clock,stages:r.stages,fanout:r.fanout,budgets:r.budgets,warnings:r.warnings},null,2);
   clear($('tbl'));$('status').textContent='plan only: nothing was scanned';clear($('warn'));$('csv').disabled=$('jsonx').disabled=true;$('grain').textContent=''}
 function cellText(v,c){if(v===null||v===undefined)return null;if(c.time&&typeof v==='number')return iso(v);if(typeof v==='number')return fmtNum(v);if(typeof v==='object')return JSON.stringify(v);return String(v)}
 function base(name){var i=name.lastIndexOf('.');return i<0?name:name.slice(i+1)}
@@ -259,7 +279,7 @@ function showResult(r){
   if(current&&(current.kind==='saved'||current.kind==='ask')&&r.text)$('q').value=r.text.replace(/ \\| /g,'\\n| ');fit();
   var st=$('status');clear(st);
   function item(label,value){var s=el('span');s.appendChild(document.createTextNode(label+' '));s.appendChild(el('b',null,value));st.appendChild(s)}
-  item('clock',r.clock?iso(r.clock.at)+' ('+r.clock.from+')':'–');item('rows',r.rows.length.toLocaleString('en-US'));item('scanned',r.stats.scanned.toLocaleString('en-US'));item('time',r.stats.elapsedMs+' ms');
+  if(r.coverage&&r.coverage.from!=null&&r.coverage.to!=null)item('range',iso(r.coverage.from)+' → '+iso(r.coverage.to));if(r.scope)item('scope',SCOPE_FIELDS.filter(function(k){return r.scope[k]}).map(function(k){return k+'='+r.scope[k]}).join(', ')||'all visible entities');item('clock',r.clock?iso(r.clock.at)+' ('+r.clock.from+')':'–');item('rows',r.rows.length.toLocaleString('en-US'));item('scanned',r.stats.scanned.toLocaleString('en-US'));item('time',r.stats.elapsedMs+' ms');
   st.appendChild(el('span','pill '+r.status,r.status));
   var w=$('warn');clear(w);(r.warnings||[]).forEach(function(x){w.appendChild(el('li',null,x))});
   $('grain').textContent=r.grain||'';$('csv').disabled=$('jsonx').disabled=false;renderTable()}
@@ -288,7 +308,7 @@ function download(name,type,text){var a=el('a');a.href=URL.createObjectURL(new B
 function csvCell(v,c){var s=cellText(v,c);if(s===null)return '';if(/^[=+\\-@\\t\\r]/.test(s))s="'"+s;return /[",\\n\\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}
 function exportCsv(){if(!last)return;var cols=last.columns,lines=[cols.map(function(c){return csvCell(c.name,{})}).join(',')];last.rows.forEach(function(r){lines.push(cols.map(function(c){return csvCell(r[c.name],c)}).join(','))});download('fleet-query.csv','text/csv',lines.join('\\r\\n')+'\\r\\n')}
 function exportJson(){if(last)download('fleet-query.json','application/json',JSON.stringify(last,null,1))}
-function fromHash(){var h=new URLSearchParams(location.hash.slice(1));if(h.get('at'))$('at').value=h.get('at');if(h.get('max'))$('max').value=h.get('max');
+function fromHash(){var h=new URLSearchParams(location.hash.slice(1));if(h.get('scopeTime'))$('scope-time').value=h.get('scopeTime');if(!$('scope-time').value)$('scope-time').value='query';if(h.get('scopeFrom'))$('scope-from').value=h.get('scopeFrom');if(h.get('scopeTo'))$('scope-to').value=h.get('scopeTo');SCOPE_FIELDS.forEach(function(k){if(h.get('scope-'+k))desiredScope[k]=h.get('scope-'+k)});scopeControls();if(h.get('at'))$('at').value=h.get('at');if(h.get('max'))$('max').value=h.get('max');
   if(h.get('ask')){$('askq').value=h.get('ask');return {kind:'ask',q:h.get('ask')}}
   if(h.get('q')){$('q').value=h.get('q');return {kind:'text'}}
   if(h.get('saved')){var p={};try{p=JSON.parse(h.get('p')||'{}')}catch(e){p={}}return {kind:'saved',name:h.get('saved'),params:p&&typeof p==='object'?p:{}}}
@@ -296,9 +316,9 @@ function fromHash(){var h=new URLSearchParams(location.hash.slice(1));if(h.get('
 function tab(name){Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(b){b.classList.toggle('on',b.dataset.tab===name)});$('datasets').hidden=name!=='datasets';$('saved').hidden=name!=='saved'}
 // ---- Ask: a plain-English question, the queries it became, their results and a few sentences ----
 var PURPOSE={value:'The values',exact:'Exact request percentiles',episodes:'Degradations (DEGRADATIONS)',drivers:'What moved with it (DRIVERS)',series:'The series behind the chart',trend:'Over time',top:'Ranked'};
-function runAsk(q){q=String(q||'').trim();if(!q)return;$('askq').value=q;current={kind:'ask'};setHash({ask:q});hideError();busy(true);
+function runAsk(q){q=String(q||'').trim();if(!q)return;$('askq').value=q;current={kind:'ask'};setHash({ask:q});var seq=++runSeq;hideError();busy(true);
   var b=opts();b.question=q;
-  api('/api/fleet-query/ask',b).then(function(a){busy(false);showAnswer(a)}).catch(function(e){busy(false);if(!e||e.silent)return;showError(e)})}
+  api('/api/fleet-query/ask',b).then(function(a){if(seq!==runSeq)return;busy(false);showAnswer(a)}).catch(function(e){if(seq!==runSeq)return;busy(false);if(!e||e.silent)return;showError(e)})}
 function showAnswer(a){
   var box=$('answer');box.hidden=false;var tx=$('ans-text');clear(tx);(a.answer||[]).forEach(function(s){tx.appendChild(el('p',null,s))});
   var il=$('ans-int');clear(il);(a.interpretation||[]).forEach(function(s){il.appendChild(el('li',null,s))});(a.notes||[]).forEach(function(s){il.appendChild(el('li','note','Note: '+s))});
@@ -356,11 +376,17 @@ function drawChart(a){
   svg.setAttribute('aria-label',title);box.appendChild(el('div','ans-h',title));box.appendChild(svg);box.appendChild(legend(items));box.hidden=false}
 function boot(){
   Promise.all([api('/api/fleet-query/schema'),api('/api/fleet-query/saved')]).then(function(x){schema=x[0];saved=x[1];renderDatasets();renderSaved();
+    var dates=schema.datasets.filter(function(d){return d.coverage}).map(function(d){return d.coverage.to});if(dates.length&&!$('scope-to').value){var latest=Math.max.apply(null,dates);$('scope-to').value=new Date((latest+1)*1000).toISOString().slice(0,19);$('scope-from').value=new Date((latest-86400)*1000).toISOString().slice(0,19)}
+    SCOPE_FIELDS.forEach(function(k){if(desiredScope[k]){var sel=$('scope-'+k);addChoice(sel,desiredScope[k]);sel.value=desiredScope[k]}});refreshChoices();
     var n=schema.datasets.filter(function(d){return d.coverage}).length;$('who').textContent=n+' of '+schema.datasets.length+' datasets in '+(MODE==='demo'?'the demo fleet':'this store');
     if(pending){var p=pending;pending=null;if(p.kind==='text')runText(false);else if(p.kind==='ask')runAsk(p.q);else{tab('saved');pickSaved(p.name,p.params);runSaved(p.name,p.params)}}
     else if(!$('q').value.trim()){var first=saved[0];if(first){tab('saved');pickSaved(first.name)}}})
   .catch(function(e){if(!e||e.silent)return;showError(e)})}
 document.addEventListener('DOMContentLoaded',function(){
+  $('scope-time').addEventListener('change',function(){scopeControls();markScopeChanged();refreshChoices()});
+  ['scope-from','scope-to'].forEach(function(id){$(id).addEventListener('change',function(){markScopeChanged();refreshChoices()})});
+  SCOPE_FIELDS.forEach(function(k){$('scope-'+k).addEventListener('change',markScopeChanged)});
+  $('scope-refresh').addEventListener('click',function(){refreshChoices();rerun()});
   $('run').addEventListener('click',function(){runText(false)});$('explain').addEventListener('click',function(){runText(true)});
   $('q').addEventListener('input',fit);$('q').addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();runText(false)}});
   $('csv').addEventListener('click',exportCsv);$('jsonx').addEventListener('click',exportJson);
@@ -409,6 +435,17 @@ ${top}
 <aside class="side card"><div class="tabs" role="tablist"><button type="button" data-tab="datasets" class="on">Datasets</button><button type="button" data-tab="saved">Saved queries</button></div>
 <div id="datasets" class="panel"></div><div id="saved" class="panel" hidden></div></aside>
 <section class="work">
+<div class="card scope-card" aria-label="Query data scope"><div class="lbl">Data scope — applies to Ask, FleetQL and saved queries</div>
+<div class="scope-grid">
+<label>Time range<select id="scope-time"><option value="query">Query / latest record</option><option value="live:900">Live · last 15 min</option><option value="live:3600">Live · last hour</option><option value="live:86400">Live · last 24 hours</option><option value="live:604800">Live · last 7 days</option><option value="custom">Historical · custom UTC</option></select></label>
+<label>Infrastructure region<select id="scope-region"><option value="">All</option></select></label>
+<label>Serving region<select id="scope-servingRegion"><option value="">All</option></select></label>
+<label>Site<select id="scope-site"><option value="">All</option></select></label>
+<label>Serving pool<select id="scope-pool"><option value="">All</option></select></label>
+<label>Service type / workload class<select id="scope-serviceType"><option value="">All</option></select></label>
+</div><div id="scope-dates" class="scope-grid" hidden><label>From (UTC, inclusive)<input id="scope-from" type="datetime-local" step="1"></label><label>To (UTC, exclusive)<input id="scope-to" type="datetime-local" step="1"></label></div>
+<div class="bar"><button id="scope-refresh" type="button" class="btn">Refresh data &amp; rerun</button><span id="scope-msg" class="hint" aria-live="polite">Selectors are based on visible metadata.</span></div>
+<small class="hint">Live uses wall-clock time on each run. A selected time range replaces the query's time clause; entity selectors narrow it. Demo records are historical.</small></div>
 <div class="ask card"><label for="askq" class="lbl">Ask in plain English: the answer comes from queries on the same engine, shown with it</label>
 <div class="askrow"><input id="askq" type="text" autocomplete="off" spellcheck="false" placeholder="What is the TTFT in EU?  ·  When did TTFT degrade, and was it concurrency or context length?"><button id="askbtn" class="btn primary" type="button">Ask</button></div>
 <div id="chips" class="chips" aria-label="Example questions">${EXAMPLES.slice(0, 5).map(x => `<button type="button">${esc(x)}</button>`).join('')}</div></div>

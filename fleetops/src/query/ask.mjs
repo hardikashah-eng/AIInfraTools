@@ -226,11 +226,13 @@ export function ask(store, question, opts = {}) {
   interpretation.push(`Measure: ${m.label} (${m.dataset}.${m.field})${m.kind === 'window-pct' ? ', a percentile per serving window' : m.kind === 'exact' ? ', one value per request' : ''}.`);
 
   // the clock and the window
-  const clock = opts.at != null ? opts.at : Catalog.latestT(store, m.dataset);
-  const tStages = timeStages(time, clock);
+  const selectedRange = opts.scope && opts.scope.from != null;
+  const clock = selectedRange ? opts.scope.to : opts.at != null ? opts.at : Catalog.latestT(store, m.dataset);
+  const tStages = selectedRange ? [{ between: [opts.scope.from, opts.scope.to] }] : timeStages(time, clock);
   out.window = tStages[0];
-  interpretation.push(time ? `When: ${time.text} (${tStages[0].since ? `the ${Answer.span(tStages[0].since)} up to the latest ${m.dataset} record` : `${Answer.stamp(tStages[0].between[0])} to ${Answer.stamp(tStages[0].between[1])}`}).`
+  interpretation.push(selectedRange ? `When: selected range ${Answer.stamp(opts.scope.from)} to ${Answer.stamp(opts.scope.to)} (UTC; overrides the question time).` : time ? `When: ${time.text} (${tStages[0].since ? `the ${Answer.span(tStages[0].since)} up to the latest ${m.dataset} record` : `${Answer.stamp(tStages[0].between[0])} to ${Answer.stamp(tStages[0].between[1])}`}).`
     : `When: the last 24 h up to the latest ${m.dataset} record${clock != null ? ` (${Answer.stamp(clock)})` : ''}, since the question named no time.`);
+  if (opts.scope) interpretation.push(`Data scope: ${Object.entries(opts.scope).filter(([k]) => k !== "from" && k !== "to").map(([k,v]) => k + " = " + v).join(", ") || "all visible entities"}; applied before aggregation.`);
   if (clock == null) {
     out.intent = intent;
     out.unsupported = true;
@@ -316,14 +318,14 @@ export function ask(store, question, opts = {}) {
       if (scope.length) {
         if (scope.length === 1 && scope[0].field === 'pool') pools = scope[0].values;
         else {
-          const r = Engine.run(store, tree(m.dataset, [...base, { summarize: { aggs: [agg('n', 'count')], by: by(['pool']) } }]), { at: opts.at });
+          const r = Engine.run(store, tree(m.dataset, [...base, { summarize: { aggs: [agg('n', 'count')], by: by(['pool']) } }]), { at: opts.at, scope: opts.scope, maxScan: opts.maxScan, deadlineMs: opts.deadlineMs });
           pools = r.rows.map(x => x.pool).filter(p => p !== null && p !== undefined).map(String);
         }
       }
       if (!pools || pools.length) {
         const w = pools ? whereOf([{ field: 'pool', values: pools }]) : null;
         const reqClock = opts.at != null ? opts.at : Catalog.latestT(store, m.exact.dataset);
-        add('exact', tree(m.exact.dataset, [...timeStages(time, reqClock), ...(w ? [{ where: w }] : []), { summarize: { aggs: [agg('requests', 'count', m.exact.field), agg('p50', 'p50', m.exact.field), agg('p95', 'p95', m.exact.field), agg('p99', 'p99', m.exact.field)], by: [] } }]));
+        add('exact', tree(m.exact.dataset, [...(selectedRange ? tStages : timeStages(time, reqClock)), ...(w ? [{ where: w }] : []), { summarize: { aggs: [agg('requests', 'count', m.exact.field), agg('p50', 'p50', m.exact.field), agg('p95', 'p95', m.exact.field), agg('p99', 'p99', m.exact.field)], by: [] } }]));
         plan.exactScopeText = pools ? `pool${pools.length === 1 ? '' : 's'} ${pools.join(', ')}` : '';
         interpretation.push(`Also: exact ${m.short} percentiles from request records${pools ? ` in ${plan.exactScopeText}${scope.some(s => s.field !== 'pool') ? ` (the pools serving in ${scopeText})` : ''}` : ''}.`);
       }
@@ -371,7 +373,7 @@ export function ask(store, question, opts = {}) {
   }
 
   // run them
-  const runOpts = { at: opts.at, maxRows: opts.maxRows, maxScan: opts.maxScan, deadlineMs: opts.deadlineMs };
+  const runOpts = { at: opts.at, maxRows: opts.maxRows, maxScan: opts.maxScan, deadlineMs: opts.deadlineMs, scope: opts.scope };
   for (const r of runs) {
     try { r.result = Engine.run(store, r.tree, runOpts); } catch (e) { if (!(e instanceof QueryError)) throw e; r.error = e.reason || e.message; }
   }

@@ -22,6 +22,7 @@ export const MODULES = [
   'src/query/catalog.mjs',
   'src/query/parse.mjs',
   'src/query/follow.mjs',
+  'src/query/scope.mjs',
   'src/query/analyze.mjs',
   'src/query/engine.mjs',
   'src/query/saved.mjs',

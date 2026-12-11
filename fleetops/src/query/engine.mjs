@@ -16,6 +16,7 @@ import { QueryError, checkTree, format, CMP } from './parse.mjs';
 import * as Catalog from './catalog.mjs';
 import * as Follow from './follow.mjs';
 import * as Analyze from './analyze.mjs';
+import { normalizeScope, filterScope } from './scope.mjs';
 
 export const DEFAULTS = { maxScan: 2_000_000, maxRows: 1000, deadlineMs: 10_000 };
 export const HARD = { maxRows: 10_000 };
@@ -149,8 +150,10 @@ function originOf(plan, path, phase) {
   return { dataset: plan.dataset, field: segs[0], alias: plan.rootAlias, root: true };
 }
 
-export function plan(tree0, { at } = {}) {
+export function plan(tree0, { at, scope: inputScope } = {}) {
   const tree = checkTree(structuredClone(tree0));
+  const scope = normalizeScope(inputScope);
+  if (scope && scope.from != null) { tree.stages = tree.stages.filter(s => s.since === undefined && !s.between); tree.stages.unshift({ between: [scope.from, scope.to] }); }
   if (!Catalog.isDataset(tree.from)) throw new QueryError(`no dataset "${tree.from}": one of ${Catalog.catalog().datasets.map(d => d.name).join(', ')}`, { path: '$.from' });
   const p = { tree, dataset: tree.from, rootAlias: tree.as || tree.from, window: null, stages: [], warnings: [] };
   const phase = { flat: false, ext: new Set(), aliases: new Map(), fanout: null, cols: null };
@@ -220,7 +223,8 @@ export function plan(tree0, { at } = {}) {
   }
   if (!p.window) { p.window = { since: DEFAULT_SINCE }; p.warnings.push('no SINCE or BETWEEN: the last 24 h before the query clock'); }
   p.fanout = phase.fanout;
-  p.at = at;
+  p.at = scope && scope.to != null ? scope.to : at;
+  p.scope = scope;
   return p;
 }
 
@@ -228,9 +232,9 @@ export function plan(tree0, { at } = {}) {
 export function explain(tree, opts = {}) {
   const p = plan(tree, opts);
   return { query: p.tree, text: format(p.tree), dataset: p.dataset, grain: Catalog.dataset(p.dataset).grain, window: p.window,
-    clock: opts.at != null ? { at: opts.at, from: '--at' } : { from: `the latest ${p.dataset} record in the store, at run time` },
+    clock: p.at != null ? { at: p.at, from: p.scope && p.scope.to != null ? 'selected range' : '--at' } : { from: `the latest ${p.dataset} record in the store, at run time` },
     pushdown: 'time window (store.scan from/to)', stages: p.stages.map(s => s.kind), fanout: p.fanout || null, warnings: p.warnings,
-    budgets: budgetsOf(opts) };
+    budgets: budgetsOf(opts), ...(p.scope ? { scope: p.scope } : {}) };
 }
 
 // The caller can lower a budget, never raise it.
@@ -257,9 +261,10 @@ export function run(store, tree, opts = {}) {
   ctx.deadline = () => { if (Date.now() - t0 > budgets.deadlineMs) throw new BudgetError(`the query ran past its ${budgets.deadlineMs} ms deadline: narrow the time window`); };
   // the clock and the window
   let clock, clockFrom;
-  if (opts.at != null) { clock = +opts.at; clockFrom = '--at'; if (!isNum(clock)) throw new QueryError('at must be epoch seconds'); }
+  if (p.at != null) { clock = +p.at; clockFrom = p.scope && p.scope.to != null ? 'selected range' : '--at'; if (!isNum(clock)) throw new QueryError('at must be epoch seconds'); }
   else { clock = Catalog.latestT(store, p.dataset); clockFrom = `latest ${p.dataset} record`; }
   const result = { query: p.tree, text: format(p.tree), dataset: p.dataset, clock: clock == null ? null : { at: clock, iso: new Date(clock * 1000).toISOString(), from: clockFrom } };
+  if (p.scope) result.scope = p.scope;
   let from, to, toInclusive = true;
   if (p.window.since !== undefined) { from = clock - p.window.since; to = clock; }
   else { from = p.window.from; to = p.window.to; toInclusive = false; }
@@ -275,6 +280,7 @@ export function run(store, tree, opts = {}) {
     if (!toInclusive && !(rec.t < to)) continue;
     rows.push({ rec, alias: Object.create(null), ext: Object.create(null), flat: null });
   }
+  rows = filterScope(store, rows, p.scope, ctx);
   ctx.sample = rows.slice(0, 500).map(r => r.rec);
   if (rows.length === 0) ctx.warnings.push(`no ${p.dataset} records in the window`);
   const ev = evaluator(ctx), get = resolver(ctx);
