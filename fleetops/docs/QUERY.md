@@ -425,3 +425,49 @@ POST the example to `/api/fleet-query/ask`. The same scope works with
 selector values. The versioned query tree is unchanged; scope is an optional
 HTTP/engine context. Scope selection is currently for the browser and HTTP API;
 CLI/MCP retain their existing explicit query syntax and permissions.
+
+
+### Choose your source: live, historical, or offline
+
+Infrascry's hosted and standalone browser page now helps a non-expert start
+with **Connect fleet**, **Open offline file**, or **Try sample data**. Connecting
+a fleet uses its existing read-only server API; the **Time range** selector
+offers live rolling wall-clock ranges and historical date/time ranges (UTC).
+The default connected range is the last hour; click **Refresh & rerun question**
+to update coverage and run against freshly collected data. The overall coverage
+line reports observed timestamps, not a guarantee that every dataset is complete.
+If no latest data is collected, select historical dates rather than treating
+the result as zero. Pick a suggested question or type your own; the advanced
+FleetQL editor is collapsed until needed. Plain-English support is deterministic,
+limited to supported question patterns, and does not depend on an LLM.
+
+To investigate without a network connection, first export a **normalized** JSON
+snapshot on a trusted machine with authorized filesystem access:
+
+```sh
+fleetops query snapshot --store /data --from 2026-12-01T00:00:00Z \
+  --to 2026-12-02T00:00:00Z --out investigation.json
+```
+
+This is an administrator's local export, not a public API. The time interval is
+inclusive at the start and exclusive at the end. Export includes raw normalized
+records (potentially sensitive identifiers, logs and traces); review and redact
+as appropriate before sharing. The command refuses empty, oversized or invalid
+snapshots and will not overwrite an existing output. The browser accepts up to
+10 MiB and 50,000 records; the export uses a conservative size budget. Include
+enough preceding inventory/placement records for event-time joins.
+
+Save `fleetops/dist/infrascry/index.html` from the repository/build and open that
+file in a browser (or use the hosted page while online). Select **Open offline
+file**, choose the JSON, and use the same selectors, saved queries, and Ask.
+The file is parsed locally into a separate memory store; no network query or
+upload occurs in offline mode. No snapshot content is saved in browser storage;
+changing sources clears the snapshot and results. Reload requires reopening
+the file. Local snapshot questions are not put in the shareable URL. The sample
+fleet remains separate. Live intervals are disabled for frozen snapshots;
+choose a historical range or relative to the latest record instead. This workflow
+does not parse arbitrary Prometheus/CSV files directly; use FleetOps adapters to
+normalize those first. Large exports belong in a local FleetOps store served by
+`fleetops query ui`. The server's own /query page uses its attached store rather
+than a browser upload. The CLI snapshot command does not enforce tenant ACLs:
+only authorized administrators with store access should use it.

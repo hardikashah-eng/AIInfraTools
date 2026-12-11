@@ -177,3 +177,36 @@ test('fleetops query ui and serve refuse a wildcard origin at startup', () => {
   assert.notEqual(env.status, 0);
   assert.match(env.stderr, /wildcard/);
 });
+
+test('offline snapshot uses a distinct local store, validates atomically, never falls back to demo', () => {
+  const engine = pageEngine();
+  const query = JSON.stringify({ query: 'FROM serving | SUMMARIZE n = count()' });
+  const call = (body, local) => JSON.parse(engine.call('POST', '/api/fleet-query', body, local).body);
+  const demo = call(query, false);
+  assert.throws(() => call(query, true), /Open a snapshot/);
+  const t = 1796083500;
+  const rec = { t, pool: 'private-pool', site: 'private', region: 'eu-west', rate: 10, ttftP99: 1 };
+  assert.equal(engine.loadSnapshot({version: 1, records: {serving: [rec]}}).serving, 1);
+  assert.equal(call(query, true).rows[0].n, 1);
+  const scoped = JSON.stringify({ query: 'FROM serving | SUMMARIZE n = count()', scope: {from:t, to:t+1, servingRegion:'eu-west'} });
+  assert.equal(call(scoped, true).rows[0].n, 1);
+  assert.deepEqual(call(query, false).rows, demo.rows);
+  assert.throws(() => engine.loadSnapshot({records: {serving: [{ t }]}}), /pool is required/);
+  assert.throws(() => engine.loadSnapshot({records: {invented: [rec]}}), /Unknown dataset/);
+  assert.equal(call(query, true).rows[0].n, 1);
+  engine.clearSnapshot();
+  assert.throws(() => call(query, true), /Open a snapshot/);
+});
+
+test('snapshot exporter requires dates; time bounds, version, and input limits are enforced', async () => {
+  const { makeSnapshot, snapshotRecords, SNAPSHOT_MAX_RECORDS } = await import('../src/query/snapshot.mjs');
+  const mem = new MemStore();
+  mem.append('serving', [1, 2, 3].map(t => ({ t, pool: 'a' })));
+  assert.throws(() => makeSnapshot(mem, 2, 2), /valid --from/);
+  const s = makeSnapshot(mem, 1, 3);
+  assert.equal(s.version, 1);
+  assert.deepEqual(s.records.serving.map(r => r.t), [1,2]);
+  assert.throws(() => snapshotRecords({records: {serving: Array(SNAPSHOT_MAX_RECORDS+1).fill({t:1,pool:'a'})}}), /50,000/);
+  assert.throws(() => snapshotRecords({version:2, records:s.records}), /version 1/);
+  assert.throws(() => makeSnapshot(mem, 4, 5), /no records/);
+});

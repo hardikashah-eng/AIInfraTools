@@ -160,6 +160,7 @@ Query (one typed catalog over the store; read-only; see docs/QUERY.md):
         "When did TTFT degrade, and was it concurrency or context length?"): the queries it became, their results
         and a few sentences; no model and no network, names matched against the store, what it didn't understand listed
   fleetops query run NAME [--param k=v]...   a saved query (parameters bind as typed values, never as text)
+  fleetops query snapshot --from T --to T --out FILE   normalized JSON for offline Infrascry (max 10 MiB / 50k records)
   fleetops query saved                  the saved queries, their parameters and text
   fleetops query demo [--store DIR]     load the synthetic two-site fleet and run three saved queries on it
   fleetops query ui [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--cors-origin ORIGIN]... [--demo]
