@@ -34,7 +34,7 @@ export const META = {
     linkErrTotal: C('count', 'correctable NVLink/XGMI errors'), linkUeTotal: C('count', 'uncorrectable NVLink/XGMI errors'), faultCountTotal: C('count', "a vendor's cumulative fault counter"),
     faults: F('array', null, 'fault codes in this sample (XIDs, …)') } },
   inventory: { grain: 'one node at one moment: what it holds', fields: {
-    node: S('node name'), site: S('site'), vendor: S('vendor'), kind: S('gpu | tpu | …'), sku: S('product name'), devices: N('count', 'accelerators'), deviceMemGB: N('GB', 'memory per device'),
+    node: S('node name'), site: S('site'), region: S('cloud region or the region the site is in (e.g. eu-west)'), vendor: S('vendor'), kind: S('gpu | tpu | …'), sku: S('product name'), devices: N('count', 'accelerators'), deviceMemGB: N('GB', 'memory per device'),
     gpus: F('array', null, 'each GPU: { gpu, uuid, pci, mig? }'), versions: F('object', null, '{ driver, cuda, vbios, firmware, kernel, image, … }') } },
   placement: { grain: 'one pod or job on its devices from start until end (end exclusive)', fields: {
     job: S('job or workload name'), pod: S('pod name'), namespace: S('namespace'), class: S('inference | batch | …'), owner: S('team or owner'), pool: S('serving pool'), node: S('node, when known'),
@@ -42,7 +42,7 @@ export const META = {
   job: { grain: 'one job: how it ended', fields: { job: S('job'), status: S('ok | failed | killed | cancelled | timeout | retried'), cause: S('device | app | infra | unknown'),
     start: T('start'), end: T('end'), gpus: N('count', 'GPUs'), owner: S('owner') } },
   serving: { grain: 'one serving pool over a window (windowS ending at t)', fields: {
-    pool: S('serving pool'), model: S('model'), gpu: S('GPU type'), windowS: N('s', 'window length'), rate: N('req/s', 'request rate'), islMean: N('tokens', 'mean input length'), oslMean: N('tokens', 'mean output length'),
+    pool: S('serving pool'), model: S('model'), gpu: S('GPU type'), site: S('site the pool serves from'), region: S('region the pool serves from (e.g. eu-west)'), windowS: N('s', 'window length'), rate: N('req/s', 'request rate'), islMean: N('tokens', 'mean input length'), oslMean: N('tokens', 'mean output length'),
     ttftP50: P('s', 'time to first token, p50 over the window'), ttftP99: P('s', 'time to first token, p99 over the window'),
     tpotP50: P('s', 'time per output token, p50 over the window'), tpotP99: P('s', 'time per output token, p99 over the window'),
     kvUsage: R('KV cache in use'), running: N('count', 'requests running'), queued: N('count', 'requests queued'), preemptions: N('count', 'preemptions in the window'),

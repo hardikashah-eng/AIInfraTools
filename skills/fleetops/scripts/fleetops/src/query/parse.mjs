@@ -14,6 +14,8 @@
 //   | SELECT path [, …]
 //   | SORT path [ASC|DESC] [, …]
 //   | LIMIT n
+//   | DEGRADATIONS metric [BY key] [THRESHOLD k]   episodes where a series rose above its baseline (analyze.mjs)
+//   | DRIVERS metric FROM f1, f2 [BY key] [THRESHOLD k]   which fields moved with it (rank correlation, lift)
 //
 // Expressions: literals ("text", 'text', 12, 1.5, 5m as seconds, true, false, null), paths (field, alias.field,
 // field.nested), = != < <= > >=, AND OR NOT, x IN (…), x IS [NOT] NULL, + - * /, and the functions safe_ratio(n, d),
@@ -242,7 +244,24 @@ export function parse(text, { params = false } = {}) {
       if (n.k === 'param') tree.stages.push({ limit: { param: n.v } });
       else if (n.k !== 'num' || !Number.isInteger(n.v) || n.v < 1) throw new QueryError('LIMIT takes a whole number of rows', n.at);
       else tree.stages.push({ limit: n.v });
-    } else throw new QueryError(`unknown stage ${JSON.stringify(s.v)}: one of SINCE, BETWEEN, WHERE, EXTEND, FOLLOW, SUMMARIZE, SELECT, SORT, LIMIT`, s.at);
+    } else if (w === 'degradations' || w === 'drivers') {
+      const z = { metric: path() };
+      if (w === 'drivers') {
+        kw('from');
+        z.from = [];
+        for (;;) { z.from.push(path()); if (isOp(peek(), ',')) { next(); continue; } break; }
+      }
+      for (;;) {
+        if (isKw(peek(), 'by') && z.by === undefined) { next(); z.by = path(); continue; }
+        if (isKw(peek(), 'threshold') && z.threshold === undefined) {
+          next(); const n = next();
+          if (n.k !== 'num') throw new QueryError('THRESHOLD takes a number of MADs, such as 3', n.at);
+          z.threshold = n.v; continue;
+        }
+        break;
+      }
+      tree.stages.push({ [w]: z });
+    } else throw new QueryError(`unknown stage ${JSON.stringify(s.v)}: one of SINCE, BETWEEN, WHERE, EXTEND, FOLLOW, SUMMARIZE, SELECT, SORT, LIMIT, DEGRADATIONS, DRIVERS`, s.at);
   }
   return params ? tree : checkTree(tree);
 }
@@ -357,7 +376,7 @@ export function checkTree(tree) {
     const at = `$.stages[${i}]`;
     if (!isObj(s)) throw new QueryError('a stage is an object', { path: at });
     const k = Object.keys(s).filter(x => x !== 'as');
-    if (k.length !== 1) throw new QueryError('a stage has exactly one of since, between, where, extend, follow, summarize, select, sort, limit', { path: at });
+    if (k.length !== 1) throw new QueryError('a stage has exactly one of since, between, where, extend, follow, summarize, select, sort, limit, degradations, drivers', { path: at });
     const kind = k[0];
     if (kind !== 'follow' && Object.hasOwn(s, 'as')) throw new QueryError('"as" belongs to follow', { path: at });
     if (kind === 'since') { s.since = durationOf(s.since, `${at}.since`); time++; }
@@ -398,6 +417,21 @@ export function checkTree(tree) {
       if (!Array.isArray(s.sort) || !s.sort.length || s.sort.length > 10) throw new QueryError('sort is 1 to 10 { field, desc? }', { path: `${at}.sort` });
       s.sort.forEach((x, j) => { if (!isObj(x)) throw new QueryError('a sort key is { field, desc? }', { path: `${at}.sort[${j}]` }); only(x, ['field', 'desc'], `${at}.sort[${j}]`); checkPath(x.field, `${at}.sort[${j}].field`); if (x.desc !== undefined && typeof x.desc !== 'boolean') throw new QueryError('desc is true or false', { path: `${at}.sort[${j}].desc` }); });
     } else if (kind === 'limit') { if (!Number.isInteger(s.limit) || s.limit < 1) throw new QueryError('limit is a whole number ≥ 1', { path: `${at}.limit` }); }
+    else if (kind === 'degradations' || kind === 'drivers') {
+      const z = s[kind], zp = `${at}.${kind}`;
+      if (!isObj(z)) throw new QueryError(`${kind} is { metric${kind === 'drivers' ? ', from: [fields]' : ''}, by?, threshold? }`, { path: zp });
+      only(z, kind === 'drivers' ? ['metric', 'from', 'by', 'threshold'] : ['metric', 'by', 'threshold'], zp);
+      checkPath(z.metric, `${zp}.metric`);
+      if (kind === 'drivers') {
+        if (!Array.isArray(z.from) || !z.from.length || z.from.length > 20) throw new QueryError('drivers.from is 1 to 20 field paths', { path: `${zp}.from` });
+        z.from.forEach((f, j) => checkPath(f, `${zp}.from[${j}]`));
+        const dup = z.from.find((f, j) => z.from.indexOf(f) !== j);
+        if (dup) throw new QueryError(`"${dup}" is listed twice`, { path: `${zp}.from` });
+        if (z.from.includes(z.metric)) throw new QueryError(`"${z.metric}" is the metric; a driver is another field`, { path: `${zp}.from` });
+      }
+      if (z.by !== undefined) checkPath(z.by, `${zp}.by`);
+      if (z.threshold !== undefined && !(typeof z.threshold === 'number' && Number.isFinite(z.threshold) && z.threshold > 0 && z.threshold <= 20)) throw new QueryError('threshold is a number of MADs, above 0 and at most 20', { path: `${zp}.threshold` });
+    }
     else throw new QueryError(`unknown stage "${kind}"`, { path: at });
   });
   if (time > 1) throw new QueryError('one SINCE or BETWEEN per query', { path: '$.stages' });
@@ -432,6 +466,8 @@ export function format(tree) {
     else if (s.select) out.push(`SELECT ${s.select.join(', ')}`);
     else if (s.sort) out.push(`SORT ${s.sort.map(x => `${x.field}${x.desc ? ' DESC' : ''}`).join(', ')}`);
     else if (s.limit) out.push(`LIMIT ${s.limit}`);
+    else if (s.degradations) out.push(`DEGRADATIONS ${s.degradations.metric}${s.degradations.by ? ` BY ${s.degradations.by}` : ''}${s.degradations.threshold !== undefined ? ` THRESHOLD ${s.degradations.threshold}` : ''}`);
+    else if (s.drivers) out.push(`DRIVERS ${s.drivers.metric} FROM ${s.drivers.from.join(', ')}${s.drivers.by ? ` BY ${s.drivers.by}` : ''}${s.drivers.threshold !== undefined ? ` THRESHOLD ${s.drivers.threshold}` : ''}`);
   }
   return out.join('\n| ');
 }

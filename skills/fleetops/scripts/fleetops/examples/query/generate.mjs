@@ -12,6 +12,11 @@
 //   - an XID on a node with no inventory: unknown
 //   - device samples (one GPU without temperature), serving and flow windows, KV tiers, gateway spend, jobs, fabric
 //     ports, requests with stages, and findings
+//   - regions: site sd is us-west, site neo is eu-west (on inventory and serving records)
+//   - two longer serving series for `fleetops query ask` and DEGRADATIONS / DRIVERS: chat-eu (eu-west), whose TTFT
+//     degrades while concurrent requests (running) climb and prompt length stays flat, and docs-us (us-west), whose
+//     TTFT degrades when long documents arrive (islMean) while concurrency stays flat; and requests in chat-eu with
+//     their own TTFT, for exact request percentiles
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,9 +29,9 @@ export function fleet() {
   const add = (k, r) => (out[k] = out[k] || []).push(r);
   const gpus = (pfx, n, mig) => Array.from({ length: n }, (_, i) => Object.assign({ gpu: String(i), uuid: `GPU-${pfx}-${i}`, pci: `0000:${(0x1a + i).toString(16)}:00.0` },
     mig && i === 2 ? { mig: [{ uuid: `MIG-${pfx}-2-a`, profile: '1g.10gb' }] } : {}));
-  add('inventory', { t: T0 - 60, node: 'sd-gpu-01', site: 'sd', vendor: 'nvidia', kind: 'gpu', sku: 'NVIDIA H100 80GB HBM3', devices: 4, deviceMemGB: 80, gpus: gpus('sd01', 4, true), versions: { driver: '580.95.05', cuda: '13.0' }, source: 'nvidia-smi' });
-  add('inventory', { t: T0 - 60, node: 'neo-gpu-01', site: 'neo', vendor: 'nvidia', kind: 'gpu', sku: 'NVIDIA H200', devices: 4, deviceMemGB: 141, gpus: gpus('neo01', 4), versions: { driver: '570.172.08', cuda: '12.8' }, source: 'dra' });
-  add('inventory', { t: T0 - 60, node: 'sd-gpu-02', site: 'sd', vendor: 'nvidia', kind: 'gpu', sku: 'NVIDIA L40S', devices: 2, source: 'k8s-nodes' });
+  add('inventory', { t: T0 - 60, node: 'sd-gpu-01', site: 'sd', region: 'us-west', vendor: 'nvidia', kind: 'gpu', sku: 'NVIDIA H100 80GB HBM3', devices: 4, deviceMemGB: 80, gpus: gpus('sd01', 4, true), versions: { driver: '580.95.05', cuda: '13.0' }, source: 'nvidia-smi' });
+  add('inventory', { t: T0 - 60, node: 'neo-gpu-01', site: 'neo', region: 'eu-west', vendor: 'nvidia', kind: 'gpu', sku: 'NVIDIA H200', devices: 4, deviceMemGB: 141, gpus: gpus('neo01', 4), versions: { driver: '570.172.08', cuda: '12.8' }, source: 'dra' });
+  add('inventory', { t: T0 - 60, node: 'sd-gpu-02', site: 'sd', region: 'us-west', vendor: 'nvidia', kind: 'gpu', sku: 'NVIDIA L40S', devices: 2, source: 'k8s-nodes' });
 
   const P = (pod, job, extra) => add('placement', Object.assign({ t: extra.start, job, pod, namespace: 'llm', source: 'k8s-pods' }, extra));
   P('chat-a', 'chat', { pool: 'chat-70b', class: 'inference', owner: 'team-chat', start: T0, end: T0 + H, node: 'sd-gpu-01', gpuCount: 2, devices: [{ node: 'sd-gpu-01', gpu: '0' }, { node: 'sd-gpu-01', gpu: '1' }] });
@@ -57,8 +62,21 @@ export function fleet() {
   }
   for (let k = 1; k <= 24; k++) {
     const spike = k >= 10 && k <= 13;
-    add('serving', { t: T0 + k * 300, pool: 'chat-70b', model: 'llama-3.3-70b', gpu: 'H100', windowS: 300, rate: 10 + (k % 5), ttftP50: 0.2, ttftP99: spike ? +(2.5 + k / 10).toFixed(2) : +(0.6 + (k % 3) / 10).toFixed(2), tpotP99: 0.04, kvUsage: +Math.min(0.99, 0.5 + k / 50).toFixed(2), queued: spike ? 30 : 2, source: 'vllm' });
-    add('serving', { t: T0 + k * 300, pool: 'embed', model: 'bge-m3', gpu: 'H100', windowS: 300, rate: 40, ttftP50: 0.02, ttftP99: 0.05, kvUsage: 0.2, source: 'vllm' });
+    add('serving', { t: T0 + k * 300, pool: 'chat-70b', model: 'llama-3.3-70b', gpu: 'H100', site: 'sd', region: 'us-west', windowS: 300, rate: 10 + (k % 5), ttftP50: 0.2, ttftP99: spike ? +(2.5 + k / 10).toFixed(2) : +(0.6 + (k % 3) / 10).toFixed(2), tpotP99: 0.04, kvUsage: +Math.min(0.99, 0.5 + k / 50).toFixed(2), queued: spike ? 30 : 2, source: 'vllm' });
+    add('serving', { t: T0 + k * 300, pool: 'embed', model: 'bge-m3', gpu: 'H100', site: 'sd', region: 'us-west', windowS: 300, rate: 40, ttftP50: 0.02, ttftP99: 0.05, kvUsage: 0.2, source: 'vllm' });
+  }
+  // chat-eu: TTFT follows concurrency (running), and turns steep past ~50 requests in flight; prompt length is flat
+  // docs-us: TTFT follows prompt length (islMean); long documents arrive in a burst; concurrency is flat
+  for (let k = 1; k <= 36; k++) {
+    const t = T0 + k * 300, busy = k >= 18 && k <= 22, docs = k >= 26 && k <= 30;
+    const running = busy ? 58 + 3 * (k - 18) : 20 + ((k * 7) % 9), islEu = 1800 + ((k * 11) % 13) * 15;
+    const ttftEu = +(0.3 + running * 0.006 + Math.max(0, running - 50) * 0.1 + ((k * 3) % 5) * 0.01).toFixed(3);
+    add('serving', { t, pool: 'chat-eu', model: 'llama-3.3-70b', gpu: 'H200', site: 'neo', region: 'eu-west', windowS: 300, rate: +(8 + running / 5).toFixed(1),
+      islMean: islEu, oslMean: 350, ttftP50: +(ttftEu * 0.4).toFixed(3), ttftP99: ttftEu, tpotP99: 0.035, kvUsage: +(0.4 + running / 200).toFixed(2), running, queued: running > 50 ? 12 : 1, source: 'vllm' });
+    const isl = docs ? 22000 + 2000 * (k - 26) : 3000 + ((k * 5) % 7) * 120, runUs = 12 + ((k * 13) % 5);
+    const ttftUs = +(0.35 + isl / 12000 + ((k * 2) % 3) * 0.02).toFixed(3);
+    add('serving', { t, pool: 'docs-us', model: 'qwen3-32b', gpu: 'L40S', site: 'sd', region: 'us-west', windowS: 300, rate: 4,
+      islMean: isl, oslMean: 600, ttftP50: +(ttftUs * 0.5).toFixed(3), ttftP99: ttftUs, tpotP99: 0.05, kvUsage: +(0.3 + isl / 100000).toFixed(2), running: runUs, queued: 1, source: 'vllm' });
   }
   for (let k = 1; k <= 4; k++) for (const pr of ['0', '10']) {
     const lo = pr === '10';   // the higher band is shed while the lower one is served: a priority inversion
@@ -84,6 +102,10 @@ export function fleet() {
   const RQ = [[100, 0.3, 0.05, 0.2], [200, 0.4, 0.1, 0.25], [3100, 2.9, 2.4, 0.4], [3200, 3.4, 2.8, 0.5], [3300, 0.5, 0.1, 0.3], [6000, 0.6, 0.05, 0.5]];
   RQ.forEach(([dt, ttft, q, pf], i) => add('request', { t: T0 + dt, traceId: `tr-${i}`, pool: 'chat-70b', replica: i % 2 ? 'chat-b' : 'chat-a', node: 'sd-gpu-01', isl: 2000 + 100 * i, osl: 300, cached: 500,
     ttft, e2e: +(ttft + 10).toFixed(2), stages: { router: 0.01, queue: q, prefill: pf, decode: 9.5 }, source: 'otlp' }));
+  // requests in chat-eu (eu-west): ten at ordinary load, two during the concurrency spike (T0+1h25m … T0+1h50m)
+  const EU = [[600, 0.38], [1500, 0.42], [2400, 0.45], [3300, 0.4], [4200, 0.5], [5400, 1.9], [6300, 2.3], [7200, 0.47], [8100, 0.41], [9000, 0.44], [9900, 0.39], [10500, 0.43]];
+  EU.forEach(([dt, ttft], i) => add('request', { t: T0 + dt, traceId: `tr-eu-${i}`, pool: 'chat-eu', replica: 'chat-neo', node: 'neo-gpu-01', isl: 1800 + 20 * i, osl: 350, cached: 400,
+    ttft, e2e: +(ttft + 12).toFixed(2), stages: { router: 0.01, queue: ttft > 1 ? +(ttft - 0.35).toFixed(2) : 0.04, prefill: 0.25, decode: 11.5 }, source: 'otlp' }));
   add('finding', { t: T0 + H, command: 'fleetops qos', severity: 'high', entity: { type: 'pool', id: 'chat-70b' }, title: 'priority 10 shed while priority 0 is served', action: "raise priority 10's band capacity", evidence: [{ rule: 'priority-inversion', count: 300 }], source: 'findings' });
   add('finding', { t: T0 + 5400, command: 'fleetops impact', severity: 'critical', entity: { type: 'gpu', id: 'sd-gpu-01/0' }, title: 'hard faults on sd-gpu-01/0 (XID 79, XID 48)', action: "checkpoint and requeue batch-x off sd-gpu-01/0, then drain it through gpu-health's approvals", evidence: [{ code: 'XID 48' }], source: 'findings' });
   add('finding', { t: T0 + 6000, command: 'aiinfra inference drift', severity: 'note', entity: { type: 'model', id: 'llama-3.3-70b' }, title: 'max_model_len differs across sites', action: 'align max_model_len across sites', evidence: [], source: 'findings' });
