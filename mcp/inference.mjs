@@ -36,11 +36,12 @@ export const INFERENCE = {
     cli: i => ['inference', 'probes', ...flags(i, { profiles: '--profile', load_seconds: '--load-seconds' }), '--json'],
   },
   'sglang-preflight': {
-    name: 'inference_sglang_preflight', title: 'SGLang migration preflight', annotations: T,
-    description: 'Check local SGLang profile arguments and configuration for known 0.5 to 1.0 compatibility changes without running an engine.',
-    input: { type: 'object', required: ['profile', 'target'], properties: {
-      profile: str('Path to local JSON or YAML profile'), target: str('Target SGLang version (0.5.x or 1.0.x)') } },
-    cli: i => ['inference', 'sglang-preflight', '--profile', i.profile, '--target', i.target, '--json'],
+    name: 'inference_sglang_preflight', title: 'SGLang 1.0 upgrade preflight for one profile or a fleet\'s manifests', annotations: T,
+    description: 'Check SGLang for the known 0.5 to 1.0 changes without running an engine: one profile (launch arguments and config), or Kubernetes manifests (Deployments, StatefulSets, Jobs, CronJobs, LeaderWorkerSets, ConfigMaps, a kubectl List) where every SGLang server container is checked for removed flags and choice values, the legacy SGL_ environment prefix and renamed variables, settings 1.0 rejects at startup (DFLASH/DSpark speculative steps, pipeline parallel with scheduler-recv-interval, EPLB recorder modes), and the admin key 1.0 requires for admin routes: callers in the same namespace (RL trainers, scripts, hooks) that push weights, pause generation or load LoRA on a server with no admin key get 403, as do probes and hooks without Authorization; also literal admin keys, an admin key shared with the API key, sgl-model-gateway (removed, use sgl-router) and data_parallel_rank. Give profile, manifests, or both.',
+    input: { type: 'object', required: ['target'], properties: {
+      profile: str('Path to local JSON or YAML profile {args, config}'), manifests: strs('Paths to Kubernetes manifests (YAML or JSON, several documents or a List)'),
+      target: str('Target SGLang version (0.5.x or 1.0.x)') } },
+    cli: i => ['inference', 'sglang-preflight', ...flags(i, { profile: '--profile', manifests: '--manifest', target: '--target' }), '--json'],
   },
   'dynamo-preflight': {
     name: 'inference_dynamo_preflight', title: 'NVIDIA Dynamo upgrade preflight from the breaking-change ledger', annotations: T,
