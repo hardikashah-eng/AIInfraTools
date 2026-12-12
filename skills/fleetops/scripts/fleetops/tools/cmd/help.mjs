@@ -159,6 +159,9 @@ Query (one typed catalog over the store; read-only; see docs/QUERY.md):
   fleetops query ask "QUESTION" [--at T] [--max-rows N]   a plain-English question ("What is the TTFT in EU?",
         "When did TTFT degrade, and was it concurrency or context length?"): the queries it became, their results
         and a few sentences; no model and no network, names matched against the store, what it didn't understand listed
+        --llm-endpoint URL --llm-model NAME [--llm-key-env VAR] [--llm fallback|always]: optional, off by default:
+        where the patterns stop, an OpenAI-compatible model (OpenAI, LiteLLM, vLLM) writes the query from the catalog
+        (no records sent); it is checked and run on the same engine, and marked model-written (docs/QUERY.md)
   fleetops query run NAME [--param k=v]...   a saved query (parameters bind as typed values, never as text)
   fleetops query snapshot --from T --to T --out FILE   normalized JSON for offline Infrascry (max 10 MiB / 50k records)
   fleetops query saved                  the saved queries, their parameters and text
@@ -167,6 +170,8 @@ Query (one typed catalog over the store; read-only; see docs/QUERY.md):
         Infrascry, the query page, in a browser (http://127.0.0.1:9401/query): datasets and coverage, saved queries
         with a form, an editor, results as a table, CSV/JSON export; read-only, only the query routes; fleetops serve
         has it at /query; --cors-origin (also FLEETOPS_CORS_ORIGINS) lets the hosted Infrascry page call this server
+        --llm-endpoint/--llm-model/--llm-key-env/--llm (also FLEETOPS_LLM_*), on ui and serve: the Ask box's model
+        fallback, server side; the key stays in the named environment variable and never reaches the page
 
 Blast radius (one identity across DCGM, Kubernetes, DRA, NVSentinel, kernel logs, serving, flow control and the fabric):
   fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h]

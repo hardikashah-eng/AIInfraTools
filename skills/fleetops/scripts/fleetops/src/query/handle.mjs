@@ -7,7 +7,8 @@
 //   GET  /api/fleet-query/saved
 //   POST /api/fleet-query/saved    { name, params?, at?, maxRows?, … }
 //   POST /api/fleet-query/ask      { question, at?, maxRows? }   a plain-English question → the queries it became,
-//                                  their results and a few sentences (ask.mjs); no model, the same engine
+//                                  their results and a few sentences (ask.mjs); no model, the same engine. On a
+//                                  server with the model fallback on, api.mjs answers this route (llm.mjs)
 //
 // A bad query is a 400 with the line and column; running out of a budget is a 422, never a partial result.
 import * as Catalog from './catalog.mjs';
@@ -28,9 +29,9 @@ export function atOf(v) {
   if (!Number.isFinite(t)) throw new Parse.QueryError(`at takes a time: "2026-12-01T00:00:00Z" or epoch seconds (got ${JSON.stringify(v)})`);
   return t;
 }
-const optsOf = b => ({ at: atOf(b.at), maxRows: b.maxRows, maxScan: b.maxScan, deadlineMs: b.deadlineMs, scope: normalizeScope(b.scope) });
+export const optsOf = b => ({ at: atOf(b.at), maxRows: b.maxRows, maxScan: b.maxScan, deadlineMs: b.deadlineMs, scope: normalizeScope(b.scope) });
 
-function errorOf(e) {
+export function errorOf(e) {
   const at = e.at || {};
   const body = { error: e.reason || e.message, message: e.message };
   if (at.line) Object.assign(body, { line: at.line, column: at.col });

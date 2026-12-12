@@ -187,3 +187,27 @@ export function compose(plan, runs) {
   }
   return out;
 }
+
+// Sentences for one query's result when no plan says what it means (a query a model wrote, llm.mjs): what it covered,
+// how many rows, and the first rows' values in their units. Only values from the result; nothing is interpreted.
+export function resultSentences(result, { rows: shown = 3, cols = 6 } = {}) {
+  const out = [], n = result.rows.length;
+  const where = `${result.stats.scanned.toLocaleString('en-US')} ${result.dataset} record(s)${result.clock ? ` up to ${stamp(result.clock.at)}` : ''}`;
+  if (!n) out.push(`The query returned no rows from ${where}: nothing matched, which is not the same as zero.`);
+  else out.push(`The query returned ${n.toLocaleString('en-US')} row${n === 1 ? '' : 's'} (${result.grain}) from ${where}${result.status === 'truncated' ? ', truncated' : ''}.`);
+  const unitOf = Object.fromEntries(result.columns.map(c => [c.name, c]));
+  const cell = (k, v) => {
+    const c = unitOf[k] || {};
+    if (c.time && isNum(v)) return stamp(v);
+    if (isNum(v)) return c.unit ? fmtValue(v, c.unit) : sig(v, 3);
+    if (v === null || v === undefined) return 'unknown';
+    return typeof v === 'object' ? JSON.stringify(v).slice(0, 80) : String(v).slice(0, 80);
+  };
+  for (const [i, r] of result.rows.slice(0, shown).entries()) {
+    const keys = result.columns.map(c => c.name).filter(k => Object.hasOwn(r, k)).slice(0, cols);
+    out.push(`${n > 1 ? `Row ${i + 1}: ` : ''}${keys.map(k => `${k} ${cell(k, r[k])}`).join(', ')}.`);
+  }
+  if (n > shown) out.push(`… and ${(n - shown).toLocaleString('en-US')} more in the table.`);
+  for (const w of result.warnings || []) out.push(`Note: ${w}.`);
+  return out;
+}

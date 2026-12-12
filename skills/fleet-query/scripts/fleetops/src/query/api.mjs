@@ -11,7 +11,9 @@
 // 400 with the line and column; running out of a budget is a 422, never a partial result. The answers themselves are
 // handle.mjs, which the hosted Infrascry page also runs in the browser on the demo fleet.
 import http from 'node:http';
-import { answer } from './handle.mjs';
+import { answer, optsOf, errorOf } from './handle.mjs';
+import * as Parse from './parse.mjs';
+import { askWithModel, capability } from './llm.mjs';
 import { cors as corsOf } from './cors.mjs';
 import { scopedStore } from './scoped-store.mjs';
 import { authenticate, can } from '../security.mjs';
@@ -40,8 +42,33 @@ export function readBody(req, max = MAX_BODY) {
   });
 }
 
+// POST /api/fleet-query/ask on a server with the model fallback (llm: llmConfig()): the same answer as ask.mjs where
+// its patterns understand the question, else a model-written query (llm.mjs), run on the caller's scoped view.
+// GET /api/fleet-query/ask also says the fallback is on (capability: no endpoint, model or key).
+const ASK = `${PREFIX}/ask`;
+async function askRoute(store, who, method, body, llm) {
+  if (!can(who, 'read')) return { status: 403, type: 'text/plain', body: 'needs the read role\n' };
+  const view = scopedStore(store, who.tenant);
+  if (method === 'GET') { const r = answer(view, 'GET', ASK, ''); return Object.assign(r, { body: JSON.stringify(Object.assign(JSON.parse(r.body), { model: capability(llm) })) }); }
+  if (method !== 'POST') return { status: 405, type: 'text/plain', body: 'method not allowed\n' };
+  if (store.flush) store.flush();
+  const text = body && body.length ? body.toString('utf8') : '';
+  let b;
+  try { b = JSON.parse(text.length ? text : '{}'); } catch (e) { return { status: 400, type: 'application/json', body: JSON.stringify({ error: `the body is not JSON (${e.message})` }) }; }
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return { status: 400, type: 'application/json', body: JSON.stringify({ error: 'the body must be a JSON object' }) };
+  if (typeof b.question !== 'string') return { status: 400, type: 'application/json', body: JSON.stringify({ error: 'question is required: a plain-English question, e.g. "What is the TTFT in EU?"' }) };
+  try {
+    const a = await askWithModel(view, b.question, optsOf(b), llm);
+    return { status: 200, type: 'application/json', body: JSON.stringify(a), records: a.runs.reduce((n, r) => n + (r.result ? r.result.rows.length : 0), 0) };
+  } catch (e) {
+    if (e instanceof Parse.QueryError) return errorOf(e);
+    return { status: 400, type: 'application/json', body: JSON.stringify({ error: e.message }) };
+  }
+}
+
 // The routes as a handler for an http server that has already authenticated the caller: true when it answered.
-export function queryRoutes(store, { audit = null } = {}) {
+// llm: the model fallback for Ask (llm.mjs llmConfig), or null (the default: no model anywhere)
+export function queryRoutes(store, { audit = null, llm = null } = {}) {
   return async (req, res, who, send) => {
     const p = String(req.url || '').split('?')[0];
     if (p !== PREFIX && !p.startsWith(PREFIX + '/')) return false;
@@ -49,7 +76,7 @@ export function queryRoutes(store, { audit = null } = {}) {
     if (req.method === 'POST') {
       try { body = await readBody(req); } catch (e) { send(res, e.code === 413 ? 413 : 400, JSON.stringify({ error: e.message }), 'application/json'); return true; }
     }
-    const r = handleQueryApi(store, who, req.method, req.url, body);
+    const r = llm && p === ASK ? await askRoute(store, who, req.method, body, llm) : handleQueryApi(store, who, req.method, req.url, body);
     if (audit) audit({ who: who.name, tenant: who.tenant === '*' ? '*' : who.tenant, method: req.method, path: p, status: r.status, records: r.records });
     send(res, r.status, r.body, r.type);
     return true;
@@ -69,9 +96,9 @@ export function servePage(req, res) {
 const LOCAL = ['127.0.0.1', 'localhost', '::1'];
 // `fleetops query ui`: only the page and the query routes; no ingest, no agent, no other API.
 // corsOrigins: the origins allowed to call the query routes from a browser (cors.mjs; none by default)
-export function uiServer(store, { tokens = null, audit = null, host = '127.0.0.1', noAuth = false, corsOrigins = [] } = {}) {
+export function uiServer(store, { tokens = null, audit = null, host = '127.0.0.1', noAuth = false, corsOrigins = [], llm = null } = {}) {
   if (!tokens && !LOCAL.includes(host) && !noAuth) throw new Error(`--host ${host} needs --tokens FILE (or --no-auth to run open on a trusted network)`);
-  const routes = queryRoutes(store, { audit }), cors = corsOf(corsOrigins);
+  const routes = queryRoutes(store, { audit, llm }), cors = corsOf(corsOrigins);
   const send = (res, code, body = '', type = 'text/plain') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(body); };
   return http.createServer(async (req, res) => {
     try {

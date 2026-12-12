@@ -196,10 +196,11 @@ export class Pipeline {
 // The query page (/query) and its API (/api/fleet-query…, role read, scoped to the token's tenant) are always on.
 // streamWindowS: the shortest window a serving or gateway record covers (counters are read as differences over it)
 // corsOrigins: origins allowed to call the query routes from a browser, e.g. the hosted Infrascry page (query/cors.mjs)
-export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = null, store = pipe.store, extra = null, page = null, streamWindowS = 60, corsOrigins = [] } = {}) {
+// llm: the model fallback for the query page's Ask (query/llm.mjs), or null
+export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = null, store = pipe.store, extra = null, page = null, streamWindowS = 60, corsOrigins = [], llm = null } = {}) {
   const streams = { vllm: new Map(), gateway: new Map() }; // the last snapshot per stream, to difference against
   const read = req => new Promise((res, rej) => { const parts = []; let n = 0; req.on('data', d => { n += d.length; if (n > maxBody) { rej(Object.assign(new Error('body too large'), { code: 413 })); req.destroy(); } else parts.push(d); }); req.on('end', () => res(Buffer.concat(parts))); req.on('error', rej); });
-  const query = queryRoutes(store, { audit }), cors = corsOf(corsOrigins);
+  const query = queryRoutes(store, { audit, llm }), cors = corsOf(corsOrigins);
   const send = (res, code, body = '', type = 'text/plain') => { res.writeHead(code, Object.assign({ 'content-type': type }, code === 429 ? { 'retry-after': '1' } : {})); res.end(body); };
   return http.createServer(async (req, res) => {
     try {

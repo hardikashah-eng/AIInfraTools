@@ -4,6 +4,7 @@ import * as Parse from '../../src/query/parse.mjs';
 import * as Engine from '../../src/query/engine.mjs';
 import * as Saved from '../../src/query/saved.mjs';
 import { ask } from '../../src/query/ask.mjs';
+import { llmConfig, askWithModel } from '../../src/query/llm.mjs';
 import { makeSnapshot, SNAPSHOT_MAX_BYTES } from '../../src/query/snapshot.mjs';
 import { loadExample } from '../../src/query/example.mjs';
 import { uiServer } from '../../src/query/api.mjs';
@@ -36,11 +37,11 @@ function schemaCmd(store, o) {
 
 const USAGE = `fleetops query schema [--dataset X] --store DIR
 fleetops query run --store DIR (--query TEXT | --file F | --json-query F | --tree JSON | NAME [--param k=v]...) [--at T] [--max-rows N] [--explain] [--html FILE] [--json]
-fleetops query ask "QUESTION" --store DIR [--at T] [--max-rows N] [--json]
+fleetops query ask "QUESTION" --store DIR [--at T] [--max-rows N] [--llm-endpoint URL --llm-model NAME [--llm-key-env VAR] [--llm fallback|always]] [--json]
 fleetops query snapshot --store DIR --from T --to T --out FILE
 fleetops query saved
 fleetops query demo
-fleetops query ui --store DIR [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--cors-origin ORIGIN]... [--demo]`;
+fleetops query ui --store DIR [--port 9401] [--host 127.0.0.1] [--tokens FILE] [--cors-origin ORIGIN]... [--demo] [--llm-endpoint URL --llm-model NAME ...]`;
 
 // the query tree, from text (--query, --file), JSON (--json-query) or a saved query's name (with --param): one of them
 export function treeFrom(o, name) {
@@ -105,21 +106,26 @@ async function uiCmd(store, o) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error(`--port takes a port number (got ${o.port})`);
   const tokens = o.tokens && o.tokens !== true ? Sec.loadTokens(o.tokens) : null;
   const corsOrigins = originsFrom(o['cors-origin']);
-  const srv = uiServer(store, { tokens, audit: Sec.auditor(store.dir), host, noAuth: !!o['no-auth'], corsOrigins });
+  const llm = llmConfig(o, { useEnv: true });
+  const srv = uiServer(store, { tokens, audit: Sec.auditor(store.dir), host, noAuth: !!o['no-auth'], corsOrigins, llm });
   await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(port, host, resolve); });
   const shown = host.includes(':') ? `[${host}]` : host;
-  console.log(`${NAME} on http://${shown}:${srv.address().port}/query  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : 'open (no tokens)'}${corsOrigins.length ? `  query routes open to ${corsOrigins.join(', ')}` : ''}  (Ctrl+C stops it)`);
+  console.log(`${NAME} on http://${shown}:${srv.address().port}/query  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : 'open (no tokens)'}${corsOrigins.length ? `  query routes open to ${corsOrigins.join(', ')}` : ''}${llm ? `  Ask: model fallback on (${llm.mode})` : ''}  (Ctrl+C stops it)`);
   const stop = () => { srv.close(); if (store.close) store.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   await new Promise(() => {});
 }
 
 // fleetops query ask "QUESTION": the question as queries on the same engine, their results and a few sentences
-function askCmd(store, rest, o) {
+// --llm-endpoint …: where the patterns stop, a model writes the query (src/query/llm.mjs); flags only, never the
+// environment, so an agent running this command never reaches a model it was not given
+async function askCmd(store, rest, o) {
   const q = o.question && o.question !== true ? String(o.question) : rest.join(' ');
   if (!q.trim()) throw new Error(`a question, in quotes: fleetops query ask "What is the TTFT in EU?"\n\n${USAGE}`);
-  const a = ask(store, q, runOpts(o));
+  const llm = llmConfig(o);
+  const a = llm ? await askWithModel(store, q, runOpts(o), llm) : ask(store, q, runOpts(o));
   if (J) { OUT.ask = a; return; }
+  if (a.generatedBy === 'llm' && a.query) say(`(model-written query, by ${a.model.name}: check it before relying on the answer)`);
   for (const line of a.answer) say(line);
   say('\nWhat I understood:');
   for (const line of a.interpretation) say(`  - ${line}`);
