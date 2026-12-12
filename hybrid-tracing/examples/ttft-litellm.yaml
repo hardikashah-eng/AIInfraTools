@@ -1,0 +1,24 @@
+# Synthetic LiteLLM proxy config for aiinfra hybrid ttft-timeout (docs/TTFT-TIMEOUT.md). Not a real deployment.
+model_list:
+  - model_name: chat
+    litellm_params:
+      model: hosted_vllm/llama-3.3-70b
+      api_base: http://vllm-a.onprem.internal:8000/v1
+      stream_ttft_timeout: 2
+      stream_timeout: 2
+  - model_name: chat-backup
+    litellm_params:
+      model: hosted_vllm/llama-3.3-70b
+      api_base: https://gpu.neocloud.example/v1
+      stream_ttft_timeout: 0.5
+  - model_name: summarize
+    litellm_params:
+      model: openai/gpt-summarizer
+      stream_ttft_timeout: os.environ/SUMMARIZE_TTFT_TIMEOUT
+    model_info:
+      id: api-provider
+router_settings:
+  num_retries: 0
+  timeout: 30
+  fallbacks:
+    - chat: ["chat-backup"]

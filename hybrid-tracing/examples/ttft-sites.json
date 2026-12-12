@@ -1,0 +1,4 @@
+{
+  "vllm-a.onprem.internal:8000": "onprem-vllm",
+  "gpu.neocloud.example": "neocloud-vllm"
+}
