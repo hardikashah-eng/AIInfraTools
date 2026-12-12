@@ -183,6 +183,20 @@ export const TOOLS = [
       rules: str('Path to a JSON rules file: site_keys, allow_content, pii, secrets, ignore_keys'),
       allowContent: { type: 'boolean', description: 'Do not report captured prompt or completion content' } } },
     cli: i => opt(['hybrid', 'lint', '--input', i.input], '--rules', i.rules).concat(i.allowContent ? ['--allow-content'] : [], '--json') },
+  { name: 'hybrid_ttft_timeout', title: 'Replay LiteLLM stream_ttft_timeout on recorded gateway traffic', annotations: WRITES,
+    description: 'Before LiteLLM\'s stream_ttft_timeout (v1.114: seconds a streamed attempt may wait for first output before retry or fallback) is turned on or changed, replays one value or a sweep against recorded attempts (a LiteLLM OTel v2 OTLP/JSON export with a sites map, or attempt rows: request, deployment, firstContentMs, elapsedMs, outcome) and reports per deployment the observed first-content p50/p95/p99, the successful streams each value would cut (false cuts that re-send the prompt), the stalls it would end sooner, and the smallest value that cuts no more than max_cut percent; per scenario, client first content before and after (estimated) and errors. ' +
+      'With a LiteLLM config it replays the configured values and flags deadlines below a deployment\'s p99, fallback targets that miss their own deadline at the median, deadlines with no fallback and no retries, and fallback chains whose deadlines exceed the request timeout. Attempts without timing are unknown, never fine. patch_out writes a local model_list fragment with the recommended values; nothing is sent to a gateway.',
+    input: { type: 'object', required: ['input'], properties: {
+      input: str('Path to a LiteLLM OTLP/JSON export, or attempt rows as JSON, JSON lines or CSV'),
+      sites: str('Path to a JSON map from destination host[:port] to site name (names OTLP attempts and config api_bases)'),
+      service: str('With an OTLP export: the gateway\'s service.name, if not litellm'),
+      config: str('Path to the LiteLLM proxy config (YAML or JSON) to replay and check'),
+      timeout: num('One value to try for every deployment, seconds'),
+      sweep: { type: 'array', items: { type: 'number' }, description: 'Values to try, seconds (default 1, 2, 4, 8, 15, 30, 60)' },
+      maxCut: num('Most successful streams a value may cut, percent (default 1)'),
+      minSamples: num('Timed successful streams a deployment needs for a recommendation (default 20)'),
+      patchOut: str('Write the recommended values as a LiteLLM model_list fragment to this path') } },
+    cli: i => opt(opt(opt(opt(opt(opt(opt(opt(['hybrid', 'ttft-timeout', '--input', i.input], '--sites', i.sites), '--service', i.service), '--config', i.config), '--timeout', i.timeout), '--sweep', i.sweep && [].concat(i.sweep).join(',')), '--max-cut', i.maxCut), '--min-samples', i.minSamples), '--patch-out', i.patchOut).concat('--json') },
   // one query layer over the fleetops store (fleetops/docs/QUERY.md): what the store holds, saved questions, any query
   { name: 'fleet_schema', title: 'What the fleet store holds', schema: 'fleetops.query.schema', annotations: T,
     description: 'The datasets in a fleetops store (one per record kind: device, log, placement, serving, flow, memtier, gateway, job, port, request, finding…), each field\'s type and unit and whether it is a window percentile or a cumulative counter, the FOLLOW relations, and what THIS store holds: records, time range, sources and field fill rates. Call it first: a dataset listed as absent cannot answer a question here.',

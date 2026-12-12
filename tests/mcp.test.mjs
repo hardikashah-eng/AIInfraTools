@@ -48,8 +48,8 @@ test('handshake: negotiates the protocol, names the server, answers ping; notifi
   assert.equal(c.unsolicited.length, 0);
 });
 
-// 30 typed tools, run_command, and one inference_* tool per installed inference command
-const N = 31 + inferenceTools().length;
+// 31 typed tools, run_command, and one inference_* tool per installed inference command
+const N = 32 + inferenceTools().length;
 
 test(`tools/list: ${N} tools, valid input and output schemas, nothing that acts on infrastructure`, async () => {
   tools = (await c.send('tools/list')).result.tools;
@@ -154,6 +154,11 @@ test('calls: Hybrid Path Doctor on evidence and on a LiteLLM export', { timeout:
   assert.doesNotMatch(JSON.stringify(lint), /jane\.doe|4111 1111|example0not0a0real/, 'flagged values are masked');
   const allowed = checked('hybrid_lint', await call('hybrid_lint', { input: EXH('lint-trace.json'), allowContent: true }));
   assert.ok(!allowed.findings.some(f => f.rule === 'privacy/content-captured'));
+  const patch = path.join(dir, 'ttft-patch.yaml');
+  const tt = checked('hybrid_ttft_timeout', await call('hybrid_ttft_timeout', { input: EXH('ttft-attempts.csv'), config: EXH('ttft-litellm.yaml'), sites: EXH('ttft-sites.json'), sweep: [2, 4], maxCut: 1, patchOut: patch }));
+  assert.equal(tt.kind, 'aiinfra.hybrid.ttft-timeout');
+  assert.equal(tt.deployments.find(d => d.deployment === 'onprem-vllm').recommended.timeoutS, 4);
+  assert.ok(tt.findings.some(f => f.id === 'below-p99' && f.severity === 'error') && fs.existsSync(patch));
 });
 
 test('calls for the loop: a shadow verdict (store and Prometheus), a canary\'s status, agent economics', { timeout: 300000 }, async () => {

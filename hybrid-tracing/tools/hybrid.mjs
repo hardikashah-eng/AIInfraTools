@@ -8,8 +8,10 @@ import { diagnoseEvidence } from '../src/path-report.mjs';
 import { analyzeFabric } from '../src/path-fabric.mjs';
 import { analyzeFallback } from '../src/path-fallback.mjs';
 import { lintText } from '../src/lint.mjs';
+import { requestsFromRecords, requestsFromLiteLLM, readConfig, replayTtft, patchYaml } from '../src/ttft-timeout.mjs';
+import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
 
-const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
+const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
 
 function demo(args) {
   const { values } = parseArgs({ args, options: {json: {type: 'boolean'}, help: {type: 'boolean', short: 'h'}} });
@@ -68,11 +70,54 @@ function lintCmd(args) {
   if (values.fail && (r.counts.error || (values.strict && r.counts.warning))) process.exitCode = 3;
 }
 
+function ttftCmd(args) {
+  const { values } = parseArgs({ args, options: { input: { type: 'string' }, sites: { type: 'string' }, service: { type: 'string' }, config: { type: 'string' },
+    timeout: { type: 'string' }, sweep: { type: 'string' }, 'max-cut': { type: 'string' }, 'min-samples': { type: 'string' }, 'patch-out': { type: 'string' },
+    fail: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(usage + '\nttft-timeout: replay LiteLLM\'s stream_ttft_timeout on recorded traffic (a LiteLLM OTLP/JSON export with --sites, or attempts\nas JSON, JSON lines or CSV: request, deployment, firstContentMs, elapsedMs, outcome) and recommend a value per deployment.\nWith --config, replay the configured values and check them. --fail exits 3 on an error finding. See docs/TTFT-TIMEOUT.md.\n');
+  if (!values.input) throw new Error('--input is required');
+  const number = (k, def) => { if (values[k] === undefined) return def; const n = Number(values[k]); if (values[k].trim() === '' || !Number.isFinite(n)) throw new Error(`--${k} takes a number (got ${values[k]})`); return n; };
+  const raw = fs.readFileSync(values.input, 'utf8');
+  let data = null;
+  try { data = JSON.parse(raw); } catch { data = null; }
+  const otlp = d => d && typeof d === 'object' && (Array.isArray(d.resourceSpans) || Array.isArray(d.otlp) || (Array.isArray(d) && d.length > 0 && d.every(x => x && Array.isArray(x.resourceSpans))));
+  const sites = values.sites ? JSON.parse(fs.readFileSync(values.sites, 'utf8')) : {};
+  let requests, source;
+  if (otlp(data)) {
+    const batches = Array.isArray(data) ? data : Array.isArray(data.otlp) ? data.otlp : [data];
+    requests = requestsFromLiteLLM(importLiteLLM(batches, { service: values.service, sites })); source = 'litellm-otlp';
+  } else {
+    if (values.service) throw new Error('--service applies to a LiteLLM OTLP export');
+    const rows = data && !Array.isArray(data) && Array.isArray(data.attempts) ? data.attempts : parseRecords(raw, values.input);
+    requests = requestsFromRecords(rows); source = 'records';
+  }
+  const config = values.config ? readConfig(/\.json$/i.test(values.config) ? JSON.parse(fs.readFileSync(values.config, 'utf8')) : parseYaml(fs.readFileSync(values.config, 'utf8')), { sites }) : null;
+  const sweep = values.sweep === undefined ? null : values.sweep.split(',').map(x => { const n = Number(x); if (x.trim() === '' || !Number.isFinite(n)) throw new Error(`--sweep takes seconds separated by commas (got ${values.sweep})`); return n; });
+  const r = replayTtft({ requests, config, source }, { timeout: number('timeout', null), sweep, maxCutPct: number('max-cut', 1), minSamples: number('min-samples', 20) });
+  if (values['patch-out']) { fs.writeFileSync(values['patch-out'], patchYaml(r, config)); r.patch = values['patch-out']; }
+  if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  else {
+    const pad = (v, n) => String(v ?? '–').padEnd(n);
+    process.stdout.write([
+      `stream_ttft_timeout replay: ${r.input.requests} requests, ${r.input.attempts} attempts on ${r.input.deployments} deployments (${r.input.timedAttempts} with first-content timing); at most ${r.maxCutPct}% of successful streams cut`,
+      '',
+      `${pad('deployment', 22)}${pad('attempts', 9)}${pad('p50 ms', 9)}${pad('p99 ms', 9)}${pad('unknown', 8)}recommended`,
+      ...r.deployments.map(d => `${pad(d.deployment, 22)}${pad(d.attempts, 9)}${pad(d.firstContentMs.p50, 9)}${pad(d.firstContentMs.p99, 9)}${pad(d.unknown, 8)}${d.recommended.timeoutS === null ? 'none' : d.recommended.timeoutS + ' s'}  (${d.recommended.reason})`),
+      '',
+      ...r.scenarios.map(s => `${pad(s.name, 26)} client first content p95 ${s.clientFirstContentMs.before.p95 ?? '–'} → ${s.clientFirstContentMs.after.p95 ?? '–'} ms, p99 ${s.clientFirstContentMs.before.p99 ?? '–'} → ${s.clientFirstContentMs.after.p99 ?? '–'} ms (estimated); ${s.falseCuts} false cuts, ${s.stalls} stalls ended ${s.savedSeconds} s sooner, errors ${s.erroredBefore} → ${s.erroredAfter}${s.unknown ? `, ${s.unknown} unknown` : ''}`),
+      ...(r.findings.length ? ['', ...r.findings.map(f => `${f.severity.padEnd(8)}${f.id}  ${f.deployment}: ${f.message}\n        → ${f.advice}`)] : []),
+      ...(r.patch ? ['', `Wrote the recommended values to ${r.patch} (merge by hand).`] : []),
+    ].join('\n') + '\n');
+  }
+  if (values.fail && r.counts.error) process.exitCode = 3;
+}
+
 function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help' || command === '-h') return process.stdout.write(usage);
   if (command === 'demo') return demo(args);
   if (command === 'lint') return lintCmd(args);
+  if (command === 'ttft-timeout') return ttftCmd(args);
   if (command !== 'diagnose' && command !== 'doctor') throw new Error(`unknown command: ${command}`);
   const { values } = parseArgs({ args, options: {
     input: { type: 'string' }, preset: { type: 'string' }, sites: { type: 'string' }, service: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
@@ -100,6 +145,6 @@ function main() {
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 try { main(); } catch (e) {
-  process.stderr.write(`hybrid ${['demo', 'lint'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
+  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
   process.exitCode = 1;
 }

@@ -682,7 +682,8 @@ function importLiteLLM(batches, { service = 'litellm', sites = {} } = {}) {
       const engine = engines.length === 1 ? engines[0] : null;
       return {
         id: e.s.spanId, site, outcome: failed(e) ? 'failed' : ok(e) || finished(e) ? 'succeeded' : 'unknown',
-        elapsedMs: duration(e.start,e.end), engineFirstContentMs: engine ? duration(engine.start,marker(engine,'aiinfra.first_content')) : null,
+        elapsedMs: duration(e.start,e.end), gatewayFirstContentMs: duration(e.start,marker(e,'aiinfra.first_content')),
+        engineFirstContentMs: engine ? duration(engine.start,marker(engine,'aiinfra.first_content')) : null,
         queueMs: timing(engine?.a['aiinfra.path.queue_ms']), deliveryMs: timing(e.a['aiinfra.path.delivery_ms']),
       };
     });
