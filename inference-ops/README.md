@@ -47,6 +47,8 @@ an engine:
 - [cuda-preflight](docs/cuda-preflight.md): whether each engine image starts on the GPU nodes it can be scheduled to:
   the CUDA driver floor, architectures CUDA 13 removed, minor-version compatibility and ROCm/CUDA mismatches, from
   manifests and `kubectl get nodes` or DRA ResourceSlices; rollouts that would half-fail and the driver that clears them.
+- [dynamo-preflight](docs/dynamo-preflight.md): NVIDIA Dynamo's breaking-change ledger (v1.6, v1.7, and the upcoming
+  v1.8 and v1.9) against DynamoGraphDeployments, Helm values, Router policies and command lines, per component.
 
 ## Serving health
 

@@ -1,0 +1,71 @@
+# A disaggregated vLLM deployment on NVIDIA Dynamo 1.6.2, a GlobalPlanner on an in-house image and a deployment
+# request, before an upgrade to 1.7 (aiinfra inference dynamo-preflight --target 1.7). The shape follows Dynamo's
+# vLLM disaggregated example; the settings are the kind the v1.6.0 and v1.7.0 ledger entries change.
+apiVersion: nvidia.com/v1alpha1
+kind: DynamoGraphDeployment
+metadata:
+  name: llama-disagg
+spec:
+  services:
+    Frontend:
+      componentType: frontend
+      replicas: 2
+      envs:
+        - name: DYN_DISABLE_FRONTEND_ADMIN_API
+          value: "0"
+        - name: DYN_ENABLE_EXPERIMENTAL_PARSERS_V2
+          value: "false"
+      extraPodSpec:
+        mainContainer:
+          image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2
+          command: ["python3", "-m", "dynamo.frontend"]
+          args: ["--router-mode", "kv", "--load-aware"]
+    VllmDecodeWorker:
+      componentType: worker
+      subComponentType: decode
+      replicas: 4
+      envs:
+        - name: NATS_SERVER
+          value: nats://nats:4222
+      extraPodSpec:
+        mainContainer:
+          image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2
+          command: ["python3", "-m", "dynamo.vllm"]
+          args: ["--model", "meta-llama/Llama-3.3-70B-Instruct", "--tensor-parallel-size", "4"]
+          readinessProbe:
+            periodSeconds: 5
+            failureThreshold: 120
+    VllmPrefillWorker:
+      componentType: worker
+      subComponentType: prefill
+      replicas: 2
+      extraPodSpec:
+        mainContainer:
+          image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2
+          command: ["/bin/sh", "-c"]
+          args:
+            - python3 -m dynamo.vllm --model meta-llama/Llama-3.3-70B-Instruct --is-prefill-worker --default-chat-template-kwargs '{"enable_thinking": false}'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: global-planner
+spec:
+  template:
+    spec:
+      containers:
+        - name: planner
+          image: ghcr.io/acme/dynamo-planner:2026.10
+          command: ["python3", "-m", "dynamo.global_planner"]
+          args: ["--max-total-gpus", "64", "--managed-namespaces", "llama-disagg"]
+          env:
+            - name: DYN_ENABLE_RUST_NVTX
+              value: "1"
+---
+apiVersion: nvidia.com/v1beta1
+kind: DynamoGraphDeploymentRequest
+metadata:
+  name: llama-request
+spec:
+  hardware:
+    gpuSku: gb200_sxm

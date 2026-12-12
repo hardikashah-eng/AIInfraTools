@@ -1,0 +1,6 @@
+# Helm values for Dynamo's standalone operator chart, carried from a 1.6 install.
+grovePreflight:
+  enabled: true
+grove:
+  crdInstaller:
+    enabled: true

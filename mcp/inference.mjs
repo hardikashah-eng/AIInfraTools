@@ -42,6 +42,14 @@ export const INFERENCE = {
       profile: str('Path to local JSON or YAML profile'), target: str('Target SGLang version (0.5.x or 1.0.x)') } },
     cli: i => ['inference', 'sglang-preflight', '--profile', i.profile, '--target', i.target, '--json'],
   },
+  'dynamo-preflight': {
+    name: 'inference_dynamo_preflight', title: 'NVIDIA Dynamo upgrade preflight from the breaking-change ledger', annotations: T,
+    description: 'Check NVIDIA Dynamo deployments (DynamoGraphDeployment and DynamoGraphDeploymentRequest manifests, Kubernetes workloads running python -m dynamo.<component>, operator and platform Helm values, Router policy YAML, or command lines) against Dynamo\'s breaking-change ledger for v1.6.0 and v1.7.0 (released) and v1.8.0 and v1.9.0 (upcoming, marked so), without running anything: removed GlobalPlanner flags, the power-of-two router mode, KVBM, the KV DC Relay rename, workers refusing --default-chat-template-kwargs, the frontend admin API moving off the inference port, probes with no single handler, multinode components without roles, deprecated router scoring flags and environment variables, NATS_SERVER no longer opening NATS, the gb200_sxm SKU, the policy-family format, the Anthropic API options and the worker_id label change. Each component is checked only for the releases after the version it runs (from, else its ai-dynamo image tag); deprecations always.',
+    input: { type: 'object', required: ['profiles', 'target'], properties: {
+      profiles: strs('Paths to manifests, Helm values, Router policy files or command lines'),
+      target: str('Target Dynamo version, 1.6 or later'), from: str('The Dynamo version the components run today (default: per component from its ai-dynamo image tag, else unknown: every release up to the target)') } },
+    cli: i => ['inference', 'dynamo-preflight', ...flags(i, { profiles: '--profile', target: '--target', from: '--from' }), '--json'],
+  },
   'cuda-preflight': {
     name: 'inference_cuda_preflight', title: 'Will each engine image start on the GPU nodes it can schedule to', annotations: T,
     description: 'Check engine images (from Kubernetes manifests incl. LeaderWorkerSet and llm-d DisaggregatedSet, or {image, nodeSelector} profiles) against the nodes their nodeSelector and required node affinity allow (kubectl get nodes with GPU Feature Discovery labels, DRA ResourceSlices, or a CSV), without starting anything: the CUDA driver floor of the image\'s CUDA major (13.x needs 580+), GPU architectures CUDA 13 removed (Maxwell, Pascal, Volta), drivers below the toolkit\'s own driver (minor-version compatibility: runtime PTX JIT fails), and ROCm/CUDA vendor mismatches. Reports rollouts that would half-fail and the driver upgrade that clears them. Unknown evidence is reported as unknown, never as a pass.',
