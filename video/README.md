@@ -123,3 +123,36 @@ node scripts/render-scenes.mjs --video pitch-leaders     # out/aiinfratools-pitc
 node scripts/render-scenes.mjs --video pitch-investors   # out/aiinfratools-pitch-investors.mp4
 node scripts/render-scenes.mjs --video pitch-infra --stills   # each scene's busiest frame, to check layout
 ```
+
+### The how-to tour (3:08)
+
+How to use AIInfraTools, step by step: the Intelligence Studio first, then one task per tool, each as numbered steps on
+the left with the page or terminal doing that step on the right. `out/aiinfratools-tour.mp4` (composition `Tour`,
+scenes `T01-…`, landscape only). Scenes are in `src/tour.tsx`, their order and lengths in `src/tour-index.mjs`.
+
+| Time | How to | Steps |
+| --- | --- | --- |
+| 00–06 | Intro | |
+| 06–47 | use the Intelligence Studio | open Home → click the evidence behind the first action → read the faults and the pods on that GPU → open the Fleet map → ask a question in Investigate → check the chart and the queries it ran |
+| 47–62 | size a model for your latency targets (Inference Sizer) | open it → pick model and GPU → enter traffic → read GPUs, nodes, cost → what fits |
+| 62–77 | test a plan before you buy it (FleetScope) | pick a template → play → read the first breach → see where it broke → ask a what-if |
+| 77–91 | find why a cross-site request was slow (Hybrid Path Doctor) | export or try the sample → drop it on the page → which attempt cost the time → what evidence is missing |
+| 91–104 | catch a failing GPU before it fails a job (gpu-health) | analyze → read who is suspect → approve the fix |
+| 104–117 | find the root cause of a failure spike (fleetops) | load telemetry → find the spikes and the cause → check nothing is blind |
+| 117–131 | plan for a site going down (inference-ops) | describe the fleet → what each failure leaves short → price the overflow → preflight the next upgrade |
+| 131–144 | charge back GPU-hours (gpu-ledger) | import usage → report → insights |
+| 144–157 | cut your agent's token bill (harness-ledger) | assess → advise → dry-run the best combination |
+| 157–171 | install it on your fleet (Deploy) | scan → hub or site → where it runs → copy the command → doctor |
+| 171–182 | give your agent the tools (MCP) | add the server → ask → approve yourself |
+| 182–188 | Where to start | |
+
+The Studio and the browser tools are their real pages (`python3 scripts/screenshots.py --tour` and `--pitch`, plus
+the Sizer and FleetScope screenshots), with a cursor, clicks and highlights at the elements' real positions; retake
+the screenshots and check the coordinates in `src/tour.tsx` when a page's layout changes. Terminal output is each
+command's real output on the bundled data, trimmed; the agent turn is illustrative, with the demo fleet's real answer.
+A line on screen says which data is synthetic.
+
+```
+node scripts/render-scenes.mjs --video tour            # out/aiinfratools-tour.mp4
+node scripts/render-scenes.mjs --video tour --stills   # each scene's busiest frame
+```

@@ -10,6 +10,8 @@
 //   --video release07: "What's new in 0.7" (src/release07.tsx): V01-… / VL01-… → out/aiinfratools-0.7.0[-linkedin].mp4
 //   --video pitch-infra | pitch-leaders | pitch-investors: the pitch videos (src/pitch.tsx), landscape only:
 //     PI01-… / PL01-… / PV01-… → out/aiinfratools-pitch-{infra,leaders,investors}.mp4
+//   --video tour: the product tour (src/tour.tsx), the Intelligence Studio walkthrough and every tool, landscape only:
+//     T01-… → out/aiinfratools-tour.mp4
 // Music: scripts/make-music.py's track made to the video's length (or --music FILE, e.g. a track you licensed), levelled
 // to −16 LUFS, AAC 48 kHz; the picture is copied, not re-encoded. --github also writes a copy under 10 MB (GitHub's
 // limit for a video in a README on a free plan). --stills renders the busiest frame of each scene to out/stills/.
@@ -36,6 +38,7 @@ const VIDEOS = {
   'pitch-infra': { prefix: 'PI', base: '', name: 'aiinfratools-pitch-infra', index: '../src/pitch-index.mjs', list: 'INFRA', landscapeOnly: true },
   'pitch-leaders': { prefix: 'PL', base: '', name: 'aiinfratools-pitch-leaders', index: '../src/pitch-index.mjs', list: 'LEADERS', landscapeOnly: true },
   'pitch-investors': { prefix: 'PV', base: '', name: 'aiinfratools-pitch-investors', index: '../src/pitch-index.mjs', list: 'INVESTORS', landscapeOnly: true },
+  tour: { prefix: 'T', base: '', name: 'aiinfratools-tour', index: '../src/tour-index.mjs', landscapeOnly: true },
 };
 if (!VIDEOS[VIDEO]) { console.error(`--video ${Object.keys(VIDEOS).join(' | ')}`); process.exit(2); }
 const V = VIDEOS[VIDEO];

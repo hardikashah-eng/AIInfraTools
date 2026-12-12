@@ -19,6 +19,9 @@ import { SCENES as RELEASE07_LIST } from './release07-index.mjs';
 // @ts-expect-error plain JS module shared with the render script
 import { SCENES as HIGHLIGHT_LIST } from './highlights-index.mjs';
 import * as Pitch from './pitch';
+import * as Tour from './tour';
+// @ts-expect-error plain JS module shared with the render script
+import { SCENES as TOUR_LIST } from './tour-index.mjs';
 // @ts-expect-error plain JS module shared with the render script
 import { INFRA as PITCH_INFRA, LEADERS as PITCH_LEADERS, INVESTORS as PITCH_INVESTORS } from './pitch-index.mjs';
 import { FPS, H, W } from './theme';
@@ -91,6 +94,8 @@ export const PITCHES: { id: string; prefix: string; list: typeof SCENES }[] = [
   { id: 'PitchInfra', prefix: 'PI', list: pitchList(PITCH_INFRA) },
   { id: 'PitchLeaders', prefix: 'PL', list: pitchList(PITCH_LEADERS) },
   { id: 'PitchInvestors', prefix: 'PV', list: pitchList(PITCH_INVESTORS) },
+  // The product tour (src/tour.tsx): the Intelligence Studio walkthrough, then every tool. Composition Tour, scenes T01-…
+  { id: 'Tour', prefix: 'T', list: (TOUR_LIST as { id: string; frames: number; li: number }[]).map(s => ({ ...s, component: (Tour as unknown as Record<string, React.FC>)[s.id] })) },
 ];
 const Highlights: React.FC = () => <Reel list={HIGHLIGHTS} />;
 const HighlightsLinkedIn: React.FC = () => <Reel list={HIGHLIGHTS} portrait />;
