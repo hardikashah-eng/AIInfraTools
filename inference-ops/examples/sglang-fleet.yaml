@@ -1,0 +1,65 @@
+# An RL fleet on SGLang 0.5, before the 1.0 upgrade: the policy server protects inference with --api-key and has no
+# admin key, a trainer Job pushes weights to it, a ConfigMap script pauses generation, and an sgl-model-gateway fronts it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: policy-server
+  namespace: rl
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+      - name: sglang
+        image: lmsysorg/sglang:v0.5.9-cu129
+        command: ["python3", "-m", "sglang.launch_server"]
+        args: ["--model-path", "Qwen/Qwen3-8B", "--port", "30000", "--api-key", "$(SGLANG_API_KEY)", "--disable-cuda-graph", "--enable-pdmux"]
+        env:
+        - name: SGLANG_API_KEY
+          valueFrom:
+            secretKeyRef: {name: sglang-keys, key: api}
+        - name: SGL_ENABLE_JIT_DEEPGEMM
+          value: "1"
+        readinessProbe:
+          httpGet: {path: /health, port: 30000}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: grpo-trainer
+  namespace: rl
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+      - name: trainer
+        image: ghcr.io/example/grpo-trainer:2026.11
+        command: ["sh", "-c"]
+        args:
+        - >-
+          python train.py --rollout-url http://policy-server.rl:30000 &&
+          curl -s -X POST http://policy-server.rl:30000/update_weights_from_disk
+          -H "Authorization: Bearer $SGLANG_API_KEY" -d '{"model_path": "/ckpt/step-100"}'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rollout-hooks
+  namespace: rl
+data:
+  pause.sh: |
+    curl -s -X POST http://policy-server.rl:30000/pause_generation -d '{"mode": "retract"}'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rollout-gateway
+  namespace: rl
+spec:
+  template:
+    spec:
+      containers:
+      - name: gateway
+        image: lmsysorg/sgl-model-gateway:v0.3.2
+        args: ["--worker-urls", "http://policy-server.rl:30000", "--policy", "cache_aware"]
