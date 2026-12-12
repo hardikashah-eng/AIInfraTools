@@ -46,7 +46,7 @@ test('no mocks: the landing page and every tool render in headless Chrome', { sk
   assert.match(dom('pathdoctor/index.html#sample'), /Synthetic example, not field evidence/);
   // Infrascry runs a saved query on the demo fleet in the page itself
   const iq = dom('infrascry/index.html#saved=xid_timeline');
-  assert.match(iq, /Demo fleet: synthetic data/);
+  assert.match(iq, /Sample data · synthetic historical fleet/);
   assert.match(iq, /badge observed/);
   assert.match(iq, /chat-a/);
 });
