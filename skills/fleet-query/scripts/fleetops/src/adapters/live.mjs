@@ -15,21 +15,21 @@ export const exporterScrape = (text, opts = {}) => samplesFromExporter(text, opt
 export const cloudMonitoring = (json, opts = {}) => samplesFromCloudMonitoring(json, opts).map(s => Object.assign(s, { source: 'cloud-monitoring' }));
 
 // Two vLLM /metrics snapshots (or one with the window it covers) → one serving record for the pool.
-export function vllmSnapshot(text, { before, windowS, t, pool, model, gpu } = {}) {
+export function vllmSnapshot(text, { before, windowS, t, pool, model, gpu, site, region, infrastructureRegion, serviceType } = {}) {
   const m = Cal.fromVllmMetrics(text, { before, windowS, model });
-  return { t: t ?? Math.floor(Date.now() / 1000), pool, model, gpu, windowS: m.windowS, rate: m.rate, islMean: m.islMean, oslMean: m.oslMean,
+  return { t: t ?? Math.floor(Date.now() / 1000), pool, model, gpu, ...(site ? { site } : {}), ...(region ? { region } : {}), ...(infrastructureRegion ? { infrastructureRegion } : {}), ...(serviceType ? { serviceType } : {}), windowS: m.windowS, rate: m.rate, islMean: m.islMean, oslMean: m.oslMean,
     ttftP50: m.ttftP50, ttftP99: m.ttftP99, tpotP50: m.tpotP50, tpotP99: m.tpotP99, kvUsage: m.kvUsage, running: m.running, cachedShare: m.cachedShare, source: 'vllm-metrics' };
 }
 
 // A Prometheus query_range answer (JSON) for one serving metric → serving records, one per point.
 //   field: the serving field the query computes, e.g. ttftP99 for histogram_quantile(0.99, rate(vllm:time_to_first_token_seconds_bucket[5m]))
-export function promRange(json, { field, pool, label = 'model_name' } = {}) {
+export function promRange(json, { field, pool, label = 'model_name', site, region, infrastructureRegion, serviceType } = {}) {
   const j = typeof json === 'string' ? JSON.parse(json) : json;
   const out = [];
   for (const s of ((j.data || {}).result || [])) for (const [t, v] of s.values || []) {
     const x = +v;
     if (!Number.isFinite(x)) continue;
-    out.push({ t: +t, pool: pool || s.metric[label] || s.metric.instance || 'default', [field]: x, windowS: 300, source: 'prometheus' });
+    out.push({ t: +t, pool: pool || s.metric.pool || s.metric[label] || s.metric.instance || 'default', ...Object.fromEntries(Object.entries({site: site || s.metric.site, region: region || s.metric.serving_region || s.metric.region, infrastructureRegion: infrastructureRegion || s.metric.infrastructure_region, serviceType: serviceType || s.metric.service_type}).filter(([,v]) => v)), [field]: x, windowS: 300, source: 'prometheus' });
   }
   return out;
 }
@@ -56,6 +56,7 @@ export function k8sNodes(json, { t = Math.floor(Date.now() / 1000) } = {}) {
     const itype = labels['node.kubernetes.io/instance-type'] || labels['beta.kubernetes.io/instance-type'], inst = REG.instanceOf(itype), cloud = cloudIdentity((n.spec || {}).providerID);
     const sku = SKU_LABELS.filter(k => k !== 'node.kubernetes.io/instance-type').map(k => labels[k]).find(Boolean) || (inst && inst.chip) || itype || '';
     return [{ t, node: n.metadata.name, vendor, kind, sku, devices: +cap[res],
+      ...(labels['topology.kubernetes.io/region'] ? { region: labels['topology.kubernetes.io/region'] } : {}),
       site: labels['topology.kubernetes.io/region'] || labels['topology.kubernetes.io/zone'] || '', rack: lab(...RACK_LABELS) || undefined,
       ...(itype ? { instanceType: itype } : {}), ...(cloud ? { cloud } : {}),
       ...(Object.keys(versions).length ? { versions } : {}), source: 'kubernetes' }];
@@ -137,6 +138,8 @@ export function k8sPods(json, { t = Math.floor(Date.now() / 1000) } = {}) {
     const start = toEpoch((p.status || {}).startTime) ?? t;
     return [{ t: start, job: labels.app || labels['app.kubernetes.io/name'] || owner.name || p.metadata.name, pod: p.metadata.name, namespace: p.metadata.namespace,
       class: labels['gpu-health.aiinfra/class'] || labels['workload-class'] || (owner.kind === 'Job' ? 'batch' : 'inference'), owner: labels.team || labels.owner || '',
+      ...(labels['service-type'] || labels['service_type'] ? { serviceType: labels['service-type'] || labels['service_type'] } : {}),
+      ...(labels['llm_isvc_name'] || labels.pool ? { pool: labels['llm_isvc_name'] || labels.pool } : {}),
       node: p.spec.nodeName, gpuCount: req, start, source: 'kubernetes' }];
   });
 }

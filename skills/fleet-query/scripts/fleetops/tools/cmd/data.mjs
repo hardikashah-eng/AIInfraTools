@@ -54,7 +54,7 @@ export function importSource(store, src, files, o) {
   for (const f of files.flatMap(each)) {
     switch (src) {
       case 'exporter': put('device', Live.exporterScrape(read(f), { vendor: o.vendor !== true ? o.vendor : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), site: o.site })); break;
-      case 'vllm': put('serving', [Live.vllmSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), pool: o.pool || 'default', model: o.model, gpu: o.gpu })]); break;
+      case 'vllm': put('serving', [Live.vllmSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), pool: o.pool || 'default', model: o.model, gpu: o.gpu, site: o.site, region: o.region, infrastructureRegion: o['infrastructure-region'], serviceType: o['service-type'] })]); break;
       case 'epp': {
         // llm-d / Inference Gateway endpoint-picker /metrics: flow control per pool and priority band
         const recs = Flow.flowSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: tOf(f), pool: o.pool && o.pool !== true ? o.pool : undefined });
@@ -62,7 +62,7 @@ export function importSource(store, src, files, o) {
         put('flow', recs);
         break;
       }
-      case 'prom-range': if (!o.field) throw new Error('prom-range needs --field'); put('serving', Live.promRange(read(f), { field: o.field, pool: o.pool })); break;
+      case 'prom-range': if (!o.field) throw new Error('prom-range needs --field'); put('serving', Live.promRange(read(f), { field: o.field, pool: o.pool, site: o.site, region: o.region, infrastructureRegion: o['infrastructure-region'], serviceType: o['service-type'] })); break;
       case 'nvsentinel': { const r = NVS.nvsentinelEvents(read(f)); put('log', r.logs); if (r.unmatched) console.error(`${f}: ${r.unmatched} object(s) were not NVSentinel health events`); break; }
       case 'k8s-nodes': putInventory(Live.k8sNodes(read(f), { t: tOf(f) })); put('topology', Live.k8sNodeTopology(read(f), { t: tOf(f) })); put('log', Live.k8sNodeConditions(read(f), { t: tOf(f) })); break;
       case 'k8s-pods': put('placement', Live.k8sPods(read(f))); break;

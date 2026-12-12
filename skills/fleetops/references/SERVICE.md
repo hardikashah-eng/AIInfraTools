@@ -19,6 +19,7 @@ fleetops serve --host 0.0.0.0 --store /data --backend parquet --tokens tokens.js
 | `GET /api/series?kind=K&field=F&agg=avg\|max\|min\|sum\|count\|p50\|p99&step=S&node=&gpu=&pool=&job=&where=` | `[{ t, time, value }]`, a time series for Grafana |
 | `GET /api/incidents[?status=S]`, `/api/incidents/ID`, `…/timeline` (HTML), `…/postmortem` (Markdown) | the incident workflow |
 | `GET /api/diagnose?symptom=S&from=T&to=T&pool=P&job=J&nodes=a,b` | a diagnosis on demand |
+| `POST /api/fleet-query/scope` | bounded selector values from the token-visible data; optional UTC range |
 | `GET /query` | the query page (no data in it; its calls carry the token) |
 | `POST /api/fleet-query`, `GET /api/fleet-query/schema`, `GET\|POST /api/fleet-query/saved` | the query layer, scoped to the token's tenant ([QUERY.md](QUERY.md#the-api)) |
 

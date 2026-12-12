@@ -60,12 +60,13 @@ export const INFERENCE = {
     cli: i => ['inference', 'cuda-preflight', ...flags(i, { profiles: '--profile', nodes: '--nodes', cuda: '--cuda' }), '--json'],
   },
   'vllm-preflight': {
-    name: 'inference_vllm_preflight', title: 'vLLM 0.34 upgrade preflight across a fleet', annotations: T,
-    description: 'Check vLLM engine configs (vllm serve command lines, Kubernetes manifests incl. LeaderWorkerSet and llm-d DisaggregatedSet P/D roles, or JSON/YAML profiles) for the known 0.34 changes without running an engine: removed Model Runner V1, fp_quant and Keye-VL, VLLM_MARLIN_INPUT_DTYPE, the block size default 16 to 64 and the extensible KV cache memory default; and across profiles, prefill/decode roles or replicas of one model whose KV block size will no longer match.',
+    name: 'inference_vllm_preflight', title: 'vLLM 0.34 and 0.35 upgrade preflight across a fleet', annotations: T,
+    description: 'Check vLLM engine configs (vllm serve command lines, Kubernetes manifests incl. LeaderWorkerSet and llm-d DisaggregatedSet P/D roles, or JSON/YAML profiles) for the known 0.34 and 0.35 changes without running an engine. 0.34: removed Model Runner V1, fp_quant and Keye-VL, VLLM_MARLIN_INPUT_DTYPE, the block size default 16 to 64 and the extensible KV cache memory default; and across profiles, prefill/decode roles or replicas of one model whose KV block size will no longer match. 0.35: removed flags (--mamba-cache-mode, --log-config-file, --disable-cascade-attn), the removed lm-format-enforcer structured-outputs backend, removed models (Mamba1, DBRX, TeleChat2/3, TeleFLM, OpenPangu-VL, Jina embeddings v5), opt-in embedding/lm_head LoRA, TorchAO and legacy entrypoints deprecated for 0.37, and the Python 3.14 / CUDA 13.2.1 image defaults. Only the releases after the version each engine runs (from, else its vLLM image tag) are checked.',
     input: { type: 'object', required: ['profiles', 'target'], properties: {
       profiles: strs('Paths to command lines, Kubernetes manifests or JSON/YAML profiles {name?, role?, platform?, model?, args, env, config}'),
-      target: str('Target vLLM version, 0.34 or later'), platform: str('Platform for every profile (default: detected per profile, else cuda)', { enum: ['cuda', 'rocm'] }) } },
-    cli: i => ['inference', 'vllm-preflight', ...flags(i, { profiles: '--profile', target: '--target', platform: '--platform' }), '--json'],
+      target: str('Target vLLM version, 0.34 or later'), from: str('The vLLM version the engines run today (default: per engine from its vLLM image tag, else unknown: every release up to the target)'),
+      platform: str('Platform for every profile (default: detected per profile, else cuda)', { enum: ['cuda', 'rocm'] }) } },
+    cli: i => ['inference', 'vllm-preflight', ...flags(i, { profiles: '--profile', target: '--target', from: '--from', platform: '--platform' }), '--json'],
   },
   'spec-decode': {
     name: 'inference_spec_decode', title: 'Tune speculative decoding', annotations: PROM,
