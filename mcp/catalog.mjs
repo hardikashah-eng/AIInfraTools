@@ -17,7 +17,7 @@ export const CATALOG = {
   'fleetops data import': RUN, 'fleetops data summary': RUN, 'fleetops data query': RUN, 'fleetops data node': RUN, 'fleetops data requests': RUN, 'fleetops data export': RUN,
   'fleetops data rollup': MAINT, 'fleetops data compact': MAINT, 'fleetops data migrate': MAINT,
   'fleetops send': ex('sends the store to another fleetops server'), 'fleetops serve': SERVER, 'fleetops token create': ex('creates credentials'), 'fleetops token list': ex('lists credentials'),
-  'fleetops procure aws-blocks': RUN, 'fleetops procure gcp-calendar': RUN, 'fleetops demo': RUN, 'fleetops evidence': RUN, 'fleetops dra': RUN, 'fleetops dra-health': RUN, 'fleetops disagg': RUN,
+  'fleetops procure aws-blocks': RUN, 'fleetops procure gcp-calendar': RUN, 'fleetops demo': RUN, 'fleetops evidence': RUN, 'fleetops dra': RUN, 'fleetops dra-health': RUN, 'fleetops disagg': RUN, 'fleetops nvsentinel-coverage': RUN,
   'fleetops calibrate benchmarks': RUN, 'fleetops calibrate serving': RUN, 'fleetops calibrate drift': RUN, 'fleetops calibrate apply': RUN,
   'fleetops rca detect': 'rca_detect', 'fleetops logs': RUN, 'fleetops rca diagnose': 'rca_diagnose', 'fleetops rca eval': RUN, 'fleetops rca bench': RUN,
   'fleetops incidents open': ex('opens incidents people are asked to act on'), 'fleetops incidents list': RUN, 'fleetops incidents show': RUN, 'fleetops incidents timeline': RUN, 'fleetops incidents postmortem': RUN,
