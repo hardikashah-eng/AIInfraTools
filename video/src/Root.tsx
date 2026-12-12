@@ -18,6 +18,9 @@ import { VChecked, VCTA, VDra, VGap, VGovern, VHook, VImpact, VIntro, VMore, VQo
 import { SCENES as RELEASE07_LIST } from './release07-index.mjs';
 // @ts-expect-error plain JS module shared with the render script
 import { SCENES as HIGHLIGHT_LIST } from './highlights-index.mjs';
+import * as Pitch from './pitch';
+// @ts-expect-error plain JS module shared with the render script
+import { INFRA as PITCH_INFRA, LEADERS as PITCH_LEADERS, INVESTORS as PITCH_INVESTORS } from './pitch-index.mjs';
 import { FPS, H, W } from './theme';
 // @ts-expect-error plain JS module shared with the render script
 import { SCENES as SCENE_LIST } from './scenes-index.mjs';
@@ -80,6 +83,15 @@ const Reel: React.FC<{ list: typeof SCENES; portrait?: boolean }> = ({ list, por
   );
   return portrait ? <Portrait>{body}</Portrait> : body;
 };
+// The pitch videos (src/pitch.tsx): one cut per audience, landscape only. Compositions PitchInfra / PitchLeaders /
+// PitchInvestors, and their scenes PI01-…, PL01-…, PV01-… for scripts/render-scenes.mjs. Order and lengths: pitch-index.mjs.
+const P_COMPONENTS = Pitch as unknown as Record<string, React.FC>;
+const pitchList = (l: { id: string; frames: number; li: number }[]) => l.map(s => ({ ...s, component: P_COMPONENTS[s.id] }));
+export const PITCHES: { id: string; prefix: string; list: typeof SCENES }[] = [
+  { id: 'PitchInfra', prefix: 'PI', list: pitchList(PITCH_INFRA) },
+  { id: 'PitchLeaders', prefix: 'PL', list: pitchList(PITCH_LEADERS) },
+  { id: 'PitchInvestors', prefix: 'PV', list: pitchList(PITCH_INVESTORS) },
+];
 const Highlights: React.FC = () => <Reel list={HIGHLIGHTS} />;
 const HighlightsLinkedIn: React.FC = () => <Reel list={HIGHLIGHTS} portrait />;
 const Release06: React.FC = () => <Reel list={RELEASE06} />;
@@ -119,6 +131,13 @@ export const Root: React.FC = () => (
       const P: React.FC = () => <Portrait><C4 /></Portrait>;
       return <Composition key={`VL${s.id}`} id={`VL${String(i + 1).padStart(2, '0')}-${s.id}`} component={P} durationInFrames={s.li} fps={FPS} width={1080} height={1350} />;
     })}
+    {PITCHES.map(p => {
+      const Cut: React.FC = () => <Reel list={p.list} />;
+      return <Composition key={p.id} id={p.id} component={Cut} durationInFrames={p.list.reduce((n, s) => n + s.frames, 0)} fps={FPS} width={W} height={H} />;
+    })}
+    {PITCHES.flatMap(p => p.list.map((s, i) => (
+      <Composition key={`${p.prefix}${s.id}${i}`} id={`${p.prefix}${String(i + 1).padStart(2, '0')}-${s.id}`} component={s.component} durationInFrames={s.frames} fps={FPS} width={W} height={H} />
+    )))}
     <Composition id="Promo" component={Promo} durationInFrames={TOTAL} fps={FPS} width={W} height={H} />
     <Composition id="PromoLinkedIn" component={PromoLinkedIn} durationInFrames={TOTAL_LI} fps={FPS} width={1080} height={1350} />
     {SCENES.map((s, i) => (

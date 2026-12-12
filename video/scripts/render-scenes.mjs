@@ -8,6 +8,8 @@
 //   --video highlights: "What's new in 0.5.2" (src/highlights.tsx): H01-… / HL01-… → out/aiinfratools-0.5.2[-linkedin].mp4
 //   --video release06: "What's new in 0.6" (src/release06.tsx): R01-… / RL01-… → out/aiinfratools-0.6.0[-linkedin].mp4
 //   --video release07: "What's new in 0.7" (src/release07.tsx): V01-… / VL01-… → out/aiinfratools-0.7.0[-linkedin].mp4
+//   --video pitch-infra | pitch-leaders | pitch-investors: the pitch videos (src/pitch.tsx), landscape only:
+//     PI01-… / PL01-… / PV01-… → out/aiinfratools-pitch-{infra,leaders,investors}.mp4
 // Music: scripts/make-music.py's track made to the video's length (or --music FILE, e.g. a track you licensed), levelled
 // to −16 LUFS, AAC 48 kHz; the picture is copied, not re-encoded. --github also writes a copy under 10 MB (GitHub's
 // limit for a video in a README on a free plan). --stills renders the busiest frame of each scene to out/stills/.
@@ -31,16 +33,20 @@ const VIDEOS = {
   highlights: { prefix: 'H', base: '', name: 'aiinfratools-0.5.2', index: '../src/highlights-index.mjs' },
   release06: { prefix: 'R', base: '', name: 'aiinfratools-0.6.0', index: '../src/release06-index.mjs' },
   release07: { prefix: 'V', base: '', name: 'aiinfratools-0.7.0', index: '../src/release07-index.mjs' },
+  'pitch-infra': { prefix: 'PI', base: '', name: 'aiinfratools-pitch-infra', index: '../src/pitch-index.mjs', list: 'INFRA', landscapeOnly: true },
+  'pitch-leaders': { prefix: 'PL', base: '', name: 'aiinfratools-pitch-leaders', index: '../src/pitch-index.mjs', list: 'LEADERS', landscapeOnly: true },
+  'pitch-investors': { prefix: 'PV', base: '', name: 'aiinfratools-pitch-investors', index: '../src/pitch-index.mjs', list: 'INVESTORS', landscapeOnly: true },
 };
 if (!VIDEOS[VIDEO]) { console.error(`--video ${Object.keys(VIDEOS).join(' | ')}`); process.exit(2); }
 const V = VIDEOS[VIDEO];
+if (V.landscapeOnly && FORMAT !== 'landscape') { console.error(`--video ${VIDEO} is landscape only`); process.exit(2); }
 const PREFIX = V.prefix + (FORMAT === 'linkedin' ? 'L' : V.base), LEN = s => (FORMAT === 'linkedin' ? s.li : s.frames);
 const NAME = V.name + (FORMAT === 'linkedin' ? '-linkedin' : '');
 const ff = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a], { stdio: 'inherit' });
 const OUT = path.join(ROOT, 'out');
 
 const serveUrl = await bundle({ entryPoint: path.join(ROOT, 'src/index.ts') });
-const { SCENES } = await import(V.index);
+const SCENES = (await import(V.index))[V.list || 'SCENES'];
 
 if (process.argv.includes('--stills')) {
   fs.mkdirSync(path.join(OUT, 'stills'), { recursive: true });
