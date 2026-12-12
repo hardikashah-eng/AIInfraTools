@@ -231,9 +231,66 @@ What it does on purpose:
 - **Drivers from another dataset are named, not mixed in**: "GPU temperature is in device records, not in these
   serving windows, so it is not compared here."
 
-What it doesn't do: free-form language beyond that vocabulary, joins across datasets, or a cause. An optional model
-that turns any question into a query (shown, validated by the same parser, and run the same way) is a follow-up; the
-deterministic interpreter stays the default and the fallback.
+What it doesn't do: free-form language beyond that vocabulary, joins across datasets, or a cause. For questions
+outside the vocabulary, an operator can turn on a model that writes the query (next section); the deterministic
+interpreter stays the default, and comes first.
+
+### Model-written queries (optional)
+
+Off by default. When the operator turns it on, a question the patterns above do not understand (nothing they can
+measure) goes to a model on any OpenAI-compatible endpoint, which writes **one query in this language**. The query is
+parsed and checked like any other, runs on the same engine with the same budgets, and the answer is labelled
+model-written, with the query shown so a person can check it.
+
+```bash
+# OpenAI
+export OPENAI_API_KEY=…
+fleetops query ask "which owners run the most placements" --store fleet-data \
+  --llm-endpoint https://api.openai.com/v1 --llm-model gpt-5-mini --llm-key-env OPENAI_API_KEY
+
+# a LiteLLM gateway (one of its model groups; a virtual key)
+fleetops serve --tokens tokens.jsonl --llm-endpoint https://litellm.internal.example.com/v1 \
+  --llm-model fleet-query --llm-key-env LITELLM_KEY
+
+# a vLLM on this machine (http is allowed on localhost only; no key unless vLLM runs with --api-key)
+fleetops query ui --store fleet-data --llm-endpoint http://127.0.0.1:8000/v1 --llm-model Qwen/Qwen3-32B
+```
+
+`fleetops serve` and `fleetops query ui` also read `FLEETOPS_LLM_ENDPOINT`, `FLEETOPS_LLM_MODEL`,
+`FLEETOPS_LLM_KEY_ENV` and `FLEETOPS_LLM_MODE`; `fleetops query ask` takes the flags only. `--llm fallback` (the
+default) calls the model only for questions the patterns don't understand; `--llm always` has it write every query.
+
+**What is sent, and what isn't.** The model gets the question; the catalog of what the caller's store holds (dataset
+and catalogued field names, types, units, flags, record counts, time ranges and how often each field is filled); the
+query language; and a few saved queries as examples. **No record and no value from a record**: not a node, pod, pool,
+tenant or log line, unless the person typed it into the question. Fields the catalog doesn't document stay home,
+since a field name can be a value. A scoped token's catalog counts only its own records, and its query runs on its
+scoped view, so a team never learns another team's coverage. The answer's sentences are written from the results by
+fleetops, not by the model.
+
+**What is checked.** The reply must be a JSON object with a `query` (text or tree), or `cannot`. It is parsed and
+checked as any query; the engine's rules (no percentile of a percentile, no sum of a counter, budgets) apply when it
+runs. An invalid query gets **one** retry with the error; a second invalid one means the question is not answered
+(with `fallback`, the patterns' own answer and suggestions come back with a note). Nothing unchecked runs, and there is
+no code in a query to run.
+
+**The key.** `--llm-key-env NAME` names the environment variable that holds the key; it is read at each call, sent
+only as the endpoint's bearer token, and never stored, logged, put in an error, written to output or sent to the
+page. The endpoint must be https, or http on localhost; credentials in the URL, a query string and redirects are
+refused. A call times out after 30 s and a reply over 256 KB is refused. A server that rejects JSON mode
+(`response_format`) is asked again without it.
+
+**Where it runs.** On the server or the CLI, never in the browser: the Ask box on a connected server shows a note when
+the server has the fallback on (a flag only: no endpoint, model or key) and labels model-written answers; the hosted
+demo and offline files never call a model. `fleet_ask` over MCP stays rules-only (an agent is already a model; give it
+`fleet_schema` and `fleet_query`), and `run_command` refuses the `--llm` flags.
+
+The output gains `generatedBy` (`llm` or `rules`) and `model` (`{ name }`, with `error` when the model could not
+answer); a model-written answer has one run, `purpose: "model"`. With nothing configured, the output is unchanged.
+
+Limits: one query per question (no joins beyond FOLLOW); the model may misread a question into a valid query that
+answers something else, which is why the query is always shown and labelled; no streaming; the catalog of a store with
+every dataset is about 20 KB of prompt.
 
 ## Findings: one shape across the tools
 

@@ -132,6 +132,7 @@ pre#plan{background:var(--panel);border:1px solid var(--line);border-radius:8px;
 .scope-grid label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
 .scope-grid select,.scope-grid input{width:100%;min-width:0;box-sizing:border-box;padding:6px;border:1px solid var(--line);border-radius:5px;color:var(--ink);background:var(--bg)}
 .askrow{display:flex;gap:8px;margin-top:4px}
+.mw{background:var(--warn-bg);color:var(--warn-ink);padding:6px 8px;border-radius:6px;font-size:13px}
 .askrow input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:15px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .chips button{border:1px solid var(--line);background:var(--bg);border-radius:14px;padding:3px 10px;font-size:12px;cursor:pointer;color:var(--muted)}
@@ -342,12 +343,12 @@ function fromHash(){var h=new URLSearchParams(location.hash.slice(1));if(h.get('
   return null}
 function tab(name){Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(b){b.classList.toggle('on',b.dataset.tab===name)});$('datasets').hidden=name!=='datasets';$('saved').hidden=name!=='saved'}
 // ---- Ask: a plain-English question, the queries it became, their results and a few sentences ----
-var PURPOSE={value:'The values',exact:'Exact request percentiles',episodes:'Degradations (DEGRADATIONS)',drivers:'What moved with it (DRIVERS)',series:'The series behind the chart',trend:'Over time',top:'Ranked'};
+var PURPOSE={model:'Model-written query',value:'The values',exact:'Exact request percentiles',episodes:'Degradations (DEGRADATIONS)',drivers:'What moved with it (DRIVERS)',series:'The series behind the chart',trend:'Over time',top:'Ranked'};
 function runAsk(q){if(MODE==='offline'&&!offlineName){$('status').textContent='Open a snapshot file first.';return}q=String(q||'').trim();if(!q)return;$('askq').value=q;current={kind:'ask'};setHash({ask:q});var seq=++runSeq;hideError();busy(true);
   var b=opts();b.question=q;
   api('/api/fleet-query/ask',b).then(function(a){if(seq!==runSeq)return;busy(false);showAnswer(a)}).catch(function(e){if(seq!==runSeq)return;busy(false);if(!e||e.silent)return;showError(e)})}
 function showAnswer(a){
-  var box=$('answer');box.hidden=false;var tx=$('ans-text');clear(tx);(a.answer||[]).forEach(function(s){tx.appendChild(el('p',null,s))});
+  var box=$('answer');box.hidden=false;var tx=$('ans-text');clear(tx);if(a.generatedBy==='llm'&&a.query)tx.appendChild(el('p','mw','Model-written query'+(a.model&&a.model.name?' ('+a.model.name+')':'')+': check the query below before relying on this answer. No records were sent to the model.'));(a.answer||[]).forEach(function(s){tx.appendChild(el('p',null,s))});
   var il=$('ans-int');clear(il);(a.interpretation||[]).forEach(function(s){il.appendChild(el('li',null,s))});(a.notes||[]).forEach(function(s){il.appendChild(el('li','note','Note: '+s))});
   var sg=$('ans-sugg');clear(sg);sg.hidden=!a.suggestions;
   if(a.suggestions){sg.appendChild(el('div','ans-h','Saved queries that may help'));
@@ -406,12 +407,14 @@ function renderCoverage(){
   $('coverage').textContent=n?'Data available (overall): '+iso(Math.min.apply(null,covered.map(function(d){return d.coverage.from})))+' → '+iso(Math.max.apply(null,covered.map(function(d){return d.coverage.to})))+' · UTC. Individual datasets may have gaps.':'No records in this source yet. Ask your administrator to connect telemetry or import history.';
 }
 function refreshCoverage(){var seq=sourceSeq;api('/api/fleet-query/schema').then(function(r){if(seq!==sourceSeq)return;schema=r;renderCoverage();renderDatasets()}).catch(function(){})}
+// the server's model fallback for Ask (a flag only: no endpoint, model or key); demo and offline files never call a model
+function askModel(seq){var h=$('ask-model');h.hidden=true;if(MODE==='demo'||MODE==='offline')return;api('/api/fleet-query/ask').then(function(r){if(seq!==sourceSeq)return;h.hidden=!(r&&r.model&&r.model.enabled);h.textContent=r&&r.model&&r.model.mode==='always'?'This server has a model write every query from your question; answers are labelled and show the query.':'When the built-in patterns do not understand a question, this server can have a model write the query; such answers are labelled and show the query.'}).catch(function(){})}
 function boot(){
   var seq=sourceSeq;
   Promise.all([api('/api/fleet-query/schema'),api('/api/fleet-query/saved')]).then(function(x){if(seq!==sourceSeq)return;schema=x[0];saved=x[1];renderDatasets();renderSaved();
     var dates=schema.datasets.filter(function(d){return d.coverage}).map(function(d){return d.coverage.to});if(dates.length&&!$('scope-to').value){var latest=Math.max.apply(null,dates);$('scope-to').value=new Date((latest+1)*1000).toISOString().slice(0,19);$('scope-from').value=new Date((latest-86400)*1000).toISOString().slice(0,19)}
     SCOPE_FIELDS.forEach(function(k){if(desiredScope[k]){var sel=$('scope-'+k);addChoice(sel,desiredScope[k]);sel.value=desiredScope[k]}});refreshChoices();
-    renderCoverage();
+    renderCoverage();askModel(seq);
     if(pending){var p=pending;pending=null;if(p.kind==='text')runText(false);else if(p.kind==='ask')runAsk(p.q);else{tab('saved');pickSaved(p.name,p.params);runSaved(p.name,p.params)}}
     })
   .catch(function(e){if(seq!==sourceSeq||!e||e.silent)return;showError(e)})}
@@ -483,7 +486,7 @@ ${hosted ? '<div id="offline-tools" hidden><div class="source-tools"><label for=
 <small class="hint">Live uses wall-clock time on each run. A selected time range replaces the query's time clause; entity selectors narrow it. Demo records are historical.</small></div>
 <div class="ask card"><h2>2. Ask a question</h2><label for="askq" class="lbl">Use ordinary language or select an example. TTFT means time to first token (how quickly a response starts).</label>
 <div class="askrow"><input id="askq" type="text" autocomplete="off" spellcheck="false" placeholder="What is the TTFT in EU? · Which pools have the worst TTFT?"><button id="askbtn" class="btn primary" type="button">Ask</button></div>
-<div id="chips" class="chips" aria-label="Example questions">${EXAMPLES.map(x => `<button type="button">${esc(x)}</button>`).join('')}</div></div>
+<div id="chips" class="chips" aria-label="Example questions">${EXAMPLES.map(x => `<button type="button">${esc(x)}</button>`).join('')}</div><p id="ask-model" class="hint" hidden></p></div>
 <div id="answer" class="answer card" hidden role="region" aria-label="Answer"><div id="ans-text" class="ans-text" aria-live="polite"></div>
 <div id="chart" class="chart" hidden></div>
 <div class="ans-h">What I understood</div><ul id="ans-int" class="ans-int"></ul>

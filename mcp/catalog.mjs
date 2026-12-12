@@ -63,7 +63,8 @@ export const RUNNABLE = Object.keys(CATALOG).filter(k => CATALOG[k] === RUN).sor
 
 // flags no command may get through run_command, on top of the server's --live/--apply/approve/execute refusal:
 // ones that record, send or reach people, even when the command itself is read-only by default
-export const RUN_FORBIDDEN = /^--(record|slack|lark|webhook|langfuse|kubectl|execute|allow-live|live|apply)(=|$)/;
+// --llm…: run_command never sends a question to a model endpoint (fleet_ask stays rules-only; agents are models)
+export const RUN_FORBIDDEN = /^--(record|slack|lark|webhook|langfuse|kubectl|execute|allow-live|live|apply|llm|llm-[a-z-]+)(=|$)/;
 
 // "fleetops tune verify" + args → argv for the CLI, or an error
 export function runArgv(command, args = []) {
