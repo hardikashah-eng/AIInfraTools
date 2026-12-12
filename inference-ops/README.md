@@ -44,16 +44,16 @@ an engine:
   roles, including prefill and decode (or CUDA and ROCm replicas) whose KV block size will no longer match, and 0.35's
   removed flags, models and lm-format-enforcer backend; only the releases after what each engine runs (its image tag).
 - [sglang-preflight](docs/sglang-preflight.md): SGLang 1.0 removed flags and choice values in one profile.
-- [router-preflight](docs/router-preflight.md): the move from the Gateway API Inference Extension's endpoint picker to
-  llm-d-router v1.0 across Helm values, manifests, RBAC, dashboards and alert rules: EndpointPickerConfig apiVersions
-  the EPP no longer loads, chart keys the new charts refuse (and the values rewritten for them), renamed images, the
-  `llm-d.ai` API group, and the `inference_extension_*`, `inference_objective_*` and `inference_pool_*` series v1.0
-  stops exporting.
 - [cuda-preflight](docs/cuda-preflight.md): whether each engine image starts on the GPU nodes it can be scheduled to:
   the CUDA driver floor, architectures CUDA 13 removed, minor-version compatibility and ROCm/CUDA mismatches, from
   manifests and `kubectl get nodes` or DRA ResourceSlices; rollouts that would half-fail and the driver that clears them.
 - [dynamo-preflight](docs/dynamo-preflight.md): NVIDIA Dynamo's breaking-change ledger (v1.6, v1.7, and the upcoming
   v1.8 and v1.9) against DynamoGraphDeployments, Helm values, Router policies and command lines, per component.
+- [router-preflight](docs/router-preflight.md): the move from the Gateway API Inference Extension's endpoint picker to
+  llm-d-router v1.0 across Helm values, manifests, RBAC, dashboards and alert rules: EndpointPickerConfig apiVersions
+  the EPP no longer loads, chart keys the new charts refuse (and the values rewritten for them), renamed images, the
+  `llm-d.ai` API group, and the `inference_extension_*`, `inference_objective_*` and `inference_pool_*` series v1.0
+  stops exporting.
 
 ## Serving health
 
