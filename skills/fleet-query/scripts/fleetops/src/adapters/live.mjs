@@ -35,7 +35,7 @@ export function promRange(json, { field, pool, label = 'model_name', site, regio
 }
 
 // accelerator resources and product labels from the shared registry's vendor adapters
-const GPU_RESOURCES = Object.assign({ 'google.com/tpu': ['tpu', 'tpu'] }, ...Object.entries(REG.VENDORS).map(([k, v]) => ({ [v.k8sResource]: [k, v.kind] })));
+const GPU_RESOURCES = Object.assign({ 'google.com/tpu': ['tpu', 'tpu'] }, ...Object.entries(REG.VENDORS).filter(([, v]) => v.k8sResource).map(([k, v]) => ({ [v.k8sResource]: [k, v.kind] })));
 const SKU_LABELS = [...new Set(Object.values(REG.VENDORS).flatMap(v => v.productLabels).concat(['cloud.google.com/gke-tpu-accelerator', 'node.kubernetes.io/instance-type']))];
 // spec.providerID → the cloud's own identity for the node (aws:///zone/i-…, gce://project/zone/name): see gpu-health/src/platforms.mjs
 export { cloudIdentity };

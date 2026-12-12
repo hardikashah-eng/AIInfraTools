@@ -561,7 +561,9 @@ function update() {
   chips.innerHTML = FIELDS.ctx.chips.filter(v => v <= Math.max(s.maxCtx, 8192)).concat(s.maxCtx > 262144 ? [s.maxCtx] : []).map(v => `<button type="button" class="chip ${v === s.ctx ? 'on' : ''}" data-v="${v}">${fCtx(v)}</button>`).join('');
   setHint('tpot', `${f1(1000 / s.tpot)} tokens/s per user`);
   setHint('model', `${s.experts ? `MoE, ${s.active}B of ${s.total}B active` : `Dense, ${s.total}B`} · ${s.attn === 'mla' ? 'MLA' : s.kvHeads + ' KV heads'} · weights ${fGB(r.md.Wd + r.md.We)}`);
-  setHint('gpu', `${s.hbmGB} GB @ ${s.hbmTBs} TB/s · ${fInt(s.tfFp8 || s.tfBf16)} TFLOPS ${s.tfFp8 ? 'FP8' : 'BF16'}${s.tfFp4 ? ` · ${fInt(s.tfFp4)} FP4` : ''} · ${s.domain} per domain`);
+  const est = (gpus.find(g => g.id === state.gpu) || {}).estimated;
+  setHint('gpu', `${s.hbmGB} GB @ ${s.hbmTBs} TB/s · ${fInt(s.tfFp8 || s.tfBf16)} TFLOPS ${s.tfFp8 ? 'FP8' : 'BF16'}${s.tfFp4 ? ` · ${fInt(s.tfFp4)} FP4` : ''} · ${s.domain} per domain` +
+    (est ? ` · Estimated from ${est.basis}${est.assumed && est.assumed.length ? `; assumed: ${est.assumed.join(', ')}` : ''}. ${est.note}` : ''), !!est);
   setHint('conc', `Implies ${f1(r.load.lamConc)} req/s`);
   setHint('dau', s.dau > 0 ? `${f1(r.load.lamDau)} req/s at peak` : '');
   $('#spec').textContent = `${s.gpuLabel} · ${s.hbmGB} GB @ ${s.hbmTBs} TB/s · ${s.scaleUpGBs} GB/s scale-up per direction · ${s.domain} GPUs per domain · ${s.nicGbps}G NIC per GPU`;

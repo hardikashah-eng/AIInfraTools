@@ -12,6 +12,28 @@
      "domain": {
       "type": "number"
      },
+     "estimated": {
+      "type": "object",
+      "properties": {
+       "assumed": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "basis": {
+        "type": "string"
+       },
+       "note": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "assumed",
+       "basis",
+       "note"
+      ]
+     },
      "gkeAccelerator": {
       "type": "string"
      },
@@ -180,6 +202,12 @@
      },
      "total": {
       "type": "number"
+     },
+     "weightOmissions": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
      },
      "wprec": {
       "type": "string"

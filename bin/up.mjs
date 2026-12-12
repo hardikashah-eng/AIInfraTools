@@ -17,7 +17,7 @@ const USAGE = `aiinfra up [TARGET] [options]: AIInfraTools on this cluster or ma
 
   TARGET   k8s (the cluster kubectl points at) · vm (this machine, Docker) · gcp · aws · azure (a new managed cluster)
            none: k8s when kubectl reaches a cluster, else vm when Docker runs, else what to install
-  --detect print the target it would pick, and why, and stop
+  --detect print the target it would pick, and why, and stop (aiinfra scan shows everything it looked at)
   Options for deploy/cloud/up.sh: --hub URL --hub-token T (this site sends to a hub) · --site NAME · --namespace NS
            --expose private|internal|public · --image-tag TAG · --values FILE · --no-node-agent · --dry-run
 
@@ -52,6 +52,7 @@ export function detect(p = probe) {
       'a new managed cluster from a cloud shell: aiinfra up gcp | aws | azure',
       'this machine: install Docker (https://docs.docker.com/get-docker/), then aiinfra up vm',
       'no Docker at all: fleetops/install/install.sh (fleetops as a systemd service)',
+      'not sure: aiinfra scan (what this machine has, and which install fits it)',
     ],
   };
 }

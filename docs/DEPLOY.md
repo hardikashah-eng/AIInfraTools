@@ -34,6 +34,7 @@ through `up.sh`'s own option parsing. A flag added to the scripts and not to the
 ## One command
 
 ```bash
+npx aiinfra-tools scan      # first, if you like: what this machine has, and which install fits it
 npx aiinfra-tools up        # a Kubernetes cluster if kubectl reaches one, else Docker on this machine
 npx aiinfra-tools doctor    # is every signal arriving, from every GPU node? (--k8s on a cluster)
 ```
@@ -53,6 +54,24 @@ npx aiinfra-tools doctor    # is every signal arriving, from every GPU node? (--
 It finds the server and token itself: with `--k8s` it port-forwards to the `fleetops` Service and reads the admin
 token from the `fleetops-tokens` Secret (never printed); on a single machine it reads the installer's tokens file.
 `--url` and `--token` (or `FLEETOPS_TOKEN`) say otherwise. Exit 1 when something is broken, so it fits a CI job.
+
+### Before installing: `aiinfra scan`
+
+`aiinfra scan` is the installer's first screen. It looks at this machine and changes nothing:
+
+| It looks for | How | Why it matters |
+| --- | --- | --- |
+| Accelerators of every vendor | `nvidia-smi`, `amd-smi`, `hl-smi` (Intel Gaudi), `neuron-ls` (AWS Trainium and Inferentia), `xpu-smi` (Intel GPUs), `/dev/accel*` (Cloud TPU) | a GPU server install; each model is matched to the sizer's chip |
+| Kubernetes | `kubectl config` and `kubectl version` against the current context | an existing-cluster install |
+| Docker | `docker info` | the single-machine stack, or fleetops as a user service without it |
+| Cloud CLIs | `gcloud`, `aws`, `az`, from their local configuration only | `aiinfra up gcp`, `aws` or `azure` for a new cluster |
+| Services on this machine | a GET to the usual port of dcgm-exporter, AMD's and Gaudi's exporters, neuron-monitor, Prometheus, vLLM, SGLang, LiteLLM, Langfuse, Grafana and fleetops, recognised by what each answers | what the tools will read once installed, and whether fleetops is already here |
+
+Then it ranks installer v1's three installs and prints the command for each: an **existing cluster** (`aiinfra up
+k8s`) when kubectl reaches one, **one GPU server** (`aiinfra up vm`, or `fleetops/install/install.sh` without Docker)
+when an accelerator answers, and the **laptop demo** (`aiinfra demo`), which always fits. When fleetops already answers
+it says to run `aiinfra doctor` instead. `--json` gives the same as data; agents can run it through the MCP server,
+because it only reads. Services are looked for on `127.0.0.1`; `--host` names another machine.
 
 
 | Target | Command | What it makes |

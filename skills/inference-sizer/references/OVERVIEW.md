@@ -37,7 +37,7 @@ Develop: `npm test`, then `npm run build` to rebuild `dist/index.html` from `src
 
 ## What it covers
 
-- **GPUs:** B200, B300, GB200 NVL72, GB300 NVL72, H200, H100, A100, L40S, MI300X, MI325X and MI355X built in, from the shared [accelerator registry](ACCELERATORS.md). The model reads everything from a spec sheet: HBM size and bandwidth; BF16, FP8 and FP4 dense TFLOPS; link speeds; GPUs per scale-up domain (8 for HGX, 72 for NVL72); power; price.
+- **GPUs:** B200, B300, GB200 NVL72, GB300 NVL72, H200, H100, A100, L40S, MI300X, MI325X and MI355X built in, from the shared [accelerator registry](ACCELERATORS.md), plus Intel Gaudi 3, AWS Trainium2 and Trainium3, SambaNova SN50 and Intel Crescent Island marked **estimated**: each names the figures no datasheet gives yet ([Estimated chips](ACCELERATORS.md#estimated-chips)). The model reads everything from a spec sheet: HBM size and bandwidth; BF16, FP8 and FP4 dense TFLOPS; link speeds; GPUs per scale-up domain (8 for HGX, 72 for NVL72); power; price.
 - **Models:** 12 built in, dense and MoE, including GQA, MLA (DeepSeek, Kimi) and sliding-window attention (gpt-oss, Llama 4). From 8B to the 1T-parameter Kimi K2.
 - **Precision:** BF16, FP8 or FP4 weights; BF16 or FP8 KV cache. A GPU without FP4 or FP8 tensor cores keeps the memory saving but computes at the next precision up.
 - **Context window:** it caps the longest request, and one full-length request must fit an instance. With *reserve the full context per session*, the window sets KV memory for every session.

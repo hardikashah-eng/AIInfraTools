@@ -106,6 +106,7 @@ so a fault is traced to the GPU and the job in one view. Terraform too.
 See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ```bash
+npx aiinfra-tools scan                                                            # what's here, and which install fits
 npx aiinfra-tools up                                                              # picks Kubernetes or Docker here
 npx aiinfra-tools doctor                                                          # is every signal arriving?
 npx aiinfra-tools airgap --registry registry.corp.example/aiinfra --out airgap/   # air-gapped: mirror script, values, security sheet

@@ -93,6 +93,8 @@ export function planDeployment(opts) {
   const maxLen = opts.maxModelLen || Math.min(m.maxCtx || 131072, Math.max(SM.SETTINGS.ctx, (wl.islP99 || wl.isl * 4) + (wl.oslP99 || wl.osl * 4)));
   const seqs = Math.max(8, Math.ceil(lay.concurrency / lay.instances * 1.25 / 8) * 8);
   const V = REG.vendor(g), vendor = V.key;
+  if (!V.k8sResource) throw new Error(`${V.name} has no Kubernetes device plugin resource to request: deploy ${g.id} with the vendor's own stack`);
+  if (!opts.image && !V.images.vllm) throw new Error(`no validated vLLM image for ${V.name} here: pass --image (the vendor's vLLM build for ${g.id})`);
   const image = opts.image || `${V.images.vllm}:latest`;
   if (!opts.image) notes.push(`Image ${image} is a moving tag: pin a version (--image ${V.images.vllm}:vX.Y.Z) for production.`);
   const args = [repo, '--served-model-name', m.id, '--port', '8000', '--tensor-parallel-size', String(multiNode ? per : lay.tp), '--max-model-len', String(maxLen),
@@ -174,6 +176,7 @@ function planDisagg({ m, g, per, wl, tg, wprec, dis, agg, opts, name, ns }) {
   if (P.pp > 1 || D.pp > 1) notes.push('The sizer used pipeline parallelism in a role; rendered as tensor parallelism over the same GPUs.');
   const repo = opts.hf || hfRepo(m); if (!repo) throw new Error(`no Hugging Face repo for ${m.id}; pass --hf ORG/NAME`);
   const V = REG.vendor(g), vendor = V.key, gpuRes = V.k8sResource;
+  if (!gpuRes) throw new Error(`${V.name} has no Kubernetes device plugin resource to request: deploy ${g.id} with the vendor's own stack`);
   if (!V.images.llmdVllm) throw new Error(`llm-d's P/D guide has no validated vLLM image for ${V.name}: use --mode agg`);
   const maxLen = opts.maxModelLen || Math.min(m.maxCtx || 131072, Math.max(SM.SETTINGS.ctx, (wl.islP99 || wl.isl * 4) + (wl.oslP99 || wl.osl * 4)));
   const seqs = Math.max(8, Math.ceil(L.concurrency / D.instances * 1.25 / 8) * 8);

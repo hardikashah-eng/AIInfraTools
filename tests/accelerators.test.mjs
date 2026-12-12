@@ -23,11 +23,16 @@ test('registry: every chip is a valid sizer entry, ids are unique, every vendor 
     if (a.kind === 'tpu') assert.ok(a.gkeAccelerator, `${a.id} has its GKE accelerator label`);
     assert.ok(/^https:\/\//.test(a.source));
   }
+  // vendors whose gpu-health profile lands separately: sizing works without one, health checks don't yet
+  const HEALTH_PENDING = { gaudi: 'Intel Gaudi profile: the vendor-kit health PR', neuron: 'AWS Neuron profile: the vendor-kit health PR', intel: 'Crescent Island: no exporter published yet' };
   for (const a of R.ACCELERATORS.concat(R.OTHER_SKUS)) {
     assert.ok(R.VENDORS[a.vendorKey], `${a.id}: adapter for ${a.vendorKey}`);
-    assert.ok(GH[a.vendorKey], `${a.id}: gpu-health profile for ${a.vendorKey}`);
+    assert.ok(GH[a.vendorKey] || HEALTH_PENDING[a.vendorKey], `${a.id}: gpu-health profile for ${a.vendorKey}`);
   }
-  for (const [k, v] of Object.entries(R.VENDORS)) for (const f of ['k8sResource', 'productLabels', 'smi', 'collectives', 'images']) assert.ok(v[f], `${k}.${f}`);
+  for (const [k, v] of Object.entries(R.VENDORS)) {
+    for (const f of ['productLabels', 'smi', 'collectives', 'images']) assert.ok(v[f], `${k}.${f}`);
+    assert.ok(v.k8sResource === null || /^[a-z0-9.-]+\/[a-z0-9.-]+$/.test(v.k8sResource), `${k}.k8sResource is a device plugin resource or null`);
+  }
 });
 
 test('registry: telemetry SKU names resolve to the most specific chip (power falls back to its board power)', () => {
@@ -48,7 +53,7 @@ test('registry: telemetry SKU names resolve to the most specific chip (power fal
   assert.equal(tdpOf('AMD Instinct MI355X'), 1400);
   assert.equal(tdpOf(null), null);
   assert.equal(R.vendorKeyOf('AMD'), 'amd'); assert.equal(R.vendorKeyOf('NVIDIA H100 80GB HBM3'), 'nvidia'); assert.equal(R.vendorKeyOf({ id: 'MI355X' }), 'amd');
-  assert.throws(() => R.vendor('acme-npu'), /no vendor adapter for acme-npu; known: nvidia, amd, tpu/);
+  assert.throws(() => R.vendor('acme-npu'), /no vendor adapter for acme-npu; known: nvidia, amd, tpu, gaudi, neuron, sambanova, intel/);
 });
 
 test('registry: the sizer catalog and FleetScope read it (same figures for the chips they had, plus the new ones)', () => {
@@ -79,4 +84,38 @@ test('vendor adapters: manifests take the resource, image and KV buffer from the
     { metadata: { name: 'a', labels: { 'amd.com/gpu.product-name': 'AMD_Instinct_MI355X' } }, status: { capacity: { 'amd.com/gpu': '8' } } },
     { metadata: { name: 'n', labels: { 'nvidia.com/gpu.product': 'NVIDIA-GB300' } }, status: { capacity: { 'nvidia.com/gpu': '4' } } }] }, { t: 1 });
   assert.deepEqual(nodes.map(n => [n.node, n.vendor, n.sku, n.devices]), [['a', 'amd', 'AMD_Instinct_MI355X', 8], ['n', 'nvidia', 'NVIDIA-GB300', 4]]);
+});
+
+test('registry: estimated chips say so in their label and name every figure no source gives', () => {
+  const est = R.ACCELERATORS.filter(a => a.estimated);
+  assert.deepEqual(est.map(a => a.id), ['Gaudi3', 'Trainium2', 'Trainium3', 'SN50', 'CrescentIsland']);
+  for (const a of R.ACCELERATORS) {
+    assert.equal(/\(estimated\)$/.test(a.label), !!a.estimated, `${a.id}: the label ends in (estimated) exactly when it is`);
+    if (!a.estimated) continue;
+    assert.ok(a.estimated.basis && a.estimated.note.length > 40, `${a.id}: basis and note`);
+    for (const f of a.estimated.assumed) assert.ok(f in a, `${a.id}: assumed field ${f} exists on the entry`);
+  }
+  assert.deepEqual(R.byId('CrescentIsland').estimated.assumed.slice(0, 3), ['hbmTBs', 'tfBf16', 'tfFp8'], 'Intel publishes neither bandwidth nor throughput');
+  // telemetry and instance names resolve to the new chips, and nothing older moves
+  const cases = { 'HL-325L': 'Gaudi3', 'Intel Gaudi 3': 'Gaudi3', 'trn2.48xlarge': 'Trainium2', 'Trainium3': 'Trainium3', 'SambaNova SN50': 'SN50', 'Intel Crescent Island': 'CrescentIsland',
+    'HL-225': null, 'Trainium': null, 'SN40L': null, 'NVIDIA H100 80GB HBM3': 'H100', 'AMD Instinct MI355X': 'MI355X' };
+  for (const [sku, id] of Object.entries(cases)) assert.equal((R.match(sku) || {}).id || null, id, sku);
+  assert.deepEqual(R.instanceOf('trn2.48xlarge'), { cloud: 'aws', chip: 'Trainium2', gpus: 16 });
+  // the sizer catalog keeps the mark; cloud-only chips stay out of FleetScope's power model, the rest join it
+  assert.ok(C.GPUS.find(g => g.id === 'SN50').estimated);
+  assert.ok(E.GPUS.Gaudi3 && E.GPUS.CRI && !E.GPUS.Trn2 && !E.GPUS.SN50);
+  assert.equal(tdpOf('HL-325L'), 900);
+});
+
+test('vendor adapters: Gaudi, Neuron and Intel nodes are counted by their device plugin resource; no image is guessed', () => {
+  const nodes = k8sNodes({ items: [
+    { metadata: { name: 'g', labels: {} }, status: { capacity: { 'habana.ai/gaudi': '8' } } },
+    { metadata: { name: 't', labels: { 'node.kubernetes.io/instance-type': 'trn2.48xlarge' } }, status: { capacity: { 'aws.amazon.com/neuron': '16' } } },
+    { metadata: { name: 'x', labels: {} }, status: { capacity: { 'gpu.intel.com/xe': '8' } } }] }, { t: 1 });
+  assert.deepEqual(nodes.map(n => [n.node, n.vendor, n.devices]), [['g', 'gaudi', 8], ['t', 'neuron', 16], ['x', 'intel', 8]]);
+  assert.equal(nodes[1].sku, 'Trainium2', 'the instance type names the chip');
+  assert.throws(() => planDeployment({ model: 'llama33-70b', gpu: 'Gaudi3', nodes: 1, name: 'chat' }), /no validated vLLM image for Intel Gaudi here: pass --image/);
+  assert.throws(() => planDeployment({ model: 'llama33-70b', gpu: 'SN50', nodes: 6, name: 'chat' }), /SambaNova has no Kubernetes device plugin resource/);
+  const g = planDeployment({ model: 'llama33-70b', gpu: 'Gaudi3', nodes: 1, name: 'chat', image: 'registry.example.internal/vllm-gaudi:1.23' });
+  assert.match(g.yaml, /habana\.ai\/gaudi/); assert.doesNotMatch(g.yaml, /nvidia\.com/);
 });

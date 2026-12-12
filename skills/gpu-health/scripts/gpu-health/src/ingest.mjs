@@ -53,13 +53,27 @@ export function samplesFromExporter(text, opts = {}) {
   const map = Object.assign({}, profile.mapping, over, { fields: Object.assign({}, profile.mapping.fields, over.fields || {}) });
   const t = opts.t != null ? opts.t : Math.floor(Date.now() / 1000);
   const byGpu = new Map(), means = new Map(), nodeVals = new Map();
+  // `metric{label=value}` keys: one field per label value of a metric (Neuron's hardware_ecc_events_total{event_type})
+  const byLabel = new Map();
+  for (const key of Object.keys(map.fields)) {
+    const m = key.match(/^([a-zA-Z_:][\w:]*)\{([a-zA-Z_]\w*)=([^}]*)\}$/);
+    if (m) { if (!byLabel.has(m[1])) byLabel.set(m[1], []); byLabel.get(m[1]).push([m[2], m[3], map.fields[key]]); }
+  }
+  const fieldOf = s => map.fields[s.name] || ((byLabel.get(s.name) || []).find(([l, v]) => s.labels[l] === v) || [])[2];
+  const fold = map.fold && map.fold.label && Number(map.fold.per) > 0 ? map.fold : null;
+  const deviceOf = labels => {
+    const key = (map.gpu || []).find(k => labels[k] != null && labels[k] !== '');
+    if (key === undefined) return '0';
+    const v = labels[key];
+    return fold && key === fold.label && /^\d+$/.test(v) ? String(Math.floor(Number(v) / Number(fold.per))) : String(v);
+  };
   for (const s of parsePrometheus(text)) {
-    const f = map.fields[s.name];
+    const f = fieldOf(s);
     const isFault = map.fault && s.name === map.fault;
     if (!f && !isFault) continue;
     const node = String(pick(s.labels, map.node) || opts.node || 'unknown').replace(/:\d+$/, '');
     if (f && f[2] === 'node') { if (!nodeVals.has(node)) nodeVals.set(node, {}); nodeVals.get(node)[f[0]] = (nodeVals.get(node)[f[0]] || 0) + s.value * f[1]; continue; }
-    const gpu = String(pick(s.labels, map.gpu) ?? '0');
+    const gpu = deviceOf(s.labels);
     const k = node + '/' + gpu;
     if (!byGpu.has(k)) byGpu.set(k, { t, site: opts.site || '', node, gpu, vendor, kind: profile.kind || 'gpu', sku: pick(s.labels, map.sku) || map.defaultSku || '', faults: [] });
     const smp = byGpu.get(k);
@@ -67,7 +81,8 @@ export function samplesFromExporter(text, opts = {}) {
     if (job) smp.job = job;
     if (isFault) { if (s.value > 0) smp.faults.push((map.faultPrefix || '') + String(s.value)); continue; }
     if (f[2] === 'mean') { const mk = k + '|' + f[0]; const a = means.get(mk) || { smp, field: f[0], sum: 0, n: 0 }; a.sum += s.value * f[1]; a.n++; means.set(mk, a); continue; }
-    smp[f[0]] = s.value * f[1];
+    if (map.fields[s.name]) smp[f[0]] = s.value * f[1];
+    else smp[f[0]] = (smp[f[0]] || 0) + s.value * f[1]; // label-value keys: mem + SRAM ECC add up
   }
   for (const a of means.values()) a.smp[a.field] = a.sum / a.n;
   for (const smp of byGpu.values()) {

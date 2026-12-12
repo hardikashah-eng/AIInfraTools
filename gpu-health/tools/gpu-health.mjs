@@ -22,7 +22,7 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
   gpu-health demo [--out DIR] [--mixed]            build a demo fleet with planted problems and analyze it
                                                    (--mixed: AMD, SambaNova and Cloud TPU nodes instead)
   gpu-health analyze --samples F[,F] --jobs F      analyze; writes STATE/analysis.json and updates the action queue
-        [--prom F[,F]] [--cloud-monitoring F[,F]] [--vendor nvidia|amd|sambanova] [--steps F] [--probes F] [--results F] [--cluster F] [--config F] [--days 7] [--now EPOCH]
+        [--prom F[,F]] [--cloud-monitoring F[,F]] [--vendor nvidia|amd|gaudi|sambanova|neuron] [--steps F] [--probes F] [--results F] [--cluster F] [--config F] [--days 7] [--now EPOCH]
         [--execute [--live]]                       also run actions the policy approves automatically
   gpu-health actions list [--status open|all|proposed|approved|executed|rejected]
   gpu-health actions approve ID... --by NAME      one approval; kinds in policy.approvals need that many different people

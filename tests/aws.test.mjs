@@ -62,14 +62,16 @@ test('gpu-health on AWS: reboot and replace act on the EC2 instance; reseat is n
 
 test('AWS CUR (2.0 and legacy) → GPU-hours priced at what was billed: Savings Plan, Spot, Reserved; tags attribute', () => {
   const recs = awsCur(read('cur2.csv'));
-  assert.equal(recs.length, 3);
-  const [sp, spot, g6e] = recs;
+  assert.equal(recs.length, 4);
+  const [sp, spot, g6e, trn2] = recs;
   assert.deepEqual([sp.gpuType, sp.gpus, sp.purchase, sp.labels.team, sp.cluster], ['H100', 8, 'savings-plan', 'research', 'eks-train']);
   assert.ok(Math.abs(sp.rate - 31.464 / 8) < 1e-9, 'Savings Plan effective cost, not the on-demand-equivalent unblended cost');
   assert.deepEqual([spot.gpuType, spot.purchase, spot.rate], ['H200', 'spot', 3]);
   assert.deepEqual([g6e.gpuType, g6e.gpus], ['L40S', 2], 'half an hour of a 4-GPU instance spread over the hour');
   assert.ok(Math.abs(g6e.rate - 5.245 / (0.5 * 4)) < 1e-9);
-  assert.deepEqual(recs.skipped, { notEc2: 1, notGpu: 2, notUsage: 1 }); assert.deepEqual(recs.unknownTypes, ['trn2.48xlarge']);
+  // Trainium2 is in the accelerator registry (estimated): its instance type is counted in chip-hours, not left unknown
+  assert.deepEqual([trn2.gpuType, trn2.gpus, trn2.purchase], ['Trainium2', 16, 'on-demand']);
+  assert.deepEqual(recs.skipped, { notEc2: 1, notGpu: 1, notUsage: 1 }); assert.deepEqual(recs.unknownTypes, []);
   const legacy = awsCur(read('cur-legacy.csv'));
   assert.deepEqual([legacy[0].gpuType, legacy[0].gpus, legacy[0].purchase, legacy[0].labels.team], ['A100', 8, 'reserved', 'training']);
   assert.ok(Math.abs(legacy[0].rate - 589.2 / (24 * 8)) < 1e-9);
