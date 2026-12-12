@@ -9,7 +9,7 @@
 | fleetops power model | board power by telemetry SKU name, when the exporter doesn't report the limit |
 | fleetops serving manifests (vLLM, llm-d) | the vendor's Kubernetes resource, vLLM images and KV-cache buffer device |
 | fleetops Kubernetes inventory | the vendor's resource and product labels |
-| gpu-health | nothing directly; every `vendorKey` must have a gpu-health vendor profile (`gpu-health/src/vendors.mjs`), and a test checks that |
+| gpu-health | nothing directly; every `vendorKey` must have a gpu-health vendor profile (`gpu-health/src/vendors.mjs`), and a test checks that (the few whose profile is still to come are listed, with the reason, in `tests/accelerators.test.mjs`) |
 
 ## Add a chip
 
@@ -33,6 +33,29 @@ Then add a gpu-health vendor profile, which maps the exporter's metrics, fault c
 that meets a vendor without an adapter stops with an error that lists the vendors it knows. It never falls back to
 NVIDIA.
 
+## Estimated chips
+
+Some chips matter to buyers before a complete datasheet or a measured run exists. They go in `ACCELERATORS` with
+`estimated: { basis, assumed, note }`, and their label ends in "(estimated)", so the Sizer's GPU list, its hint line,
+`aiinfra sizer` text output and `--compare` all say so. `assumed` names each field no source gives, and `note` says how
+it was derived. `--json` carries the same object as `gpuEstimated` (absent for every measured chip).
+
+| Chip | From the sources | Assumed (derivation in the entry's note) |
+| --- | --- | --- |
+| Intel Gaudi 3 OAM | 128 GB HBM2e, 3.7 TB/s, 1,835 TFLOPS FP8, 24 × 200 GbE on die, 900 W, 8 per node | BF16 equal to FP8 |
+| AWS Trainium2 | trn2.48xlarge: 16 chips, 1.5 TB, 46 TB/s, 20.8 PF FP8 → per chip 96 GB, 2.9 TB/s, 1,300 TF | BF16 half of FP8, NeuronLink, EFA per chip |
+| AWS Trainium3 | 144 GB HBM3e, 4.9 TB/s, NeuronLink 2 TB/s per chip; 362 PF MXFP8 per 144-chip UltraServer; u-trn3x64 | BF16 half of FP8 |
+| SambaNova SN50 | 64 GB HBM2e, 432 MB SRAM, DDR5 tier, 1.6 PF BF16, 3.2 PF FP8, 16 per SambaRack | HBM bandwidth, ports per RDU; the DDR5 tier is not modelled |
+| Intel Crescent Island | 160 GB LPDDR5X, 350 W, PCIe Gen5 x16, air-cooled | bandwidth and every throughput figure |
+
+Replace an estimate with the datasheet figure when it is published, take the field out of `assumed`, and drop the
+`estimated` object once nothing is assumed and the chip has a measured run in `docs/VALIDATION-*.md`.
+
+New vendor adapters came with them: `gaudi` (`habana.ai/gaudi`, hl-smi, HCCL), `neuron` (`aws.amazon.com/neuron`,
+neuron-ls, the instance type names the chip), `sambanova` (no public device plugin resource: `k8sResource: null`) and
+`intel` (`gpu.intel.com/xe`, xpu-smi, oneCCL). None has a validated vLLM image here, so fleetops' serving manifests ask
+for `--image` rather than guess one, and refuse a vendor with no Kubernetes resource.
+
 ## Cloud TPUs
 
 TPU v6e (Trillium), v5p and TPU7x (Ironwood) are in the registry with `kind: 'tpu'`, from Google's TPU pages. Their
@@ -46,7 +69,7 @@ figures are adjusted to the sizer's model:
 ## Cloud instance types
 
 `INSTANCES` maps machine types to a chip and a count, so bills and node labels name the GPU:
-- AWS: P4, P5, P6, G4dn, G5, G6, G6e.
+- AWS: P4, P5, P6, G4dn, G5, G6, G6e, Trn2.
 - GCP: A2, A3, A4, A4X, G2, and the TPU machine types (`ct6e-…`, `ct5p-…`, `tpu7x-…`, `ct5lp-…`).
 
 `tpuTopology(chip, n)` gives GKE's slice topology for `n` chips (`2x4`, `2x2x1`, …).
