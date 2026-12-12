@@ -24,7 +24,7 @@ test('every tool page carries the side menu once, and its links resolve in the s
   const out = build(fs.mkdtempSync(path.join(os.tmpdir(), 'site-')));
   const menu = fs.readFileSync(path.join(path.dirname(path.dirname(new URL(import.meta.url).pathname)), 'site/tools-menu.js'), 'utf8');
   const targets = [...menu.matchAll(/href: '([^'#]+)(?:#[^']*)?'/g)].map(m => m[1]);
-  assert.deepEqual(targets, ['sizer/', 'sizer/', 'fleetscope/', 'pathdoctor/', 'infrascry/', 'deploy/']);
+  assert.deepEqual(targets, ['studio/', 'sizer/', 'sizer/', 'fleetscope/', 'pathdoctor/', 'infrascry/', 'deploy/']);
   for (const t of targets) assert.ok(fs.existsSync(path.join(out, t, 'index.html')), `${t} exists in the site`);
   for (const [page, id] of Object.entries(TOOL_PAGES)) {
     const html = fs.readFileSync(path.join(out, page), 'utf8');
@@ -49,6 +49,12 @@ test('no mocks: the landing page and every tool render in headless Chrome', { sk
   assert.match(iq, /Sample data · synthetic historical fleet/);
   assert.match(iq, /badge observed/);
   assert.match(iq, /chat-a/);
+  // Intelligence Studio computes Home and the Fleet map from the bundled engine on the demo fleet
+  const studio = dom('studio/index.html');
+  assert.match(studio, /Demo · synthetic fleet/);
+  assert.match(studio, /data-tile="attention"/);
+  assert.match(studio, /hard faults on sd-gpu-01\/0/);
+  assert.match(dom('studio/index.html#fleet'), /data-node="lost-node"/);
   // the deploy wizard writes its commands in the page: a single-machine hub from a clone, a GKE site with its token step
   const vm = dom('deploy/index.html#target=vm');
   assert.match(vm, /git clone https:\/\/github\.com\/hardikashah-eng\/AIInfraTools &amp;&amp; cd AIInfraTools &amp;&amp; deploy\/cloud\/up\.sh vm/);

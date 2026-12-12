@@ -13,6 +13,7 @@ export const PAGES = {
   'fleetscope/index.html': 'fleetscope/dist/index.html',
   'pathdoctor/index.html': 'hybrid-tracing/dist/index.html',
   'infrascry/index.html': 'fleetops/dist/infrascry/index.html',
+  'studio/index.html': 'fleetops/dist/studio/index.html',
   'deploy/index.html': 'site/deploy/index.html',
   'img/sizer.png': 'inference-sizer/docs/img/overview.png',
   'img/what-fits.png': 'inference-sizer/docs/img/what-fits.png',
@@ -22,7 +23,7 @@ export const PAGES = {
 };
 
 // Tool pages that carry the side menu, and the menu id of each.
-export const TOOL_PAGES = { 'sizer/index.html': 'sizer', 'fleetscope/index.html': 'fleetscope', 'pathdoctor/index.html': 'pathdoctor', 'infrascry/index.html': 'infrascry', 'deploy/index.html': 'deploy' };
+export const TOOL_PAGES = { 'studio/index.html': 'studio', 'sizer/index.html': 'sizer', 'fleetscope/index.html': 'fleetscope', 'pathdoctor/index.html': 'pathdoctor', 'infrascry/index.html': 'infrascry', 'deploy/index.html': 'deploy' };
 
 // <script data-inline="PATH"></script> → the module at PATH as a classic inline script. The module must have no
 // imports and export only top-level const and function declarations (site/deploy/options.mjs is written that way), so

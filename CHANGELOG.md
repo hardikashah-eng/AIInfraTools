@@ -5,6 +5,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New: Intelligence Studio (first step)
+
+- **Intelligence Studio on the Pages site (`studio/`): one place that says what needs a person in the fleet, where it is, and the evidence.** It has three views. **Home** shows tiles (findings that need a person, GPU hard faults, pools over the TTFT target, gateway spend, failed jobs, accelerators seen) and up to eight top actions, the most severe first. **Fleet map** shows sites, nodes and every accelerator of any vendor, coloured by hard faults and temperature; a faulting node missing from inventory is shown, not dropped. **Investigate** lists the query layer's own questions and saved queries. Every number and action links to the saved query, query or question that gives it in Infrascry. The views are computed in the browser by `fleetops/src/studio/model.mjs` from the same `/api/fleet-query` routes that the CLI, `fleetops serve` and agents use, on the bundled demo fleet (marked "Demo · synthetic fleet"). It is read-only and offline, with a strict CSP and no `connect-src`. The page is built by `fleetops/build-studio.mjs` (`npm run build` in `fleetops/`), and a test fails when `dist/studio/index.html` is out of date. It is the landing page's first button and the first entry in the tools menu.
+
 ### New: deploy from the browser
 
 - **A deploy page on the Pages site (`deploy/`).** Pick a hub or a site joining one, and where it runs: an existing cluster, GKE, EKS, AKS or one machine with Docker. The page writes the exact `npx aiinfra-tools up` (or `deploy/cloud/up.sh`) command with every option `up.sh` takes for that target, checked the way `up.sh` checks it. It also writes a chart values file to download, the token step for a site (read from `AIINFRATOOLS_HUB_TOKEN`, never typed into the page), `aiinfra doctor` to verify, how the next sites join, and `down.sh` to remove it. Offline, with a strict CSP; it sends and stores nothing. Its catalog (`site/deploy/options.mjs`) is tested against `up.sh`, `down.sh`, `bin/up.mjs`, `bin/doctor.mjs` and the chart's `values.yaml`, and every command it writes goes through `up.sh`'s own option parsing in the tests. See `docs/DEPLOY.md`.
@@ -16,6 +20,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New: vLLM 0.35 upgrade checks
 
 - **`aiinfra inference vllm-preflight --target 0.35`: vLLM 0.35's changes across a fleet, only where they apply.** It reports the flags 0.35 removes (`--mamba-cache-mode`, `--log-config-file`, `--disable-cascade-attn`: the engine no longer starts), the removed lm-format-enforcer structured-outputs backend wherever it is set, removed models (Mamba1, DBRX, TeleChat2/3, TeleFLM, OpenPangu-VL, Jina embeddings v5), LoRA engines that now need `--lora-enable-vocab-modules`, TorchAO and the legacy entrypoints deprecated for 0.37, and the Python 3.14 / CUDA 13.2.1 images. Each engine is checked only for the releases after the version it runs (`--from`, else its `vllm/vllm-openai` tag), so an engine on 0.34 is no longer warned about 0.34's defaults. Findings carry `since`; profiles carry `version`; the output gains `from` (no existing field changed). Also `from` on the MCP tool `inference_vllm_preflight`. See `inference-ops/docs/vllm-preflight.md`.
+
+### New: air-gapped bundle and security review sheet
+
+- **`aiinfra airgap --registry REG --out DIR` gets the chart ready for an air-gapped or sovereign cluster.** It reads the chart and writes five files. `bundle.json` lists every image with its source and mirrored name. `mirror.sh` has a `pull` step for the connected side (pull, save, package the chart, `SHA256SUMS`) and a `push` step for the private side (check, load, push). `values-airgap.yaml` points every image at the private registry and turns off the Grafana plugin download. `Dockerfile.grafana` bakes the Infinity plugin into Grafana outside the volume the chart mounts. `SECURITY-SHEET.md` is one page for a security review: what runs, ports, egress before and after, every ClusterRole rule, privileges and what is stored. Nothing is pulled, pushed or installed. Tests fail when the chart gains an image, a rule, a port or a values key the bundle doesn't carry. Agents can run it through the MCP server. See `docs/DEPLOY.md`.
 
 ### New: one query layer for agents
 

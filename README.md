@@ -32,7 +32,8 @@ export ([Path Doctor](hybrid-tracing/docs/PATH-DOCTOR.md) · [two-site pilot pla
 npx aiinfra-tools hybrid demo                    # a failed attempt, an out-of-policy fallback, a withheld placement call
 ```
 
-**In your browser:** [Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) ·
+**In your browser:** [Intelligence Studio](https://hardikashah-eng.github.io/AIInfraTools/studio/) (what needs a person in the fleet, where it is, and the evidence; demo fleet) ·
+[Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) ·
 [What fits on my GPUs](https://hardikashah-eng.github.io/AIInfraTools/sizer/#fit) ·
 [FleetScope](https://hardikashah-eng.github.io/AIInfraTools/fleetscope/) ·
 [Hybrid Path Doctor](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample) ·
@@ -109,6 +110,7 @@ See [docs/DEPLOY.md](docs/DEPLOY.md).
 npx aiinfra-tools scan                                                            # what's here, and which install fits
 npx aiinfra-tools up                                                              # picks Kubernetes or Docker here
 npx aiinfra-tools doctor                                                          # is every signal arriving?
+npx aiinfra-tools airgap --registry registry.corp.example/aiinfra --out airgap/   # air-gapped: mirror script, values, security sheet
 deploy/cloud/up.sh gcp | aws | azure | k8s | vm                                   # a hub
 deploy/cloud/up.sh k8s --site onprem-sd --hub https://fleetops.example.com          # a site joining it
 ```
