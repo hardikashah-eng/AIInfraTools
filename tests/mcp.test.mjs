@@ -212,11 +212,11 @@ const EX = p => path.join(ROOT, 'inference-ops', 'examples', p);
 const INFERENCE_CALLS = {
   probes: [{ profiles: [EX('probes-engines.yaml')] }, r => r.verdict === 'failing' && r.blocking === 3 && r.engines.length === 5],
   'sglang-preflight': [{ profile: EX('sglang-upgrade.json'), target: '1.0' }, r => r.verdict === 'blocked' && r.blocking === 2],
-  'router-preflight': [{ profiles: [EX('router-values.yaml'), EX('router-manifests.yaml'), EX('router-alerts.yaml')], values_out: path.join(dir, 'llm-d-router-values.yaml') }, r => r.verdict === 'blocked' && r.blocking === 10 && r.valuesOut.moves.length === 10 && fs.existsSync(path.join(dir, 'llm-d-router-values.yaml'))],
   'cuda-preflight': [{ profiles: [EX('cuda-engines.yaml')], nodes: [EX('cuda-nodes.json')] }, r => r.verdict === 'blocked' && r.blocking === 2 && r.fleet.split.length === 1],
   'dynamo-preflight': [{ profiles: [EX('dynamo-upgrade.yaml'), EX('dynamo-values.yaml')], target: '1.7' }, r => r.verdict === 'blocked' && r.blocking === 3 && r.components.length === 4],
   'vllm-preflight': [{ profiles: [EX('vllm-upgrade.yaml')], target: '0.34' }, r => r.verdict === 'blocked' && r.blocking === 1 && r.findings.some(f => f.id === 'pd-block-size')],
   'spec-decode': [{ metrics: [EX('spec-decode-before.prom'), EX('spec-decode-after.prom')], model: 'llama31-8b', method: 'eagle3' }, r => r.measured.positions === 3 && r.rows.length >= 3],
+  'router-preflight': [{ profiles: [EX('router-values.yaml'), EX('router-manifests.yaml'), EX('router-alerts.yaml')], values_out: path.join(dir, 'llm-d-router-values.yaml') }, r => r.verdict === 'blocked' && r.blocking === 10 && r.valuesOut.moves.length === 10 && fs.existsSync(path.join(dir, 'llm-d-router-values.yaml'))],
   'kv-tiers': [{ trace: EX('kv-tiers-trace.jsonl'), model: 'qwen3-32b', gpu: 'H100', replicas: 2, sizes: [0, 32, 64] }, r => r.sweep.rows.length === 3 && r.now.hit > 0],
   spill: [{ demand: EX('spill-demand.csv'), options: EX('spill-options.yaml') }, r => r.best && r.litellm.model_list.length >= 2],
   residency: [{ config: EX('residency-litellm.yaml'), policy: EX('residency-policy.yaml') }, r => r.counts.violation === 2],
