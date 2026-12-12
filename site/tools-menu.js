@@ -4,6 +4,7 @@
 (() => {
   const me = document.currentScript, root = me?.dataset.root ?? '../', current = me?.dataset.current ?? '';
   const TOOLS = [
+    { id: 'studio', href: 'studio/', name: 'Intelligence Studio', what: 'What needs a person in the fleet, where it is, and the evidence' },
     { id: 'sizer', href: 'sizer/', name: 'Inference Sizer', what: 'GPUs and layout to serve a model at TTFT and TPOT targets' },
     { id: 'fit', href: 'sizer/#fit', name: 'What fits', what: 'Which models fit on the GPUs you have, and the load each carries' },
     { id: 'fleetscope', href: 'fleetscope/', name: 'FleetScope', what: 'Replay traffic on a modelled hybrid fleet; what-ifs' },
