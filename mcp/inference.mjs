@@ -51,6 +51,14 @@ export const INFERENCE = {
       target: str('Target Dynamo version, 1.6 or later'), from: str('The Dynamo version the components run today (default: per component from its ai-dynamo image tag, else unknown: every release up to the target)') } },
     cli: i => ['inference', 'dynamo-preflight', ...flags(i, { profiles: '--profile', target: '--target', from: '--from' }), '--json'],
   },
+  'router-preflight': {
+    name: 'inference_router_preflight', title: 'Endpoint picker move from the GIE EPP to llm-d-router v1.0', annotations: WRITES,
+    description: 'Check Helm values (the GIE inferencepool chart or the llm-d-router charts), Kubernetes manifests (EPP Deployments, ConfigMaps holding an EndpointPickerConfig, InferencePools, InferenceObjectives, InferenceModelRewrites, Roles), Grafana dashboards and Prometheus rules for the known changes of the move from the Gateway API Inference Extension endpoint picker to llm-d-router v1.0, without rendering or installing anything: EndpointPickerConfig apiVersions v1.0 no longer registers (the EPP crash-loops), old chart keys the new charts refuse (inferenceExtension.*), tracing under the old key, the renamed EPP and sidecar images, InferenceObjectives and RBAC still under inference.networking.x-k8s.io, alpha InferencePools, queries on the inference_extension_*, inference_objective_* and inference_pool_* series v1.0 no longer exports (with the documented replacements), and EPP metrics and sidecar TLS flags KServe v0.21.0 moves. values_out writes the old values rewritten under router.* as a proposal to diff.',
+    input: { type: 'object', required: ['profiles'], properties: {
+      profiles: strs('Paths to Helm values, Kubernetes manifests, Grafana dashboards (JSON) or Prometheus rule files'),
+      values_out: str('Write the inferencepool chart values rewritten for the llm-d-router charts to this path (a proposal; needs exactly one values file with old keys)') } },
+    cli: i => ['inference', 'router-preflight', ...flags(i, { profiles: '--profile', values_out: '--values-out' }), '--json'],
+  },
   'cuda-preflight': {
     name: 'inference_cuda_preflight', title: 'Will each engine image start on the GPU nodes it can schedule to', annotations: T,
     description: 'Check engine images (from Kubernetes manifests incl. LeaderWorkerSet and llm-d DisaggregatedSet, or {image, nodeSelector} profiles) against the nodes their nodeSelector and required node affinity allow (kubectl get nodes with GPU Feature Discovery labels, DRA ResourceSlices, or a CSV), without starting anything: the CUDA driver floor of the image\'s CUDA major (13.x needs 580+), GPU architectures CUDA 13 removed (Maxwell, Pascal, Volta), drivers below the toolkit\'s own driver (minor-version compatibility: runtime PTX JIT fails), and ROCm/CUDA vendor mismatches. Reports rollouts that would half-fail and the driver upgrade that clears them. Unknown evidence is reported as unknown, never as a pass.',

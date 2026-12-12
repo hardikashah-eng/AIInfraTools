@@ -1,0 +1,85 @@
+# What a cluster that ran the GIE endpoint picker still carries (kubectl get -o yaml, trimmed).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: epp-config
+  namespace: llm
+data:
+  default-plugins.yaml: |
+    apiVersion: inference.networking.x-k8s.io/v1alpha1
+    kind: EndpointPickerConfig
+    plugins:
+    - type: prefix-cache-scorer
+    - type: queue-scorer
+    schedulingProfiles:
+    - name: default
+      plugins:
+      - pluginRef: prefix-cache-scorer
+      - pluginRef: queue-scorer
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qwen-epp
+  namespace: llm
+spec:
+  template:
+    spec:
+      containers:
+      - name: epp
+        image: ghcr.io/llm-d/llm-d-inference-scheduler:v0.7.0
+        args: ["--pool-name", "qwen", "--config-file", "/config/default-plugins.yaml", "--model-server-metrics-port", "8000"]
+      - name: routing-sidecar
+        image: ghcr.io/llm-d/llm-d-routing-sidecar:v0.3.0
+        args: ["--port=8000", "--decoder-use-tls=true"]
+---
+apiVersion: inference.networking.x-k8s.io/v1alpha2
+kind: InferenceObjective
+metadata:
+  name: chat-critical
+  namespace: llm
+spec:
+  priority: 10
+  poolRef:
+    name: qwen
+---
+apiVersion: inference.networking.x-k8s.io/v1alpha2
+kind: InferencePool
+metadata:
+  name: qwen-legacy
+  namespace: llm
+spec:
+  targetPortNumber: 8000
+  selector:
+    app: qwen
+  extensionRef:
+    name: qwen-epp
+---
+apiVersion: inference.networking.k8s.io/v1
+kind: InferencePool
+metadata:
+  name: qwen
+  namespace: llm
+spec:
+  targetPorts:
+  - number: 8000
+  selector:
+    matchLabels:
+      app: qwen
+  endpointPickerRef:
+    name: qwen-epp
+    port:
+      number: 9002
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: qwen-epp
+  namespace: llm
+rules:
+- apiGroups: ["inference.networking.x-k8s.io"]
+  resources: ["inferenceobjectives", "inferencepools"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: ["inference.networking.k8s.io"]
+  resources: ["inferencepools"]
+  verbs: ["get", "list", "watch"]
