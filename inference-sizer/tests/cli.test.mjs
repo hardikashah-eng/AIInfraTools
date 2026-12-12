@@ -77,3 +77,16 @@ test('cli: --help prints the usage, not a plan', () => {
   const r = spawnSync(process.execPath, [CLI, '--help'], { encoding: 'utf8' });
   assert.equal(r.status, 0); assert.match(r.stdout, /^Inference Sizer from the command line\./); assert.match(r.stdout, /--compare/); assert.doesNotMatch(r.stdout, /GPUs provisioned/);
 });
+
+test('estimated chips: the text answer names the assumed figures, the JSON carries them, a measured chip carries none', () => {
+  const t = run(['--model', 'llama33-70b', '--gpu', 'CrescentIsland']);
+  assert.match(t.stdout, /\(estimated\)/); assert.match(t.stdout, /Estimated chip: .*assumed hbmTBs, tfBf16, tfFp8/);
+  const j = JSON.parse(run(['--model', 'llama33-70b', '--gpu', 'Trainium2', '--json']).stdout);
+  assert.deepEqual(j.gpuEstimated.assumed, ['tfBf16', 'scaleUpGBs', 'nicGbps']);
+  assert.equal(JSON.parse(run(['--model', 'llama33-70b', '--gpu', 'H100', '--json']).stdout).gpuEstimated, undefined);
+  const c = run(['--model', 'llama33-70b', '--compare', 'H200,Gaudi3,SN50']);
+  assert.match(c.stdout, /Estimated figures \(not measured, some assumed\): Gaudi3, SN50/);
+  assert.doesNotMatch(run(['--model', 'llama33-70b', '--compare', 'H200,H100']).stdout, /Estimated figures/);
+  const l = JSON.parse(run(['--list', '--json']).stdout);
+  assert.deepEqual(l.gpus.filter(g => g.estimated).map(g => g.id).sort(), ['CrescentIsland', 'Gaudi3', 'SN50', 'Trainium2', 'Trainium3']);
+});
