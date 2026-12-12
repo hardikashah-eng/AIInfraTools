@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Deploy AIInfraTools</title>
+<meta name="description" content="Pick where AIInfraTools runs and get the exact commands: install, chart values, joining sites to a hub, and the check that every signal arrives. Nothing leaves this page.">
+<meta name="color-scheme" content="light dark">
+<style>
+  :root { --ink: #16181d; --muted: #5b616e; --line: #e3e5ea; --bg: #fafaf8; --card: #fff; --accent: #2457d6; --chip: #eef2fc;
+    --err-bg: #fdecec; --err-ink: #8a1c1c; --note-bg: #fff6e0; --note-ink: #6b4a00; --code: #f3f4f6;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #e9eaee; --muted: #a0a6b3; --line: #2b2f38; --bg: #111317; --card: #181b21; --accent: #7ea2ff; --chip: #1d2433;
+    --err-bg: #331b1b; --err-ink: #f4b4b4; --note-bg: #2e2614; --note-ink: #f1d48a; --code: #0d0f13; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+  header { padding: 28px 0 8px; }
+  h1 { font-size: clamp(24px, 3.4vw, 34px); margin: 0 0 6px; letter-spacing: -.01em; }
+  .lede { color: var(--muted); margin: 0 0 4px; max-width: 75ch; }
+  .grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 20px; padding: 16px 0 48px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  section.panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  h2 .n { display: inline-block; min-width: 22px; height: 22px; border-radius: 11px; background: var(--chip); color: var(--accent); text-align: center; font-size: 13px; line-height: 22px; margin-right: 6px; }
+  .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+  label.choice { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+  label.choice:has(input:checked) { border-color: var(--accent); background: var(--chip); }
+  label.choice input { margin-right: 6px; }
+  label.choice b { font-weight: 600; }
+  label.choice span { display: block; color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+  .field label { display: block; font-weight: 600; font-size: 13.5px; margin-bottom: 3px; }
+  .field input[type=text], .field select { width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); }
+  .field input[aria-invalid=true] { border-color: var(--err-ink); }
+  .field .help { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+  .field code, .help code { font: 12.5px var(--mono); overflow-wrap: anywhere; }
+  .check { display: flex; gap: 8px; align-items: flex-start; }
+  .check input { margin-top: 4px; }
+  details > summary { cursor: pointer; font-weight: 600; }
+  .muted { color: var(--muted); }
+  .step { border-top: 1px solid var(--line); padding: 12px 0; }
+  .step:first-of-type { border-top: 0; padding-top: 0; }
+  .step h3 { font-size: 15px; margin: 0 0 2px; }
+  .step p { margin: 0 0 8px; color: var(--muted); font-size: 13.5px; }
+  .cmd { position: relative; }
+  pre { margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; padding-right: 70px; overflow-x: auto; font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
+  .cmd button { position: absolute; top: 6px; right: 6px; }
+  .btn { border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 4px 10px; cursor: pointer; font-size: 13px; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #0d1220; } }
+  .errors { background: var(--err-bg); color: var(--err-ink); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
+  .errors ul, .notes ul { margin: 4px 0 0; padding-left: 20px; }
+  .notes { background: var(--note-bg); color: var(--note-ink); border-radius: 8px; padding: 10px 12px; margin-top: 12px; font-size: 13.5px; }
+  .privacy { font-size: 13px; color: var(--muted); }
+  .sticky { position: sticky; top: 12px; }
+  footer { color: var(--muted); font-size: 13px; padding: 0 0 40px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Deploy AIInfraTools</h1>
+  <p class="lede">Choose where it runs and the options you need. You get the exact commands for <code>npx aiinfra-tools up</code>,
+    the chart values file, how other sites join the hub, and <code>aiinfra doctor</code> to check that every signal arrives.</p>
+  <p class="privacy">This page only writes text. It runs nothing, sends nothing anywhere and stores nothing. Never type a token here:
+    the commands read it from your shell.</p>
+</header>
+
+<div class="grid">
+<div>
+  <section class="panel" aria-labelledby="h-mode">
+    <h2 id="h-mode"><span class="n">1</span>A hub, or a site joining one?</h2>
+    <div class="choices" id="mode">
+      <label class="choice"><input type="radio" name="mode" value="hub" checked><b>A hub</b><span>fleetops (the store), Grafana, the pages and a collector. Start here.</span></label>
+      <label class="choice"><input type="radio" name="mode" value="site"><b>A site joining a hub</b><span>only a collector and node agent, sending this site's GPU metrics to an existing hub</span></label>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-target">
+    <h2 id="h-target"><span class="n">2</span>Where does it run?</h2>
+    <div class="choices" id="targets"></div>
+  </section>
+
+  <section class="panel" aria-labelledby="h-opts">
+    <h2 id="h-opts"><span class="n">3</span>Options</h2>
+    <p class="muted" style="margin:0 0 10px;font-size:13.5px">Leave a field empty for its default.</p>
+    <div class="fields" id="options"></div>
+  </section>
+
+  <section class="panel" id="values-panel" aria-labelledby="h-values">
+    <h2 id="h-values"><span class="n">4</span>Chart values <span class="muted" style="font-weight:400">(optional, Kubernetes)</span></h2>
+    <details>
+      <summary>Storage, retention, tokens, node agent runtime, Ingress</summary>
+      <div class="fields" id="values" style="margin-top:10px"></div>
+    </details>
+  </section>
+</div>
+
+<div class="sticky">
+  <section class="panel" aria-labelledby="h-out" aria-live="polite">
+    <h2 id="h-out">Your commands</h2>
+    <div id="errors" class="errors" hidden></div>
+    <div id="steps"></div>
+    <div id="values-download" hidden style="margin-top:8px"><a class="btn primary" id="dl" download="aiinfratools-values.yaml">Download aiinfratools-values.yaml</a></div>
+    <div id="notes" class="notes" hidden></div>
+  </section>
+  <p class="privacy">Every flag here is one <code>deploy/cloud/up.sh</code> takes; the repository's tests check this page against the
+    scripts and the chart, so it can't offer one they don't. Details: <a href="https://github.com/hardikashah-eng/AIInfraTools/blob/main/docs/DEPLOY.md">docs/DEPLOY.md</a>.</p>
+</div>
+</div>
+<footer>AIInfraTools · Apache License 2.0 · <a href="https://github.com/hardikashah-eng/AIInfraTools">Source</a></footer>
+</div>
+
+<script data-inline="site/deploy/options.mjs"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'text') e.textContent = v; else e.setAttribute(k, v); } for (const k of kids) if (k != null) e.append(k); return e; };
+  const state = { mode: 'hub', target: 'k8s', options: {}, values: {} };
+
+  // targets
+  for (const [id, t] of Object.entries(TARGETS)) {
+    const input = el('input', { type: 'radio', name: 'target', value: id });
+    if (id === state.target) input.checked = true;
+    $('targets').append(el('label', { class: 'choice' }, input, el('b', { text: t.name }), el('span', { text: t.what })));
+  }
+
+  // fields: rebuilt when the target or mode changes; values typed so far are kept in state
+  const defOf = f => (f.def && typeof f.def === 'object' ? f.def[state.target] : f.def) || '';
+  function field(f, store, pathLabel) {
+    const id = `f-${f.key}`, wrap = el('div', { class: 'field' });
+    if (f.bool) {
+      const box = el('input', { type: 'checkbox', id });
+      box.checked = store[f.key] === true;
+      box.addEventListener('change', () => { store[f.key] = box.checked; render(); });
+      wrap.append(el('div', { class: 'check' }, box, el('div', {}, el('label', { for: id, text: f.label }), el('div', { class: 'help' }, el('code', { text: f.flag }), f.help ? ` ${f.help}` : ''))));
+      return wrap;
+    }
+    let input;
+    if (f.choices) {
+      input = el('select', { id });
+      for (const c of f.choices) { const o = el('option', { value: c, text: c }); if ((store[f.key] || defOf(f)) === c) o.selected = true; input.append(o); }
+    } else {
+      input = el('input', { type: 'text', id, autocomplete: 'off', spellcheck: 'false', placeholder: defOf(f) || '' });
+      input.value = store[f.key] || '';
+    }
+    input.addEventListener('input', () => { store[f.key] = input.value; render(); });
+    input.addEventListener('change', () => { store[f.key] = input.value; render(); });
+    wrap.append(el('label', { for: id, text: f.label }), input, el('div', { class: 'help' }, el('code', { text: pathLabel || `${f.flag} ${f.arg || ''}`.trim() }), f.help ? ` ${f.help}` : ''));
+    return wrap;
+  }
+  function buildFields() {
+    const box = $('options'); box.replaceChildren();
+    const site = state.mode === 'site';
+    for (const f of FLAGS) {
+      if (!f.targets.includes(state.target) || f.secret || f.key === 'values') continue;
+      if (f.key === 'hub' && !site) continue;
+      if (f.hubOnly && site) continue;
+      box.append(field(f, state.options));
+    }
+    const vbox = $('values'); vbox.replaceChildren();
+    for (const v of VALUES) if (!site || v.site) vbox.append(field({ ...v, flag: '' }, state.values, v.path));
+    $('values-panel').hidden = !TARGETS[state.target].kube;
+  }
+
+  // output
+  let copyTimer = null;
+  function copy(text, btn) {
+    const done = ok => { btn.textContent = ok ? 'Copied' : 'Select'; clearTimeout(copyTimer); copyTimer = setTimeout(() => { btn.textContent = 'Copy'; }, 1500); };
+    try {
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); return; }
+    } catch { /* fall through */ }
+    const r = document.createRange(); r.selectNodeContents(btn.previousSibling); const s = getSelection(); s.removeAllRanges(); s.addRange(r); done(false);
+  }
+  function render() {
+    const r = generate(state);
+    for (const i of document.querySelectorAll('.field input, .field select')) i.removeAttribute('aria-invalid');
+    $('errors').hidden = !r.errors.length;
+    $('errors').replaceChildren(...(r.errors.length ? [el('b', { text: 'Fix these first:' }), el('ul', {}, ...r.errors.map(e => el('li', { text: e.message })))] : []));
+    for (const e of r.errors) { const i = $(`f-${e.key}`); if (i) i.setAttribute('aria-invalid', 'true'); }
+    $('steps').replaceChildren(...r.steps.map((s, i) => {
+      const pre = el('pre', { text: s.command }), btn = el('button', { class: 'btn', type: 'button', text: 'Copy' });
+      btn.addEventListener('click', () => copy(s.command, btn));
+      return el('div', { class: 'step' }, el('h3', { text: `${i + 1}. ${s.title}` }), s.why ? el('p', { text: s.why }) : null, el('div', { class: 'cmd' }, pre, btn));
+    }));
+    $('values-download').hidden = !r.values;
+    if (r.values) $('dl').href = 'data:application/yaml;charset=utf-8,' + encodeURIComponent(r.values);
+    $('notes').hidden = !r.notes.length;
+    $('notes').replaceChildren(...(r.notes.length ? [el('b', { text: 'Before you run it' }), el('ul', {}, ...r.notes.map(n => el('li', { text: n })))] : []));
+    document.body.dataset.ok = String(r.ok);
+  }
+
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.name === 'mode') { state.mode = t.value; buildFields(); render(); }
+    if (t.name === 'target') { state.target = t.value; buildFields(); render(); }
+  });
+  // a link may preselect the mode and target: #target=gcp&mode=site (nothing else is read from the URL)
+  try {
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (TARGETS[h.get('target')]) { state.target = h.get('target'); for (const i of document.querySelectorAll('input[name=target]')) i.checked = i.value === state.target; }
+    if (['hub', 'site'].includes(h.get('mode'))) { state.mode = h.get('mode'); for (const i of document.querySelectorAll('input[name=mode]')) i.checked = i.value === state.mode; }
+  } catch { /* no hash */ }
+  buildFields(); render();
+})();
+</script>
+</body>
+</html>

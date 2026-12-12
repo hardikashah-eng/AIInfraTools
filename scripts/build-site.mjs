@@ -13,6 +13,7 @@ export const PAGES = {
   'fleetscope/index.html': 'fleetscope/dist/index.html',
   'pathdoctor/index.html': 'hybrid-tracing/dist/index.html',
   'infrascry/index.html': 'fleetops/dist/infrascry/index.html',
+  'deploy/index.html': 'site/deploy/index.html',
   'img/sizer.png': 'inference-sizer/docs/img/overview.png',
   'img/what-fits.png': 'inference-sizer/docs/img/what-fits.png',
   'img/fleetscope.png': 'fleetscope/docs/img/editor.png',
@@ -21,7 +22,21 @@ export const PAGES = {
 };
 
 // Tool pages that carry the side menu, and the menu id of each.
-export const TOOL_PAGES = { 'sizer/index.html': 'sizer', 'fleetscope/index.html': 'fleetscope', 'pathdoctor/index.html': 'pathdoctor', 'infrascry/index.html': 'infrascry' };
+export const TOOL_PAGES = { 'sizer/index.html': 'sizer', 'fleetscope/index.html': 'fleetscope', 'pathdoctor/index.html': 'pathdoctor', 'infrascry/index.html': 'infrascry', 'deploy/index.html': 'deploy' };
+
+// <script data-inline="PATH"></script> → the module at PATH as a classic inline script. The module must have no
+// imports and export only top-level const and function declarations (site/deploy/options.mjs is written that way), so
+// the page and the tests run the same code and the page needs no module loader (file:// pages cannot load modules).
+export function inlineModules(html) {
+  return html.replace(/<script data-inline="([^"]+)"><\/script>/g, (_, rel) => {
+    if (!/^site\/[\w/.-]+\.mjs$/.test(rel) || rel.includes('..')) throw new Error(`data-inline: ${rel} is not a module under site/`);
+    const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    if (/^\s*import\b/m.test(src) || /<\/script/i.test(src)) throw new Error(`${rel}: an inlined module has no imports and no closing script tag`);
+    const body = src.replace(/^export (const|function|let) /gm, '$1 ');
+    if (/^\s*export\b/m.test(body)) throw new Error(`${rel}: only export const|function|let declarations can be inlined`);
+    return `<script>\n${body}</script>`;
+  });
+}
 
 export function withMenu(html, current) {
   const menu = fs.readFileSync(path.join(ROOT, 'site/tools-menu.js'), 'utf8');
@@ -35,7 +50,7 @@ export function build(out = path.join(ROOT, '_site')) {
   fs.rmSync(out, { recursive: true, force: true });
   for (const [to, from] of Object.entries(PAGES)) {
     const dst = path.join(out, to); fs.mkdirSync(path.dirname(dst), { recursive: true });
-    if (TOOL_PAGES[to]) fs.writeFileSync(dst, withMenu(fs.readFileSync(path.join(ROOT, from), 'utf8'), TOOL_PAGES[to]));
+    if (TOOL_PAGES[to]) fs.writeFileSync(dst, withMenu(inlineModules(fs.readFileSync(path.join(ROOT, from), 'utf8')), TOOL_PAGES[to]));
     else fs.copyFileSync(path.join(ROOT, from), dst);
   }
   fs.writeFileSync(path.join(out, '.nojekyll'), '');

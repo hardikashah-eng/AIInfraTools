@@ -37,6 +37,7 @@ npx aiinfra-tools hybrid demo                    # a failed attempt, an out-of-p
 [FleetScope](https://hardikashah-eng.github.io/AIInfraTools/fleetscope/) ·
 [Hybrid Path Doctor](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample) ·
 [Infrascry](https://hardikashah-eng.github.io/AIInfraTools/infrascry/) (query live and historical fleet data, or open an offline snapshot; [setup](fleetops/docs/QUERY.md)) ·
+[Deploy](https://hardikashah-eng.github.io/AIInfraTools/deploy/) (pick where it runs; get the exact install, values and check commands) ·
 **New here?** [Getting started](docs/GETTING-STARTED.md), ten minutes from nothing to the first change worth making on
 your own agent logs.
 
