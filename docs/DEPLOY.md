@@ -196,10 +196,28 @@ Each root takes `expose`, `site`, `image_tag` (empty: the chart's release), `hub
 [images workflow](../.github/workflows/images.yml) pushes them on every commit to main (`main`, `sha-…`) and for every
 release (`0.7.0`, `latest`). The chart installs the images of its own release unless `image.tag` says otherwise. Grafana and the collector use their upstream images (`grafana/grafana`, `prom/prometheus`).
 
-- **Air-gapped or sovereign.** Mirror the four images and set `image.registry`, `grafana.image` and `collector.image`.
-  Set `grafana.plugins: ""` and bake the Infinity plugin into your Grafana image. `fleetops.egressAllow` already
-  keeps fleetops itself in-cluster.
+- **Air-gapped or sovereign.** `aiinfra airgap` does this for you (below).
 - **Private registry.** Set `imagePullSecrets`.
+
+### Air-gapped and sovereign clusters: `aiinfra airgap`
+
+```bash
+npx aiinfra-tools airgap --registry registry.corp.example/aiinfra --out airgap/
+```
+
+It reads the chart (its values, `Chart.yaml` and templates) and writes five files to review and carry across. It pulls,
+pushes and installs nothing.
+
+| File | What it is |
+| --- | --- |
+| `bundle.json` | every image: where it comes from, its name in your registry, what runs it; the chart package; optional exporters |
+| `mirror.sh` | `pull` on a machine with internet access: pulls, builds Grafana with its plugin, saves `images/*.tar`, packages the chart, writes `SHA256SUMS`. `push` on the private side: checks the sums, loads and pushes |
+| `values-airgap.yaml` | `image.registry`, `grafana.image` and `collector.image` in your registry, `grafana.plugins: ""`, fleetops kept in-cluster |
+| `Dockerfile.grafana` | Grafana with the Infinity plugin baked in, outside `/var/lib/grafana` (the chart mounts a volume there) |
+| `SECURITY-SHEET.md` | one page for the security review: what runs, ports, egress before and after, every ClusterRole rule, privileges, what is stored |
+
+The sheet's permissions and ports are read from the templates, and the tests fail when the chart gains an image, a
+rule, a port or a values key the bundle doesn't carry. `--tag` picks another release (default: the chart's).
 
 ## Security
 
