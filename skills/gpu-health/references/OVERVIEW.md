@@ -2,7 +2,7 @@
 
 Finds unhealthy and wasted GPUs, suggests what to do about each one, and runs the fix once it's approved.
 
-It reads the accelerator telemetry you already collect (NVIDIA dcgm-exporter, AMD device-metrics-exporter, SambaNova's hardware-monitoring exporter, Cloud TPU metrics from libtpu, or normalized JSON lines) and answers four questions. Fleets can mix vendors: see [VENDORS.md](VENDORS.md).
+It reads the accelerator telemetry you already collect (NVIDIA dcgm-exporter, AMD device-metrics-exporter, Intel's Gaudi metric exporter, SambaNova's hardware-monitoring exporter, AWS neuron-monitor (Trainium, Inferentia), Cloud TPU metrics from libtpu, or normalized JSON lines) and answers four questions. Fleets can mix vendors: see [VENDORS.md](VENDORS.md).
 
 1. **Is this GPU healthy enough for the next job?** Each GPU has a lifecycle state, and only `serving` GPUs take new work. Missing data counts as unhealthy (fail-closed).
 2. **Is the allocation used?** It compares what each job was given with what it used (compute, memory bandwidth, and peak memory) and works out the savings in $/week.
@@ -205,7 +205,7 @@ Metric names for each vendor's exporter are in its profile in `src/vendors.mjs`.
 
 ### Commands the executors run
 
-The defaults target Kubernetes (`kubectl label/taint/drain/scale`), `ssh` for device resets (`nvidia-smi -r` on NVIDIA, `amd-smi reset --gpureset` on AMD) and reboots, a diag Job image you supply, and a webhook (Lark/Feishu or Slack) for owner notices, RMA tickets and other steps that need a person. On SambaNova and Cloud TPU, steps that only the vendor's tools or the provider can do are posted as a webhook saying what to do. Replace any of them for Slurm (`scontrol update nodename=… state=drain reason=…`), AGFHC or your own tooling in the config. The process needs RBAC to label, taint and drain nodes and to scale deployments; [deploy/rbac.yaml](deploy/rbac.yaml) is a starting point.
+The defaults target Kubernetes (`kubectl label/taint/drain/scale`), `ssh` for device resets (`nvidia-smi -r` on NVIDIA, `amd-smi reset --gpureset` on AMD) and reboots, a diag Job image you supply, and a webhook (Lark/Feishu or Slack) for owner notices, RMA tickets and other steps that need a person. On Intel Gaudi, SambaNova, AWS Neuron and Cloud TPU, steps that only the vendor's tools or the provider can do are posted as a webhook saying what to do. Replace any of them for Slurm (`scontrol update nodename=… state=drain reason=…`), AGFHC or your own tooling in the config. The process needs RBAC to label, taint and drain nodes and to scale deployments; [deploy/rbac.yaml](deploy/rbac.yaml) is a starting point.
 
 ## Files
 

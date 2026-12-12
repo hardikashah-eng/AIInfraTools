@@ -8,7 +8,9 @@
 //   detect             regex (as a string) that recognizes the vendor's exporter text; null = no exporter (JSONL only)
 //   mapping            exporter metric → normalized sample field (see ingest.mjs). Each field entry is
 //                      [field, scale, agg?] where agg is 'mean' (several series per device, e.g. per tile, averaged)
-//                      or 'node' (one series per node, copied to every device on it)
+//                      or 'node' (one series per node, copied to every device on it). A key may name one label value,
+//                      `metric{label=value}`, for exporters that put the kind of event in a label (Neuron's ECC events).
+//                      fold: { label, per } turns a per-core label into a device id (core ÷ per), when `per` is set
 //   faults             native fault code → { class, severity: hard | soft | ignore }
 //   executors          action kind → argv templates, 'webhook', or { webhook: 'what a person should do' }
 //   unsupported        action kinds that don't exist on this platform (never proposed; skipped on the repair ladder)
@@ -107,6 +109,81 @@ export const VENDORS = {
     unsupported: ['config-reset', 'repartition'],
   },
 
+  // Intel Gaudi 2 and Gaudi 3: Intel's Gaudi Prometheus metric exporter (port 41611; the Gaudi base operator runs it as a
+  // DaemonSet). docs.habana.ai/en/latest/Orchestration/Prometheus_Metric_Exporter.html lists the metrics; the label
+  // names below are the ones its series are known to carry, with fallbacks: check them against your exporter version.
+  // The pending-row counters are HBM rows waiting to be replaced at the next device reset, the Gaudi counterpart of
+  // NVIDIA's row remapping: single-bit rows are correctable errors, double-bit rows uncorrectable ones.
+  gaudi: {
+    name: 'Intel Gaudi', kind: 'hpu',
+    detect: '^habanalabs_',
+    mapping: {
+      node: ['Hostname', 'hostname', 'node', 'instance'], gpu: ['device', 'module_id', 'minor', 'bus_id', 'UUID'], sku: ['ModelName', 'model', 'device_type'], defaultSku: 'Gaudi',
+      job: ['pod', 'exported_pod'],
+      fields: {
+        habanalabs_utilization: ['sm', 0.01],
+        habanalabs_memory_used_bytes: ['memUsedGB', 1 / 2 ** 30], habanalabs_memory_total_bytes: ['memTotalGB', 1 / 2 ** 30],
+        habanalabs_clock_soc_mhz: ['clockMHz', 1], habanalabs_clock_soc_max_mhz: ['maxClockMHz', 1],
+        habanalabs_temperature_onchip: ['tempC', 1], habanalabs_power_mW: ['powerW', 0.001],
+        habanalabs_pending_rows_with_single_bit_ecc_errors: ['eccSbeTotal', 1], habanalabs_pending_rows_with_double_bit_ecc_errors: ['eccDbeTotal', 1],
+        habanalabs_pending_rows_state: ['remapPending', 1],
+        habanalabs_pci_link_width: ['pcieWidth', 1],
+      },
+      // one utilization figure: the MME (matrix engine) and TPC split isn't exported, so device activity stands in for both
+      tensorFrom: 'sm',
+      fault: null,
+    },
+    // Events from hl-smi, the habanalabs driver log or the Gaudi base operator, sent as fault results.
+    faults: {
+      gaudi_device_unavailable: { class: 'bus', severity: 'hard' }, gaudi_hbm_uncorrectable: { class: 'ecc', severity: 'hard' },
+      gaudi_hbm_correctable: { class: 'ecc', severity: 'soft' }, gaudi_nic_port_down: { class: 'link', severity: 'soft' },
+      gaudi_firmware_error: { class: 'firmware', severity: 'hard' }, gaudi_heartbeat_lost: { class: 'firmware', severity: 'hard' },
+    },
+    executors: {
+      'gpu-reset': { webhook: 'Reset the Gaudi device with hl-smi on the node once no process holds it (pending HBM rows are replaced at reset), or reload the habanalabs driver.' },
+      'config-reset': { webhook: 'Return the device to its default clocks and power limit with hl-smi on the node.' },
+      'power-cap': { webhook: 'Lower the device power limit with hl-smi on the node to {watts} W.' },
+      'power-cap-node': { webhook: 'Lower every Gaudi power limit on {node} with hl-smi to {watts} W.' },
+    },
+    unsupported: ['repartition'],
+  },
+
+  // AWS Trainium and Inferentia (Neuron devices): neuron-monitor piped into neuron-monitor-prometheus.py, or the Neuron
+  // Monitor container on EKS. Utilization is per NeuronCore and averaged per device; with only a `neuroncore` label set
+  // fold.per to the cores per device (Trainium2: 8, Trainium1: 2) so cores become devices. ECC events arrive as one
+  // counter with the kind in event_type (mem_ecc_*, sram_ecc_*), execution errors with the kind in error_type.
+  // AWS owns the hardware: no device reset, reseat or firmware work; repair is "off the instance, then AWS".
+  neuron: {
+    name: 'AWS Neuron (Trainium, Inferentia)', kind: 'neuron',
+    detect: '^(neuroncore_utilization_ratio|neuron_runtime_memory_used_bytes|neuron_hardware_info)\\b',
+    mapping: {
+      node: ['instance_id', 'instance_name', 'node', 'instance'], gpu: ['neuron_device_index', 'neuron_device', 'neuroncore'], sku: ['instance_type'], defaultSku: 'Trainium',
+      job: ['pod', 'runtime_tag'],
+      fold: { label: 'neuroncore', per: null },
+      fields: {
+        neuroncore_utilization_ratio: ['sm', 1, 'mean'],
+        neuron_runtime_memory_used_bytes: ['memUsedGB', 1 / 2 ** 30],
+        'hardware_ecc_events_total{event_type=mem_ecc_corrected}': ['eccSbeTotal', 1], 'hardware_ecc_events_total{event_type=mem_ecc_uncorrected}': ['eccDbeTotal', 1],
+        'hardware_ecc_events_total{event_type=sram_ecc_corrected}': ['eccSbeTotal', 1], 'hardware_ecc_events_total{event_type=sram_ecc_uncorrected}': ['eccDbeTotal', 1],
+        'execution_errors_total{error_type=hardware}': ['faultCountTotal', 1, 'node'],
+      },
+      tensorFrom: 'sm',
+      fault: null,
+    },
+    faults: {
+      neuron_device_unhealthy: { class: 'hardware', severity: 'hard' }, neuron_hardware_error: { class: 'hardware', severity: 'hard' },
+      neuron_runtime_error: { class: 'firmware', severity: 'soft' }, neuron_numerical_error: { class: 'app', severity: 'soft' },
+      neuron_model_error: { class: 'app', severity: 'ignore' }, ec2_scheduled_event: { class: 'app', severity: 'ignore' },
+    },
+    executors: {
+      'node-reboot': { webhook: 'Stop and start the EC2 instance (or let EKS node auto repair replace it) so the workload lands on healthy Neuron devices.' },
+      'rma': { webhook: 'Mark the instance unhealthy so its Auto Scaling group replaces it, and open an AWS support case with the device, instance and fault times.' },
+      'run-diag': { webhook: 'Run the Neuron health check on the instance (neuron-ls, then a short NCCOM collectives test across its devices).' },
+    },
+    unsupported: ['gpu-reset', 'config-reset', 'reseat', 'firmware-align', 'fabric-restart', 'facilities-check', 'repartition', 'power-cap', 'power-cap-node'],
+    ladder: { default: ['node-reboot', 'rma'] },
+  },
+
   tpu: {
     name: 'Google Cloud TPU', kind: 'tpu',
     detect: null, // no Prometheus exporter by default: tools/tpu-collect.py writes JSONL samples from libtpu's monitoring API
@@ -147,7 +224,7 @@ export function faultDef(cfg, vendor, code) {
 }
 
 // What to call one device in messages.
-export const noun = kind => ({ tpu: 'TPU chip', rdu: 'RDU' }[kind] || 'GPU');
+export const noun = kind => ({ tpu: 'TPU chip', rdu: 'RDU', hpu: 'Gaudi device', neuron: 'Neuron device' }[kind] || 'GPU');
 
 // node (optional): the node's platform can rule out more (no reseat on a cloud instance)
 export const supports = (cfg, vendor, kind, node) => !((vendorOf(cfg, vendor) || {}).unsupported || []).includes(kind)
