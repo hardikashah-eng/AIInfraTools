@@ -1,18 +1,19 @@
 # Vendors
 
-gpu-health works on NVIDIA and AMD GPUs, SambaNova RDUs and Google Cloud TPUs, and in a mixed fleet of them. Everything after ingest runs on normalized samples and vendor-neutral fault classes. A vendor is a profile in `src/vendors.mjs`, and you can add or change one in the config file without touching the code.
+gpu-health works on NVIDIA and AMD GPUs, Intel Gaudi devices, SambaNova RDUs, AWS Trainium and Inferentia (Neuron devices) and Google Cloud TPUs, and in a mixed fleet of them. Everything after ingest runs on normalized samples and vendor-neutral fault classes. A vendor is a profile in `src/vendors.mjs`, and you can add or change one in the config file without touching the code.
 
 Try it: `node tools/gpu-health.mjs demo --mixed` builds an AMD, SambaNova and Cloud TPU fleet with one planted fault on each.
 
 ## What each vendor gives you
 
-| | NVIDIA | AMD | SambaNova | Cloud TPU |
-|---|---|---|---|---|
-| Device kind | `gpu` | `gpu` | `rdu` | `tpu` |
-| Telemetry | dcgm-exporter (`--prom`, `watch`) | device-metrics-exporter (`--prom`, `watch`) | hardware-monitoring exporter (`--prom`, `watch`) | `tools/tpu-collect.py` → JSONL (`--samples`) |
-| Fault codes | XIDs, read from the exporter | RAS events, as fault results | Runtime / SNFM fault types, as fault results | Chip and runtime events, as fault results |
-| Device reset | `nvidia-smi -r` | `amd-smi reset --gpureset` | a person, with SNFM or SambaNova support | none: the provider owns the hardware |
-| Repair ladder | per fault class | per fault class | per fault class, no `config-reset` | restart or recreate the TPU VM, then a support case |
+| | NVIDIA | AMD | Intel Gaudi | SambaNova | AWS Neuron (Trainium, Inferentia) | Cloud TPU |
+|---|---|---|---|---|---|---|
+| Vendor key | `nvidia` | `amd` | `gaudi` | `sambanova` | `neuron` | `tpu` |
+| Device kind | `gpu` | `gpu` | `hpu` | `rdu` | `neuron` | `tpu` |
+| Telemetry | dcgm-exporter (`--prom`, `watch`) | device-metrics-exporter (`--prom`, `watch`) | Gaudi Prometheus metric exporter, port 41611 (`--prom`, `watch`) | hardware-monitoring exporter (`--prom`, `watch`) | `neuron-monitor \| neuron-monitor-prometheus.py`, or the Neuron Monitor container on EKS (`--prom`, `watch`) | `tools/tpu-collect.py` → JSONL (`--samples`) |
+| Fault codes | XIDs, read from the exporter | RAS events, as fault results | pending HBM rows from the exporter; driver and hl-smi events as fault results | Runtime / SNFM fault types, as fault results | hardware execution errors from the exporter; device and EC2 events as fault results | Chip and runtime events, as fault results |
+| Device reset | `nvidia-smi -r` | `amd-smi reset --gpureset` | a person, with hl-smi (pending rows are replaced at reset) | a person, with SNFM or SambaNova support | none: AWS owns the hardware | none: the provider owns the hardware |
+| Repair ladder | per fault class | per fault class | per fault class, no `repartition` | per fault class, no `config-reset` | stop and start the instance, then replace it and open a support case | restart or recreate the TPU VM, then a support case |
 
 ### Blind spots
 
@@ -20,6 +21,8 @@ The health checks that need a field a vendor doesn't report don't run for its de
 
 - **AMD:** no throttle reasons and no row-remap counters.
 - **SambaNova:** per-tile activity and clocks only, plus a node-level fault count. No per-RDU temperature, power, ECC or memory use.
+- **Intel Gaudi:** one utilization figure (no matrix-engine and TPC split), so `tensor` is device activity. No throttle reasons. NIC ports report up or down, not error counters, so `interconnect` is blind; send port-down events as `gaudi_nic_port_down` fault results.
+- **AWS Neuron:** NeuronCore utilization, runtime memory, ECC events (HBM and SRAM, corrected and uncorrected) and hardware execution errors. No temperature, power, clocks, PCIe or NeuronLink counters.
 - **Cloud TPU:** libtpu reports TensorCore utilization, duty cycle and HBM use. No temperature, power, ECC or link counters.
 
 Cover the blind spots with what does work everywhere: fault events, silent-data-corruption checks from the training loop, benchmark probes (`--probes`) and regular diags. Missing telemetry is still fail-closed for every vendor: a device that stops reporting is quarantined, and a field that used to report and stops is a `telemetry` signal.
@@ -35,6 +38,18 @@ Cover the blind spots with what does work everywhere: fault events, silent-data-
 ```
 
 `FTYPE_RDU_REMOVED` and `FTYPE_RDU_INIT` quarantine the RDU; `FTYPE_RDU_RESET` makes it suspect.
+
+**Intel Gaudi.** Scrape Intel's Gaudi Prometheus metric exporter (the Gaudi base operator runs it as a DaemonSet on port 41611). The `habanalabs_*` series are detected by name. Utilization (%) becomes `sm` and `tensor`; memory bytes, on-chip temperature, power (mW), SoC clocks and PCIe link width map to the usual fields. `habanalabs_pending_rows_with_single_bit_ecc_errors` and `…_double_bit_…` count HBM rows waiting to be replaced at the next reset, and become `eccSbeTotal` and `eccDbeTotal`; `habanalabs_pending_rows_state` becomes `remapPending`. A new double-bit row quarantines the device and the first repair offered is a device reset, which a person does with hl-smi. Send driver and hl-smi events as fault results: `gaudi_device_unavailable`, `gaudi_hbm_uncorrectable`, `gaudi_firmware_error` and `gaudi_heartbeat_lost` quarantine; `gaudi_hbm_correctable` and `gaudi_nic_port_down` make the device suspect. The label names (`Hostname`, `device`, `ModelName`) are the ones the exporter is known to use, each with fallbacks; if yours differ, override them under `ingest.mappings.gaudi` in the config.
+
+**AWS Neuron (Trainium, Inferentia).** Run `neuron-monitor | neuron-monitor-prometheus.py --port 8000` on each instance, or the Neuron Monitor container on EKS, and scrape it. `neuroncore_utilization_ratio` is per NeuronCore and averaged per device. When the series carry only a `neuroncore` label, set how many cores make a device and gpu-health folds them (Trainium2: 8, Trainium1: 2):
+
+```json
+{ "ingest": { "mappings": { "neuron": { "fold": { "label": "neuroncore", "per": 8 } } } } }
+```
+
+`hardware_ecc_events_total` carries the kind in `event_type`: `mem_ecc_*` and `sram_ecc_*` corrected events add up to `eccSbeTotal`, uncorrected ones to `eccDbeTotal`. `execution_errors_total{error_type="hardware"}` is the instance's own fault counter (`faultCountTotal`): when it rises, every Neuron device on the instance is suspect until a check shows which one. Model and numerical errors are left out of it. AWS owns the hardware, so there is no device reset: the ladder is to stop and start the instance (the `aws` platform's `aws ec2 reboot-instances`, or EKS node auto repair), then to mark it unhealthy so its Auto Scaling group replaces it. Fault results: `neuron_device_unhealthy` and `neuron_hardware_error` quarantine, `neuron_runtime_error` and `neuron_numerical_error` make the device suspect, and `ec2_scheduled_event` is ignored (planned maintenance is not a device fault).
+
+A mapping key can name one label value, `metric{label=value}`, which is how the Neuron ECC kinds are told apart; use the same form in your own `ingest.mappings` for any exporter that puts the kind of event in a label.
 
 **Cloud TPU.** Run the collector on each TPU VM. It reads libtpu's monitoring API, the same source as `tpu-info`:
 
