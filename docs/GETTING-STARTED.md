@@ -12,6 +12,20 @@ Pick the path that fits what you came for:
   at once): step 6.
 - **I want an agent to use the tools:** step 7.
 
+**No Node.js?** Each release after 0.7.0 has a single-file `aiinfra` for Linux (x64, Arm64), macOS (Apple silicon)
+and Windows (x64). In the commands below, use it in place of `npx aiinfra-tools`:
+
+```bash
+curl -fLO https://github.com/hardikashah-eng/AIInfraTools/releases/latest/download/aiinfra-linux-x64
+curl -fLO https://github.com/hardikashah-eng/AIInfraTools/releases/latest/download/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS && chmod +x aiinfra-linux-x64 && ./aiinfra-linux-x64 suggest --demo --no-state
+```
+
+The binaries are unsigned. On macOS, run `xattr -d com.apple.quarantine` on the file once. On Windows, SmartScreen asks
+the first time: choose **More info → Run anyway**. The first run extracts about 7 MB to
+`~/.cache/aiinfra-tools`, `~/Library/Caches/aiinfra-tools` or `%LOCALAPPDATA%\aiinfra-tools` (set `AIINFRA_HOME` to
+change it). See [BINARIES.md](BINARIES.md).
+
 ## 1. See it work (1 minute)
 
 ```

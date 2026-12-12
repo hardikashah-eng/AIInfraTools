@@ -91,6 +91,11 @@ npx aiinfra-tools sizer --model llama33-70b --gpu H100    # or: npm i -g aiinfra
 Every command takes `--json`; the output of the ones agents rely on is described by [JSON Schemas](schemas/README.md). Or open the repository in a Codespace ([.devcontainer](.devcontainer/devcontainer.json)): `aiinfra` is ready on the path. The package also installs each tool's own command (`fleetops`, `gpu-health`, `gpu-ledger`, `harness-ledger`, `inference-sizer`,
 `fleetscope`, `fix-skew`). Or clone the repository and run any tool from its folder.
 
+**Single-file binaries** (no Node.js needed) for Linux x64 and Arm64, macOS on Apple silicon, and Windows x64 are
+attached to each release after 0.7.0. Download one, check it against `SHA256SUMS`, then `chmod +x` it and run it.
+They are unsigned: on macOS run `xattr -d com.apple.quarantine` on the file first; on Windows choose **More info → Run
+anyway** in SmartScreen. On first run each extracts about 7 MB to a cache folder. See [docs/BINARIES.md](docs/BINARIES.md).
+
 ## Deploy the services
 
 fleetops, Grafana and the FleetScope and Inference Sizer pages, on Google Cloud, AWS, Azure, a neocloud's Kubernetes,
