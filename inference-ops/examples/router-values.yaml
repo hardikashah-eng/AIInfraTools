@@ -1,0 +1,26 @@
+# Helm values for the Gateway API Inference Extension's inferencepool chart (before the EPP moved to llm-d).
+# aiinfra inference router-preflight --profile router-values.yaml --values-out llm-d-router-values.yaml
+inferenceExtension:
+  replicas: 2
+  image:
+    hub: ghcr.io/llm-d
+    name: llm-d-inference-scheduler
+    tag: v0.7.0
+  pluginsConfigFile: custom-plugins.yaml
+  monitoring:
+    prometheus:
+      enabled: true
+  tracing:
+    enabled: true
+    otelExporterEndpoint: http://otel-collector.monitoring:4317
+inferencePool:
+  targetPorts:
+    - number: 8000
+  modelServerType: vllm
+  modelServers:
+    matchLabels:
+      llm-d.ai/inferenceServing: "true"
+provider:
+  name: istio
+experimentalHttpRoute:
+  enabled: true

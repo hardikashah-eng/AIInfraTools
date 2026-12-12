@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: epp-alerts
+  namespace: monitoring
+spec:
+  groups:
+  - name: epp
+    rules:
+    - alert: EPPSchedulingFailures
+      expr: sum(rate(inference_extension_scheduler_attempts_total{status="failure"}[5m])) > 1
+      for: 10m
+    - alert: EPPPoolSaturated
+      expr: avg(inference_pool_average_kv_cache_utilization) > 0.9
+      for: 15m
+    - record: llm:objective_requests:rate5m
+      expr: sum by (model_name) (rate(inference_objective_request_total[5m]))
+    - alert: FlowControlBacklog
+      expr: sum(llm_d_epp_flow_control_queue_size) > 100
