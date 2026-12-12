@@ -105,16 +105,16 @@ thumbnail) and ends with its own call to action. Landscape only (1920×1080).
 
 | Cut | For | Length | Story |
 | --- | --- | --- | --- |
-| `out/aiinfratools-pitch-infra.mp4` (`PitchInfra`, `PI01-…`) | platform, SRE and FinOps teams who run GPU and inference fleets | 123 s | the pain → what it is → the loop → observe and ask, diagnose, simulate, upgrade checks, approve and optimize, verify, account → agents → deploy → in review → `npx aiinfra-tools demo` |
-| `out/aiinfratools-pitch-leaders.mp4` (`PitchLeaders`, `PL01-…`) | heads of AI infrastructure and buyers | 116 s | the money and who signs off → what it is → what it finds, priced → the loop → diagnose, simulate, approve → govern → account → deploy → proof → in review → a read-only pilot |
-| `out/aiinfratools-pitch-investors.mp4` (`PitchInvestors`, `PV01-…`) | investors | 115 s | every company is an inference operator → why now → what it is → the loop → observe, simulate, govern, agents, deploy → proof → why it wins → in review → the open operations layer |
+| `out/aiinfratools-pitch-infra.mp4` (`PitchInfra`, `PI01-…`) | platform, SRE and FinOps teams who run GPU and inference fleets | 123 s | the pain → what it is → the loop → observe and ask, diagnose, simulate, upgrade checks, approve and optimize, verify, account → agents → deploy → just landed → `npx aiinfra-tools demo` |
+| `out/aiinfratools-pitch-leaders.mp4` (`PitchLeaders`, `PL01-…`) | heads of AI infrastructure and buyers | 116 s | the money and who signs off → what it is → what it finds, priced → the loop → diagnose, simulate, approve → govern → account → deploy → proof → just landed → a read-only pilot |
+| `out/aiinfratools-pitch-investors.mp4` (`PitchInvestors`, `PV01-…`) | investors | 115 s | every company is an inference operator → why now → what it is → the loop → observe, simulate, govern, agents, deploy → proof → why it wins → just landed → the open operations layer |
 
 Every figure comes from running the tools on main on Dec 12, 2026: `aiinfra demo` (a real week of the Philly GPU
 cluster), `aiinfra report --demo` and `aiinfra suggest --demo` (a synthetic agent workload), and the bundled example
 fleets of `fleetops nvsentinel-coverage` and `aiinfra inference dynamo-preflight`. Counts (185 commands, 52 MCP tools,
 9 Agent Skills, 1,100+ tests, 9 releases, 6 accelerator families) are the repository's own; a line on screen says where
-each number comes from. The "in review" scene names the pull requests still open that day (#186, #187): update it, and
-the counts, before rendering again. Screenshots of Infrascry, the deploy page and the Path Doctor come from
+each number comes from. The "just landed" scene names the last two pull requests merged that day (#186, #187): update
+it, and the counts, before rendering again. Screenshots of Infrascry, the deploy page and the Path Doctor come from
 `python3 scripts/screenshots.py --pitch`.
 
 ```

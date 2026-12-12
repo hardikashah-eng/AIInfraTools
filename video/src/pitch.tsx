@@ -8,8 +8,8 @@
 // `aiinfra report --demo` and `aiinfra suggest --demo` (a synthetic agent workload), and the bundled examples of
 // `fleetops nvsentinel-coverage` and `aiinfra inference dynamo-preflight` (synthetic fleets). Counts (commands, MCP
 // tools, skills, tests, releases) are the repository's own on Dec 12, 2026: mcp/catalog.mjs, the MCP server's
-// tools/list, skills/, the test files, gpu-health/src/vendors.mjs and CHANGELOG.md. The "coming next" scene names the
-// pull requests still open on that day (#186, #187) and says they are in review. Screenshots: scripts/screenshots.py (--pitch for Infrascry, the deploy page and the Path Doctor).
+// tools/list, skills/, the test files, gpu-health/src/vendors.mjs and CHANGELOG.md. The "just landed" scene names the
+// last two pull requests merged that day (#186, #187), after the release notes' last version. Screenshots: scripts/screenshots.py (--pitch for Infrascry, the deploy page and the Path Doctor).
 import React from 'react';
 import { AbsoluteFill, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Browser, Chip, Kicker, prog, Rise, Scene, Source, Stat, Terminal, Title } from './components';
@@ -549,7 +549,7 @@ export const PValue: React.FC = () => (
   </Scene>
 );
 
-// ---- coming next --------------------------------------------------------------------------------------------------
+// ---- just landed --------------------------------------------------------------------------------------------------
 
 const NEXT: { head: string; body: string; color: string }[] = [
   { head: 'Intelligence Studio', body: 'Home, a fleet map and Investigate on one page, every number linked to the query behind it', color: C.plan },
@@ -558,8 +558,8 @@ const NEXT: { head: string; body: string; color: string }[] = [
 export const PNext: React.FC = () => (
   <Scene>
     <Pad>
-      <Kicker color={C.muted} at={2}>Coming next · in review</Kicker>
-      <Title at={8} size={72}>In review now.</Title>
+      <Kicker color={C.good} at={2}>Just landed</Kicker>
+      <Title at={8} size={72}>New this week.</Title>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 26, marginTop: 50 }}>
         {NEXT.map((n, i) => (
           <Card key={n.head} at={24 + i * 12} color={n.color} style={{ minHeight: 260, padding: '34px 38px' }}>
@@ -569,7 +569,7 @@ export const PNext: React.FC = () => (
         ))}
       </div>
     </Pad>
-    <Source at={60}>Open pull requests #187 and #186, in review on Dec 12, 2026, not yet merged.</Source>
+    <Source at={60}>Merged on Dec 12, 2026 (#187, #186), after 0.7.0: on main, not yet in a release.</Source>
   </Scene>
 );
 
