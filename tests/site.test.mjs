@@ -24,7 +24,7 @@ test('every tool page carries the side menu once, and its links resolve in the s
   const out = build(fs.mkdtempSync(path.join(os.tmpdir(), 'site-')));
   const menu = fs.readFileSync(path.join(path.dirname(path.dirname(new URL(import.meta.url).pathname)), 'site/tools-menu.js'), 'utf8');
   const targets = [...menu.matchAll(/href: '([^'#]+)(?:#[^']*)?'/g)].map(m => m[1]);
-  assert.deepEqual(targets, ['sizer/', 'sizer/', 'fleetscope/', 'pathdoctor/', 'infrascry/']);
+  assert.deepEqual(targets, ['sizer/', 'sizer/', 'fleetscope/', 'pathdoctor/', 'infrascry/', 'deploy/']);
   for (const t of targets) assert.ok(fs.existsSync(path.join(out, t, 'index.html')), `${t} exists in the site`);
   for (const [page, id] of Object.entries(TOOL_PAGES)) {
     const html = fs.readFileSync(path.join(out, page), 'utf8');
@@ -49,6 +49,14 @@ test('no mocks: the landing page and every tool render in headless Chrome', { sk
   assert.match(iq, /Sample data · synthetic historical fleet/);
   assert.match(iq, /badge observed/);
   assert.match(iq, /chat-a/);
+  // the deploy wizard writes its commands in the page: a single-machine hub from a clone, a GKE site with its token step
+  const vm = dom('deploy/index.html#target=vm');
+  assert.match(vm, /git clone https:\/\/github\.com\/hardikashah-eng\/AIInfraTools &amp;&amp; cd AIInfraTools &amp;&amp; deploy\/cloud\/up\.sh vm/);
+  assert.match(vm, /npx aiinfra-tools doctor</);
+  assert.match(vm, /data-ok="true"/);
+  const site = dom('deploy/index.html#target=gcp&mode=site');
+  assert.match(site, /--hub: a site sends to a hub/, 'a site without a hub URL says what is missing');
+  assert.match(site, /data-ok="false"/);
 });
 
 test('Infrascry is on the landing page, in the side menu, and is the page fleetops builds', () => {
@@ -61,4 +69,13 @@ test('Infrascry is on the landing page, in the side menu, and is the page fleeto
   const landing = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
   assert.match(landing, /href="infrascry\/">Open Infrascry</);
   assert.match(landing, /<img src="img\/infrascry.png"/);
+});
+
+test('the deploy wizard is on the landing page and in the side menu, with its catalog inlined', () => {
+  const out = build(fs.mkdtempSync(path.join(os.tmpdir(), 'site-')));
+  const html = fs.readFileSync(path.join(out, 'deploy/index.html'), 'utf8');
+  assert.match(html, /<script data-root="\.\.\/" data-current="deploy">/);
+  assert.match(html, /const FLAGS = \[/);
+  assert.doesNotMatch(html, /data-inline=/);
+  assert.match(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), /href="deploy\/">Deploy it</);
 });

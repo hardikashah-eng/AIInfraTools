@@ -14,6 +14,23 @@ Kubernetes cluster. One script picks the target and does the rest. No GPUs are n
 
 The CLIs and the MCP server stay on your laptop (`npx aiinfra-tools …`); they don't need a deployment.
 
+## From the browser
+
+The [deploy page](https://hardikashah-eng.github.io/AIInfraTools/deploy/) (`site/deploy/` in the repository) walks
+through the choices below and writes the exact commands:
+- a hub or a site joining one, and where it runs (an existing cluster, GKE, EKS, AKS, or one machine with Docker);
+- every option `up.sh` takes for that target, checked the way `up.sh` checks it;
+- a chart values file (storage, retention, tokens Secret, node agent runtime class, Ingress) to download;
+- the token step for a site;
+- `aiinfra doctor` to verify, how the next sites join, and `down.sh` to remove it.
+
+It runs nothing and sends nothing: it only writes text. Never type a token into it. A site's commands read the hub
+token from `AIINFRATOOLS_HUB_TOKEN`, so it stays out of shell history.
+
+The page's options come from `site/deploy/options.mjs`. `tests/deploy-wizard.test.mjs` checks them against `up.sh`,
+`down.sh`, `bin/up.mjs`, `bin/doctor.mjs` and the chart's `values.yaml`, and runs every command the page writes
+through `up.sh`'s own option parsing. A flag added to the scripts and not to the page fails the tests.
+
 ## One command
 
 ```bash

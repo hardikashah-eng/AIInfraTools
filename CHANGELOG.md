@@ -5,6 +5,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New: deploy from the browser
+
+- **A deploy page on the Pages site (`deploy/`).** Pick a hub or a site joining one, and where it runs: an existing cluster, GKE, EKS, AKS or one machine with Docker. The page writes the exact `npx aiinfra-tools up` (or `deploy/cloud/up.sh`) command with every option `up.sh` takes for that target, checked the way `up.sh` checks it. It also writes a chart values file to download, the token step for a site (read from `AIINFRATOOLS_HUB_TOKEN`, never typed into the page), `aiinfra doctor` to verify, how the next sites join, and `down.sh` to remove it. Offline, with a strict CSP; it sends and stores nothing. Its catalog (`site/deploy/options.mjs`) is tested against `up.sh`, `down.sh`, `bin/up.mjs`, `bin/doctor.mjs` and the chart's `values.yaml`, and every command it writes goes through `up.sh`'s own option parsing in the tests. See `docs/DEPLOY.md`.
+
 ### New: vLLM 0.35 upgrade checks
 
 - **`aiinfra inference vllm-preflight --target 0.35`: vLLM 0.35's changes across a fleet, only where they apply.** It reports the flags 0.35 removes (`--mamba-cache-mode`, `--log-config-file`, `--disable-cascade-attn`: the engine no longer starts), the removed lm-format-enforcer structured-outputs backend wherever it is set, removed models (Mamba1, DBRX, TeleChat2/3, TeleFLM, OpenPangu-VL, Jina embeddings v5), LoRA engines that now need `--lora-enable-vocab-modules`, TorchAO and the legacy entrypoints deprecated for 0.37, and the Python 3.14 / CUDA 13.2.1 images. Each engine is checked only for the releases after the version it runs (`--from`, else its `vllm/vllm-openai` tag), so an engine on 0.34 is no longer warned about 0.34's defaults. Findings carry `since`; profiles carry `version`; the output gains `from` (no existing field changed). Also `from` on the MCP tool `inference_vllm_preflight`. See `inference-ops/docs/vllm-preflight.md`.
