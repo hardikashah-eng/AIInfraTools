@@ -1,0 +1,158 @@
+{
+ "apiVersion": "v1",
+ "kind": "List",
+ "items": [
+  {
+   "apiVersion": "v1",
+   "kind": "Node",
+   "metadata": {
+    "name": "gpu-a01",
+    "labels": {
+     "kubernetes.io/hostname": "gpu-a01",
+     "nvidia.com/gpu.present": "true",
+     "nvidia.com/gpu.count": "8",
+     "nvidia.com/gpu.product": "NVIDIA-H100-80GB-HBM3",
+     "nvidia.com/gpu.deploy.client": "true",
+     "nvsentinel.dgxc.nvidia.com/dcgm.version": "4.x",
+     "nvidia.com/gpu.deploy.dcgm-exporter": "true"
+    }
+   },
+   "spec": {},
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2113546240Ki",
+     "nvidia.com/gpu": "8"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Node",
+   "metadata": {
+    "name": "gpu-a02",
+    "labels": {
+     "kubernetes.io/hostname": "gpu-a02",
+     "nvidia.com/gpu.present": "true",
+     "nvidia.com/gpu.count": "8",
+     "nvidia.com/gpu.product": "NVIDIA-H100-80GB-HBM3",
+     "nvidia.com/gpu.deploy.client": "paused-for-driver-upgrade",
+     "nvsentinel.dgxc.nvidia.com/dcgm.version": "4.x"
+    }
+   },
+   "spec": {},
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2113546240Ki",
+     "nvidia.com/gpu": "8"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Node",
+   "metadata": {
+    "name": "gpu-a03",
+    "labels": {
+     "kubernetes.io/hostname": "gpu-a03",
+     "nvidia.com/gpu.present": "true",
+     "nvidia.com/gpu.count": "8",
+     "nvidia.com/gpu.product": "NVIDIA-A100-SXM4-80GB",
+     "nvsentinel.dgxc.nvidia.com/dcgm.version": "3.x"
+    }
+   },
+   "spec": {},
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2113546240Ki",
+     "nvidia.com/gpu": "8"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Node",
+   "metadata": {
+    "name": "gpu-b01",
+    "labels": {
+     "kubernetes.io/hostname": "gpu-b01",
+     "nvidia.com/gpu.present": "true",
+     "nvidia.com/gpu.count": "4",
+     "nvidia.com/gpu.product": "NVIDIA-L40S",
+     "nvsentinel.dgxc.nvidia.com/dcgm.version": "4.x"
+    }
+   },
+   "spec": {},
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2113546240Ki",
+     "nvidia.com/gpu": "4"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Node",
+   "metadata": {
+    "name": "gpu-b02",
+    "labels": {
+     "kubernetes.io/hostname": "gpu-b02",
+     "nvidia.com/gpu.present": "true",
+     "nvidia.com/gpu.count": "4",
+     "nvidia.com/gpu.product": "NVIDIA-L40S",
+     "nvsentinel.dgxc.nvidia.com/dcgm.version": "4.x",
+     "nvidia.com/gpu.deploy.dcgm-exporter": "false"
+    }
+   },
+   "spec": {},
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2113546240Ki",
+     "nvidia.com/gpu": "4"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Node",
+   "metadata": {
+    "name": "gpu-b03",
+    "labels": {
+     "kubernetes.io/hostname": "gpu-b03",
+     "nvidia.com/gpu.present": "true",
+     "nvidia.com/gpu.count": "4",
+     "nvidia.com/gpu.product": "NVIDIA-L40S"
+    }
+   },
+   "spec": {},
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2113546240Ki",
+     "nvidia.com/gpu": "4"
+    }
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Node",
+   "metadata": {
+    "name": "cpu-01",
+    "labels": {
+     "kubernetes.io/hostname": "cpu-01"
+    }
+   },
+   "spec": {},
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2113546240Ki"
+    }
+   }
+  }
+ ]
+}
