@@ -21,7 +21,7 @@ jobs:
         include:
           - { os: ubuntu-24.04, name: aiinfra-linux-x64 }
           - { os: ubuntu-24.04-arm, name: aiinfra-linux-arm64 }
-          - { os: macos-14, name: aiinfra-darwin-arm64 }
+          - { os: macos-latest, name: aiinfra-darwin-arm64 }  # macos-14 is no longer offered ("configuration not supported")
           - { os: windows-latest, name: aiinfra-win-x64.exe }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
