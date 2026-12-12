@@ -29,6 +29,10 @@ break-even brackets, see [KV payload-size curves](docs/KV-CURVES.md).
 [Trace lint](docs/LINT.md) (`aiinfra hybrid lint`) checks an OTLP export before it is trusted or stored: site and
 service attributes, GenAI semantic-convention attributes, schema versions, clock order, and prompt content, personal
 data or credentials that should not be in a trace (reported masked).
+[First-token deadline replay](docs/TTFT-TIMEOUT.md) (`aiinfra hybrid ttft-timeout`) replays LiteLLM's
+`stream_ttft_timeout` on recorded gateway attempts before it is turned on: per deployment, the successful streams a
+value would cut, the stalls it would end sooner, the smallest safe value, and configured deadlines that would cut a
+fallback again.
 It also runs [in the browser](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample) on a local file;
 nothing is uploaded.
 
