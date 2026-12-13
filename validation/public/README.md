@@ -13,6 +13,7 @@ A dataset that can't be downloaded is skipped and says why. Any failed check exi
 | Step | Data | What it runs | What must hold |
 |---|---|---|---|
 | demo | Philly, one real week (ships with the repo) | `aiinfra demo`: observe → diagnose → simulate → plan | ~315,000 GPU-hours; ≥ 5 failure incidents with a workload cause; a plan worth > 1,000 GPU-hours a week |
+| freeinference | FreeInference agent trace, the week of 2026-06-07, and the release's own cache replay ([write-up](freeinference.md)) | `freeinference_week.py` (DuckDB), `inference kv-tiers --ttls`, `agentic stats` | 6,859 requests in 80 sessions; the hit rate within half a point of the release's replay at every TTL from 1 s to none; the agent profile's cache hit within half a point of the providers' reported cache reads |
 | azure | Azure LLM inference traces 2023 (code, conversation) | `fleetops data import azure-llm`, `convert-trace`, `fleetscope run --trace` | > 20,000 requests; a 10-minute window of > 2,000 replays with finite TTFT and TPOT p99 |
 | burstgpt | BurstGPT (Azure OpenAI ChatGPT and GPT-4 requests) | `convert-trace` on a busy half hour, `fleetscope run --trace` | > 1,000 requests; a finite TTFT p99 |
 | mooncake | Mooncake (Kimi) conversation and tool-agent traces | `agentic stats`, `inference kv-tiers` | > 20,000 tool-agent requests; prefix hit rate 30–95%; > 10,000 conversation requests sized |

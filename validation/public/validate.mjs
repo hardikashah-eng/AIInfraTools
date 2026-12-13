@@ -9,7 +9,8 @@
 //   --full   also the large ones (Philly's full trace, ~1 GB)
 // Exit code 1 when any step fails; a dataset that can't be downloaded is skipped, and says so.
 // Licenses: Azure LLM traces, Philly and AcmeTrace CC BY 4.0; BurstGPT CC BY 4.0; Mooncake traces Apache-2.0;
-// MLPerf results are MLCommons publications (derived numbers are unverified by MLCommons).
+// MLPerf results are MLCommons publications (derived numbers are unverified by MLCommons); the FreeInference agent trace
+// and its cache replay CC BY 4.0 (Nixon et al., arXiv:2612.11778).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -21,8 +22,26 @@ const args = process.argv.slice(2), opt = k => { const i = args.indexOf(`--${k}`
 const DATA = path.resolve(opt('data') || 'public-data'), OUT = path.resolve(opt('out') || 'validation-out'), FULL = args.includes('--full'), JSON_OUT = args.includes('--json');
 const ONLY = opt('only') ? new Set(opt('only').split(',')) : null;
 const RAW = 'https://raw.githubusercontent.com', MLP = `${RAW}/mlcommons/inference_results_v5.0/main`;
+const FI_HF = 'https://huggingface.co/datasets/harvardMadsys/freeinference_agentic_trace/resolve/main';
+
+// DuckDB for the steps whose data is Parquet (the tools themselves read JSON lines and CSV). Python runs isolated (-I),
+// so it sees DuckDB from the system's packages or from $DATA/pydeps; in GitHub Actions it is installed there once.
+function duckdbPython() {
+  const pydeps = path.join(DATA, 'pydeps');
+  const has = extra => spawnSync('python3', ['-I', '-c', `import sys; sys.path[:0] = ${JSON.stringify(extra)}; import duckdb`], { encoding: 'utf8' }).status === 0;
+  if (has([])) return { ok: true, pydeps: null };
+  if (has([pydeps])) return { ok: true, pydeps };
+  if (process.env.GITHUB_ACTIONS) {
+    const r = spawnSync('python3', ['-m', 'pip', 'install', '--quiet', '--target', pydeps, 'duckdb'], { encoding: 'utf8' });
+    if (r.status === 0 && has([pydeps])) return { ok: true, pydeps };
+  }
+  return { ok: false, why: `needs Python 3 with DuckDB (pip install duckdb, or pip install --target ${pydeps} duckdb)` };
+}
 
 export const DATASETS = {
+  // the week itself is on Hugging Face: the step fetches it (fetchOne), so only the release's replay is listed here
+  freeinference: { what: 'FreeInference agent trace, one week (2026-06-07): 6,859 agent requests with 16-token prefix blocks, and the release\'s own cache replay', files: {
+    'freeinference/2026-06-07_2026-06-13/tallies.parquet': `${RAW}/HarvardMadSys/freeinference_agentic_trace/main/data/v1/simulation/2026-06-07_2026-06-13/tallies.parquet` } },
   azure: { what: 'Azure LLM inference traces 2023 (code and conversation, one hour each)', files: { 'AzureLLMInferenceTrace_code.csv': `${RAW}/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_code.csv`, 'AzureLLMInferenceTrace_conv.csv': `${RAW}/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_conv.csv` } },
   burstgpt: { what: 'BurstGPT: ChatGPT and GPT-4 requests from an Azure OpenAI deployment (first 1.4M)', files: { 'BurstGPT_1.csv': `${RAW}/HPMLL/BurstGPT/main/data/BurstGPT_1.csv` } },
   mooncake: { what: 'Mooncake (Kimi) traces with prefix-block hashes: conversation and tool-agent', files: { 'conversation_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/conversation_trace.jsonl`, 'toolagent_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/toolagent_trace.jsonl` } },
@@ -32,17 +51,19 @@ export const DATASETS = {
   philly: { what: 'Microsoft Philly: the full 2017 trace (jobs, machines, GPU utilization)', full: true, files: { 'philly-trace.tar.gz': 'https://media.githubusercontent.com/media/msr-fiddle/philly-traces/master/trace-data.tar.gz' } },
 };
 
+// one download into $DATA (kept for the next run); the reason it failed, or null
+function fetchOne(rel, url) {
+  const f = path.join(DATA, rel);
+  if (fs.existsSync(f) && fs.statSync(f).size > 0) return null;
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const r = spawnSync('curl', ['-fsSL', '--retry', '2', '--max-time', '600', '-o', `${f}.part`, url], { encoding: 'utf8' });
+  if (r.status !== 0) { fs.rmSync(`${f}.part`, { force: true }); return `${rel}: ${(r.stderr || r.error?.message || `curl exit ${r.status}`).trim().split('\n').pop()}`; }
+  fs.renameSync(`${f}.part`, f);
+  return null;
+}
+
 function fetchAll(name) {
-  const d = DATASETS[name], missing = [];
-  for (const [rel, url] of Object.entries(d.files)) {
-    const f = path.join(DATA, rel);
-    if (fs.existsSync(f) && fs.statSync(f).size > 0) continue;
-    fs.mkdirSync(path.dirname(f), { recursive: true });
-    const r = spawnSync('curl', ['-fsSL', '--retry', '2', '--max-time', '600', '-o', `${f}.part`, url], { encoding: 'utf8' });
-    if (r.status !== 0) { fs.rmSync(`${f}.part`, { force: true }); missing.push(`${rel}: ${(r.stderr || r.error?.message || `curl exit ${r.status}`).trim().split('\n').pop()}`); continue; }
-    fs.renameSync(`${f}.part`, f);
-  }
-  return missing;
+  return Object.entries(DATASETS[name].files).map(([rel, url]) => fetchOne(rel, url)).filter(Boolean);
 }
 
 // one command: argv after the script, its JSON (when --json), and how long it took
@@ -67,6 +88,34 @@ export const STEPS = [
     expect(j.diagnose.some(d => d.kind === 'workload'), 'a workload cause among them (one namespace owns the failures)');
     expect(j.plan && j.plan.weekly > 1000, 'a plan worth over 1,000 GPU-hours a week');
     return { metrics: { gpuHours: Math.round(j.observe.gpuHours), goodput: +j.observe.goodput.toFixed(3), incidents: j.diagnose.length, planGpuHoursPerWeek: Math.round(j.plan.weekly) }, commands: [r.command] };
+  } },
+  { id: 'freeinference', needs: ['freeinference'], title: 'FreeInference agent trace: KV reuse by cache lifetime against the release\'s replay, the agent profile against the trace', go() {
+    const week = 'freeinference/2026-06-07_2026-06-13';
+    const missing = ['requests', 'sessions'].map(t => fetchOne(`${week}/${t}.parquet`, `${FI_HF}/release/2026-06-07_2026-06-13/processed/${t}.parquet`)).filter(Boolean);
+    if (missing.length) return { skipped: `download failed: ${missing.join('; ')}` };
+    const py = duckdbPython();
+    if (!py.ok) return { skipped: py.why };
+    const wk = D(week), trace = O('freeinference-week.jsonl'), ref = O('freeinference-reference.json');
+    const conv = spawnSync('python3', ['-I', path.join(ROOT, 'validation', 'public', 'freeinference_week.py'), '--week', wk, '--out', trace, '--group', '16', '--reference', ref, '--tallies', path.join(wk, 'tallies.parquet'), ...(py.pydeps ? ['--pydeps', py.pydeps] : [])], { encoding: 'utf8' });
+    if (conv.status !== 0) throw new Error(`freeinference_week.py: ${(conv.stderr || '').trim().split('\n').slice(-2).join(' | ')}`);
+    const R = JSON.parse(fs.readFileSync(ref, 'utf8'));
+    expect(R.requests === 6859 && R.sessions === 80, `the week's 6,859 requests in 80 sessions (got ${R.requests}, ${R.sessions})`);
+    // KV reuse: the TTL replay at 256-token blocks against the release's own replay at 16 (same rule: a read hits while
+    // the previous read is in flight or completed within the TTL)
+    const TTLS = { '1s': 1, '10s': 10, '30s': 30, '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '1d': 86400, none: null };
+    const kv = run(AIINFRA, ['inference', 'kv-tiers', '--trace', trace, '--model', 'glm-5.1', '--gpu', 'H200', '--tp', '8', '--ttls', Object.values(TTLS).map(x => x ?? 'none').join(',')]);
+    expect(kv.out.inputs.block === 256 && kv.out.inputs.blockSource === 'trace' && !kv.out.inputs.warning, `the 256-token blocks read from the trace (got ${kv.out.inputs.block}, ${kv.out.inputs.blockSource})`);
+    const worst = Math.max(...kv.out.byTtl.map((x, i) => Math.abs(x.unlimited - R.releaseReplayTtlOnly[Object.keys(TTLS)[i]])));
+    expect(worst < 0.005, `the hit rate within half a point of the release's replay at every TTL (worst ${(100 * worst).toFixed(2)} points)`);
+    // the agent profile: the hit rate the providers report, counting only those that report it
+    const st = run(AIINFRA, ['agentic', 'stats', trace]);
+    expect(st.out.requests === 6859 && st.out.sessions === 80, `6,859 calls in 80 sessions (got ${st.out.requests}, ${st.out.sessions})`);
+    expect(Math.abs(st.out.cacheHit - R.cacheReadShareReported) < 0.005, `a cache hit within half a point of the cache reads the providers report, ${(100 * R.cacheReadShareReported).toFixed(1)}% (got ${(100 * st.out.cacheHit).toFixed(1)}%)`);
+    expect(Math.abs(st.out.cacheReported - R.reportedShare) < 1e-9, `the share of calls that report cache reads (${R.reportedShare.toFixed(3)})`);
+    const at = k => kv.out.byTtl[Object.keys(TTLS).indexOf(k)].unlimited;
+    return { metrics: { requests: R.requests, hit1s: +at('1s').toFixed(3), hit5m: +at('5m').toFixed(3), hitNoTtl: +at('none').toFixed(3), releaseReplay5m: +R.releaseReplayTtlOnly['5m'].toFixed(3), worstTtlGapPoints: +(100 * worst).toFixed(2),
+      providerCacheReads: +R.cacheReadShareReported.toFixed(3), agenticCacheHit: +st.out.cacheHit.toFixed(3), nullsAsZeroWouldSay: +R.cacheReadShareNullsAsZero.toFixed(3) },
+    commands: [`python3 -I validation/public/freeinference_week.py --week $DATA/freeinference/2026-06-07_2026-06-13 --out $OUT/freeinference-week.jsonl --group 16`, kv.command, st.command] };
   } },
   { id: 'azure', needs: ['azure'], title: 'Azure LLM traces: import, convert, replay on a simulated fleet', go() {
     const S = O('stores/azure'), cmds = [];

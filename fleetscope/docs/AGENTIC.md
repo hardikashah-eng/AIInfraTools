@@ -28,7 +28,13 @@ node tools/agentic.mjs validate tracelab --hours 4 --markdown            # how w
 | TraceLab | `tracelab` (fetched at a pinned release, SHA-256 checked) or `syfi_coding_trace.jsonl.gz` | 8,058 real Claude Code and Codex sessions: each provider's cache accounting, timing, tool calls |
 | AgentX ("weka" traces) | SemiAnalysis, Hugging Face `semianalysisai/cc-traces-weka-*` | Claude Code sessions with subagents; prompts as 64-token chained block hashes; reuse within a session is computed from the hashes |
 | Mooncake | Kimi's released traces | Requests with 512-token block hashes in one hash space (chat and API traffic, not agents) |
+| FreeInference | [freeinference_agentic_trace](https://github.com/HarvardMadSys/freeinference_agentic_trace) (CC BY 4.0), a week as JSON lines from `validation/public/freeinference_week.py` | 16 weeks of coding and assistant agents through several providers: each call's timing, provider token counts and cache reads (where the provider reports them), subagent sessions, 16-token prefix blocks |
 | Your own | FleetScope CSV or JSON lines with `session` (and `agent` for subagents), or harness-ledger's `llm_call` records | Whatever your harness logs |
+
+**Cache hit, when some providers don't report it.** A call whose provider reports no cache reads is unknown, not a
+miss: the hit rate is measured on the calls that report them (`cacheReported` is their share), and the others are
+prefilled at that rate. Counting them as misses understated FreeInference's hit rate by 4.7 points on one week (92.7%
+instead of 97.4%) and 11.2 on another.
 
 `harness-ledger import` turns Claude Code, Codex, OpenTelemetry and Langfuse logs into `llm_call` records that this tool
 reads. That is the way from your own agents to your own profile.

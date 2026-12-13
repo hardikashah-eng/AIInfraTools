@@ -91,14 +91,16 @@ export const INFERENCE = {
   },
   'kv-tiers': {
     name: 'inference_kv_tiers', title: 'Size KV cache tiers from a trace', annotations: T,
-    description: 'How much of the prompt traffic each KV cache tier (GPU HBM, host DRAM, local NVMe, a shared store) serves, from the prefix reuse in a trace of block hashes (Mooncake format), whether loading beats recomputing, and the tier size past which more stops paying.',
+    description: 'How much of the prompt traffic each KV cache tier (GPU HBM, host DRAM, local NVMe, a shared store) serves, from the prefix reuse in a trace of block hashes (Mooncake format, or FreeInference agent-trace requests with block_ids), whether loading beats recomputing, and the tier size past which more stops paying. ttl or ttls bound a block\'s lifetime (a provider\'s prompt-cache TTL); cache_block replays a fine-grained trace at an engine\'s chunk size.',
     input: { type: 'object', required: ['trace'], properties: Object.assign({
-      trace: str('Path to a trace with hash_ids (Mooncake JSON lines)'), replicas: num('Serving replicas'), routing: str('How sessions reach replicas', { enum: ['affinity', 'round-robin'] }),
+      trace: str('Path to a trace with hash_ids (Mooncake JSON lines) or block_ids (FreeInference requests)'), replicas: num('Serving replicas'), routing: str('How sessions reach replicas', { enum: ['affinity', 'round-robin'] }),
       cpu_gb: num('Host DRAM for KV per replica, GB'), nvme_gb: num('NVMe for KV per replica, GB'), shared_gb: num('Shared store, GB'), gpu_kv_gb: num('HBM for KV per replica, GB (default from the catalog)'),
-      size: str('Tier to sweep', { enum: ['gpu', 'cpu', 'nvme', 'shared'] }), sizes: { type: 'array', items: { type: 'number' }, description: 'Sizes to sweep, GB' }, block: num('Tokens per hash block (512 for Mooncake)'),
+      size: str('Tier to sweep', { enum: ['gpu', 'cpu', 'nvme', 'shared'] }), sizes: { type: 'array', items: { type: 'number' }, description: 'Sizes to sweep, GB' }, block: num('Tokens per hash in the trace (default: from the trace; 16 for FreeInference block_ids, 512 for Mooncake)'),
+      cache_block: num('The cache block or chunk size in tokens, a multiple of block'), ttl: num('Seconds a cached block lives after its last read'),
+      ttls: { type: 'array', items: { type: 'number' }, description: 'TTLs in seconds to tabulate' }, by_model: bool('Keep each model\'s blocks apart'),
       kv_prec: str('KV cache precision', { enum: ['bf16', 'fp8'] }) }, gpuModel) },
-    cli: i => ['inference', 'kv-tiers', ...flags(i, { trace: '--trace', model: '--model', gpu: '--gpu', tp: '--tp', replicas: '--replicas', routing: '--routing', cpu_gb: '--cpu-gb', nvme_gb: '--nvme-gb', shared_gb: '--shared-gb', gpu_kv_gb: '--gpu-kv-gb', size: '--size', block: '--block', kv_prec: '--kv-prec' }),
-      ...(i.sizes ? ['--sizes', [].concat(i.sizes).join(',')] : []), '--json'],
+    cli: i => ['inference', 'kv-tiers', ...flags(i, { trace: '--trace', model: '--model', gpu: '--gpu', tp: '--tp', replicas: '--replicas', routing: '--routing', cpu_gb: '--cpu-gb', nvme_gb: '--nvme-gb', shared_gb: '--shared-gb', gpu_kv_gb: '--gpu-kv-gb', size: '--size', block: '--block', cache_block: '--cache-block', ttl: '--ttl', by_model: '--by-model', kv_prec: '--kv-prec' }),
+      ...(i.sizes ? ['--sizes', [].concat(i.sizes).join(',')] : []), ...(i.ttls ? ['--ttls', [].concat(i.ttls).join(',')] : []), '--json'],
   },
   spill: {
     name: 'inference_spill', title: 'Hybrid spillover plan', annotations: WRITES,
