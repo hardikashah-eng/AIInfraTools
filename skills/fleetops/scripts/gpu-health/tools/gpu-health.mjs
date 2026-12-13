@@ -38,6 +38,7 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
   gpu-health watch --scrape URL[,URL] --jobs F [--interval 60] [--execute [--live]]   scrape exporters and analyze on a loop
   gpu-health metrics-lint FILE... [--scrape F[,F]] [--fail]
                                                    Grafana dashboards and Prometheus rules that upstream metric renames broke
+                                                   (dcgm-exporter, Dynamo, OpenTelemetry GenAI token metrics)
                                                    (FILE: dashboard JSON, rule file or PrometheusRule YAML; --scrape: exporters'
                                                    /metrics text; --fail exits 3 on any error; see docs/METRICS-LINT.md)
   gpu-health collectors FILE... [--scrape F[,F]] [--exporter-version V] [--fail]

@@ -142,6 +142,12 @@ const NOT_UNIT_RATIO = {
 const BLANK = { panel: 'this panel is blank', variable: 'this variable has no values', annotation: 'this annotation never shows', alert: 'this alert can never fire', record: 'this recording rule records nothing' };
 const BREAKS = { panel: 'this panel goes blank', variable: 'this variable loses its values', annotation: 'this annotation stops showing', alert: 'this alert stops firing', record: 'this recording rule stops recording' };
 const SEVERITIES = ['error', 'warning', 'info'];
+// the value of an exact matcher on label in the query (gen_ai_token_type="output"), or null for none, a regex or !=
+export function variantOf(expr, label) {
+  if (!label) return null;
+  const m = new RegExp(`(?:^|[{,\\s])${label}\\s*=\\s*(["'\`])([^"'\`]*)\\1`).exec(String(expr));
+  return m ? m[2] : null;
+}
 const fmt = v => (Math.abs(v) >= 1e6 ? String(v) : String(+v.toPrecision(6)));
 
 export function metricsLint({ files = [], scrapes = [] } = {}) {
@@ -176,14 +182,19 @@ export function metricsLint({ files = [], scrapes = [] } = {}) {
         metricsSeen.add(name);
         const r = RENAME_BY_FROM[name];
         if (r) {
-          const sev = hasScrape && hasFamily(r.to) && !has(r.from) ? 'error' : hasScrape && has(r.from) ? 'info' : 'warning';
+          // a matcher on the variant label (gen_ai_token_type="output") picks the replacement; without one, any of them
+          const v = r.variants ? r.variants[variantOf(q.expr, r.variantLabel)] : null;
+          const tos = v ? [v.to] : [r.to, ...Object.values(r.variants || {}).map(x => x.to).filter(t => t !== r.to)];
+          const toText = tos.length > 1 ? `${tos.slice(0, -1).join(', ')} and ${tos[tos.length - 1]}` : tos[0];
+          const sev = hasScrape && tos.some(hasFamily) && !has(r.from) ? 'error' : hasScrape && has(r.from) ? 'info' : 'warning';
           if (sev !== 'warning') covered.add(name); // with neither name in the scrape, `absent` says so too
           const firesAlways = onlyAbsent && q.kind === 'alert';
-          const msg = sev === 'error' ? `${r.release} replaces ${r.from} with ${r.to}. The scrape (${scrapeNames}) exports ${r.to} and not ${r.from}, so ${firesAlways ? 'this absent() alert fires all the time' : BLANK[q.kind]}.`
-            : sev === 'info' ? `${r.release} replaces ${r.from} with ${r.to}. The scrape (${scrapeNames}) still exports ${r.from}, so this works today; migrate before the exporter is upgraded.`
-              : `${r.release} replaces ${r.from} with ${r.to}; ${firesAlways ? 'this absent() alert fires all the time' : BREAKS[q.kind]} once the exporter is upgraded${hasScrape ? ' (the scrapes given export neither name)' : ' (give --scrape to check which name yours exports)'}.`;
+          const exported = tos.filter(hasFamily);
+          const msg = sev === 'error' ? `${r.release} replaces ${r.from} with ${toText}. The scrape (${scrapeNames}) exports ${exported.join(' and ')} and not ${r.from}, so ${firesAlways ? 'this absent() alert fires all the time' : BLANK[q.kind]}.`
+            : sev === 'info' ? `${r.release} replaces ${r.from} with ${toText}. The scrape (${scrapeNames}) still exports ${r.from}, so this works today; migrate before the exporter is upgraded.${r.mixed ? ' ' + r.mixed : ''}`
+              : `${r.release} replaces ${r.from} with ${toText}; ${firesAlways ? 'this absent() alert fires all the time' : BREAKS[q.kind]} once the exporter is upgraded${hasScrape ? ' (the scrapes given export neither name)' : ' (give --scrape to check which name yours exports)'}.`;
           const sug = r.meaning === 'same' ? `replace ${r.from} with ${r.to}; while both versions run, (${r.to} or ${r.from}) covers both`
-            : `the replacement measures something different, so rewrite the query rather than swap the name: ${r.rewrite}`;
+            : `the replacement measures something different, so rewrite the query rather than swap the name: ${v ? v.rewrite : r.rewrite}`;
           add({ ...base, metric: name, label: null, rule: 'renamed', severity: sev, message: `${msg} ${r.note}`, suggestion: sug, source: r.source });
         }
         const u = UNIT_BY_FROM[name];
@@ -207,6 +218,14 @@ export function metricsLint({ files = [], scrapes = [] } = {}) {
       for (const l of labelUses) {
         const r = LABEL_BY_FROM[l];
         if (!r) continue;
+        if (r.to == null) { // removed: the replacements split by metric name instead
+          const sev = hasScrape && scrapeLabels.has(r.from) ? 'info' : hasScrape && r.replacedBy.some(hasFamily) ? 'error' : 'warning';
+          const msg = sev === 'error' ? `${r.release} removes the label ${r.from}. The scrape (${scrapeNames}) exports the replacement metrics without it, so matchers, groupings and legends on it come up empty${q.kind === 'variable' ? ' and this variable has no values' : ''}.`
+            : sev === 'info' ? `${r.release} removes the label ${r.from}. The scrape (${scrapeNames}) still carries it; migrate before the emitters are upgraded.`
+              : `${r.release} removes the label ${r.from}; matchers, groupings and legends on it come up empty once the emitters are upgraded${hasScrape ? ' (the scrapes given carry neither it nor the replacement metrics)' : ''}.`;
+          add({ ...base, metric: null, label: l, rule: 'renamed', severity: sev, message: `${msg} ${r.note}`, suggestion: `split by metric name instead of by ${r.from}: ${r.replacedBy.slice(0, 2).join(' and ')}`, source: r.source });
+          continue;
+        }
         const sev = hasScrape && scrapeLabels.has(r.to) && !scrapeLabels.has(r.from) ? 'error' : hasScrape && scrapeLabels.has(r.from) ? 'info' : 'warning';
         const msg = sev === 'error' ? `${r.release} renamed the label ${r.from} to ${r.to}. The scrape (${scrapeNames}) carries ${r.to} and not ${r.from}, so matchers, groupings and legends on it come up empty${q.kind === 'variable' ? ' and this variable has no values' : ''}.`
           : sev === 'info' ? `${r.release} renames the label ${r.from} to ${r.to}. The scrape (${scrapeNames}) still carries ${r.from}; migrate before the exporter is upgraded.`
