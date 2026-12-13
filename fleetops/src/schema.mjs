@@ -40,6 +40,9 @@
 //              goal, effect, saves, risk, confidence, command, sessions }   (the latest per id is current: /api/suggestions)
 //   finding    one finding from a diagnostic command's --json output (fleetops data import findings; src/query/findings.mjs):
 //              { command, severity: critical|high|warning|note, entity: { type, id }, title, action?, evidence: [...] }
+//   metric     one series of one component (a service, pod or host) at t: { component, name, family?, value }; families
+//              (cpu, memory, disk-io, disk-space, jvm-heap, jvm-cpu, network, latency, errors, traffic) say what fault a
+//              change in it shows; src/localize.mjs ranks components on them (OpenRCA: src/adapters/openrca.mjs)
 // Later PRs add calibration, drift, incident and optimization records.
 
 export const KINDS = {
@@ -76,6 +79,7 @@ export const KINDS = {
   suggestion: ['id', 'change', 'status'],
   prediction: ['id', 'event'],
   finding: ['command', 'severity'],
+  metric: ['component', 'name'],
 };
 
 export const KERNEL_LEVELS = new Set(['timeline', 'category', 'op', 'kernel', 'roofline', 'collective']);

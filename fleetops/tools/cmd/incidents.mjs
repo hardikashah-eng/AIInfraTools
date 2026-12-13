@@ -7,6 +7,7 @@ import * as RCA from '../../src/rca.mjs';
 import * as Detect from '../../src/detect.mjs';
 import * as Bench from '../../src/bench.mjs';
 import * as Inject from '../../src/inject.mjs';
+import * as Loc from '../../src/localize.mjs';
 import { J, OUT, say, read, time, fmt, hdrs, lokiQueries, dur } from './common.mjs';
 import { HELP } from './help.mjs';
 
@@ -49,7 +50,19 @@ export async function rca(store, cmd, o) {
     const r = RCA.evaluate(store, labeled);
     if (J) { OUT.evaluation = r; return; }
     say(`${r.incidents} labeled incidents: top-1 ${(r.top1 * 100).toFixed(0)}%, top-3 ${(r.top3 * 100).toFixed(0)}%`);
-    for (const x of r.rows) say(`  ${x.id}: labeled ${x.cause}, ranked ${x.rank ?? 'not found'} (${x.got.join(', ')})`);
+    const pc = v => (v == null ? '–' : `${(v * 100).toFixed(0)}%`), line = (name, x) => say(`${name}: mean task score ${x.score.toFixed(3)}, fully correct ${pc(x.fullyCorrect)}; component ${pc(x.per.component.accuracy)} of ${x.per.component.points}, reason ${pc(x.per.reason.accuracy)} of ${x.per.reason.points}, time (±1 min) ${pc(x.per.time.accuracy)} of ${x.per.time.points}`);
+    if (r.localization) { line('component-fault, scored like OpenRCA', r.localization); if (r.baseline) line('baseline in the labels, scored the same way', r.baseline); }
+    for (const x of r.rows) say(`  ${x.id}: labeled ${x.cause}, ranked ${x.rank ?? 'not found'} (${x.got.join(', ')})${x.locate ? `; predicted ${x.locate.pred.length ? x.locate.pred.map(p => `${p.component} / ${p.reason ?? 'no reason'} / ${new Date(p.time * 1000).toISOString().slice(0, 16)}`).join(', ') : 'nothing'}, score ${x.locate.score.toFixed(2)}` : ''}`);
+    return;
+  }
+  if (cmd === 'localize') {
+    if (!o.from || !o.to) throw new Error('--from T --to T');
+    const from = time(o.from), to = time(o.to), lead = o.lead ? +o.lead : 1800, e = Loc.storeSeries(store, from, to, { refDays: o['ref-days'] ? +o['ref-days'] : 7 });
+    const r = Loc.localize(e.series, { from, to, lead, cache: e.cache });
+    if (J) { OUT.localize = r; return; }
+    if (!r.components.length) { say(`No component's series changed unusually in the window (${r.checked} series checked).`); return; }
+    say(`${r.checked} series checked, ${r.calibrated} of the changed ones against their own history:`);
+    r.components.slice(0, o.top ? +o.top : 5).forEach((c, i) => say(`  ${i + 1}. ${c.component}  ${c.faultClass}${c.reason ? ` (${c.reason})` : ''}, from ${new Date(c.onset * 1000).toISOString().slice(0, 16)}Z, score ${c.score.toFixed(3)}: ${c.evidence[0].name} ${c.evidence[0].z} robust units`));
     return;
   }
   if (cmd === 'bench') return bench(store, o, weights);

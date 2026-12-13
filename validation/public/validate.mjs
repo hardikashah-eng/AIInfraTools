@@ -27,6 +27,10 @@ export const DATASETS = {
   burstgpt: { what: 'BurstGPT: ChatGPT and GPT-4 requests from an Azure OpenAI deployment (first 1.4M)', files: { 'BurstGPT_1.csv': `${RAW}/HPMLL/BurstGPT/main/data/BurstGPT_1.csv` } },
   mooncake: { what: 'Mooncake (Kimi) traces with prefix-block hashes: conversation and tool-agent', files: { 'conversation_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/conversation_trace.jsonl`, 'toolagent_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/toolagent_trace.jsonl` } },
   acme: { what: 'AcmeTrace Kalos: 3 months of LLM-development jobs on a 1,416-GPU A100 cluster', files: { 'trace_kalos.csv': `${RAW}/InternLM/AcmeTrace/main/data/job_trace/trace_kalos.csv` } },
+  // OpenRCA's telemetry is a Google Drive folder no script can fetch without a browser session: the step runs on a local
+  // copy under --data (openrca/dataset/Bank/Bank, as the dataset download script lays it out, or openrca/Bank). The published
+  // RCA-agent's predictions for the same tasks come from GitHub.
+  openrca: { what: 'OpenRCA Bank: 136 labeled failures in 21 days of a banking system\'s KPIs, spans and logs (telemetry: a local copy)', files: { 'openrca/agent-Bank.csv': `${RAW}/microsoft/OpenRCA/main/rca/archive/agent-Bank.csv` } },
   mlperf: { what: 'MLPerf Inference v5.0 Llama 2 70B Server results (H100, H200, B200, MI325X)', files: Object.fromEntries(['closed/NVIDIA/results/DGX-H100_H100-SXM-80GBx8_TRT', 'closed/NVIDIA/results/H200-SXM-141GBx8_TRT', 'closed/NVIDIA/results/B200-SXM-180GBx8_TRT', 'closed/AMD/results/8xMI325X_2xEPYC_9575F']
     .map(s => [`mlperf/${s}/llama2-70b-99/Server/performance/run_1/mlperf_log_summary.txt`, `${MLP}/${s}/llama2-70b-99/Server/performance/run_1/mlperf_log_summary.txt`])) },
   philly: { what: 'Microsoft Philly: the full 2017 trace (jobs, machines, GPU utilization)', full: true, files: { 'philly-trace.tar.gz': 'https://media.githubusercontent.com/media/msr-fiddle/philly-traces/master/trace-data.tar.gz' } },
@@ -111,6 +115,23 @@ export const STEPS = [
     const blamed = JSON.stringify(det.out).match(/fault on (\d+)\b/);
     expect(!blamed, `no node named from a node count (found "fault on ${blamed?.[1]}")`);
     return { metrics: { jobs: sum.job.records, incidents: incs.length }, commands: cmds };
+  } },
+  { id: 'openrca', needs: ['openrca'], title: 'OpenRCA Bank: which component failed, why and when, scored the way OpenRCA scores, against its published RCA-agent', go() {
+    const sys = ['openrca/dataset/Bank/Bank', 'openrca/dataset/Bank', 'openrca/Bank'].map(D).find(d => fs.existsSync(path.join(d, 'record.csv')) && fs.existsSync(path.join(d, 'query.csv')));
+    if (!sys) return { skipped: 'no local OpenRCA telemetry: download the Bank folder from the Google Drive folder in OpenRCA\'s README and put it under --data as openrca/dataset/Bank/Bank' };
+    const S = O('stores/openrca'), labels = O('openrca-labels.jsonl'), cmds = [];
+    fs.rmSync(S, { recursive: true, force: true });
+    const imp = run(FLEETOPS, ['data', 'import', 'openrca', sys, '--store', S, '--labels-out', labels, '--baseline', D('openrca/agent-Bank.csv')], { timeoutMs: 4 * 3600 * 1000 });
+    cmds.push(imp.command);
+    expect(imp.out.labels?.tasks === 136, `136 labeled tasks (got ${imp.out.labels?.tasks})`);
+    expect(imp.out.labels.baseline === 136, `the published agent's prediction for every task (got ${imp.out.labels.baseline})`);
+    const ev = run(FLEETOPS, ['rca', 'eval', '--store', S, '--labels', labels], { timeoutMs: 3600 * 1000 });
+    cmds.push(ev.command);
+    const ours = ev.out.evaluation.localization, base = ev.out.evaluation.baseline;
+    expect(base.score > 0.2 && base.score < 0.25, `the published RCA-agent's archived predictions score about 0.22 (got ${base.score})`);
+    expect(ours.score > base.score, `fleetops scores above the published RCA-agent (${ours.score} vs ${base.score})`);
+    expect(ours.per.component.accuracy >= 0.35, `the failing component found in at least 35% of its scoring points (got ${ours.per.component.accuracy})`);
+    return { metrics: { tasks: ours.tasks, score: ours.score, baselineScore: base.score, component: ours.per.component.accuracy, reason: ours.per.reason.accuracy, time: ours.per.time.accuracy, fullyCorrect: ours.fullyCorrect }, commands: cmds };
   } },
   { id: 'mlperf', needs: ['mlperf'], title: 'MLPerf v5.0: calibrate the Inference Sizer against published results', go() {
     const S = O('stores/mlperf'), cmds = [];

@@ -143,6 +143,21 @@ See [KERNELS.md](KERNELS.md).
 
 gpu-health state changes: `{ key, node, gpu, from, to, why, faultClass }`.
 
+### `metric`
+
+One series of one component at `t`, usually per minute: `{ component, name, family?, value }`. For service and host
+telemetry that has no device, job or pool: a KPI, a span count or p95 latency, a log error count.
+
+| Field | Meaning |
+|---|---|
+| `component` | the service, pod or host |
+| `name` | the series: a KPI name, `span.p95Ms`, `span.count`, `log.errorLines`, `app.successRate`, … |
+| `family` | the fault a change shows: `cpu`, `memory`, `disk-io`, `disk-space`, `jvm-heap`, `jvm-cpu`, `network`, `latency` and `errors` rank in `component-fault` ([RCA.md](RCA.md)); `traffic` and `other` are context |
+| `value` | in the series' own unit |
+
+Sources: `data import openrca` (OpenRCA's raw telemetry or its per-minute rollups); `data import custom --map` with
+`kind: metric`.
+
 ### `benchmark`
 
 A measured run at a known load: `{ system, gpu, gpus, model, scenario, qps, samplesPerS, tokPerS, oslMean, islMean?, ttftP50, ttftP99, tpotP50, tpotP99, ttftLimit?, tpotLimit?, valid }`.

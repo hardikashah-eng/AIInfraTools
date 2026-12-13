@@ -60,6 +60,9 @@ Sources (SOURCE):
   ports            JSON lines {t, switch, port, symbolErrors?, xmitWait?, pfcPause?, …}
   custom           your tool's JSON, JSON lines, CSV or Prometheus text   --map MAPPING [--dry-run]  any record kind, via a mapping file
   lustre-jobstats  lctl get_param obdfilter.*.job_stats (on an OSS) [--before FILE] [--fs NAME] [--target OST0003]  per-OST I/O per job
+  openrca          an OpenRCA system folder (or its telemetry CSVs, raw or per-minute rollups)   [--all] [--labels-out FILE
+                   [--baseline agent-SYSTEM.csv]]  per-component KPIs, span latency and log errors → metric records;
+                   --labels-out writes rca eval labels from record.csv and query.csv
   mountstats       /proc/self/mountstats                      --node N [--before FILE --window S]  NFS latency per export
   storage          JSON lines {t, target, op, node?, job?, ops?, bytes?, latMs?}   anything else (S3 clients, loaders)
   mooncake         Mooncake Store master /metrics              [--server NAME] [--pool P,…]  KV-cache DRAM/SSD capacity, evictions, failed puts, per segment
@@ -119,6 +122,10 @@ Root-cause analysis (diagnoses are stored as incident records):
         find job-failure and latency incidents (seasonal baseline + CUSUM, grouped); --diagnose ranks causes for each
   fleetops rca diagnose --symptom job-failures|latency|device --from T --to T [--pool P] [--nodes n1,n2] [--format md]
   fleetops rca eval --labels FILE      top-1 / top-3 accuracy on labeled incidents (JSON lines: { incident, cause })
+                                       labels with component / reason / time (OpenRCA) are also scored the way OpenRCA
+                                       scores them, and a label's baseline prediction alongside
+  fleetops rca localize --from T --to T [--lead 1800] [--ref-days 7]   which component's metric series (KPIs, span
+                                       latency, log errors) changed first and most unusually, and the fault class
   fleetops rca bench [--per-cause 10] [--seed 1] [--only PREFIX] [--injections] [--labels FILE] [--weights W] [--fit OUT]
         [--min-top1 0.8] [--min-top3 0.95]
         accuracy per cause on synthetic scenarios (default), injected faults and/or postmortem labels; --fit writes rule

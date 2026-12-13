@@ -25,6 +25,7 @@ import * as Fabric from '../../src/adapters/fabric.mjs';
 import * as Flow from '../../src/adapters/flow.mjs';
 import * as Storage from '../../src/adapters/storage.mjs';
 import * as Custom from '../../src/adapters/custom.mjs';
+import * as OpenRCA from '../../src/adapters/openrca.mjs';
 import { FSIN, J, OUT, say, read, time, fmt } from './common.mjs';
 import { HELP } from './help.mjs';
 import * as Mem from '../../src/adapters/memtier.mjs';
@@ -158,6 +159,22 @@ export function importSource(store, src, files, o) {
       case 'azure-llm': put('request', Pub.azureLlm(read(f), { pool: o.pool || path.basename(f, '.csv'), limit: o.limit ? +o.limit : Infinity })); break;
       case 'mlperf': put('benchmark', [Pub.mlperfSummary(read(f), { path: o.path || f, t: o.t ? time(o.t) : 0, meta: { islMean: o.isl ? +o.isl : undefined } })]); break;
       case 'acme': put('job', Pub.acme(read(f), { cluster: o.cluster || 'acme', limit: o.limit ? +o.limit : Infinity })); break;
+      // OpenRCA: a system's folder (or any of its telemetry CSVs, raw or the per-minute rollups) → metric records;
+      // --labels-out writes rca eval labels from its record.csv and query.csv (--baseline: another tool's predictions)
+      case 'openrca': {
+        const seen = OpenRCA.importTelemetry(f, rs => put('metric', rs), { all: !!o.all });
+        if (!Object.keys(seen).length) res.push({ kind: 'metric', written: 0, skipped: 0, invalid: 0, errors: [`${f}: no OpenRCA telemetry (metric_container, metric_app, trace_span, log_service or their per-minute rollups)`] });
+        if (o['labels-out'] && o['labels-out'] !== true) {
+          const find = name => (fs.statSync(f).isDirectory() ? OpenRCA.walkCsv(f).find(x => path.basename(x) === name) : null);
+          const rec = find('record.csv'), qry = find('query.csv');
+          if (!rec || !qry) throw new Error(`${f}: --labels-out needs the system's record.csv and query.csv under it`);
+          const lb = OpenRCA.labels(read(rec), read(qry), { system: path.basename(path.dirname(rec)) === path.basename(f) ? path.basename(f) : path.basename(path.dirname(rec)), baselineCsv: o.baseline && o.baseline !== true ? read(o.baseline) : null });
+          fs.writeFileSync(o['labels-out'], lb.labels.map(l => JSON.stringify(l)).join('\n') + (lb.labels.length ? '\n' : ''));
+          OUT.labels = { file: o['labels-out'], tasks: lb.labels.length, unmatched: lb.unmatched, utcOffsetS: lb.offset, baseline: lb.labels.filter(l => l.baseline !== undefined).length };
+          if (!J) say(`${o['labels-out']}: ${lb.labels.length} labeled tasks${lb.unmatched.length ? `, ${lb.unmatched.length} with no failure in their window (skipped)` : ''}${o.baseline && o.baseline !== true ? `, ${OUT.labels.baseline} with a baseline prediction` : ''}`);
+        }
+        break;
+      }
       // gateway or proxy request logs (LiteLLM, OpenAI-style usage, OTLP gen_ai spans, CSV), through FleetScope's parser;
       // token counts and latencies only, never prompts or completions
       case 'requests': {
