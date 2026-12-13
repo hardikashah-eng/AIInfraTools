@@ -190,10 +190,15 @@
     const W = Math.max(1, Math.ceil((t1 - t0) / o.windowS));
     const arr = new Float64Array(W), pre = new Float64Array(W), dec = new Float64Array(W), kv = new Float64Array(W + 1), fl = new Float64Array(W + 1);
     const ix = t => Math.min(W - 1, Math.max(0, Math.floor((t - t0) / o.windowS)));
+    // The hit rate is measured on the calls whose provider reports cache reads: a provider that reports none (null) is
+    // unknown, not zero, so it neither drags the rate down nor counts as fully prefilled; its prefill uses that rate.
+    let repCached = 0, repIsl = 0, reported = 0;
+    for (const r of rows) if (r.cached != null) { repCached += r.cached; repIsl += r.isl; reported++; }
+    const known = repIsl ? repCached / repIsl : 0;
     let cachedSum = 0, islSum = 0;
     for (const s of streams(rows)) {
       s.rows.forEach((r, i) => {
-        const next = s.rows[i + 1], cached = o.ideal ? (i ? Math.min(r.isl, s.rows[i - 1].isl) : 0) : (r.cached || 0);
+        const next = s.rows[i + 1], cached = o.ideal ? (i ? Math.min(r.isl, s.rows[i - 1].isl) : 0) : r.cached != null ? r.cached : reported ? r.isl * known : 0;
         cachedSum += cached; islSum += r.isl;
         const w = ix(r.t); arr[w]++; pre[w] += r.isl - cached; dec[w] += r.osl;
         // resident from the call until the next call or the TTL; sampled at window edges
@@ -206,6 +211,7 @@
     const per = a => ({ mean: Array.from(a).reduce((x, y) => x + y, 0) / a.length / o.windowS, p50: Q(a, 0.5) / o.windowS, p95: Q(a, 0.95) / o.windowS, max: Q(a, 1) / o.windowS });
     const isl = rows.map(r => r.isl), osl = rows.map(r => r.osl);
     return { requests: rows.length, sessions: new Set(rows.map(r => r.session)).size, seconds: t1 - t0, cacheHit: islSum ? cachedSum / islSum : 0,
+      cacheReported: rows.length ? reported / rows.length : 0,
       isl: { mean: isl.reduce((a, b) => a + b, 0) / isl.length, p50: Q(isl, 0.5), p90: Q(isl, 0.9), p99: Q(isl, 0.99) },
       osl: { mean: osl.reduce((a, b) => a + b, 0) / osl.length, p50: Q(osl, 0.5), p90: Q(osl, 0.9), p99: Q(osl, 0.99) },
       rps: per(arr), prefillTps: per(pre), decodeTps: per(dec),
