@@ -1081,7 +1081,9 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     const fits = avail > 2e9 && kvBytes(md, pIn) * rep / p.g * 2 <= avail;
     return { cap, Sbatch: tBatch, Speak, Lavg, Lpk, fits, wGPU, avail };
   }
-  function kvXfer(s, md, gP, L) { return kvBytes(md, L) / (Math.min(md.D, gP) * md.nic) + 0.002; }
+  // the KV cache of one prompt, sent from a prefill instance's NICs (nic: the per-GPU NIC rate the transfer runs at,
+  // the slower side's when prefill and decode run on different chips)
+  function kvXfer(s, md, gP, L, nic) { return kvBytes(md, L) / (Math.min(md.D, gP) * (nic || md.nic)) + 0.002; }
   const mdWait = (rho, S) => rho * S / (2 * (1 - rho));
 
   // ---------- load ----------
@@ -1111,11 +1113,11 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
   // ---------- sizing ----------
   const fmtMs = t => { const ms = t * 1000; return ms >= 100 ? Math.round(ms) + ' ms' : ms.toFixed(1) + ' ms'; };
 
-  function sizeDisagg(s, md, load, cfgs) {
+  function sizeDisagg(s, md, load, cfgs, xferNic) {
     const m = 1 - (s.sloMargin || 0) / 100, T = s.ttft / 1000 * m, P = s.tpot / 1000 * m; // size to targets less the safety margin
     const pre = cfgs.map(c => {
       const ps = prefillStats(s, md, c);
-      const xa = kvXfer(s, md, c.g, Math.min(s.avgIn, s.ctx)), xp = kvXfer(s, md, c.g, Math.min(s.peakIn, s.ctx));
+      const xa = kvXfer(s, md, c.g, Math.min(s.avgIn, s.ctx), xferNic), xp = kvXfer(s, md, c.g, Math.min(s.peakIn, s.ctx), xferNic);
       const r = { c, label: prefillLabel(c, md), ps, xferAvg: xa, xferPeak: xp, feasible: false, why: '' };
       if (!ps.fits) { r.why = 'weights + prompt KV do not fit'; return r; }
       if (ps.Speak + xp > T) { r.why = 'peak prompt TTFT ' + fmtMs(ps.Speak + xp) + ' > target'; return r; }
@@ -1316,7 +1318,39 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     return res;
   }
 
-  const api = { SETTINGS, plan, derive, kvBytes, attnPre, attnDec, decodeStep, memInfo, prefillStats, prefillTime, configs, computeLoad, decodeLabel, prefillLabel, decodeCap, packNodes, operatingPoint };
+  // Prefill on one chip, decode on another: Intel and SambaNova's heterogeneous design (prefill on GPUs, decode on
+  // RDUs), or two vendors' GPUs in one fleet. sP and sD are the same inputs with each chip's figures; traffic and
+  // targets are read from sD. Each pool is sized by the same physics as sizeDisagg on its own chip; the KV cache moves
+  // over the slower side's NIC. Each pool packs into its own nodes and, with N+1, keeps its own spare (a failed chip is
+  // replaced by one of the same kind). Cost is each pool's provisioned chips at its own price.
+  function planMixed(sP, sD) {
+    const mdP = derive(sP), mdD = derive(sD), load = computeLoad(sD), nic = Math.min(mdP.nic, mdD.nic);
+    const pd = sizeDisagg(sP, mdP, load, configs(sP, mdP), nic), dd = sizeDisagg(sD, mdD, load, configs(sD, mdD));
+    const name = x => x.gpuLabel || x.gpu || 'chip';
+    const whyNot = rows => [...new Set(rows.map(r => r.why).filter(Boolean))].slice(0, 2).join('; ');
+    const res = { load, xferGbps: nic / 0.8 * 8 / 1e9, prefill: null, decode: null, feasible: false, why: '' };
+    const pool = (s, md, r, extra) => {
+      const nodes = packNodes([{ N: r.N, g: r.c.g }], md.D), spare = s.nPlus1 ? packNodes([{ N: r.N + 1, g: r.c.g }], md.D) - nodes : 0;
+      const provGPUs = (nodes + spare) * md.D;
+      return Object.assign({ gpu: s.gpu, gpuLabel: name(s), label: r.label, N: r.N, g: r.c.g, gpus: r.gpus, nodes, spareNodes: spare, provGPUs, costPerHour: provGPUs * (s.price || 0), nodeGPUs: md.D }, extra);
+    };
+    if (pd.P) res.prefill = pool(sP, mdP, pd.P, { ttftAvg: pd.P.ttftAvg, ttftPeak: pd.P.ttftPeak, xferAvg: pd.P.xferAvg, xferPeak: pd.P.xferPeak, rho: pd.P.rho });
+    if (dd.D) res.decode = pool(sD, mdD, dd.D, { tpotOp: dd.D.tpotOp, Bop: dd.D.Bop, kvUse: dd.D.kvUse });
+    if (!res.prefill) res.why = `no ${name(sP)} prefill layout meets TTFT ${sD.ttft} ms (${whyNot(pd.pre)})`;
+    else if (!res.decode) res.why = `no ${name(sD)} decode layout meets TPOT ${sD.tpot} ms (${whyNot(dd.dec)})`;
+    else {
+      res.feasible = true;
+      res.gpus = res.prefill.gpus + res.decode.gpus;
+      res.provGPUs = res.prefill.provGPUs + res.decode.provGPUs;
+      res.costPerHour = res.prefill.costPerHour + res.decode.costPerHour;
+      res.kw = (res.prefill.nodes + res.prefill.spareNodes) * (sP.nodeKW || 0) + (res.decode.nodes + res.decode.spareNodes) * (sD.nodeKW || 0);
+      const outDay = sD.dau * sD.rpu * sD.avgOut;
+      res.perMOut = outDay > 0 ? res.costPerHour * 24 / (outDay / 1e6) : NaN;
+    }
+    return res;
+  }
+
+  const api = { SETTINGS, plan, planMixed, derive, kvBytes, attnPre, attnDec, decodeStep, memInfo, prefillStats, prefillTime, configs, computeLoad, decodeLabel, prefillLabel, decodeCap, packNodes, operatingPoint };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SizerModel = api;
 })(this);
 

@@ -4,6 +4,8 @@
 //   node tools/size.mjs --model llama33-70b --gpu B200 [--set conc=800 --set tpot=25 ...]
 //                       [--input inputs.json|-] [--catalog specs/example.json] [--calibration profile.json] [--json] [--fleetscope graph.json]
 //   node tools/size.mjs --model llama33-70b --compare B200,H200,MI300X [--json]   # same targets on several GPUs, cheapest first
+//   node tools/size.mjs --model llama33-70b --prefill-gpu Gaudi3 --decode-gpu MI355X [--json]  # prefill on one chip, decode on another
+//   node tools/size.mjs --model llama33-70b --pd-search B200,MI355X,Gaudi3 [--json]  # every chip alone and every prefill/decode pair
 //   node tools/size.mjs --list [--json]                                           # GPU and model ids (with specs in JSON)
 //
 // --input takes a JSON object of inputs ({ "model": "...", "gpu": "...", "conc": 800, "tpot": 25, ... }; "-" reads stdin).
@@ -27,7 +29,7 @@ for (let i = 0; i < args.length; i++) {
 }
 const die = m => { if (opt.json) console.log(JSON.stringify({ error: m })); else console.error(m); process.exit(2); };
 if (opt.help || args.includes('-h')) { // the comment above is the help
-  console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 14).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+  console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 16).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
   process.exit(0);
 }
 
@@ -109,6 +111,61 @@ function showCoverage(c) {
   if (c.status === 'partial') console.log('  Partial weight-memory coverage: excludes ' + c.omissions.join(', ') + '. This is not a verified fit.');
 }
 const ms = t => (t * 1000).toFixed(t < 0.1 ? 1 : 0) + ' ms';
+
+// ---- prefill on one chip, decode on another: one pair, or every pair of a list against each chip alone -------------
+// options share one shape: kind single (the usual plan, aggregated or disaggregated) or mixed (planMixed)
+function singleOption(g) {
+  const o = planFor(g).out;
+  return { kind: 'single', label: g.id, prefillGpu: g.id, decodeGpu: g.id, found: o.found, why: o.found ? null : `no layout meets the targets (fastest TPOT ${ms(o.floors.tpotS)}, TTFT ${ms(o.floors.ttftS)})`,
+    mode: o.mode, provisionedGpus: o.provisionedGpus, costPerHour: o.costPerHour, costPerMOutputTokens: o.found ? o.costPerMOutputTokens : null,
+    pools: o.pools.map(p => ({ ...p, gpu: g.id })), estimates: o.estimates, kvTransfer: null, estimated: g.estimated ? [g.id] : [] };
+}
+function mixedOption(gP, gD) {
+  const sP = settingsFor(gP), sD = settingsFor(gD), r = M.planMixed(sP, sD);
+  const pool = (role, p) => ({ role, gpu: p.gpu, instances: p.N, layout: p.label, gpusPerInstance: p.g, nodes: p.nodes, spareNodes: p.spareNodes, provisionedGpus: p.provGPUs, costPerHour: p.costPerHour });
+  return { kind: 'mixed', label: `${gP.id} → ${gD.id}`, prefillGpu: gP.id, decodeGpu: gD.id, found: r.feasible, why: r.feasible ? null : r.why,
+    mode: 'disagg', provisionedGpus: r.feasible ? r.provGPUs : null, costPerHour: r.feasible ? r.costPerHour : null, costPerMOutputTokens: r.feasible ? r.perMOut : null,
+    pools: r.feasible ? [pool('prefill', r.prefill), pool('decode', r.decode)] : [],
+    estimates: r.feasible ? { ttftAvgS: r.prefill.ttftAvg, ttftPeakS: r.prefill.ttftPeak, tpotS: r.decode.tpotOp } : null,
+    kvTransfer: r.feasible ? { nicGbps: r.xferGbps, avgS: r.prefill.xferAvg, peakS: r.prefill.xferPeak } : null,
+    estimated: [gP, gD].filter(g => g.estimated).map(g => g.id) };
+}
+const pdSearch = opt['pd-search'] || input.pdSearch, preGpu = opt['prefill-gpu'] || input.prefillGpu, decGpu = opt['decode-gpu'] || input.decodeGpu;
+if (pdSearch || preGpu || decGpu) {
+  const find = id => gpus.find(x => x.id === String(id).trim()) || die(`Unknown GPU "${id}". Use --list.`);
+  if (!pdSearch && !(preGpu && decGpu)) die('--prefill-gpu and --decode-gpu go together (or --pd-search G1,G2,…)');
+  const ids = pdSearch ? [...new Set((Array.isArray(pdSearch) ? pdSearch : String(pdSearch).split(',')).map(x => String(x).trim()).filter(Boolean))] : [preGpu, decGpu];
+  if (pdSearch && ids.length < 2) die('--pd-search needs at least two GPU ids');
+  if (ids.length > 8) die('--pd-search takes up to 8 GPU ids (every ordered pair is sized)');
+  const chips = ids.map(find);
+  const results = [...new Set(chips)].map(singleOption);
+  if (pdSearch) { for (const a of chips) for (const b of chips) if (a !== b) results.push(mixedOption(a, b)); }
+  else if (chips[0] !== chips[1]) results.push(mixedOption(chips[0], chips[1]));
+  results.sort((a, b) => (b.found - a.found) || ((a.costPerHour ?? Infinity) - (b.costPerHour ?? Infinity)) || (a.kind === 'single' ? -1 : 1));
+  const s0 = settingsFor(chips[chips.length - 1]);
+  const best = results.find(o => o.found) || null, bestSingle = results.find(o => o.found && o.kind === 'single') || null, bestMixed = results.find(o => o.found && o.kind === 'mixed') || null;
+  const verdict = !best ? 'No chip or pair meets the targets.'
+    : !bestMixed ? `No prefill/decode pair meets the targets; ${bestSingle.label} alone is cheapest.`
+      : !bestSingle ? `Only a pair meets the targets: ${bestMixed.label}.`
+        : bestMixed.costPerHour < bestSingle.costPerHour ? `Splitting pays: ${bestMixed.label} is $${(bestSingle.costPerHour - bestMixed.costPerHour).toFixed(2)}/h (${((1 - bestMixed.costPerHour / bestSingle.costPerHour) * 100).toFixed(1)}%) below ${bestSingle.label} alone${bestMixed.costPerHour > bestSingle.costPerHour * 0.95 ? '; under 5%, which is small next to running two kinds of chip' : ''}.`
+          : `${bestSingle.label} alone is cheapest; the best pair, ${bestMixed.label}, costs $${(bestMixed.costPerHour - bestSingle.costPerHour).toFixed(2)}/h more.`;
+  const verdictEst = best && best.estimated.length ? ` ${best.estimated.join(' and ')} figures are estimated.` : '';
+  const summary = { model: m.name, modelId: m.id, weightCoverage: C.weightCoverage(m), targets: { ttftMs: s0.ttft, tpotMs: s0.tpot, concurrency: s0.conc, contextTokens: s0.ctx }, verdict: verdict + verdictEst, best: best && best.label, results };
+  if (opt.json) console.log(JSON.stringify(summary, null, 2));
+  else {
+    console.log(`${m.name}: each chip alone and prefill → decode pairs, cheapest first (TTFT ${s0.ttft} ms, TPOT ${s0.tpot} ms)`);
+    showCoverage(summary.weightCoverage);
+    const est = [...new Set(results.flatMap(o => o.estimated))];
+    if (est.length) console.log(`  Estimated figures (not measured, some assumed): ${est.join(', ')}. aiinfra sizer --gpu ID says which.`);
+    for (const o of results) console.log(o.found
+      ? `  ${(o.kind === 'single' ? `${o.label} alone` : o.label).padEnd(24)} ${String(o.provisionedGpus).padStart(5)} chips  $${o.costPerHour.toFixed(0).padStart(5)}/h  $${o.costPerMOutputTokens.toFixed(2)}/M out  ${o.pools.map(p => `${p.role} ${p.instances}×${p.layout}${o.kind === 'mixed' ? ` on ${p.gpu}` : ''}`).join(', ')}  TTFT ${ms(o.estimates.ttftPeakS)} peak, TPOT ${ms(o.estimates.tpotS)}${o.kvTransfer ? `, KV ${ms(o.kvTransfer.peakS)} at ${o.kvTransfer.nicGbps} Gb/s` : ''}`
+      : `  ${(o.kind === 'single' ? `${o.label} alone` : o.label).padEnd(24)}  ${o.why}`);
+    console.log(`  ${summary.verdict}`);
+    if (results.some(o => o.kind === 'mixed')) console.log('  Pairs: each pool has its own nodes and, with N+1, its own spare; the KV cache moves over the slower NIC, and both engines must share the model\'s KV layout and an RDMA fabric (NIXL/UCX).');
+  }
+  process.exit(best ? 0 : 1);
+}
+
 const compare = opt.compare || input.compare;
 if (compare) {
   const ids = (Array.isArray(compare) ? compare : String(compare).split(',')).map(x => String(x).trim()).filter(Boolean);

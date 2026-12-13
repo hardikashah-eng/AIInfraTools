@@ -78,6 +78,10 @@ test('calls: sizing, fit and capacity, a fleet simulation, a what-if', { timeout
   assert.ok(plan);
   const cmp = await call('size_inference', { model: 'llama33-70b', compare: ['H100', 'H200', 'B200'] });
   assert.ok(!cmp.isError && cmp.structuredContent);
+  const mix = await call('size_inference', { model: 'llama33-70b', pdSearch: ['MI355X', 'Gaudi3'] });
+  assert.ok(!mix.isError); assert.equal(mix.structuredContent.results.length, 4, 'two chips alone and two pairs');
+  const pair = await call('size_inference', { model: 'llama33-70b', prefillGpu: 'Gaudi3', decodeGpu: 'MI355X' });
+  assert.ok(pair.structuredContent.results.some(o => o.kind === 'mixed' && o.prefillGpu === 'Gaudi3' && o.decodeGpu === 'MI355X'));
   const fit = checked('what_fits', await call('what_fits', { gpu: 'H100', nodes: 2, rate: 5 }));
   assert.ok(JSON.stringify(fit).includes('llama33-70b'));
   checked('model_capacity', await call('model_capacity', { model: 'llama33-70b', gpu: 'H100', nodes: 2 }));
