@@ -30,6 +30,7 @@ export const TOOLS = {
 };
 TOOLS.report = { file: 'bin/report.mjs', what: 'plan → verify → account on one page: sizer prediction, last shadow verdict, calibration, agent economics' };
 TOOLS.scan = { file: 'bin/scan.mjs', what: 'before installing: accelerators of every vendor, Kubernetes, Docker, clouds and local services; which install fits' };
+TOOLS.plan = { file: 'bin/plan.mjs', what: 'what aiinfra up would do here, before it does it: steps, workloads, permissions, egress, billing, undo' };
 TOOLS.up = { file: 'bin/up.mjs', what: 'the whole stack in one command: Kubernetes (Helm) when kubectl reaches a cluster, else Docker on this machine' };
 TOOLS.airgap = { file: 'bin/airgap.mjs', what: 'the chart for an air-gapped cluster: image bundle, mirror script, private-registry values, security review sheet' };
 TOOLS.doctor = { file: 'bin/doctor.mjs', what: 'is every signal arriving? GPU metrics, inventory, kernel log, Kubernetes, per GPU node, with fixes' };

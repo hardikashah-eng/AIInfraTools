@@ -108,6 +108,7 @@ See [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ```bash
 npx aiinfra-tools scan                                                            # what's here, and which install fits
+npx aiinfra-tools plan                                                            # what up would do here: steps, permissions, billing, undo
 npx aiinfra-tools up                                                              # picks Kubernetes or Docker here
 npx aiinfra-tools doctor                                                          # is every signal arriving?
 npx aiinfra-tools airgap --registry registry.corp.example/aiinfra --out airgap/   # air-gapped: mirror script, values, security sheet

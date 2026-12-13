@@ -44,7 +44,7 @@ export const FLAGS = [
 // Options only deploy/cloud/down.sh takes
 export const DOWN_ONLY = ['--keep-cluster', '--keep-data'];
 // What bin/up.mjs adds on top of up.sh, and what bin/doctor.mjs takes
-export const UP_ONLY = ['--detect'];
+export const UP_ONLY = ['--detect', '--plan', '--from-plan'];
 export const DOCTOR_FLAGS = ['--url', '--token', '--k8s', '--namespace', '--json'];
 
 // Helm values the wizard can set (Kubernetes targets), by their path in deploy/helm/aiinfratools/values.yaml. A site

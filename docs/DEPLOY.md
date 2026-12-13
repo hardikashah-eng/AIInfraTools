@@ -73,6 +73,32 @@ when an accelerator answers, and the **laptop demo** (`aiinfra demo`), which alw
 it says to run `aiinfra doctor` instead. `--json` gives the same as data; agents can run it through the MCP server,
 because it only reads. Services are looked for on `127.0.0.1`; `--host` names another machine.
 
+### Review before it runs: `aiinfra plan`
+
+`aiinfra plan` (or `aiinfra up … --plan FILE`) writes down what `aiinfra up` would do here, and does none of it. It
+takes the same target and options as `aiinfra up`, reads the chart and your `--values` files, and asks kubectl or
+Docker which target fits. The plan lists:
+
+| Part | What it says |
+| --- | --- |
+| Steps | each step in order, marked `[changes]` or `[reads]`: create the cluster or use it, add a kubeconfig context, `helm upgrade --install` with every `--set` and `-f` |
+| Runs | each Deployment, CronJob and DaemonSet with its image and requests from `values.yaml`, the total, the per-GPU-node agent and the volume |
+| Kubernetes permissions | the chart's cluster-wide read-only rules |
+| Privileges, egress | the node agent's one capability and host network; which registries the nodes pull from; where a site sends |
+| Billed | what the cloud bills for what is created (a new cluster, the store's disk), without guessing a price |
+| Undo | the `down.sh` command that removes it |
+| Read first | what would stop or surprise you (no kubectl context, Autopilot without the node agent, a public address) |
+
+```bash
+npx aiinfra-tools up k8s --namespace ai --plan plan.json   # writes plan.json, runs nothing
+npx aiinfra-tools up --from-plan plan.json                 # runs exactly that command
+```
+
+`--from-plan` takes no other option: everything is in the plan. It refuses (exit 3) when the chart, a values file,
+kubectl's current context or the tool's version changed since the plan was written, or the plan is older than seven
+days. A hub token is never written into a plan; for a site, `--from-plan` reads it from `AIINFRATOOLS_HUB_TOKEN`.
+Agents can make a plan through the MCP server, because it only reads; only a person runs `up`.
+
 
 | Target | Command | What it makes |
 | --- | --- | --- |
