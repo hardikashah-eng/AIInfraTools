@@ -53,7 +53,7 @@ test('rca: detection as text and Markdown, the threshold method, diagnose, bench
   const w = path.join(d, 'w.json'), b = ok(['rca', 'bench', '--per-cause', '1', '--seed', '3', '--labels', labels, '--synthetic', '--fit', w, ...st]);
   assert.match(b, /labeled incidents \(synthetic \+ postmortem\)/); assert.match(b, /weights written to/); assert.ok(JSON.parse(fs.readFileSync(w, 'utf8')).warnings.length >= 0);
   const low = run(['rca', 'bench', '--per-cause', '1', '--min-top1', '1.01', ...st]); assert.notEqual(low.status, 0); assert.match(low.stderr, /below the bar/);
-  for (const [a, re] of [[['rca', 'diagnose'], /--symptom job-failures\|latency\|device/], [['rca', 'eval'], /--labels FILE/], [['rca', 'nope'], /unknown: rca nope/],
+  for (const [a, re] of [[['rca', 'diagnose'], /--symptom job-failures\|latency\|errors\|device/], [['rca', 'eval'], /--labels FILE/], [['rca', 'nope'], /unknown: rca nope/],
     [['pull'], /pull needs --from/], [['pull', '--from', FROM], /pull --prom URL and\/or --loki URL/], [['backtest'], /backtest --labels/], [['gameday'], /gameday PLAN\.json/]]) {
     const r = run([...a, ...st]); assert.equal(r.status, 1, a.join(' ')); assert.match(r.stderr, re);
   }
