@@ -7,10 +7,15 @@
 //   name, kind         display name; device kind: gpu | tpu | rdu | …
 //   detect             regex (as a string) that recognizes the vendor's exporter text; null = no exporter (JSONL only)
 //   mapping            exporter metric → normalized sample field (see ingest.mjs). Each field entry is
-//                      [field, scale, agg?] where agg is 'mean' (several series per device, e.g. per tile, averaged)
+//                      [field, scale, agg?] where agg is 'mean' (several series per device, e.g. per tile, averaged),
+//                      'max' (several series per device, the largest kept: one throttle share from several causes)
 //                      or 'node' (one series per node, copied to every device on it). A key may name one label value,
 //                      `metric{label=value}`, for exporters that put the kind of event in a label (Neuron's ECC events).
 //                      fold: { label, per } turns a per-core label into a device id (core ÷ per), when `per` is set
+//                      partition: { id, mode, deviceWide } for GPUs split into logical partitions (AMD's DPX, QPX,
+//                      CPX): the labels naming the partition and the mode, and the fields only the primary partition
+//                      (id 0) reports. A secondary partition's value for them is a placeholder (0, or nothing), so it
+//                      is dropped: absent, never zero
 //   faults             native fault code → { class, severity: hard | soft | ignore }
 //   executors          action kind → argv templates, 'webhook', or { webhook: 'what a person should do' }
 //   unsupported        action kinds that don't exist on this platform (never proposed; skipped on the repair ladder)
@@ -63,13 +68,24 @@ export const VENDORS = {
         gpu_gfx_activity: ['sm', 0.01], gpu_umc_activity: ['dram', 0.01],
         gpu_used_vram: ['memUsedGB', 1 / 1024], gpu_total_vram: ['memTotalGB', 1 / 1024],
         gpu_clock: ['clockMHz', 1], gpu_junction_temperature: ['tempC', 1], gpu_memory_temperature: ['memTempC', 1], gpu_power_usage: ['powerW', 1],
+        // MI3xx: socket power (the same sensor; guest VMs have neither)
+        gpu_package_power: ['powerW', 1],
         gpu_ecc_correct_total: ['eccSbeTotal', 1], gpu_ecc_uncorrect_total: ['eccDbeTotal', 1],
+        // MI3xx, bare metal: the share of time in each thermal violation (0-100), as the throttle share; the largest
+        // cause wins. Package-power (PPT) residency is a power cap doing its job, not a thermal limit, so it is left out.
+        gpu_violation_socket_thermal_residency_percentage: ['throttle', 0.01, 'max'],
+        gpu_violation_hbm_thermal_residency_percentage: ['throttle', 0.01, 'max'],
+        gpu_violation_vr_thermal_residency_percentage: ['throttle', 0.01, 'max'],
+        gpu_violation_processor_hot_residency_percentage: ['throttle', 0.01, 'max'],
         // On MI300-series and later the XGMI health field isn't evaluated; link faults show up as RAS errors on the XGMI_WAFL block.
         gpu_ecc_correct_xgmi_wafl: ['linkErrTotal', 1], gpu_ecc_uncorrect_xgmi_wafl: ['linkUeTotal', 1],
         pcie_speed: ['pcieGen', 1], pcie_max_speed: ['pcieGenMax', 1],
       },
       // No separate matrix-core counter in the default set: GFX activity stands in for tensor activity.
       tensorFrom: 'sm',
+      // MI300X/MI355X compute partitions (SPX, DPX, QPX, CPX): socket power and the thermal violations are reported on
+      // partition 0 only; the others report 0 or nothing (device-metrics-exporter's metric list)
+      partition: { id: 'gpu_partition_id', mode: 'gpu_compute_partition_type', deviceWide: ['powerW', 'throttle'] },
       fault: null,
     },
     faults: { ras_uncorrectable: { class: 'ecc', severity: 'hard' }, ras_correctable: { class: 'ecc', severity: 'soft' } },
