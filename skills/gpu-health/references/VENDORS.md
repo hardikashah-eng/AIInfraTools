@@ -19,7 +19,7 @@ Try it: `node tools/gpu-health.mjs demo --mixed` builds an AMD, SambaNova and Cl
 
 The health checks that need a field a vendor doesn't report don't run for its devices. The report's **Telemetry coverage** table, and `coverage` in `--json` output, list for each vendor the checks that run and the ones that are blind. With the default metric sets:
 
-- **AMD:** no throttle reasons and no row-remap counters.
+- **AMD:** no row-remap counters. Throttling is seen on MI300-series and later on bare metal, from the exporter's thermal violation residency; on a guest VM, and on MI200 and older, throttling is blind too. In a partitioned GPU (DPX, QPX, CPX), power and throttling are the GPU's and are read on partition 0 only, so the other partitions count as blind for them.
 - **SambaNova:** per-tile activity and clocks only, plus a node-level fault count. No per-RDU temperature, power, ECC or memory use.
 - **Intel Gaudi:** one utilization figure (no matrix-engine and TPC split), so `tensor` is device activity. No throttle reasons. NIC ports report up or down, not error counters, so `interconnect` is blind; send port-down events as `gaudi_nic_port_down` fault results.
 - **AWS Neuron:** NeuronCore utilization, runtime memory, ECC events (HBM and SRAM, corrected and uncorrected) and hardware execution errors. No temperature, power, clocks, PCIe or NeuronLink counters.
@@ -30,6 +30,10 @@ Cover the blind spots with what does work everywhere: fault events, silent-data-
 ## Setup by vendor
 
 **NVIDIA and AMD.** Point `--prom` or `watch --scrape` at the exporters. The vendor is detected from the metric names; `--vendor` forces it.
+
+**AMD Instinct MI300X, MI325X, MI355X.** AMD's device-metrics-exporter reports, on MI300-series and later, socket power (`gpu_package_power`) and the share of each interval spent in a violation. The thermal ones (`gpu_violation_socket_thermal_residency_percentage`, `…_hbm_thermal_…`, `…_vr_thermal_…`, `…_processor_hot_…`, 0-100) become `throttle`, the largest of them, so the throttling check runs on AMD as on NVIDIA. Package-power residency (`…_ppt_…`) is left out: a power cap doing its job is not a thermal limit. The percentage series are bare-metal only; under a hypervisor the throttle check stays blind.
+
+A GPU split into compute partitions (SPX, DPX, QPX, CPX; `gpu_partition_id`, `gpu_compute_partition_type`) shows up as one device per partition, as the ROCm runtime sees it: an MI300X in CPX is eight devices with 24 GB each. Each sample carries `partition` and `partitionMode`. Socket power and the violations belong to the whole GPU and the exporter reports them on partition 0 only; the other partitions report 0 W, which is a placeholder, not a reading, so gpu-health drops it and leaves the field absent. When an exporter keeps the physical `gpu_id` for every partition, each partition becomes `gpu.partition` (`3.0`, `3.1`) rather than being merged. A GPU reset or a repartition acts on every partition of the GPU at once; check the workloads on all of them first. Fixtures in the exporter's shape are in `tests/fixtures/amd/`.
 
 **SambaNova.** Scrape the SambaNova exporter from the hardware-monitoring stack. Per-tile activity (`sambanova_tile_aload_percent`, `sambanova_tile_exec_percent`) is averaged per RDU into `tensor` and `sm`. `sambanova_platform_fault_count` is per node. When it rises, every RDU on that node becomes suspect until a deep diag or SNFM shows which one failed. Send the fault types from SNFM or the runtime logs as fault results:
 
