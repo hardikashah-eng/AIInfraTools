@@ -10,7 +10,8 @@
 //   node tools/agentic.mjs validate TRACE [--sessions-per-hour 600] [--hours 1] [--seeds 5] [--holdout 0.3] [--model …] [--gpu …] [--markdown]
 //
 // TRACE: TraceLab (syfi_coding_trace.jsonl[.gz], or the word "tracelab" to fetch the public release), AgentX / "weka" session
-// JSON lines, Mooncake JSON lines, or FleetScope trace CSV/JSONL with session ids. Every command takes --json.
+// JSON lines, Mooncake JSON lines, FreeInference agent-trace requests (validation/public/freeinference_week.py), or
+// FleetScope trace CSV/JSONL with session ids. Every command takes --json.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import readline from 'node:readline';
@@ -22,27 +23,41 @@ const require = createRequire(import.meta.url);
 const IN = require('../src/ingest.js'), A = require('../src/agentic.js');
 const C = require('../../inference-sizer/src/catalog.js'), M = require('../../inference-sizer/src/model.js');
 
+// A FreeInference agent-trace request (validation/public/freeinference_week.py writes them from the release's Parquet):
+// the provider's own token counts, its cache reads only where it reports them (null stays unknown, not zero), the
+// top-level session with subagents as their own streams, and the time the provider took.
+export function freeInferenceRow(o) {
+  const t = +o.start_ms / 1000, end = o.end_ms != null ? +o.end_ms / 1000 : NaN;
+  const r = { t, isl: +o.prompt_tokens, osl: Math.max(1, +o.completion_tokens || 0), session: o.session ?? o.session_id };
+  if (o.cache_read_tokens != null) r.cached = Math.min(+o.cache_read_tokens, r.isl);
+  if (o.agent != null && o.agent !== r.session) r.agent = o.agent;
+  if (Number.isFinite(end) && end >= t) r.api = end - t;
+  if (o.model != null) r.model = o.model;
+  return r;
+}
+
 export async function loadRows(file) {
   const stream = fs.createReadStream(file), input = file.endsWith('.gz') ? stream.pipe(zlib.createGunzip()) : stream;
   const rl = readline.createInterface({ input, crlfDelay: Infinity });
-  let kind = null; const rows = [], docs = [], text = [];
+  let kind = null, fi = false; const rows = [], docs = [], text = [];
   for await (const line of rl) {
     const s = line.trim(); if (!s) continue;
     if (!kind) kind = s[0] === '{' || s[0] === '[' ? 'json' : 'csv';
     if (kind === 'csv') { text.push(line); continue; }
     let o; try { o = JSON.parse(s); } catch { continue; }
     if (o && o.timing_events && o.input_tokens_total != null) { const r = IN.tracelabRow(o); if (r) rows.push(r); }
+    else if (o && o.start_ms != null && o.prompt_tokens != null && (o.session_id != null || o.session != null)) { rows.push(freeInferenceRow(o)); fi = true; }
     else if (o && o.kind === 'llm_call') rows.push({ t: o.t, isl: o.input, osl: Math.max(1, o.output), cached: o.cacheRead ?? undefined, session: o.session, agent: o.agent !== 'main' ? o.agent : undefined, api: o.durS });
     else if (o && o.t != null && o.isl != null) rows.push(o);
     else docs.push(o);
   }
   const ALL = { maxRows: Infinity, maxSeconds: Infinity };
   if (kind === 'csv') return { rows: IN.parseCSV(text.join('\n'), ALL).trace, format: 'FleetScope CSV' };
-  if (rows.length) return { rows, format: rows[0].model !== undefined ? 'TraceLab' : 'rows' };
+  if (rows.length) return { rows, format: fi ? 'FreeInference' : rows[0].model !== undefined ? 'TraceLab' : 'rows' };
   const d0 = docs[0] || {};
   if (Array.isArray(d0.requests) || Array.isArray(d0)) { const r = IN.parseAgentX(docs, ALL); return { rows: r.trace, format: r.format }; }
   if (d0.input_length != null) { const r = IN.parseMooncake(docs, ALL); return { rows: r.trace, format: r.format }; }
-  throw new Error(`${file}: not a trace this tool reads (TraceLab, AgentX, Mooncake, FleetScope CSV/JSONL)`);
+  throw new Error(`${file}: not a trace this tool reads (TraceLab, AgentX, Mooncake, FreeInference, FleetScope CSV/JSONL)`);
 }
 const isProfile = f => { if (!/\.json$/.test(f)) return null; try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); return j && j.kind === 'fleetscope.agentic-profile' ? j : null; } catch { return null; } };
 

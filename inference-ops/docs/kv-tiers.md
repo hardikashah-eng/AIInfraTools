@@ -19,10 +19,33 @@ aiinfra inference kv-tiers --trace trace.jsonl --model llama33-70b --gpu H100 --
 
 ## Input
 
-Requests with the hashes of their prompt's blocks, in order: the Mooncake trace format (`timestamp` in ms,
-`input_length`, `output_length`, `hash_ids` of 512-token blocks) or rows `{ t, hash_ids, input_length,
-output_length, session }`. The FleetScope converters (`aiinfra convert-trace`) and agent traces with `hash_ids`
-produce the same shape. `--block` sets the tokens per hash (512 for Mooncake).
+Requests with the hashes of their prompt's blocks, in order:
+- the Mooncake trace format (`timestamp` in ms, `input_length`, `output_length`, `hash_ids` of 512-token blocks);
+- rows `{ t, hash_ids, input_length, output_length, session }`, as the FleetScope converters (`aiinfra convert-trace`)
+  and agent traces with `hash_ids` write them;
+- FreeInference agent-trace requests (`start_ms`, `end_ms`, `block_ids` of 16-token blocks, `input_tokens`,
+  `completion_tokens`, `session`, `model`). The release is Parquet; `validation/public/freeinference_week.py` turns a
+  week into these JSON lines with DuckDB (`--group 16` keeps every 16th block id, a 256-token block).
+
+**Block size.** `--block` is the tokens one hash stands for. It comes from the trace when the trace says (a row's
+`block_tokens`; 16 for `block_ids`), else 512 as in Mooncake's release. A block size that doesn't fit the prompts
+(their tokens per hash off by more than 2×) is reported as a warning: read as 512-token blocks, a 16-token trace makes
+every block 32 times too big, so a tier of a given size holds 32 times too few of them (on FreeInference, HBM then
+seems to serve 8% of the prompt instead of 96%).
+
+**Cache block.** `--cache-block` replays the trace at the cache's own block or chunk size, a multiple of `--block`.
+Chained hashes name their whole prefix, so keeping every *k*-th hash (and the last) is exactly the trace at *k*-times
+larger blocks: a 16-token trace at an engine's 256-token chunks. The replay holds every block read in memory; past 20
+million (`--max-reads`) it asks for a coarser cache block rather than run out of memory.
+
+**Lifetime.** `--ttl S` gives cached blocks a lifetime: a block also needs its previous read to have completed at most
+S seconds before this one arrives, or to be still in flight (its request will write it). That is the lifetime of a
+provider's prompt cache (often 5 minutes) or an engine's eviction timer, and the rule the FreeInference release's own
+cache replay uses. `--ttls 1,60,300,none` tabulates the hit rate per lifetime, at the tiers given and with every tier
+unlimited (the reuse the trace allows at that lifetime).
+
+**Models.** Identical prefixes are one block by default. `--by-model` keeps each model's blocks apart, since KV isn't
+shared across models (on FreeInference, prefixes reused across models are 0.3% of the reads).
 
 ## Method
 
@@ -55,6 +78,23 @@ bandwidth into the replica (defaults: 25 GB/s per GPU over PCIe, 12 GB/s NVMe, 1
 - **Recommendation**: the knee; or that the reuse needs more than the largest size tried (sweep larger with
   `--sizes`, or share a tier across replicas); or that the tier isn't where the misses are (an unlimited one gains
   less than a point); or that it doesn't pay at all.
+
+## On real data: the FreeInference agent trace
+
+[FreeInference's agent trace](https://github.com/HarvardMadSys/freeinference_agentic_trace) (CC BY 4.0) has 16 weeks
+of coding and assistant agents, with each request's prompt as chained 16-token block ids, and the release's own
+replay of a prefix cache over them. On the week of 2026-06-07 (6,859 requests in 80 sessions, 42 million 16-token block
+reads), `kv-tiers --cache-block 256 --ttls …` against that replay, policy `ttl_only`:
+
+| TTL | 1 s | 10 s | 30 s | 1 min | 5 min | 15 min | 1 h | 1 day | none |
+|---|---|---|---|---|---|---|---|---|---|
+| FreeInference's replay (16-token blocks) | 47.55% | 80.77% | 89.98% | 92.37% | 96.15% | 97.11% | 97.71% | 98.05% | 98.07% |
+| kv-tiers (256-token cache blocks) | 47.50% | 80.67% | 89.87% | 92.26% | 96.02% | 96.99% | 97.58% | 97.92% | 97.94% |
+
+On the week of 2026-05-31 the largest gap over the same TTLs is 0.24 points. The 256-token cache block costs 0.1–0.25
+points against 16-token blocks; at 16 tokens the 42 million reads are past what the replay holds in memory.
+The providers that report cache reads (89.6% of the calls) read 97.4% of their prompt tokens from cache, about what a
+5-minute lifetime gives. The weekly public-data validation re-checks this ([freeinference.md](../../validation/public/freeinference.md)).
 
 ## Limits
 
