@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { extract, tokenize, grafanaQuery } from '../src/promql.mjs';
 import { parseYaml, parseYamlDocs } from '../src/yaml.mjs';
-import { metricsLint, metricsLintText, loadQueryFile, parseScrape, nearMatch, prefixOf, UsageError } from '../src/metrics-lint.mjs';
+import { metricsLint, metricsLintText, loadQueryFile, parseScrape, nearMatch, prefixOf, variantOf, UsageError } from '../src/metrics-lint.mjs';
 import { RENAMES, LABEL_RENAMES, UNIT_CHANGES, ADDED, SOURCES } from '../src/metric-renames.mjs';
 
 const FX = fileURLToPath(new URL('./fixtures/metrics-lint/', import.meta.url));
@@ -266,7 +266,8 @@ test('renamed: a replacement that measures something different asks for a rewrit
   // every map entry has a source and a known meaning
   for (const x of [...RENAMES, ...LABEL_RENAMES, ...UNIT_CHANGES, ...ADDED]) assert.match(x.source, /^https:\/\//);
   for (const x of RENAMES) assert.ok(x.meaning === 'same' || (x.meaning === 'changed' && x.rewrite), x.from);
-  assert.deepEqual(RENAMES.filter(x => x.meaning === 'changed').map(x => x.from), ['dynamo_frontend_disconnected_clients', 'dynamo_frontend_event_loop_stall_total', 'dynamo_tokio_worker_busy_ratio']);
+  assert.deepEqual(RENAMES.filter(x => x.meaning === 'changed' && !x.from.startsWith('gen_ai')).map(x => x.from), ['dynamo_frontend_disconnected_clients', 'dynamo_frontend_event_loop_stall_total', 'dynamo_tokio_worker_busy_ratio']);
+  for (const x of LABEL_RENAMES) assert.ok(x.to || (x.meaning === 'removed' && x.replacedBy.length), x.from);
 });
 
 test('renamed: absent() on an old name fires all the time once renamed', () => {
@@ -285,6 +286,111 @@ test('renamed label: in selectors, grouping, label_values() and legends, by scra
   assert.match(e[2].message, /this variable has no values/);
   assert.equal(pick(lint([dash], [OLD_SCRAPE]), 'renamed', 'DCGM_FI_DRIVER_VERSION')[0].severity, 'info');
   assert.match(pick(lint([dash], [DYNAMO]), 'renamed', 'DCGM_FI_DRIVER_VERSION')[0].message, /carry neither label/);
+});
+
+// ---- OpenTelemetry GenAI usage metrics (semantic-conventions-genai v0.1.0, PR #374) ----------------------------------
+
+const GENAI_OLD = fx('genai-old-emitter.prom'), GENAI_NEW = fx('genai-new-emitter.prom');
+const IN = 'gen_ai_client_inference_usage_input_tokens_total', OUT = 'gen_ai_client_inference_usage_output_tokens_total';
+
+test('genai: the map holds the three old series, their dotted spellings and the removed label, each with its source', () => {
+  const g = RENAMES.filter(x => x.from.startsWith('gen_ai'));
+  assert.deepEqual(g.map(x => x.from), ['gen_ai_client_token_usage_sum', 'gen_ai_client_token_usage_count', 'gen_ai_client_token_usage_bucket',
+    'gen_ai.client.token.usage_sum', 'gen_ai.client.token.usage_count', 'gen_ai.client.token.usage_bucket']);
+  for (const x of g) {
+    assert.equal(x.meaning, 'changed');
+    assert.equal(x.source, SOURCES.genai);
+    assert.deepEqual(Object.keys(x.variants), ['input', 'output']);
+  }
+  assert.equal(g[3].to, 'gen_ai.client.inference.usage.input_tokens_total');
+  assert.match(g[3].rewrite, /\{"gen_ai\.client\.inference\.usage\.output_tokens_total"\}/, 'dotted names are quoted in the rewrite');
+  assert.equal(g[5].variants.output.to, 'gen_ai.client.inference.operation.output_tokens_bucket');
+  const label = LABEL_RENAMES.find(x => x.from === 'gen_ai_token_type');
+  assert.equal(label.to, null);
+  assert.ok(label.replacedBy.includes(IN) && label.replacedBy.includes(OUT));
+  assert.match(SOURCES.genaiPython, /opentelemetry-python-genai\/issues\/1176$/);
+});
+
+test('genai: variantOf reads only an exact matcher on the label', () => {
+  assert.equal(variantOf('x{gen_ai_token_type="output"}', 'gen_ai_token_type'), 'output');
+  assert.equal(variantOf("x{a='b', gen_ai_token_type = 'input'}", 'gen_ai_token_type'), 'input');
+  assert.equal(variantOf('x{gen_ai_token_type=~"in.*"}', 'gen_ai_token_type'), null, 'a regex picks nothing');
+  assert.equal(variantOf('x{gen_ai_token_type!="input"}', 'gen_ai_token_type'), null);
+  assert.equal(variantOf('x{my_gen_ai_token_type="input"}', 'gen_ai_token_type'), null, 'another label that ends the same');
+  assert.equal(variantOf('x', 'gen_ai_token_type'), null);
+  assert.equal(variantOf('x{a="b"}', null), null);
+});
+
+test('genai: the token-type matcher picks the replacement and the rewrite', () => {
+  const r = lint([panel('sum(rate(gen_ai_client_token_usage_sum{gen_ai_token_type="input"}[5m]))', 'sum(rate(gen_ai_client_token_usage_sum{gen_ai_token_type="output"}[5m]))',
+    'sum by (gen_ai_token_type) (rate(gen_ai_client_token_usage_sum[5m]))', 'histogram_quantile(0.99, sum by (le) (rate(gen_ai_client_token_usage_bucket{gen_ai_token_type="output"}[5m])))',
+    'sum(rate(gen_ai_client_token_usage_count{gen_ai_token_type="input"}[5m]))', 'sum(rate(gen_ai_client_token_usage_sum{gen_ai_token_type="reasoning"}[5m]))')]);
+  const m = pick(r, 'renamed').filter(x => x.metric);
+  assert.ok(m.every(x => x.severity === 'warning'), 'no scrape: it breaks on upgrade');
+  assert.match(m[0].suggestion, new RegExp(`input-token counter and drop the gen_ai_token_type matcher: ${IN}`));
+  assert.match(m[0].message, new RegExp(`replaces gen_ai_client_token_usage_sum with ${IN};`));
+  assert.match(m[1].suggestion, new RegExp(`output-token counter .*: ${OUT}`));
+  assert.match(m[2].message, new RegExp(`with ${IN} and ${OUT};`), 'over both types: both counters');
+  assert.match(m[2].suggestion, /one query per counter, or their sum/);
+  assert.match(m[3].suggestion, /use gen_ai_client_inference_operation_output_tokens_bucket and drop/);
+  assert.match(m[4].suggestion, /count operations with gen_ai_client_inference_operation_input_tokens_count/);
+  assert.match(m[5].suggestion, /one query per counter/, 'a value with no variant falls back to the general rewrite');
+  for (const x of m) assert.match(x.message, /embeddings get gen_ai\.client\.embeddings\.operation\.input_tokens/);
+});
+
+test('genai: severities by scrape; both conventions at once is info and says a single name undercounts', () => {
+  const dash = fx('genai-dashboard.json'), rulesFile = fx('genai-rules.yaml');
+  const n = lint([dash, rulesFile], [GENAI_NEW]);
+  assert.equal(n.summary.warnings + n.summary.infos, 0);
+  assert.equal(n.summary.errors, 16, 'six panels/variable and three rules on the old names, each with the label');
+  assert.equal(pick(n, 'absent').length, 0, 'the renames explain the missing series; the duration histogram is still exported');
+  const absentAlert = n.findings.find(x => x.where.startsWith('alert GenAIUsageMissing'));
+  assert.match(absentAlert.message, /this absent\(\) alert fires all the time/);
+  const old = lint([dash], [GENAI_OLD]);
+  assert.ok(old.findings.every(x => x.severity === 'info'), 'the old emitter still exports everything');
+  const mixed = lint([dash], [GENAI_OLD, GENAI_NEW]);
+  const sum = mixed.findings.find(x => x.metric === 'gen_ai_client_token_usage_sum');
+  assert.equal(sum.severity, 'info');
+  assert.match(sum.message, /opentelemetry-python-genai does not emit the new metrics yet, issue #1176.*undercounts the fleet: add the two/);
+  assert.ok(mixed.findings.filter(x => x.label === 'gen_ai_token_type').every(x => x.severity === 'info'), 'the old scrape still carries the label');
+  // a scrape of another exporter carries neither: the rename warns, nothing is absent (no gen_ai coverage)
+  const other = lint([dash], [DCGM_NEW]);
+  assert.ok(other.findings.every(x => x.severity === 'warning' && x.rule === 'renamed'));
+  assert.match(other.findings.find(x => x.label).message, /carry neither it nor the replacement metrics/);
+  assert.ok(other.unchecked.includes('gen_ai_client_operation_duration_bucket'));
+});
+
+test('genai: coverage by the gen prefix; a gen_ai scrape does not mark other exporters absent', () => {
+  const r = lint([panel('rate(gen_ai_client_operation_durationn_bucket[5m])', 'DCGM_FI_DEV_GPU_TEMP', 'vllm:num_requests_running')], [GENAI_NEW]);
+  const a = pick(r, 'absent');
+  assert.deepEqual(a.map(x => x.metric), ['gen_ai_client_operation_durationn_bucket']);
+  assert.match(a[0].suggestion, /did you mean gen_ai_client_operation_duration_bucket\?/);
+  assert.deepEqual(r.unchecked, ['DCGM_FI_DEV_GPU_TEMP', 'vllm:num_requests_running']);
+  assert.equal(prefixOf('gen_ai.client.token.usage_sum'), 'gen');
+});
+
+test('genai: dotted names (Prometheus 3 UTF-8) and the label removal in groupings, legends and label_values()', () => {
+  const d = lint([panel('sum(rate({"gen_ai.client.token.usage_sum", gen_ai_token_type="output"}[5m]))')]);
+  const x = d.findings.find(f => f.metric);
+  assert.equal(x.metric, 'gen_ai.client.token.usage_sum');
+  assert.match(x.suggestion, /\{"gen_ai\.client\.inference\.usage\.output_tokens_total"\}/);
+  const dash = JSON.stringify({ panels: [{ title: 'L', targets: [{ expr: 'sum by (gen_ai_request_model) (rate(gen_ai_client_inference_usage_input_tokens_total[5m]))', legendFormat: '{{gen_ai_token_type}}' }] }],
+    templating: { list: [{ name: 't', type: 'query', query: 'label_values(gen_ai_token_type)' }] } });
+  const w = pick(lint([dash]), 'renamed', 'gen_ai_token_type');
+  assert.deepEqual(w.map(f => [f.where, f.severity]), [['panel "L"', 'warning'], ['variable $t', 'warning']]);
+  const e = pick(lint([dash], [GENAI_NEW]), 'renamed', 'gen_ai_token_type');
+  assert.ok(e.every(f => f.severity === 'error'));
+  assert.match(e[1].message, /this variable has no values/);
+  assert.match(e[0].suggestion, /^split by metric name instead of by gen_ai_token_type:/);
+});
+
+test('genai: CLI --json and --fail on the fixtures', () => {
+  const j = run('metrics-lint', path.join(FX, 'genai-dashboard.json'), path.join(FX, 'genai-rules.yaml'), '--scrape', path.join(FX, 'genai-new-emitter.prom'), '--json', '--fail');
+  assert.equal(j.status, 3);
+  const out = JSON.parse(j.stdout);
+  assert.equal(out.summary.errors, 16);
+  assert.deepEqual(out.scrapes[0].prefixes, ['gen']);
+  assert.equal(run('metrics-lint', path.join(FX, 'genai-dashboard.json'), '--scrape', path.join(FX, 'genai-old-emitter.prom'), '--fail').status, 0, 'info only');
 });
 
 test('unit-change: only with a scrape that has the new field and not the old; the threshold is converted', () => {

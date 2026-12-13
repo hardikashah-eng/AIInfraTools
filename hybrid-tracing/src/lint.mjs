@@ -41,7 +41,9 @@ const CONTENT_KEYS = new Set(['gen_ai.input.messages', 'gen_ai.output.messages',
 const CONTENT_PREFIX = /^(gen_ai\.(prompt|completion)\.\d+\.|llm\.(input|output)_messages\.)/;
 const CONTENT_EVENTS = /^gen_ai\.(content\.(prompt|completion)|(user|system|assistant|tool)\.message|choice|client\.inference\.operation\.details)$/;
 const DEPRECATED = { 'gen_ai.system': 'gen_ai.provider.name', 'gen_ai.usage.prompt_tokens': 'gen_ai.usage.input_tokens', 'gen_ai.usage.completion_tokens': 'gen_ai.usage.output_tokens',
-  'gen_ai.prompt': 'gen_ai.input.messages (opt-in)', 'gen_ai.completion': 'gen_ai.output.messages (opt-in)' };
+  'gen_ai.prompt': 'gen_ai.input.messages (opt-in)', 'gen_ai.completion': 'gen_ai.output.messages (opt-in)',
+  // semantic-conventions-genai v0.1.0 (PR #374) renames cache creation to cache write
+  'gen_ai.usage.cache_creation.input_tokens': 'gen_ai.usage.cache_write.input_tokens' };
 const USER_KEYS = new Set(['enduser.id', 'enduser.pseudo.id', 'user.id', 'user.email', 'user.name', 'user.full_name']);
 
 const luhn = digits => { let sum = 0, alt = false; for (let i = digits.length - 1; i >= 0; i--) { let d = Number(digits[i]); if (alt) { d *= 2; if (d > 9) d -= 9; } sum += d; alt = !alt; } return sum % 10 === 0; };

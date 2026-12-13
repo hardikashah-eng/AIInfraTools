@@ -1,0 +1,27 @@
+# Synthetic /metrics text of an OpenTelemetry GenAI instrumentation on semantic-conventions-genai v0.1.0 (PR #374),
+# as Prometheus exposes OTLP metrics. Values are made up. The duration histogram keeps its name here: this fixture
+# makes no claim about it.
+# HELP gen_ai_client_inference_usage_input_tokens Input tokens used by inference operations.
+# TYPE gen_ai_client_inference_usage_input_tokens counter
+gen_ai_client_inference_usage_input_tokens_total{gen_ai_operation_name="chat",gen_ai_provider_name="openai",gen_ai_request_model="m",gen_ai_token_modality="text"} 98000
+# HELP gen_ai_client_inference_usage_output_tokens Output tokens used by inference operations.
+# TYPE gen_ai_client_inference_usage_output_tokens counter
+gen_ai_client_inference_usage_output_tokens_total{gen_ai_operation_name="chat",gen_ai_provider_name="openai",gen_ai_request_model="m",gen_ai_token_modality="text"} 31000
+# HELP gen_ai_client_inference_usage_cache_read_input_tokens Input tokens read from a cache.
+# TYPE gen_ai_client_inference_usage_cache_read_input_tokens counter
+gen_ai_client_inference_usage_cache_read_input_tokens_total{gen_ai_operation_name="chat",gen_ai_provider_name="openai",gen_ai_request_model="m",gen_ai_token_modality="text"} 40000
+# HELP gen_ai_client_inference_operation_input_tokens Input tokens per inference operation.
+# TYPE gen_ai_client_inference_operation_input_tokens histogram
+gen_ai_client_inference_operation_input_tokens_bucket{gen_ai_operation_name="chat",le="+Inf"} 120
+gen_ai_client_inference_operation_input_tokens_sum{gen_ai_operation_name="chat"} 98000
+gen_ai_client_inference_operation_input_tokens_count{gen_ai_operation_name="chat"} 120
+# HELP gen_ai_client_inference_operation_output_tokens Output tokens per inference operation.
+# TYPE gen_ai_client_inference_operation_output_tokens histogram
+gen_ai_client_inference_operation_output_tokens_bucket{gen_ai_operation_name="chat",le="+Inf"} 120
+gen_ai_client_inference_operation_output_tokens_sum{gen_ai_operation_name="chat"} 31000
+gen_ai_client_inference_operation_output_tokens_count{gen_ai_operation_name="chat"} 120
+# HELP gen_ai_client_operation_duration GenAI operation duration.
+# TYPE gen_ai_client_operation_duration histogram
+gen_ai_client_operation_duration_bucket{gen_ai_operation_name="chat",le="+Inf"} 120
+gen_ai_client_operation_duration_sum{gen_ai_operation_name="chat"} 402.5
+gen_ai_client_operation_duration_count{gen_ai_operation_name="chat"} 120

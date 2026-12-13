@@ -1,0 +1,15 @@
+# Synthetic /metrics text of an OpenTelemetry GenAI instrumentation on the pre-v0.1.0 conventions, as Prometheus
+# exposes OTLP metrics (dots to underscores, unit annotation dropped). Values are made up.
+# HELP gen_ai_client_token_usage Number of input and output tokens used.
+# TYPE gen_ai_client_token_usage histogram
+gen_ai_client_token_usage_bucket{gen_ai_operation_name="chat",gen_ai_provider_name="openai",gen_ai_request_model="m",gen_ai_token_type="input",le="+Inf"} 120
+gen_ai_client_token_usage_sum{gen_ai_operation_name="chat",gen_ai_provider_name="openai",gen_ai_request_model="m",gen_ai_token_type="input"} 98000
+gen_ai_client_token_usage_count{gen_ai_operation_name="chat",gen_ai_provider_name="openai",gen_ai_request_model="m",gen_ai_token_type="input"} 120
+gen_ai_client_token_usage_bucket{gen_ai_operation_name="chat",gen_ai_provider_name="openai",gen_ai_request_model="m",gen_ai_token_type="output",le="+Inf"} 120
+gen_ai_client_token_usage_sum{gen_ai_operation_name="chat",gen_ai_provider_name="openai",gen_ai_request_model="m",gen_ai_token_type="output"} 31000
+gen_ai_client_token_usage_count{gen_ai_operation_name="chat",gen_ai_provider_name="openai",gen_ai_request_model="m",gen_ai_token_type="output"} 120
+# HELP gen_ai_client_operation_duration GenAI operation duration.
+# TYPE gen_ai_client_operation_duration histogram
+gen_ai_client_operation_duration_bucket{gen_ai_operation_name="chat",le="+Inf"} 120
+gen_ai_client_operation_duration_sum{gen_ai_operation_name="chat"} 402.5
+gen_ai_client_operation_duration_count{gen_ai_operation_name="chat"} 120

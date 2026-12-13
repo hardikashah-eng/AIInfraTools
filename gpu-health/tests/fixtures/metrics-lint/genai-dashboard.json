@@ -1,0 +1,13 @@
+{
+  "title": "GenAI client usage (synthetic, for gpu-health metrics-lint tests)",
+  "panels": [
+    { "type": "row", "title": "Tokens", "panels": [] },
+    { "title": "Input tokens/s", "targets": [{ "expr": "sum(rate(gen_ai_client_token_usage_sum{gen_ai_token_type=\"input\"}[5m]))" }] },
+    { "title": "Output tokens/s by model", "targets": [{ "expr": "sum by (gen_ai_request_model) (rate(gen_ai_client_token_usage_sum{gen_ai_token_type=\"output\"}[5m]))", "legendFormat": "{{gen_ai_request_model}}" }] },
+    { "title": "Tokens/s by type", "targets": [{ "expr": "sum by (gen_ai_token_type) (rate(gen_ai_client_token_usage_sum[5m]))", "legendFormat": "{{gen_ai_token_type}}" }] },
+    { "title": "p99 output tokens per call", "targets": [{ "expr": "histogram_quantile(0.99, sum by (le) (rate(gen_ai_client_token_usage_bucket{gen_ai_token_type=\"output\"}[5m])))" }] },
+    { "title": "Calls/s", "targets": [{ "expr": "sum(rate(gen_ai_client_token_usage_count{gen_ai_token_type=\"input\"}[5m]))" }] },
+    { "title": "p95 latency", "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (rate(gen_ai_client_operation_duration_bucket[5m])))" }] }
+  ],
+  "templating": { "list": [{ "name": "type", "type": "query", "query": "label_values(gen_ai_client_token_usage_sum, gen_ai_token_type)" }] }
+}
