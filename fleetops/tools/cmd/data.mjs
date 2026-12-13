@@ -16,6 +16,7 @@ import * as Topo from '../../src/adapters/topology.mjs';
 import * as Dra from '../../src/adapters/dra.mjs';
 import * as TraceLens from '../../src/adapters/tracelens.mjs';
 import * as RCAEval from '../../src/adapters/rcaeval.mjs';
+import * as SwissAI from '../../src/adapters/swissai.mjs';
 import * as Procure from '../../src/procure.mjs';
 import { writeGpuHealth, toFleetScopeTrace, toGpuLedger } from '../../src/export.mjs';
 import * as Bench from '../../src/bench.mjs';
@@ -183,6 +184,15 @@ export function importSource(store, src, files, o) {
         if (x.missing.length === Pub.GENTD26_FILES.length) throw new Error(`${f}: none of GenTD26's files (${Pub.GENTD26_FILES.slice(0, 3).join(', ')}, …)`);
         if (x.missing.length) console.error(`${f}: missing ${x.missing.join(', ')}; imported the rest`);
         put('gateway', x.gateway); put('device', x.device);
+        break;
+      }
+      // SwissAI serving trace (trace.jsonl 2025 or data.jsonl 2024, or a CSV export): gateway records per model and window
+      case 'swissai': {
+        const x = SwissAI.swissai(readLines(f), { windowS: o.window ? +o.window : 300, gateway: o.gateway && o.gateway !== true ? o.gateway : 'swissai' });
+        if (!x.stats.requests) throw new Error(`${f}: no SwissAI requests (needs model, created_at or start_time, and status or level per row)`);
+        put('gateway', x.gateway);
+        OUT.swissai = x.stats;
+        if (!J) say(`${f}: ${x.stats.requests} requests (${x.stats.failed} failed${x.stats.unfinished ? `, ${x.stats.unfinished} with no end time` : ''}) across ${x.stats.models} models → ${x.gateway.length} windows${x.stats.bad || x.stats.skipped ? `; ${x.stats.bad + x.stats.skipped} rows skipped` : ''}`);
         break;
       }
       // gateway or proxy request logs (LiteLLM, OpenAI-style usage, OTLP gen_ai spans, CSV), through FleetScope's parser;
