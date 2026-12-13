@@ -10,7 +10,7 @@
 // do not show accuracy on a real fleet: that needs injected and postmortem labels.
 import { MemStore } from './memstore.mjs';
 import { diagnose, RULE_IDS } from './rca.mjs';
-import { detectJobFailures, detectServing, detectTraining, groupIncidents } from './detect.mjs';
+import { detectJobFailures, detectServing, detectGateway, detectTraining, groupIncidents } from './detect.mjs';
 
 const H = 3600;
 const T0 = Date.UTC(2026, 0, 15, 12, 0, 0) / 1000; // a fixed time keeps runs repeatable
@@ -382,7 +382,7 @@ export function evalInjections(store, { weights, binS = 300, targets = {}, from,
   const injs = store.query('injection', { from, to }).filter(i => i.applied !== false);
   const rows = injs.map(inj => {
     const end = inj.to ?? inj.from + (inj.forS || 300);
-    const incs = groupIncidents([...detectJobFailures(store, { from: inj.from - 1800, to: end + 3600, binS }), ...detectServing(store, { from: inj.from - 1800, to: end + 3600, targets }), ...detectTraining(store, { from: inj.from - 1800, to: end + 3600 })]);
+    const incs = groupIncidents([...detectJobFailures(store, { from: inj.from - 1800, to: end + 3600, binS }), ...detectServing(store, { from: inj.from - 1800, to: end + 3600, targets }), ...detectGateway(store, { from: inj.from - 1800, to: end + 3600, targets }), ...detectTraining(store, { from: inj.from - 1800, to: end + 3600 })]);
     const hit = incs.filter(i => i.to > inj.from && i.from < end + 1800 && (!inj.pool || !i.pool || i.pool === inj.pool)).sort((a, b) => (a.alarmAt ?? a.to) - (b.alarmAt ?? b.to))[0];
     const training = ['straggler', 'collective-hang'].includes(inj.expect);
     const inc = hit || { id: `${inj.id}:window`, symptom: inj.pool ? 'latency' : training ? (inj.expect === 'straggler' ? 'training-slow' : 'training-hang') : 'job-failures', pool: inj.pool, metric: inj.pool ? 'ttftP99' : undefined, from: inj.from, to: end + 900 };

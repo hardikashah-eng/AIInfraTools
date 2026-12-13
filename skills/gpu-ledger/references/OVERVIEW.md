@@ -45,6 +45,7 @@ Where to save (per month):
   worked out (measured, estimate, modelled, upper bound):
   - idle notebooks (idle timeout);
   - jobs holding GPUs they barely use;
+  - serving replicas holding GPUs with no work on them (from utilization alone, when there are no token counters);
   - jobs that fail again and again, or never succeed;
   - work that fits on a cheaper GPU type (peak memory and SM activity against spec sheets);
   - single-GPU work light enough to share a GPU (MIG, time-slicing);
@@ -71,6 +72,7 @@ Where to save (per month):
 | OpenCost / Kubecost | `import opencost allocation.json` | per-pod GPU-hours from `/allocation` |
 | AWS Cost and Usage Report | `import aws-cur cur.csv[.gz]` (CUR 2.0 data export or legacy CUR, with resource IDs) | GPU instance-hours priced at what was billed: Savings Plan and Reserved effective cost, Spot, on demand. The GPU type and count come from the instance type; tags (`user:team`) attribute |
 | Google Cloud Billing export | `import gcp-billing export.jsonl` (the BigQuery standard or detailed usage cost export, as JSON lines or an array) | GPU and TPU hours from their own SKUs (`Nvidia H100 80GB GPU …`, `TpuV6e …`), net of credits: committed use, spot, calendar mode, on demand. The VM's vCPU and memory are separate lines and not included. GKE cost-allocation labels give the cluster and namespace |
+| Alibaba MaaS 2026 (public trace) | `import maas instance_daily.csv [--origin 2026-01-01]` | six months of production LLM inference instances: GPU equivalents (fractional allowed), duty-cycle busy share, SM and memory utilization, online or offline, prefill / decode / fused (`--by label:workload,label:pdRole`). The trace is Parquet: `duckdb -c "COPY (SELECT * FROM 'instance_daily/*.parquet' WHERE day BETWEEN 140 AND 146) TO 'daily.csv' (HEADER, NULLSTR '\N')"`. Its GPU types are anonymized and stay unknown |
 | Anything else | `import csv FILE --map start=…,end=…,gpus=…,user=…` | your own columns |
 | fleetops | `fleetops data export gpu-ledger --out usage.jsonl --capacity cap.json` | placements, status, utilization and inventory from a fleetops store |
 

@@ -135,6 +135,37 @@ export function acme(text, { cluster = 'kalos', gpuType = 'A100' } = {}) {
     status: ACME_STATE[r.state] || 'succeeded', name: r.type, group: r.job_id })).filter(r => r.start != null && (r.end == null || r.end >= r.start));
 }
 
+// Alibaba MaaS (cluster-trace-v2026-maas, ATC '26): six months of production LLM inference, one row per instance
+// segment and day (instance_daily, exported to CSV). Times are relative days, placed at `origin` (epoch seconds; 0 by
+// default) and at the start of the day, since a segment's place within its day isn't released; its GPU-hours are
+// kept exactly. gpu_count is allocated GPU equivalents and may be fractional. GPU types are anonymized and stay so.
+// Busy is the share of 20-second samples with a non-zero duty cycle, which counts a GPU busy when any kernel runs
+// (like nvidia-smi utilization); sm_util is mean SM utilization over the allocation, so SM while busy is sm / busy.
+// gpu_mem_util is a mean, not a peak, so it is kept as memMean and never used to size work onto a smaller GPU.
+const NUL = v => (v == null || v === '' || v === '\\N' ? null : v);
+const num = v => { const x = NUL(v); if (x == null) return null; const n = Number(x); return Number.isFinite(n) ? n : null; };
+export function maasRow(r, i = 0, { origin = 0 } = {}) {
+  const day = num(r.day), gpus = num(r.gpu_count), gh = num(r.gpu_hours);
+  if (day == null || !(gpus > 0) || !(gh > 0)) return null;
+  const start = origin + day * 86400, end = start + Math.min(86400, gh / gpus * 3600);
+  const samples = num(r.samples), zero = num(r.zero_samples), sm = num(r.sm_util), mem = num(r.gpu_mem_util);
+  const busy = samples > 0 && zero != null ? Math.max(0, Math.min(1, 1 - zero / samples)) : null;
+  const util = busy == null ? undefined : Object.assign({ busy, samples, smSource: 'gpu_util' },
+    sm != null ? { sm: busy > 0 ? Math.min(1, sm / 100 / busy) : 0, smAlloc: sm / 100 } : {}, mem != null ? { memMean: mem / 100 } : {});
+  const workload = NUL(r.workload), role = NUL(r.pd_role);
+  return {
+    id: `${NUL(r.instance_id) || `maas:${i}`}@${day}#${i}`, start, end, gpus, gpuType: NUL(r.gpu_type), cluster: NUL(r.cluster_id), region: NUL(r.site_id),
+    kind: 'deployment', name: NUL(r.model_id) || NUL(r.app_id), team: NUL(r.app_id), project: NUL(r.base_id) === '-' ? null : NUL(r.base_id), group: NUL(r.instance_id),
+    useCase: workload === 'offline' ? 'batch-inference' : 'inference', status: 'succeeded', util,
+    labels: Object.fromEntries(Object.entries({ workload, pdRole: role, modelArch: NUL(r.model_arch), paramsB: num(r.params_b), gpuMemAllocGiB: num(r.gpu_mem_alloc), instance: NUL(r.instance_id) }).filter(([, v]) => v != null)),
+  };
+}
+export function maas(text, opts = {}) {
+  const out = [], skipped = { noGpus: 0, noTime: 0 };
+  parseCsv(text).forEach((r, i) => { const x = maasRow(r, i, opts); if (x) out.push(x); else if (num(r.day) == null) skipped.noTime++; else skipped.noGpus++; });
+  return Object.assign(out, { skipped });
+}
+
 // Philly (Microsoft, 2017): job attempts with machines and GPUs, a per-GPU utilization log, machine list. Streams the
 // utilization log (gigabytes) once. Earlier attempts of a job failed (Philly retries failures); the last carries the
 // job's status. Utilization is nvidia-smi GPU util, not SM activity.
