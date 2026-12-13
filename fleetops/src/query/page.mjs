@@ -169,10 +169,12 @@ var $=function(id){return document.getElementById(id)};
 var HOSTED=document.documentElement.getAttribute('data-mode')==='hosted';
 var ENGINE=HOSTED?window.InfrascryEngine:null;
 var storage={getItem:function(k){try{return sessionStorage.getItem(k)}catch(e){return null}},setItem:function(k,v){try{sessionStorage.setItem(k,v)}catch(e){}},removeItem:function(k){try{sessionStorage.removeItem(k)}catch(e){}}};
-var MODE=HOSTED?(storage.getItem('is_mode')==='connect'?'connect':'demo'):'server';
+// a link from Intelligence Studio names its source (source=sample|connect|offline, never a token): open on the same one
+var LINK=HOSTED?new URLSearchParams(location.hash.slice(1)).get('source'):null;
+var MODE=HOSTED?(LINK==='offline'?'offline':LINK==='sample'?'demo':(LINK==='connect'||storage.getItem('is_mode')==='connect')?'connect':'demo'):'server';
 var BASE=MODE==='connect'?(storage.getItem('is_base')||''):'';
-var TOKEN=MODE==='demo'?'':(storage.getItem('fo_token')||'');
-var sourceSeq=0, fileSeq=0, offlineName='';
+var TOKEN=MODE==='connect'||MODE==='server'?(storage.getItem('fo_token')||''):'';
+var sourceSeq=0, fileSeq=0, offlineName='', afterFile='';
 var schema=null,saved=[],current=null,last=null,sortCol=null,sortDir=1,pending=null;
 var ENT={node:1,gpu:1,pod:1,job:1,pool:1};
 function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=String(text);return e}
@@ -226,6 +228,8 @@ function openSnapshot(){
   f.text().then(function(t){if(seq!==fileSeq||MODE!=='offline')return;
     var counts=ENGINE.loadSnapshot(JSON.parse(t));
     resetSource();offlineName=f.name;renderMode();$('snapshot-msg').textContent=Object.keys(counts).length+' datasets loaded. Ready to ask.';
+    // opened from a Studio link: run what it asked for, now that the file is here
+    if(afterFile){try{history.replaceState(null,'',afterFile)}catch(e){}pending=fromHash();afterFile=''}
     boot()
   }).catch(function(e){if(seq===fileSeq&&MODE==='offline')$('snapshot-msg').textContent='File not loaded: '+e.message+(offlineName?' (previous snapshot retained)':'')})
 }
@@ -433,7 +437,9 @@ document.addEventListener('DOMContentLoaded',function(){
   if(HOSTED){$('moffline').addEventListener('click',function(){setMode('offline')});$('snapshot-file').addEventListener('change',openSnapshot);$('mdemo').addEventListener('click',function(){setMode('demo')});$('mconn').addEventListener('click',function(){setMode('connect')});
     $('todemo').addEventListener('click',function(){setMode('demo')});$('srv').addEventListener('keydown',function(e){if(e.key==='Enter')$('tok').focus()})}
   if(MODE==='connect'&&!BASE){MODE='demo';storage.setItem('is_mode','demo')}
+  if(LINK==='sample')storage.setItem('is_mode','demo');
   renderMode();
+  if(MODE==='offline'){afterFile=location.hash;$('snapshot-msg').textContent='Open the snapshot file you opened in Intelligence Studio. It is read in this tab, never uploaded.';$('snapshot-file').focus();return}
   Array.prototype.forEach.call(document.querySelectorAll('.tabs button'),function(b){b.addEventListener('click',function(){tab(b.dataset.tab)})});
   if((MODE==='connect'||MODE==='server')&&!location.hash)$('scope-time').value='live:3600';pending=fromHash();renderMode();fit();if(!pending&&!$('app').hidden)$('askq').focus();boot()});
 })();

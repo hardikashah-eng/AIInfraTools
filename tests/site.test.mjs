@@ -49,9 +49,9 @@ test('no mocks: the landing page and every tool render in headless Chrome', { sk
   assert.match(iq, /Sample data · synthetic historical fleet/);
   assert.match(iq, /badge observed/);
   assert.match(iq, /chat-a/);
-  // Intelligence Studio computes Home and the Fleet map from the bundled engine on the demo fleet
+  // Intelligence Studio computes Home and the Fleet map from the bundled engine on the sample fleet, labelled as such
   const studio = dom('studio/index.html');
-  assert.match(studio, /Demo · synthetic fleet/);
+  assert.match(studio, /id="srcbadge" class="badge sample">Sample data</);
   assert.match(studio, /data-tile="attention"/);
   assert.match(studio, /hard faults on sd-gpu-01\/0/);
   assert.match(dom('studio/index.html#fleet'), /data-node="lost-node"/);

@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https: http://localhost:* http://127.0.0.1:*; img-src data:; base-uri 'none'; form-action 'none'">
 <title>Intelligence Studio · AIInfraTools</title><style>:root{--ink:#16181d;--muted:#5b616e;--line:#e3e5ea;--card:#fff;--bg:#f6f7f9;--accent:#2457d6;--chip:#eef2fc;--bad:#c62828;--warn:#b26a00;--ok:#2e7d32;--info:#2457d6}
 @media (prefers-color-scheme:dark){:root{--ink:#e9eaee;--muted:#a0a6b3;--line:#2b2f38;--card:#181b21;--bg:#111318;--accent:#7ea2ff;--chip:#1d2433;--bad:#ff6b6b;--warn:#ffb74d;--ok:#81c784;--info:#7ea2ff}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px 24px;background:var(--card);border-bottom:1px solid var(--line)}
-header h1{font-size:18px;margin:0}header .tag{color:var(--muted);flex:1 1 300px}.badge{border:1px solid var(--warn);color:var(--warn);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600}
+header h1{font-size:18px;margin:0}header .tag{color:var(--muted);flex:1 1 300px}.badge{border:1px solid var(--line);color:var(--muted);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600}.badge.real{border-color:var(--ok);color:var(--ok)}
 #clock{color:var(--muted);font-size:12px}nav.views{display:flex;gap:4px;padding:0 24px;background:var(--card);border-bottom:1px solid var(--line)}
 nav.views a{padding:10px 14px;color:var(--muted);text-decoration:none;border-bottom:2px solid transparent}nav.views a[aria-current=page]{color:var(--ink);border-color:var(--accent);font-weight:600}
 main{max-width:1180px;margin:0 auto;padding:20px 24px 48px}h2{font-size:15px;margin:24px 0 8px}a{color:var(--accent)}
@@ -25,11 +25,24 @@ main{max-width:1180px;margin:0 auto;padding:20px 24px 48px}h2{font-size:15px;mar
 .ask{display:flex;gap:8px}.ask input{flex:1;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}
 .btn{padding:9px 14px;border:1px solid var(--accent);border-radius:8px;background:var(--accent);color:#fff;font:inherit;cursor:pointer}
 .qs,.saved{padding-left:18px}.saved li{margin:4px 0}code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.source{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 24px;background:var(--card);border-bottom:1px solid var(--line);font-size:13px}
+.modes{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.modes button{background:var(--card);color:var(--muted);border:0;padding:5px 12px;font:inherit;cursor:pointer}
+.modes button+button{border-left:1px solid var(--line)}.modes button[aria-pressed=true]{background:var(--chip);color:var(--ink);font-weight:600}
+.source .fields{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.source label{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+.source input,.source select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}.source .btn{padding:5px 12px}
+.srcmsg{color:var(--muted);margin:0;flex:1 1 100%}[hidden]{display:none!important}
 footer{max-width:1180px;margin:0 auto;padding:0 24px 32px;color:var(--muted);font-size:12px}</style></head>
 <body>
 <header><h1>Intelligence Studio</h1><span class="tag">What needs a person in your AI fleet, where it is, and the evidence: one place over every AIInfraTools tool</span>
-<span class="badge" title="The demo fleet in this page: synthetic, historical, two sites. Nothing is fetched.">Demo · synthetic fleet</span><span id="clock"></span></header>
+<span id="srcbadge" class="badge sample">Sample data</span><span id="clock"></span></header>
 <nav class="views"><a href="#home" data-view="home" title="what needs a person now, and the evidence">Home</a><a href="#fleet" data-view="fleet" title="sites, nodes and accelerators of any vendor, by faults and temperature">Fleet map</a><a href="#investigate" data-view="investigate" title="ask in plain English, or run a saved query, in Infrascry">Investigate</a></nav>
+<section class="source" aria-label="Data source"><span class="modes" role="group" aria-label="Data source"><button type="button" data-mode="sample" title="the bundled synthetic fleet: two sites, historical. Nothing is sent anywhere" aria-pressed="true">Sample data</button><button type="button" data-mode="live" title="your fleetops server, a rolling window up to now" aria-pressed="false">Live</button><button type="button" data-mode="history" title="your fleetops server, a UTC range you pick over its stored data" aria-pressed="false">History</button><button type="button" data-mode="offline" title="a FleetOps snapshot file, read in this tab and never uploaded" aria-pressed="false">Offline file</button></span>
+<span id="src-server" class="fields" hidden><label>Server <input id="srv" type="url" autocomplete="off" placeholder="https://fleetops.example.com" aria-label="fleetops server address"></label><label>Token <input id="tok" type="password" autocomplete="off" placeholder="read role; kept in this tab" aria-label="bearer token"></label>
+<label id="lwin">Window <select id="win"><option value="3600">last hour</option><option value="86400" selected>last 24 hours</option><option value="604800">last 7 days</option></select></label>
+<label id="lfrom" hidden>From (UTC) <input id="from" type="datetime-local"></label><label id="lto" hidden>To (UTC) <input id="to" type="datetime-local"></label>
+<button id="go" class="btn" type="button">Connect</button></span>
+<span id="src-file" class="fields" hidden><label>FleetOps snapshot (.json) <input id="file" type="file" accept=".json,application/json"></label></span>
+<p id="srcmsg" class="srcmsg" role="status"></p></section>
 <main id="view" aria-live="polite"><noscript>Intelligence Studio runs in your browser and needs JavaScript.</noscript></main>
 <footer>Every number links to the query that gives it in <a href="../infrascry/">Infrascry</a>. Size what you find in the <a href="../sizer/">Inference Sizer</a>, replay it in <a href="../fleetscope/">FleetScope</a>, and put the stack on your own fleet with <a href="../deploy/">Deploy</a>. Read-only: Studio changes nothing.</footer>
 <script>
@@ -2759,9 +2772,14 @@ window.InfrascryEngine = {
 window.StudioModel = (() => {
 // Intelligence Studio: the model behind its three views, computed from the fleet query layer (the same routes
 // Infrascry, `fleetops serve` and agents use). Nothing here touches the DOM or the network: `call(method, url, body)`
-// answers the /api/fleet-query routes ({ status, body } with body parsed), so the page runs it on the demo fleet in
-// memory and the tests run it on the same store. Every number shown links to the saved query or question that gives
-// it in Infrascry, so a reviewer can check it.
+// answers the /api/fleet-query routes ({ status, body } with body parsed, or a promise of it), so the page runs it on
+// the bundled sample fleet or an offline snapshot in memory, or against your own `fleetops serve` (live or history),
+// and the tests run it on a store. Every number shown links to the saved query or question that gives it in Infrascry,
+// on the same source and window, so a reviewer can check it.
+//
+// opts (all optional): scope { from, to } (epoch s) sent with every query, so the views cover that window (live: the
+// last hour or day; history: a range you pick); label, the window in words for the tiles ("last 24 hours");
+// link { source, scopeTime, scopeFrom, scopeTo }, carried into every Infrascry link (never a token).
 //
 //   Home         what needs a person now: tiles, then the top actions, each with its evidence
 //   Fleet map    sites → nodes → GPUs, any vendor, coloured by faults and temperature
@@ -2776,51 +2794,63 @@ const INFRASCRY = '../infrascry/';
 const HOT_C = 80;               // a GPU at or above this is hot (°C); most accelerators throttle in the high 80s
 const TTFT_TARGET_S = 1;        // the p99 time-to-first-token target the Home tile counts against
 
-// links into Infrascry: a saved query (with parameters), a question, or a query's text
-function evidence(kind, value, params) {
+const evidenceLink = (...a) => evidence(...a);
+// where Studio's data comes from, as Infrascry names it in a link: the bundled sample, your server, or a local file
+const SOURCES = ['sample', 'connect', 'offline'];
+// the link fields Infrascry reads; anything else in `link` (a token, a server address) never goes into a URL
+const LINK_FIELDS = ['source', 'scopeTime', 'scopeFrom', 'scopeTo'];
+
+// links into Infrascry: a saved query (with parameters), a question, or a query's text, on the same source and window
+function evidence(kind, value, params, link) {
   const h = new URLSearchParams();
   if (kind === 'saved') { h.set('saved', value); if (params && Object.keys(params).length) h.set('p', JSON.stringify(params)); }
   else if (kind === 'ask') h.set('ask', value);
   else if (kind === 'q') h.set('q', value);
   else throw new Error(`evidence: unknown kind ${kind}`);
+  if (link && link.source !== undefined && !SOURCES.includes(link.source)) throw new Error(`evidence: unknown source ${link.source}`);
+  for (const k of LINK_FIELDS) if (link && link[k] != null && link[k] !== '') h.set(k, String(link[k]));
   return `${INFRASCRY}#${h.toString()}`;
 }
 
-function rows(call, name, params) {
-  const r = call('POST', `${QUERY}/saved`, { name, params: params || {} });
+const scoped = (body, opts) => (opts && opts.scope ? Object.assign(body, { scope: opts.scope }) : body);
+async function rows(call, name, params, opts) {
+  const r = await call('POST', `${QUERY}/saved`, scoped({ name, params: params || {} }, opts));
   if (!r || r.status !== 200) throw new Error(`saved query ${name}: ${r && r.body && r.body.error || `status ${r && r.status}`}`);
   return r.body;
 }
-function query(call, text) {
-  const r = call('POST', QUERY, { query: text });
+async function query(call, text, opts) {
+  const r = await call('POST', QUERY, scoped({ query: text }, opts));
   if (!r || r.status !== 200) throw new Error(`query failed: ${r && r.body && r.body.error || `status ${r && r.status}`}`);
   return r.body;
 }
+// the window in words: the selected one, or the saved query's own
+const span = (opts, own) => (opts && opts.label ? opts.label : own);
 
 const SEV_RANK = { critical: 0, high: 1, warning: 2, note: 3 };
 const sum = (xs, f) => xs.reduce((n, x) => n + (Number(f(x)) || 0), 0);
 
 // ---- Home ---------------------------------------------------------------------------------------------------------
-function home(call) {
-  const findings = rows(call, 'critical_findings', { since: '7d', limit: 50 });
-  const faults = rows(call, 'gpu_faults_by_node', { since: '24h' });
-  const ttft = rows(call, 'pools_over_ttft', { target_s: TTFT_TARGET_S, since: '24h' });
-  const spend = rows(call, 'gateway_spend_by_model', { since: '7d' });
-  const jobs = rows(call, 'failed_jobs_by_cause', { since: '7d' });
-  const inv = query(call, 'FROM inventory | SUMMARIZE devices = max(devices) BY node');
+async function home(call, opts = {}) {
+  const evidence = (k, v, p) => evidenceLink(k, v, p, opts.link);
+  const findings = await rows(call, 'critical_findings', { since: '7d', limit: 50 }, opts);
+  const faults = await rows(call, 'gpu_faults_by_node', { since: '24h' }, opts);
+  const ttft = await rows(call, 'pools_over_ttft', { target_s: TTFT_TARGET_S, since: '24h' }, opts);
+  const spend = await rows(call, 'gateway_spend_by_model', { since: '7d' }, opts);
+  const jobs = await rows(call, 'failed_jobs_by_cause', { since: '7d' }, opts);
+  const inv = await query(call, 'FROM inventory | SUMMARIZE devices = max(devices) BY node', opts);
   const gpus = sum(inv.rows, r => r.devices);
 
   const tiles = [
     { id: 'attention', label: 'Needs a person', value: findings.rows.length, unit: 'findings', tone: findings.rows.some(r => r.severity === 'critical') ? 'bad' : findings.rows.length ? 'warn' : 'ok',
-      detail: `${findings.rows.filter(r => r.severity === 'critical').length} critical · ${findings.rows.filter(r => r.severity === 'high').length} high, last 7 days`, href: evidence('saved', 'critical_findings') },
+      detail: `${findings.rows.filter(r => r.severity === 'critical').length} critical · ${findings.rows.filter(r => r.severity === 'high').length} high, ${span(opts, 'last 7 days')}`, href: evidence('saved', 'critical_findings') },
     { id: 'faults', label: 'GPU hard faults', value: sum(faults.rows, r => r.faults), unit: 'faults', tone: faults.rows.length ? 'bad' : 'ok',
-      detail: `on ${faults.rows.length} node${faults.rows.length === 1 ? '' : 's'}, last 24 hours`, href: evidence('saved', 'gpu_faults_by_node') },
+      detail: `on ${faults.rows.length} node${faults.rows.length === 1 ? '' : 's'}, ${span(opts, 'last 24 hours')}`, href: evidence('saved', 'gpu_faults_by_node') },
     { id: 'ttft', label: `Pools over ${TTFT_TARGET_S} s TTFT p99`, value: ttft.rows.length, unit: 'pools', tone: ttft.rows.length ? 'warn' : 'ok',
-      detail: ttft.rows.length ? `worst ${ttft.rows[0].pool}: ${ttft.rows[0].worst_ttft_p99_s} s` : 'every pool under target, last 24 hours', href: evidence('saved', 'pools_over_ttft', { target_s: TTFT_TARGET_S }) },
+      detail: ttft.rows.length ? `worst ${ttft.rows[0].pool}: ${ttft.rows[0].worst_ttft_p99_s} s` : `every pool under target, ${span(opts, 'last 24 hours')}`, href: evidence('saved', 'pools_over_ttft', { target_s: TTFT_TARGET_S }) },
     { id: 'spend', label: 'Gateway spend', value: Math.round(sum(spend.rows, r => r.spend_usd)), unit: 'USD', tone: 'info',
-      detail: spend.rows.length ? `top model ${spend.rows[0].model}, last 7 days` : 'no gateway records', href: evidence('saved', 'gateway_spend_by_model') },
+      detail: spend.rows.length ? `top model ${spend.rows[0].model}, ${span(opts, 'last 7 days')}` : 'no gateway records', href: evidence('saved', 'gateway_spend_by_model') },
     { id: 'jobs', label: 'Failed jobs', value: sum(jobs.rows, r => r.jobs), unit: 'jobs', tone: jobs.rows.some(r => r.cause === 'device') ? 'bad' : jobs.rows.length ? 'warn' : 'ok',
-      detail: jobs.rows.length ? jobs.rows.map(r => `${r.jobs} ${r.cause}`).join(' · ') : 'none, last 7 days', href: evidence('saved', 'failed_jobs_by_cause') },
+      detail: jobs.rows.length ? jobs.rows.map(r => `${r.jobs} ${r.cause}`).join(' · ') : `none, ${span(opts, 'last 7 days')}`, href: evidence('saved', 'failed_jobs_by_cause') },
     { id: 'gpus', label: 'Accelerators seen', value: gpus, unit: 'devices', tone: 'info', detail: `on ${inv.rows.length} node${inv.rows.length === 1 ? '' : 's'} in inventory`, href: evidence('q', 'FROM inventory | SUMMARIZE devices = max(devices) BY node, site, vendor, sku | SORT site, node') },
   ];
 
@@ -2842,10 +2872,11 @@ function home(call) {
 }
 
 // ---- Fleet map ----------------------------------------------------------------------------------------------------
-function fleet(call) {
-  const inv = query(call, 'FROM inventory | SUMMARIZE devices = max(devices), last = max(t) BY node, site, region, vendor, sku | SORT site, node');
-  const hot = rows(call, 'hottest_gpus', { since: '24h', limit: 1000 });
-  const faults = rows(call, 'gpu_faults_by_node', { since: '24h' });
+async function fleet(call, opts = {}) {
+  const evidence = (k, v, p) => evidenceLink(k, v, p, opts.link);
+  const inv = await query(call, 'FROM inventory | SUMMARIZE devices = max(devices), last = max(t) BY node, site, region, vendor, sku | SORT site, node', opts);
+  const hot = await rows(call, 'hottest_gpus', { since: '24h', limit: 1000 }, opts);
+  const faults = await rows(call, 'gpu_faults_by_node', { since: '24h' }, opts);
   const faultBy = new Map(faults.rows.map(r => [r.node, r]));
   const temps = new Map();
   for (const r of hot.rows) { if (!temps.has(r.node)) temps.set(r.node, new Map()); temps.get(r.node).set(String(r.gpu), r.hottest_c); }
@@ -2874,8 +2905,9 @@ function fleet(call) {
 }
 
 // ---- Investigate --------------------------------------------------------------------------------------------------
-function investigate(call) {
-  const ex = call('GET', `${QUERY}/ask`), saved = call('GET', `${QUERY}/saved`);
+async function investigate(call, opts = {}) {
+  const evidence = (k, v, p) => evidenceLink(k, v, p, opts.link);
+  const ex = await call('GET', `${QUERY}/ask`), saved = await call('GET', `${QUERY}/saved`);
   if (!ex || ex.status !== 200 || !saved || saved.status !== 200) throw new Error('the query layer did not list its questions');
   return {
     questions: ex.body.examples.map(q => ({ text: q, href: evidence('ask', q) })),
@@ -2913,20 +2945,82 @@ function investigateHtml(v) {
     `<h2>Saved queries</h2><ul class="saved">${v.saved.map(s => `<li><a href="${esc(s.href)}"><code>${esc(s.name)}</code></a> ${esc(s.description)}</li>`).join('')}</ul>`;
 }
 
-return { QUERY, INFRASCRY, HOT_C, TTFT_TARGET_S, evidence, home, fleet, investigate, esc, homeHtml, fleetHtml, investigateHtml };
+return { QUERY, INFRASCRY, HOT_C, TTFT_TARGET_S, SOURCES, evidence, home, fleet, investigate, esc, homeHtml, fleetHtml, investigateHtml };
 })();
 </script>
 <script>
 (function(){
-var M=window.StudioModel,E=window.InfrascryEngine,main=document.getElementById('view');
-function call(m,u,b){var r=E.call(m,u,b==null?'':JSON.stringify(b));var body;try{body=JSON.parse(r.body)}catch(e){body={error:r.body}}return {status:r.status,body:body}}
-var render={home:function(){var h=M.home(call);var c=document.getElementById('clock');if(h.clock)c.textContent='as of '+h.clock.iso.replace('T',' ').slice(0,16)+' UTC';return M.homeHtml(h)},
-  fleet:function(){return M.fleetHtml(M.fleet(call))},investigate:function(){return M.investigateHtml(M.investigate(call))}};
-function show(){var v=location.hash.slice(1).split('&')[0]||'home';if(!render[v])v='home';
+var M=window.StudioModel,E=window.InfrascryEngine,$=function(id){return document.getElementById(id)},main=$('view');
+function store(kind){return {get:function(k){try{return window[kind].getItem(k)}catch(e){return null}},set:function(k,v){try{window[kind].setItem(k,v)}catch(e){}},del:function(k){try{window[kind].removeItem(k)}catch(e){}}}}
+var local=store('localStorage'),tab=store('sessionStorage');
+var WIN={3600:'last hour',86400:'last 24 hours',604800:'last 7 days'};
+var S={mode:local.get('studio_mode')||'sample',base:local.get('studio_base')||'',win:local.get('studio_win')||'86400',from:local.get('studio_from')||'',to:local.get('studio_to')||'',file:'',ready:false};
+if(['sample','live','history','offline'].indexOf(S.mode)<0)S.mode='sample';
+if(!WIN[S.win])S.win='86400';
+var seq=0;
+function server(){return S.mode==='live'||S.mode==='history'}
+function host(){try{return new URL(S.base).host}catch(e){return S.base}}
+function fix(msg){var e=new Error(msg);e.fix=true;return e}
+// the query routes on the chosen source: { status, body } with body parsed
+function call(m,u,b){
+  var text=b==null?'':JSON.stringify(b);
+  if(!server()){var r=E.call(m,u,text,S.mode==='offline');var body;try{body=JSON.parse(r.body)}catch(e){body={error:r.body}}return Promise.resolve({status:r.status,body:body})}
+  var o={method:m,headers:{}},t=tab.get('fo_token');if(t)o.headers.authorization='Bearer '+t;if(b!=null){o.headers['content-type']='application/json';o.body=text}
+  return fetch(S.base+u,o).then(function(r){
+    if(r.status===401||r.status===403)throw fix('The server refused the token (HTTP '+r.status+'). Use a token with the read role: fleetops token create --tokens FILE --name studio --roles read.');
+    return r.text().then(function(t){var body;try{body=JSON.parse(t)}catch(e){body={error:String(t).trim()||('HTTP '+r.status)}}return {status:r.status,body:body}})},
+    function(){throw fix('Could not reach '+S.base+'. Check the address, that the server is https (or on localhost), and that it allows this page: fleetops serve --cors-origin '+location.origin+'.')})}
+// what the views cover, and how Infrascry links name the same source and window
+function opts(){
+  if(S.mode==='live'){var end=Date.now()/1000;return {scope:{from:end-Number(S.win),to:end},label:WIN[S.win],link:{source:'connect',scopeTime:'live:'+S.win}}}
+  if(S.mode==='history')return {scope:{from:Date.parse(S.from+'Z')/1000,to:Date.parse(S.to+'Z')/1000},label:S.from.replace('T',' ')+' to '+S.to.replace('T',' ')+' UTC',link:{source:'connect',scopeTime:'custom',scopeFrom:S.from,scopeTo:S.to}};
+  return {link:{source:S.mode==='offline'?'offline':'sample'}}}
+function badge(){var b=$('srcbadge');
+  b.textContent=S.mode==='sample'?'Sample data':S.mode==='offline'?'Offline · '+(S.file||'no file'):!S.ready||!S.base?(S.mode==='live'?'Live':'History')+' · not connected':S.mode==='live'?'Live · '+host()+' · '+WIN[S.win]:'History · '+host();
+  b.className='badge '+(S.mode==='sample'?'sample':'real');
+  Array.prototype.forEach.call(document.querySelectorAll('.modes button'),function(x){x.setAttribute('aria-pressed',x.dataset.mode===S.mode?'true':'false')});
+  $('src-server').hidden=!server();$('lwin').hidden=S.mode!=='live';$('lfrom').hidden=$('lto').hidden=S.mode!=='history';$('src-file').hidden=S.mode!=='offline';
+  if(server()){$('srv').value=S.base;$('win').value=S.win;$('from').value=S.from;$('to').value=S.to}
+  $('srcmsg').textContent=S.mode==='sample'?'Sample data: a bundled synthetic fleet (two sites, historical). Connect your fleetops (Live or History) or open a snapshot file to see your own.'
+    :S.mode==='offline'?(S.ready?'Snapshot '+S.file+': read in this tab, never uploaded.':'Open a FleetOps snapshot (fleetops query snapshot --from T --to T --out FILE). It is read in this tab, never uploaded.')
+    :S.ready?'Connected to '+S.base+' (read-only).':'Enter your fleetops server and a token with the read role, then Connect.'}
+var render={home:function(o){return M.home(call,o).then(function(h){$('clock').textContent=o.label?o.label:h.clock?'as of '+h.clock.iso.replace('T',' ').slice(0,16)+' UTC':'';return M.homeHtml(h)})},
+  fleet:function(o){return M.fleet(call,o).then(M.fleetHtml)},investigate:function(o){return M.investigate(call,o).then(M.investigateHtml)}};
+function show(){var v=location.hash.slice(1).split('&')[0]||'home';if(!render[v])v='home';var my=++seq;
   Array.prototype.forEach.call(document.querySelectorAll('nav.views a'),function(a){if(a.dataset.view===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
-  try{main.innerHTML=render[v]();main.dataset.view=v}catch(e){main.textContent='This view could not be computed: '+e.message;main.dataset.view='error'}
-  var f=document.getElementById('askform');if(f)f.addEventListener('submit',function(e){e.preventDefault();var q=document.getElementById('askq').value.trim();if(q)location.href=M.evidence('ask',q)})}
-window.addEventListener('hashchange',show);show();
+  badge();
+  if(!S.ready&&S.mode!=='sample'){$('clock').textContent='';main.textContent=S.mode==='offline'?'Open a snapshot file to see this view.':'Connect to your fleetops server to see this view.';main.dataset.view='waiting';return Promise.resolve()}
+  main.dataset.view='loading';var o=opts();
+  return render[v](o).then(function(html){if(my!==seq)return;main.innerHTML=html;main.dataset.view=v;
+    var f=$('askform');if(f)f.addEventListener('submit',function(e){e.preventDefault();var q=$('askq').value.trim();if(q)location.href=M.evidence('ask',q,null,o.link)})},
+    function(e){if(my!==seq)return;main.textContent=(e&&e.fix?'':'This view could not be computed: ')+(e&&e.message||e);main.dataset.view='error'})}
+function setMode(m){if(m===S.mode&&S.ready)return show();S.mode=m;local.set('studio_mode',m);S.ready=m==='sample';if(m==='offline'){E.clearSnapshot();S.file='';$('file').value=''}
+  if(m==='sample'){tab.set('is_mode','demo')}return show()}
+function connect(){
+  var b=$('srv').value.trim().replace(/\/+$/,'');
+  if(!/^https?:\/\/[^\/\s]+$/.test(b)){$('srcmsg').textContent='The server address is scheme://host[:port], e.g. https://fleetops.example.com';return Promise.resolve()}
+  if(S.mode==='history'){var f=$('from').value,t=$('to').value,a=Date.parse(f+'Z'),z=Date.parse(t+'Z');
+    if(!f||!t||!(a<z)){$('srcmsg').textContent='Choose a From and a To (UTC), From before To.';return Promise.resolve()}
+    if(z-a>400*86400000){$('srcmsg').textContent='Choose a range of at most 400 days.';return Promise.resolve()}
+    S.from=f;S.to=t;local.set('studio_from',f);local.set('studio_to',t)}
+  else{S.win=$('win').value;local.set('studio_win',S.win)}
+  S.base=b;local.set('studio_base',b);var tok=$('tok').value.trim();$('tok').value='';if(tok)tab.set('fo_token',tok);
+  // Infrascry, opened from an evidence link in this tab, finds the same server and token here
+  tab.set('is_mode','connect');tab.set('is_base',b);S.ready=true;return show()}
+function openFile(){var f=$('file').files[0];if(!f)return Promise.resolve();
+  if(f.size>10*1024*1024){$('srcmsg').textContent='The file is over 10 MiB: export a smaller range.';return Promise.resolve()}
+  $('srcmsg').textContent='Reading '+f.name+' in this tab…';
+  return f.text().then(function(t){var counts=E.loadSnapshot(JSON.parse(t));S.file=f.name;S.ready=true;return show().then(function(){$('srcmsg').textContent='Snapshot '+f.name+': '+Object.keys(counts).length+' datasets, read in this tab, never uploaded.'})},
+    function(e){throw e}).catch(function(e){$('srcmsg').textContent='The file was not loaded: '+e.message+'. Make one with fleetops query snapshot --store DIR --from T --to T --out FILE.'})}
+Array.prototype.forEach.call(document.querySelectorAll('.modes button'),function(x){x.addEventListener('click',function(){setMode(x.dataset.mode)})});
+$('go').addEventListener('click',connect);$('tok').addEventListener('keydown',function(e){if(e.key==='Enter')connect()});
+$('file').addEventListener('change',openFile);
+window.addEventListener('hashchange',show);
+// a server chosen before, with its token still in this tab: show it again; otherwise wait for Connect
+if(server()&&S.base&&tab.get('fo_token')!==null)S.ready=true;
+if(S.mode==='sample')S.ready=true;
+window.StudioPage={call:call,opts:opts,setMode:setMode,connect:connect,openFile:openFile,show:show,state:S};
+show();
 })();
 </script>
 </body></html>

@@ -32,7 +32,9 @@ export ([Path Doctor](hybrid-tracing/docs/PATH-DOCTOR.md) · [two-site pilot pla
 npx aiinfra-tools hybrid demo                    # a failed attempt, an out-of-policy fallback, a withheld placement call
 ```
 
-**In your browser:** [Intelligence Studio](https://hardikashah-eng.github.io/AIInfraTools/studio/) (what needs a person in the fleet, where it is, and the evidence; demo fleet) ·
+[![Intelligence Studio: tiles for findings, GPU faults, slow pools, gateway spend, failed jobs and accelerators, then the top actions ranked by severity, each with its evidence in Infrascry](docs/img/studio-home.png)](https://hardikashah-eng.github.io/AIInfraTools/studio/)
+
+**In your browser:** [Intelligence Studio](https://hardikashah-eng.github.io/AIInfraTools/studio/) (what needs a person in the fleet, where it is, and the evidence; connect your own fleetops live, over a past range, or open a snapshot file: [how](fleetops/docs/STUDIO.md)) ·
 [Inference Sizer](https://hardikashah-eng.github.io/AIInfraTools/sizer/) ·
 [What fits on my GPUs](https://hardikashah-eng.github.io/AIInfraTools/sizer/#fit) ·
 [FleetScope](https://hardikashah-eng.github.io/AIInfraTools/fleetscope/) ·
