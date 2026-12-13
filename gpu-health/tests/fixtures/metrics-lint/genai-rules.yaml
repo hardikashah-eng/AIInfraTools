@@ -1,0 +1,15 @@
+# Synthetic PrometheusRule on the GenAI client token metrics, for gpu-health metrics-lint tests.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: genai-usage
+spec:
+  groups:
+    - name: genai
+      rules:
+        - record: genai:output_tokens:rate5m
+          expr: sum by (gen_ai_provider_name) (rate(gen_ai_client_token_usage_sum{gen_ai_token_type="output"}[5m]))
+        - alert: GenAITokenBurn
+          expr: sum(rate(gen_ai_client_token_usage_sum[5m])) > 200000
+        - alert: GenAIUsageMissing
+          expr: absent(gen_ai_client_token_usage_count)

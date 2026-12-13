@@ -49,6 +49,12 @@ test('GenAI client spans: required, recommended and deprecated attributes; engin
   assert.deepEqual(rules(lint([req(SITE, [bare], V)])), ['genai/missing-model', 'genai/missing-operation', 'genai/missing-provider', 'genai/missing-usage']);
   const old = span({ kind: 3, attributes: A({ 'gen_ai.operation.name': 'text_completion', 'gen_ai.system': 'openai', 'gen_ai.usage.prompt_tokens': 3, 'gen_ai.usage.completion_tokens': 4 }) });
   assert.deepEqual(rules(lint([req(SITE, [old], V)])), ['genai/deprecated-attribute', 'genai/deprecated-attribute', 'genai/deprecated-attribute', 'genai/missing-model']);
+  const cw = span({ name: 'chat m', attributes: A({ 'gen_ai.operation.name': 'chat', 'gen_ai.provider.name': 'anthropic', 'gen_ai.request.model': 'm', 'gen_ai.usage.input_tokens': 1, 'gen_ai.usage.cache_creation.input_tokens': 5 }) });
+  const cwf = lint([req(SITE, [cw], V)]).findings;
+  assert.deepEqual(cwf.map(f => [f.rule, f.attribute]), [['genai/deprecated-attribute', 'gen_ai.usage.cache_creation.input_tokens']]);
+  assert.match(cwf[0].fix, /Use gen_ai\.usage\.cache_write\.input_tokens/);
+  const cwNew = span({ name: 'chat m', attributes: A({ 'gen_ai.operation.name': 'chat', 'gen_ai.provider.name': 'anthropic', 'gen_ai.request.model': 'm', 'gen_ai.usage.input_tokens': 1, 'gen_ai.usage.cache_write.input_tokens': 5 }) });
+  assert.deepEqual(lint([req(SITE, [cwNew], V)]).findings, []);
   const failed = span({ status: { code: 2 }, attributes: A({ 'gen_ai.operation.name': 'chat', 'gen_ai.provider.name': 'x', 'gen_ai.request.model': 'm' }) });
   assert.deepEqual(rules(lint([req(SITE, [failed], V)])), ['genai/error-without-type']);
   const typed = span({ status: { code: 'STATUS_CODE_ERROR' }, attributes: A({ 'gen_ai.operation.name': 'chat', 'gen_ai.provider.name': 'x', 'gen_ai.request.model': 'm', 'error.type': 'timeout' }) });

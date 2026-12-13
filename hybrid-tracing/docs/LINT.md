@@ -36,7 +36,7 @@ produces.
 | `privacy/user-id` | warning | `enduser.id`, `user.id`, `user.email` and similar on a span or resource |
 | `resource/unknown-service` | warning | `unknown_service:*`, the SDK default |
 | `resource/no-site` | warning | A resource names none of the site keys (default `site`, `cloud.region`, `cloud.availability_zone`, `k8s.cluster.name`) |
-| `genai/deprecated-attribute` | warning | `gen_ai.system`, `gen_ai.usage.prompt_tokens`/`completion_tokens`, `gen_ai.prompt`/`completion` |
+| `genai/deprecated-attribute` | warning | `gen_ai.system`, `gen_ai.usage.prompt_tokens`/`completion_tokens`, `gen_ai.prompt`/`completion`, and `gen_ai.usage.cache_creation.input_tokens` (renamed `gen_ai.usage.cache_write.input_tokens` in semantic-conventions-genai v0.1.0, [PR #374](https://github.com/open-telemetry/semantic-conventions-genai/pull/374)) |
 | `genai/missing-model` | warning | An inference span (`chat`, `text_completion`, `generate_content`, `responses`) has no `gen_ai.request.model` |
 | `genai/error-without-type` | warning | A failed GenAI span has no `error.type` |
 | `schema/mixed` | warning | Services export different semantic-convention versions (`schemaUrl`) |

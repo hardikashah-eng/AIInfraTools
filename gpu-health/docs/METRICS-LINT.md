@@ -3,8 +3,9 @@
 When an exporter upgrade renames a metric or a label, nothing reports an error. Grafana draws an empty panel, a
 `label_values()` variable has no values, and a Prometheus alert on the old name never fires again; an `absent()` alert
 on it fires all the time. dcgm-exporter 4.9 and 4.10 and NVIDIA Dynamo renamed or deprecated metrics that GPU and
-serving dashboards use. `metrics-lint` reads the dashboards and rule files you already have and finds the queries
-these renames break, before or after the upgrade.
+serving dashboards use, and the OpenTelemetry GenAI semantic conventions replaced the token-usage histogram that
+every gateway and agent "tokens per second" panel reads. `metrics-lint` reads the dashboards and rule files you
+already have and finds the queries these renames break, before or after the upgrade.
 
 ```bash
 node tools/gpu-health.mjs metrics-lint dcgm-dashboard.json gpu-alerts.yaml                      # against the rename map only
@@ -110,6 +111,35 @@ suggestion gives the rewrite.
 | `dynamo_tokio_worker_busy_ratio` | `dynamo_tokio_worker_mean_poll_time_ns` | changed: poll time rescaled to 0–1000 became nanoseconds | Dynamo metrics catalog |
 | `trtllm_kv_transfer_success_total` | `trtllm_kv_transfer_bytes_count` | same: the `_count` of the `trtllm_kv_transfer_bytes` histogram has the old counter's value | Dynamo metrics catalog |
 
+### OpenTelemetry GenAI token metrics
+
+[semantic-conventions-genai PR #374](https://github.com/open-telemetry/semantic-conventions-genai/pull/374) (merged
+22 September 2026, in the repository's first standalone release, v0.1.0, 21 November 2026) removes the
+operation-agnostic `gen_ai.client.token.usage` histogram and the `gen_ai.token.type` attribute it required. In their
+place: monotonic counters broken down by `gen_ai.token.modality` (`gen_ai.client.inference.usage.input_tokens`,
+`.output_tokens`, `.cache_read.input_tokens`, `.cache_write.input_tokens`, `.reasoning.output_tokens`) and
+per-operation histograms (`gen_ai.client.inference.operation.input_tokens`, `.output_tokens`; embeddings get
+`gen_ai.client.embeddings.operation.input_tokens`). Instrumentations move at different times
+([opentelemetry-python-genai issue #1176](https://github.com/open-telemetry/opentelemetry-python-genai/issues/1176),
+opened 4 December 2026, says its util package does not emit the new metrics yet), so a fleet runs both for a while.
+
+The names below are as Prometheus stores OTLP metrics by default (dots to underscores, the `{token}` unit annotation
+dropped, `_bucket`/`_sum`/`_count` on histograms, `_total` on counters). The same names with the dots kept, as
+Prometheus 3 stores them without escaping (`{"gen_ai.client.token.usage_sum"}`), are in the map too. All three are
+`changed`: the replacement is chosen by the query's `gen_ai_token_type` matcher.
+
+| Old | `gen_ai_token_type="input"` | `="output"` | no matcher, a regex, or `by (gen_ai_token_type)` |
+|---|---|---|---|
+| `gen_ai_client_token_usage_sum` | `gen_ai_client_inference_usage_input_tokens_total` | `gen_ai_client_inference_usage_output_tokens_total` | one query per counter, or their sum |
+| `gen_ai_client_token_usage_count` | `gen_ai_client_inference_operation_input_tokens_count` | `gen_ai_client_inference_operation_output_tokens_count` | the old count had one observation per operation and token type; count operations once with either |
+| `gen_ai_client_token_usage_bucket` | `gen_ai_client_inference_operation_input_tokens_bucket` | `gen_ai_client_inference_operation_output_tokens_bucket` | a quantile over both types mixed them: pick one |
+| label `gen_ai_token_type` | removed: the type is in the metric name; `gen_ai_token_modality` is the new breakdown | | |
+
+A removed label is an **error** when a scrape exports the replacement metrics and not the label, **info** when a
+scrape still carries it, and a **warning** otherwise. With scrapes from emitters on both conventions the findings are
+**info**, and the message says what that means: a panel on either name alone undercounts the fleet until every
+emitter has moved, so add the two.
+
 Unit-bearing fields from dcgm-exporter 4.9.0, checked only against a scrape (`unit-change`):
 
 | Old | New | Factor |
@@ -131,5 +161,12 @@ Unit-bearing fields from dcgm-exporter 4.9.0, checked only against a scrape (`un
 - **Not a full PromQL parser.** `__name__` regexes other than plain alternatives, metric names built from Grafana
   variables, and non-Prometheus datasources (Loki, Tempo, SQL) aren't checked. Panel thresholds and units set in
   Grafana's `fieldConfig` aren't read: a panel that switched to `_RATIO` with a percent unit still draws, wrongly scaled.
+- **GenAI: tokens only.** Only the token-usage change is in the map. Write-ups of v0.1.0 also describe changes to the
+  operation duration metric; they are not in the map because we could not verify them against the upstream text, so
+  `gen_ai_client_operation_duration` is checked only by `absent` against a scrape. The old histogram also counted
+  embeddings; the new inference counters do not, so a rewritten panel can read lower for a fleet that embeds. Whether
+  the new input counter includes cached tokens is not checked here: compare it with the old `_sum` on one emitter
+  before trusting a cost panel. Dotted names are read in queries (`{"gen_ai.client.token.usage_sum"}`), but a scrape
+  in the UTF-8 exposition format and a dotted label (`{"gen_ai.token.type"="input"}`) are not.
 - **Library panels** are referenced by uid in a dashboard; lint the library panel's own JSON.
 - The YAML reader is a subset (no anchors or tags), enough for rule files and PrometheusRule objects.
