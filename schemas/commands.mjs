@@ -10,6 +10,8 @@ export const COMMANDS = [
   { id: 'sizer.plan', usage: '--model M --gpu G', tool: 'sizer', args: () => ['--model', 'llama33-70b', '--gpu', 'H100', '--json'],
     more: [['--model', 'deepseek-v3', '--gpu', 'B200', '--json'], ['--model', 'llama31-8b', '--gpu', 'L40S', '--json']] },
   { id: 'sizer.compare', usage: '--model M --compare G1,G2,…', tool: 'sizer', args: () => ['--model', 'llama33-70b', '--compare', 'B200,H200,H100,MI300X', '--json'] },
+  { id: 'sizer.mixed', usage: '--model M --pd-search G1,G2,… (or --prefill-gpu G --decode-gpu G)', tool: 'sizer', args: () => ['--model', 'llama33-70b', '--pd-search', 'MI355X,B200,Gaudi3', '--set', 'avgIn=16000', '--set', 'peakIn=64000', '--set', 'ctx=131072', '--json'],
+    more: [['--model', 'llama33-70b', '--prefill-gpu', 'Gaudi3', '--decode-gpu', 'MI355X', '--json'], ['--model', 'llama33-70b', '--pd-search', 'L40S,H100', '--set', 'tpot=8', '--json']] },
   { id: 'fleetscope.templates', usage: 'templates', tool: 'fleetscope', args: () => ['templates', '--json'] },
   { id: 'fleetscope.run', usage: 'run --template T', tool: 'fleetscope', args: () => ['run', '--template', 'burst', '--json'], more: [['run', '--template', 'xpd', '--json']] },
   { id: 'fleetscope.ask', usage: 'ask "QUESTION" --template T', tool: 'fleetscope', args: c => ['ask', 'What if the cloud link drops to 25 Gbps and traffic doubles?', '--template', 'xpd', '--json', '-o', path.join(c.dir, 'edited.json')] },

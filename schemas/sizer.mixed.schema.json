@@ -1,0 +1,232 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/sizer.mixed.schema.json",
+ "title": "aiinfra sizer --model M --pd-search G1,G2,… (or --prefill-gpu G --decode-gpu G) --json",
+ "type": "object",
+ "properties": {
+  "best": {
+   "type": "string"
+  },
+  "model": {
+   "type": "string"
+  },
+  "modelId": {
+   "type": "string"
+  },
+  "results": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "costPerHour": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "costPerMOutputTokens": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "decodeGpu": {
+      "type": "string"
+     },
+     "estimated": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "estimates": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "tpotS": {
+        "type": "number"
+       },
+       "ttftAvgS": {
+        "type": "number"
+       },
+       "ttftPeakS": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "tpotS",
+       "ttftAvgS",
+       "ttftPeakS"
+      ]
+     },
+     "found": {
+      "type": "boolean"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "kvTransfer": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "avgS": {
+        "type": "number"
+       },
+       "nicGbps": {
+        "type": "number"
+       },
+       "peakS": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "avgS",
+       "nicGbps",
+       "peakS"
+      ]
+     },
+     "label": {
+      "type": "string"
+     },
+     "mode": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "pools": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "costPerHour": {
+         "type": "number"
+        },
+        "gpu": {
+         "type": "string"
+        },
+        "gpusPerInstance": {
+         "type": "number"
+        },
+        "instances": {
+         "type": "number"
+        },
+        "layout": {
+         "type": "string"
+        },
+        "nodes": {
+         "type": "number"
+        },
+        "provisionedGpus": {
+         "type": "number"
+        },
+        "role": {
+         "type": "string"
+        },
+        "spareNodes": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "gpu",
+        "gpusPerInstance",
+        "instances",
+        "layout",
+        "role"
+       ]
+      }
+     },
+     "prefillGpu": {
+      "type": "string"
+     },
+     "provisionedGpus": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "why": {
+      "type": [
+       "null",
+       "string"
+      ]
+     }
+    },
+    "required": [
+     "costPerHour",
+     "costPerMOutputTokens",
+     "decodeGpu",
+     "estimated",
+     "estimates",
+     "found",
+     "kind",
+     "kvTransfer",
+     "label",
+     "mode",
+     "pools",
+     "prefillGpu",
+     "provisionedGpus",
+     "why"
+    ]
+   }
+  },
+  "targets": {
+   "type": "object",
+   "properties": {
+    "concurrency": {
+     "type": "number"
+    },
+    "contextTokens": {
+     "type": "number"
+    },
+    "tpotMs": {
+     "type": "number"
+    },
+    "ttftMs": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "concurrency",
+    "contextTokens",
+    "tpotMs",
+    "ttftMs"
+   ]
+  },
+  "verdict": {
+   "type": "string"
+  },
+  "weightCoverage": {
+   "type": "object",
+   "properties": {
+    "omissions": {
+     "type": "array"
+    },
+    "status": {
+     "type": "string"
+    },
+    "verifiedFit": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "omissions",
+    "status",
+    "verifiedFit"
+   ]
+  }
+ },
+ "required": [
+  "best",
+  "model",
+  "modelId",
+  "results",
+  "targets",
+  "verdict",
+  "weightCoverage"
+ ]
+}
