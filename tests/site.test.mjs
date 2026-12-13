@@ -24,12 +24,13 @@ test('every tool page carries the side menu once, and its links resolve in the s
   const out = build(fs.mkdtempSync(path.join(os.tmpdir(), 'site-')));
   const menu = fs.readFileSync(path.join(path.dirname(path.dirname(new URL(import.meta.url).pathname)), 'site/tools-menu.js'), 'utf8');
   const targets = [...menu.matchAll(/href: '([^'#]+)(?:#[^']*)?'/g)].map(m => m[1]);
-  assert.deepEqual(targets, ['studio/', 'sizer/', 'sizer/', 'fleetscope/', 'pathdoctor/', 'infrascry/', 'deploy/']);
+  assert.deepEqual(targets, ['studio/', 'studio/decide/', 'sizer/', 'sizer/', 'fleetscope/', 'pathdoctor/', 'infrascry/', 'deploy/']);
   for (const t of targets) assert.ok(fs.existsSync(path.join(out, t, 'index.html')), `${t} exists in the site`);
   for (const [page, id] of Object.entries(TOOL_PAGES)) {
     const html = fs.readFileSync(path.join(out, page), 'utf8');
     assert.equal(html.split('aiinfra-tools-menu').length - 1, 1, `${page}: one menu`);
-    assert.match(html, new RegExp(`<script data-root="\\.\\./" data-current="${id}">`), page);
+    const up = '\\.\\./'.repeat(page.split('/').length - 1);
+    assert.match(html, new RegExp(`<script data-root="${up}" data-current="${id}">`), page);
     assert.ok(html.indexOf('aiinfra-tools-menu') < html.lastIndexOf('</body>'), `${page}: menu inside body`);
   }
   assert.doesNotMatch(fs.readFileSync(path.join(out, 'index.html'), 'utf8'), /aiinfra-tools-menu/, 'the landing page has its own navigation');

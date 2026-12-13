@@ -5,6 +5,8 @@ on:
     paths:
       - 'fleetops/**'
       - 'gpu-health/src/**'
+      - 'gpu-health/tools/tpu-collect.py'
+      - 'deploy/helm/aiinfratools/templates/collector.yaml'
       - 'fleetscope/src/**'
       - 'inference-sizer/src/**'
       - 'hybrid-tracing/src/**'
@@ -32,6 +34,10 @@ jobs:
       - name: dist/infrascry/index.html is up to date
         working-directory: fleetops
         run: node build-infrascry.mjs --check
+      # Studio Decide carries the sizer's engine and the per-vendor telemetry computed from gpu-health and the chart
+      - name: dist/studio/decide/index.html is up to date
+        working-directory: fleetops
+        run: node build-decide.mjs --check
       # Root-cause accuracy on the synthetic benchmark (a seed not used to tune the rules). Fails below the bar, so a
       # rule change that breaks a cause shows up in the PR. Accuracy on a real fleet needs injected or postmortem labels.
       - name: Root-cause benchmark
