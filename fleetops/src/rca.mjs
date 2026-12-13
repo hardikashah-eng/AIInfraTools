@@ -19,6 +19,7 @@ import { findSdc } from './sdc.mjs';
 import { DEVICE_CLASSES } from './adapters/logs.mjs';
 import { medianUpper as median } from './stats.mjs';
 import * as Localize from './localize.mjs';
+import { componentFault, locate, locateSummary } from './localize.mjs';
 
 const H = 3600;
 const share = (counts, total) => [...counts.entries()].map(([k, n]) => ({ k, n, share: total ? n / total : 0 })).sort((a, b) => b.n - a.n);
@@ -169,6 +170,9 @@ const DIM_NAME = { leaf: 'leaf switch', spine: 'spine switch', rack: 'rack', pdu
 // ---------- rules ----------
 
 const RULES = {
+  // Per-component service and host telemetry (`metric` records: KPIs, span latency, log errors): the component whose
+  // series changed most unusually for it, when, and the fault class its family names (src/localize.mjs).
+  'component-fault'(c) { return componentFault(c.store, c.inc); },
   // Communication slowed on every node of a job at once, and the uplinks of the leaf switches they sit behind show
   // congestion (xmit wait, pause frames) the hours before didn't: the fabric between them, not one node.
   'fabric-congestion'(c) {
@@ -734,15 +738,16 @@ export function diagnose(store, inc, opts = {}) {
 
 // Top-1 / top-3 accuracy on labeled incidents: [{ incident, cause }] where cause is a rule id.
 export function evaluate(store, labeled, opts) {
-  // cause "component": the label names the component at fault (RCAEval's root-cause service); score the localizer
+  // cause "component": the label names the component at fault (RCAEval's root-cause service); score the localizer.
+  // Labels with component / reason / time (OpenRCA tasks) are also scored the way OpenRCA scores them (locate).
   const rows = labeled.map(l => {
     const d = diagnose(store, l.incident, opts);
     if (l.cause === 'component') { const got = (d.components || []).map(c => c.component), rank = got.indexOf(l.component); return { id: d.id, cause: `component:${l.component}`, got: got.slice(0, 3), rank: rank < 0 ? null : rank + 1 }; }
     const rank = d.hypotheses.findIndex(h => h.rule === l.cause);
-    return { id: d.id, cause: l.cause, got: d.hypotheses.slice(0, 3).map(h => h.rule), rank: rank < 0 ? null : rank + 1 };
+    return Object.assign({ id: d.id, cause: l.cause, got: d.hypotheses.slice(0, 3).map(h => h.rule), rank: rank < 0 ? null : rank + 1 }, locate(d, l));
   });
   const n = rows.length || 1;
-  return { incidents: rows.length, top1: rows.filter(r => r.rank === 1).length / n, top3: rows.filter(r => r.rank && r.rank <= 3).length / n, rows };
+  return Object.assign({ incidents: rows.length, top1: rows.filter(r => r.rank === 1).length / n, top3: rows.filter(r => r.rank && r.rank <= 3).length / n, rows }, locateSummary(rows));
 }
 
 export function markdown(d) {

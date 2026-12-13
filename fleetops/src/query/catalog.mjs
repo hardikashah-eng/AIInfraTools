@@ -76,9 +76,10 @@ export const META = {
   finding: { grain: 'one finding from a diagnostic command (fleetops data import findings)', fields: {
     command: S('the command that found it'), severity: S('critical | high | warning | note'), entity: F('object', null, '{ type, id }: what it is about'), title: S('what is wrong'),
     action: S('the one thing to do about it'), evidence: F('array', null, 'what it rests on') } },
-  metric: { grain: 'one value of a named metric of one component (service, pod, container) at t', fields: {
-    component: S('the service, pod or container'), metric: S('the metric name as its source gives it (cpu, mem, latency-90, log-errors, …)'),
-    value: N(null, 'the value, in the source\'s units') } },
+  metric: { grain: 'one value of one series of one component (service, pod, container, host) at t, usually per minute', fields: {
+    component: S('the service, pod, container or host'), metric: S('the series as its source names it (cpu, mem, a KPI name, span.p95Ms, log.errorLines, …)'),
+    family: S('what fault a change shows, when the importer knows: cpu | memory | disk-io | disk-space | jvm-heap | jvm-cpu | network | latency | errors | traffic'),
+    value: N(null, 'the value, in the series\' own unit') } },
 };
 
 // What FOLLOW can traverse (src/query/follow.mjs). Each is evaluated at the row's own t.

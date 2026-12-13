@@ -21,6 +21,7 @@ A dataset that can't be downloaded is skipped and says why. Any failed check exi
 | mooncake | Mooncake (Kimi) conversation and tool-agent traces | `agentic stats`, `inference kv-tiers` | > 20,000 tool-agent requests; prefix hit rate 30–95%; > 10,000 conversation requests sized |
 | rcaeval | RCAEval RE2-OB: 90 faults (cpu, mem, disk, delay, loss, socket) injected into Online Boutique services, metrics from Hugging Face ([what it found](rcaeval.md)) | `data import rcaeval`, `rca eval` (component labels), `rca localize` per case and on its normal period alone | the root-cause service first in ≥ 80% of cases and in the top 3 in ≥ 92%; the fault's change point found in ≥ 85%; a change "found" in ≤ 10% of normal periods |
 | acme | AcmeTrace Kalos (3 months, 1,416 A100s) | `fleetops data import acme`, `rca detect --diagnose` | > 50,000 jobs; failure incidents found; no node named from a node count |
+| openrca | OpenRCA Bank (21 days, 136 labeled failures; the telemetry is a local copy, the published RCA-agent's answers come from GitHub) | `fleetops data import openrca --labels-out --baseline`, `rca eval` | 136 tasks; the archived agent scores about 0.22; fleetops scores above it and finds the component in at least 35% of points ([results](openrca.md)) |
 | mlperf | MLPerf Inference v5.0, Llama 2 70B Server (H100, H200, B200, MI325X) | `fleetops data import mlperf`, `calibrate benchmarks` | the calibrated sizer matches the 8 GPUs MLPerf used on H100 |
 | gentd26 | Alibaba GenTD26: a Stable Diffusion serving system's gateway, model loads and pod GPUs (about 23 hours), and its app trace (3 weeks) | `fleetops data import gentd26`, `rca detect --diagnose` | about 143 pods with GPU samples over about 23 hours; the app trace's failure rate about 1.5%; failure bursts found as `errors` incidents; no incident on the steady serving system; none blamed on a change |
 | logs | real-format kernel log, `kubectl` events, NVSentinel, `nvidia-smi -q` (ship with the repo) | `fleetops logs --files` | the kernel's XID 48 resolved from its PCI address to GPU 1 and its UUID; ≥ 3 sources in one view |
@@ -47,6 +48,7 @@ The results of that run:
 | burstgpt | pass | 5,911 requests in the half hour; SLO 0.9998; TTFT p99 0.339 s; 8 GPUs at peak |
 | mooncake | pass | 23,608 tool-agent requests, prefix hit rate 0.571, input p50 6,346 tokens; 12,031 conversation requests sized for KV tiers |
 | acme | pass | 62,410 jobs, 55 incidents, none blaming a node count |
+| openrca | pass (on the per-minute rollups, 2026-12-13) | mean task score 0.367 vs the published RCA-agent's 0.222; component 47% vs 27%, time 34% vs 19% ([openrca.md](openrca.md)) |
 | mlperf | pass | H100: 16 GPUs from spec sheets, 8 calibrated (MLPerf used 8) |
 | logs | pass (with `fleetops logs`) | XID 48 → GPU 1 and its UUID; kernel, Kubernetes and NVSentinel in one view |
 
