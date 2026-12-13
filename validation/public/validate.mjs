@@ -85,7 +85,8 @@ export const STEPS = [
   } },
   { id: 'maas', needs: ['maas'], title: 'Alibaba MaaS 2026: allocated GPU-hours, idle and idle serving replicas against the trace itself', go() {
     // one instance_daily shard out of the 10.5 GB zip (HTTP range requests, DuckDB), a week of it as CSV, and the trace's own numbers
-    const x = spawnSync('python3', ['-I', path.join(ROOT, 'validation', 'public', 'maas_extract.py'), O('maas'), '--days', '140-146'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    // not -I: that also hides the user site-packages, where `pip install duckdb` puts DuckDB on a CI runner
+    const x = spawnSync('python3', [path.join(ROOT, 'validation', 'public', 'maas_extract.py'), O('maas'), '--days', '140-146'], { encoding: 'utf8', maxBuffer: 1 << 26, cwd: OUT });
     if (x.status === 3 || x.error) return { skipped: `maas_extract.py: ${(x.stderr || x.error?.message || '').trim().split('\n').pop() || 'needs Python and DuckDB'}` };
     if (x.status !== 0) throw new Error(`maas_extract.py exited ${x.status}: ${(x.stderr || '').trim().split('\n').slice(-3).join(' | ')}`);
     const truth = JSON.parse(x.stdout), U = O('maas/usage.jsonl'), cmds = [];
