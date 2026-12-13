@@ -45,7 +45,7 @@ export const CATALOG = {
   'ledger import k8s': RUN, 'ledger import slurm': RUN, 'ledger import opencost': RUN, 'ledger import csv': RUN, 'ledger import aws-cur': RUN, 'ledger import gcp-billing': RUN, 'ledger import acme': RUN, 'ledger import philly': RUN,
   'ledger report': 'ledger_report', 'ledger insights': 'ledger_insights', 'ledger showback': RUN, 'ledger focus': RUN, 'ledger focus-reconcile': RUN, 'ledger rates': RUN, 'ledger demo': RUN,
   // fleetscope and its tools
-  'fleetscope templates': 'fleetscope_templates', 'fleetscope template': RUN, 'fleetscope run': 'fleetscope_run', 'fleetscope ask': 'fleetscope_ask', 'fleetscope compare': RUN, 'fleetscope examples': RUN, 'fleetscope power': RUN,
+  'fleetscope templates': 'fleetscope_templates', 'fleetscope template': RUN, 'fleetscope run': 'fleetscope_run', 'fleetscope ask': 'fleetscope_ask', 'fleetscope compare': RUN, 'fleetscope calibrate': RUN, 'fleetscope examples': RUN, 'fleetscope power': RUN,
   'agentic fit': RUN, 'agentic synth': RUN, 'agentic stats': RUN, 'agentic size': RUN, 'agentic validate': RUN,
   'hybrid diagnose': 'hybrid_diagnose', 'hybrid doctor': 'hybrid_doctor', 'hybrid lint': 'hybrid_lint', 'hybrid ttft-timeout': 'hybrid_ttft_timeout',
   'enterprise finops': RUN, 'enterprise maintenance': RUN,

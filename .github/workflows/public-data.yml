@@ -1,4 +1,4 @@
-# Every tool end to end on public traces and logs (Azure LLM, BurstGPT, Mooncake, AcmeTrace, MLPerf, Philly), weekly
+# Every tool end to end on public traces and logs (Azure LLM, BurstGPT, Chutes, Mooncake, AcmeTrace, MLPerf, Philly), weekly
 # and on demand: does the tooling still work on real data? The report is attached to the run.
 name: public-data
 on:
@@ -30,6 +30,11 @@ jobs:
         with:
           path: public-data
           key: public-data-v1
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: DuckDB, to read Parquet traces by range requests (Chutes)
+        run: python -m pip install --quiet duckdb
       - name: Validate
         run: node validation/public/validate.mjs --data public-data --out validation-out ${{ inputs.full && '--full' || '' }}
       - name: Report

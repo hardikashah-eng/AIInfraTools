@@ -1,0 +1,124 @@
+{
+ "nodes": [
+  {
+   "id": "model",
+   "type": "model",
+   "x": 40,
+   "y": 20,
+   "cfg": {
+    "name": "Model",
+    "key": "moe-671b",
+    "wPrec": "fp8",
+    "kvPrec": "fp8",
+    "thinkTokens": 0,
+    "thinkKeep": false,
+    "specK": 0,
+    "specAccept": 0.7,
+    "label": "MoE 671B, 37B active (MLA)",
+    "params": 671,
+    "active": 37,
+    "layers": 61,
+    "kvHeads": 0,
+    "headDim": 0,
+    "mla": 576,
+    "kvScale": 1
+   }
+  },
+  {
+   "id": "slo",
+   "type": "slo",
+   "x": 310,
+   "y": 20,
+   "cfg": {
+    "name": "SLO targets",
+    "ttft": 2,
+    "tpotMs": 60,
+    "thinkingStreamed": false,
+    "confidentialIn": "private",
+    "internalIn": "any",
+    "requireEncryption": true
+   }
+  },
+  {
+   "id": "src",
+   "type": "trace",
+   "x": 40,
+   "y": 250,
+   "cfg": {
+    "name": "Chutes trace window",
+    "trace": "uploaded",
+    "scale": 1,
+    "prefixHit": 0,
+    "useRecordedCache": true,
+    "replay": "timestamps",
+    "onFail": "retry",
+    "dataClass": "internal",
+    "owner": "Assistant Product",
+    "oncall": "@assistant-oncall"
+   }
+  },
+  {
+   "id": "rt",
+   "type": "router",
+   "x": 330,
+   "y": 260,
+   "cfg": {
+    "name": "Router",
+    "policy": "primary-first",
+    "burstWait": 1.5,
+    "affinity": "ideal",
+    "enforceResidency": false,
+    "owner": "",
+    "oncall": ""
+   }
+  },
+  {
+   "id": "on",
+   "type": "pool",
+   "x": 600,
+   "y": 150,
+   "cfg": {
+    "name": "H200 x34",
+    "site": "Chutes",
+    "siteKind": "onprem",
+    "role": "agg",
+    "gpu": "H200",
+    "tp": 8,
+    "instances": 34,
+    "autoscale": false,
+    "min": 34,
+    "max": 34,
+    "coldStart": 90,
+    "upWait": 1,
+    "downUtil": 30,
+    "maxBatch": 256,
+    "fabricGbps": 400,
+    "zone": "auto",
+    "owner": "",
+    "oncall": "",
+    "calibPrefill": 1,
+    "calibDecode": 1,
+    "calibOverheadS": 0,
+    "clusterWorkload": "",
+    "clusterAtH": 0,
+    "offloadGB": 0,
+    "offloadGBs": 50,
+    "loraAdapters": 0,
+    "loraSlots": 8,
+    "powerCapPct": 100
+   }
+  }
+ ],
+ "edges": [
+  {
+   "id": "e:src>rt",
+   "from": "src",
+   "to": "rt"
+  },
+  {
+   "id": "e:rt>on",
+   "from": "rt",
+   "to": "on"
+  }
+ ]
+}
