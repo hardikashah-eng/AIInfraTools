@@ -7,6 +7,8 @@
 //   node tools/fleetscope.mjs run  SOURCE [--trace FILE] [--json]        stress suite: SLO, TTFT/TPOT p99, cost, peak GPUs, bottleneck
 //   node tools/fleetscope.mjs ask  "QUESTION" SOURCE [--trace FILE] [-o edited-graph.json] [--json]
 //   node tools/fleetscope.mjs compare --base DIR --head DIR [--json]      what changes between two versions of a scenario
+//   node tools/fleetscope.mjs calibrate SOURCE --trace FILE [--pool ID] [-o calibrated-graph.json] [--json]
+//        fit one pool's prefill and decode speed to the TTFT and TPOT a request log recorded, and check the fit
 //   node tools/fleetscope.mjs examples                                    what-if phrasings `ask` understands
 //   node tools/fleetscope.mjs power SOURCE [--cap POOL=PCT,...] [--budget SITE=KW,...] [--alpha-compute 0.35] [--json]
 //        power per pool and site (IT kW against budgets), tokens per MWh, and what power caps do to latency and power
@@ -20,7 +22,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const E = require('../src/engine.js'), P = require('../src/plan.js'), A = require('../src/ask.js'), TP = require('../src/templates.js'), IN = require('../src/ingest.js');
+const E = require('../src/engine.js'), P = require('../src/plan.js'), A = require('../src/ask.js'), TP = require('../src/templates.js'), IN = require('../src/ingest.js'), C = require('../src/calibrate.js');
 
 const argv = process.argv.slice(2), opt = {}, pos = [];
 for (let i = 0; i < argv.length; i++) {
@@ -96,6 +98,13 @@ if (cmd === 'templates') {
   if (r.fleet) {
     lines.push('', 'Stress test                  SLO      TTFT p99  TPOT p99  $/hour   peak GPUs  first bottleneck');
     for (const f of r.fleet) lines.push(`${f.name.padEnd(28)} ${pct(f.slo).padEnd(8)} ${sec(f.ttftP99).padEnd(9)} ${sec(f.tpotP99).padEnd(9)} ${money(f.costPerHr).padEnd(8)} ${String(f.peakGpus).padEnd(10)} ${f.bottleneck || 'none'}`);
+    const rec = r.fleet[0] && r.fleet[0].recorded;
+    if (rec) {
+      const err = v => (Number.isFinite(v) ? (v >= 0 ? '+' : '') + Math.round(v * 100) + '%' : '–');
+      lines.push('', `Against the trace (${rec.compared} requests with a recorded TTFT, as drawn): TTFT p50 ${sec(rec.simTtftP50)} simulated vs ${sec(rec.ttftP50)} recorded (${err(rec.errP50)}), p99 ${sec(rec.simTtftP99)} vs ${sec(rec.ttftP99)} (${err(rec.errP99)})` +
+        (Number.isFinite(rec.tpotP50) ? `; TPOT p50 ${(rec.simTpotP50 * 1000).toFixed(0)} ms vs ${(rec.tpotP50 * 1000).toFixed(0)} ms (${err(rec.errTpotP50)})` : '') +
+        '. Calibrate the pool (docs/CALIBRATION.md) when these differ by more than 10% at p50.');
+    }
     if (r.lint && r.lint.length) lines.push('', 'Warnings:', ...r.lint.map(x => '  - ' + x));
   }
   if (r.cluster) lines.push('', `Cluster: allocation ${pct(r.cluster.allocation)}, stranded ${Math.round(r.cluster.strandedGpuH)} GPU-h, idle allocated ${Math.round(r.cluster.idleAllocGpuH)} GPU-h, training admitted ${r.cluster.trainingAdmitted}/${r.cluster.trainingTotal}, preemptions ${r.cluster.preemptions}`);
@@ -115,6 +124,38 @@ if (cmd === 'templates') {
   if (opt.out && a.understood && a.graph) writeFileSync(opt.out, JSON.stringify(a.graph, null, 1));
   print(res, [`Read as: ${res.readAs.join('; ') || '(nothing)'}`, res.notUsed ? `Not used: ${res.notUsed}` : null, '', res.answer, opt.out && a.understood ? `\nEdited graph written to ${opt.out}` : null].filter(x => x != null).join('\n'));
   process.exit(a.understood ? 0 : 1);
+} else if (cmd === 'calibrate') {
+  const sc = source();
+  if (!sc.graph) die('calibrate needs a fleet graph (--graph, --template, or a scenario with graph.json)');
+  if (!opt.trace) die('calibrate needs --trace FILE: a request log with recorded TTFT (and end-to-end latency, for TPOT)');
+  const t = traceOptions(sc), c = E.compileGraph(sc.graph, t.traceLookup);
+  if (c.errors.length) die('The graph cannot run: ' + c.errors.map(e => e.msg).join('; '));
+  const pools = c.spec.pools, names = pools.map(p => `${p.id} (${p.name})`).join(', ');
+  const pool = opt.pool ? pools.find(p => p.id === opt.pool || p.name === opt.pool) : pools.length === 1 ? pools[0] : null;
+  if (!pool) die(opt.pool ? `No pool "${opt.pool}". Pools: ${names}` : `The graph has ${pools.length} pools; name one with --pool. Pools: ${names}`);
+  const target = C.recordedTarget(E.simulate(c.spec), pool.id);
+  if (!target) die(`No request served by ${pool.name} has a recorded TTFT in ${opt.trace}: calibration needs measured latency.`);
+  const fit = C.fitPool(c.spec, pool.id, target, { useSpec: true });
+  const WHY = { fit: 'The calibrated pool is within 10% of the measurements at p50 and 20% at p99.',
+    overloaded: 'The measured window was overloaded (TTFT p99 more than 8x p50): deep queueing cannot be fitted. Use a window where the fleet met its SLO.',
+    capacity: 'Simulated TTFT is mostly queueing, so speed cannot close the gap: give the pool the instances, max batch and KV cache of the measured fleet first.',
+    limit: 'A multiplier hit its limit: the model, GPU type, precision or serving engine probably differ from the measured fleet.',
+    tail: 'The p50s fit but a tail does not: the measured tail has causes the model does not have (retries, network, noisy neighbors).' };
+  const res = { pool: { id: pool.id, name: pool.name, gpu: pool.gpu }, target, calib: fit.calib, diagnosis: fit.diagnosis, why: WHY[fit.diagnosis] || '',
+    pass: fit.acceptance.pass, before: fit.acceptanceBefore.rows, after: fit.acceptance.rows };
+  if (opt.out) {
+    const g = JSON.parse(JSON.stringify(sc.graph)), node = g.nodes.find(n => n.id === pool.id);
+    if (node) Object.assign(node.cfg, { calibPrefill: fit.calib.prefill, calibDecode: fit.calib.decode, calibOverheadS: fit.calib.overheadS });
+    writeFileSync(opt.out, JSON.stringify(g, null, 1));
+    res.wrote = opt.out;
+  }
+  const row = r => `${r.metric.padEnd(9)} ${sec(r.rec).padEnd(9)} ${sec(r.sim).padEnd(9)} ${(Number.isFinite(r.err) ? (r.err >= 0 ? '+' : '') + Math.round(r.err * 100) + '%' : '–').padEnd(7)} ${r.pass ? 'ok' : 'off'}`;
+  print(res, [`Calibrating ${pool.name} (${pool.gpu}) against ${target.requests} recorded requests in ${opt.trace}`, '',
+    'Before    recorded  simulated error', ...fit.acceptanceBefore.rows.map(row), '',
+    `After: prefill x${fit.calib.prefill}, decode x${fit.calib.decode}${fit.calib.overheadS ? `, fixed first-token overhead ${fit.calib.overheadS} s` : ''}` +
+      (target.ttftLine ? ` (recorded TTFT ≈ ${target.ttftLine.intercept.toFixed(2)} s + ${target.ttftLine.slopePerKTok.toFixed(3)} s per 1k uncached prompt tokens)` : ''),
+    ...fit.acceptance.rows.map(row), '', res.why,
+    opt.out ? `Calibrated graph written to ${opt.out}` : 'Write the calibrated graph with -o FILE.'].join('\n'));
 } else if (cmd === 'compare') {
   if (!opt.base || !opt.head) die('compare needs --base DIR and --head DIR');
   const base = readScenario(opt.base), head = readScenario(opt.head);

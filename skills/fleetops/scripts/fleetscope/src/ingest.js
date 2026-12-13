@@ -5,6 +5,7 @@
      cached   prompt tokens served from a prefix cache, when the log records it
      ttft/queue/e2e  recorded latencies in seconds, used to compare with the simulation
      session  user or session id, when the log records one
+     instance the serving replica a request ran on, when the log records one (only counted, for load balance)
      agent    subagent id within a session (agentic traces), gap  seconds since the session's previous request ended
    Only timing and token counts are read; prompt and response text are never touched. */
 (function (root) {
@@ -64,6 +65,7 @@
       if (isFinite(r.e2e) && r.e2e >= 0) row.e2e = r.e2e;
       if (r.session != null && r.session !== '') row.session = String(r.session);
       if (r.agent != null && r.agent !== '') row.agent = String(r.agent);
+      if (r.instance != null && r.instance !== '') row.instance = String(r.instance);
       if (isFinite(r.api) && r.api >= 0) row.api = r.api;
       if (isFinite(r.tools)) row.tools = r.tools;
       trace.push(row);
@@ -76,7 +78,30 @@
       withTtft: trace.filter(r => r.ttft != null).length,
       sessions: new Set(trace.filter(r => r.session != null).map(r => r.session)).size
     };
+    const bal = instanceBalance(trace);
+    if (bal) stats.instances = bal;
     return { trace, format, notes, stats };
+  }
+
+  // How evenly the requests (and their prompt tokens) spread over the replicas that served them. max/mean is 1.0 when
+  // even; cv is the coefficient of variation. Null when the log names no replica or only one.
+  function instanceBalance(trace) {
+    const by = new Map();
+    for (const r of trace) {
+      if (r.instance == null) continue;
+      const x = by.get(r.instance) || { n: 0, tokens: 0 };
+      x.n++; x.tokens += r.isl; by.set(r.instance, x);
+    }
+    if (by.size < 2) return null;
+    const stat = vals => {
+      const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) * (b - mean), 0) / vals.length);
+      return { maxOverMean: +(Math.max(...vals) / mean).toFixed(3), minOverMean: +(Math.min(...vals) / mean).toFixed(3), cv: +(sd / mean).toFixed(3) };
+    };
+    const xs = [...by.values()];
+    let busiest = null;
+    for (const [k, v] of by) if (!busiest || v.tokens > busiest[1].tokens) busiest = [k, v];
+    return { count: by.size, requests: stat(xs.map(x => x.n)), promptTokens: stat(xs.map(x => x.tokens)), busiest: busiest[0] };
   }
 
   // ---------- CSV ----------
@@ -92,40 +117,68 @@
     return out.map(s => s.trim());
   }
   const CSV_COLS = {
-    t: ['timestamp', 'arrival_ts', 'arrival', 'arrival_time', 'time', 't', 'ts', 'timestamp_ms', 'arrival_ms', 'start_time', 'starttime'],
-    isl: ['contexttokens', 'context_tokens', 'input_tokens', 'isl', 'prompt_tokens', 'input_len', 'num_prompt_tokens', 'request tokens', 'request_tokens'],
-    osl: ['generatedtokens', 'generated_tokens', 'output_tokens', 'osl', 'completion_tokens', 'output_len', 'num_output_tokens', 'response tokens', 'response_tokens'],
-    cached: ['cached_tokens', 'cache_read_tokens', 'cached_prompt_tokens'],
+    t: ['timestamp', 'arrival_ts', 'arrival', 'arrival_time', 'time', 't', 'ts', 'timestamp_ms', 'arrival_ms', 'start_time', 'starttime', 'started_at', 'created_at'],
+    isl: ['contexttokens', 'context_tokens', 'input_tokens', 'isl', 'prompt_tokens', 'input_len', 'num_prompt_tokens', 'request tokens', 'request_tokens', 'it'],
+    osl: ['generatedtokens', 'generated_tokens', 'output_tokens', 'osl', 'completion_tokens', 'output_len', 'num_output_tokens', 'response tokens', 'response_tokens', 'ot'],
+    cached: ['cached_tokens', 'cache_read_tokens', 'cached_prompt_tokens', 'ct'],
+    end: ['completed_at', 'finished_at', 'end_time', 'endtime', 'end_ts'],
+    instance: ['instance_id', 'instance', 'replica', 'replica_id', 'server_id'],
+    fn: ['function_name', 'endpoint', 'route'],
     ttft: ['ttft_s', 'ttft', 'ttft_ms', 'time_to_first_token'],
     queue: ['queue_s', 'queue_time', 'queue_ms', 'time_in_queue'],
     e2e: ['e2e_s', 'e2e', 'latency_s', 'latency', 'latency_ms', 'e2e_ms'],
     session: ['session', 'session_id', 'user', 'user_id', 'conversation_id']
   };
+  // --where COL=VALUE filters for CSV: [{ col, value }], every one must hold (exact match on the column's text)
+  function parseWhere(list) {
+    return [].concat(list || []).map(w => {
+      const m = /^([^=]+)=(.*)$/.exec(String(w));
+      if (!m) throw new Error('A filter is COLUMN=VALUE, e.g. chute_id=de510462-c319-543b-9c67-00bcf807d2a7 (got ' + w + ').');
+      return { col: m[1].trim().toLowerCase(), value: m[2].trim() };
+    });
+  }
   function parseCSV(text, opt) {
     const lines = text.split(/\r?\n/).filter(l => l.trim().length);
     if (lines.length < 2) throw new Error('The file has no data rows.');
     const head = splitCsvLine(lines[0]).map(h => h.toLowerCase());
     const col = {};
     for (const k in CSV_COLS) col[k] = head.findIndex(h => CSV_COLS[k].includes(h));
+    const where = parseWhere(opt && opt.where).map(w => {
+      const i = head.indexOf(w.col);
+      if (i < 0) throw new Error('No column "' + w.col + '" to filter on. The columns are: ' + head.join(', ') + '.');
+      return Object.assign(w, { i });
+    });
     if (col.t < 0 || col.isl < 0 || col.osl < 0) {
       throw new Error('Columns not found. The CSV needs timestamp, input-token and output-token columns, e.g. TIMESTAMP, ContextTokens, GeneratedTokens (Azure trace format), Timestamp, Request tokens, Response tokens (BurstGPT) or timestamp, input_tokens, output_tokens.');
     }
-    const tUnit = /ms$/.test(head[col.t]) ? 'ms' : null;
-    const rows = [];
+    const tUnit = /ms$/.test(head[col.t]) ? 'ms' : null, endUnit = col.end >= 0 && /ms$/.test(head[col.end]) ? 'ms' : null;
+    const rows = [], notes = [], noTokens = new Map();
+    let filtered = 0;
     for (let k = 1; k < lines.length; k++) {
       const c = splitCsvLine(lines[k]);
       const at = i => (i >= 0 ? c[i] : undefined);
+      if (where.length && !where.every(w => at(w.i) === w.value)) { filtered++; continue; }
+      const num = i => (i >= 0 && at(i) !== '' && at(i) != null ? +at(i) : NaN);
+      const t = toSeconds(at(col.t), tUnit), isl = num(col.isl), osl = num(col.osl);
+      // calls that carry no prompt or output tokens (embeddings, model listings, transcription) are not LLM requests
+      if (col.fn >= 0 && !(isl > 0 && osl > 0)) { const f = at(col.fn) || '?'; noTokens.set(f, (noTokens.get(f) || 0) + 1); continue; }
+      let e2e = col.e2e >= 0 ? toDuration(at(col.e2e), head[col.e2e]) : NaN;
+      if (!isFinite(e2e) && col.end >= 0) { const end = toSeconds(at(col.end), endUnit); if (isFinite(end) && end >= t) e2e = end - t; }
       rows.push({
-        t: toSeconds(at(col.t), tUnit), isl: +at(col.isl), osl: +at(col.osl),
-        cached: col.cached >= 0 && at(col.cached) !== '' && at(col.cached) != null ? +at(col.cached) : NaN,
+        t, isl, osl,
+        cached: num(col.cached),
         ttft: col.ttft >= 0 ? toDuration(at(col.ttft), head[col.ttft]) : NaN,
         queue: col.queue >= 0 ? toDuration(at(col.queue), head[col.queue]) : NaN,
-        e2e: col.e2e >= 0 ? toDuration(at(col.e2e), head[col.e2e]) : NaN,
-        session: col.session >= 0 ? at(col.session) : null
+        e2e,
+        session: col.session >= 0 ? at(col.session) : null,
+        instance: col.instance >= 0 ? at(col.instance) : null
       });
     }
-    const azure = head.includes('contexttokens');
-    return finish(rows, azure ? 'Azure trace CSV' : 'CSV', [], opt);
+    if (where.length) notes.push('kept ' + rows.length.toLocaleString('en-US') + ' rows where ' + where.map(w => w.col + '=' + w.value).join(' and ') + ' (' + filtered.toLocaleString('en-US') + ' others left out)');
+    if (noTokens.size) notes.push('skipped ' + [...noTokens].sort((a, b) => b[1] - a[1]).map(([f, n]) => n + ' ' + f).join(', ') + ' (no prompt or output tokens)');
+    if (!rows.length && where.length) throw new Error('No rows match ' + where.map(w => w.col + '=' + w.value).join(' and ') + '.');
+    const fmt = head.includes('contexttokens') ? 'Azure trace CSV' : head.includes('chute_id') ? 'Chutes trace CSV' : 'CSV';
+    return finish(rows, fmt, notes, opt);
   }
 
   // ---------- OpenTelemetry spans (vLLM --otlp-traces-endpoint) ----------
@@ -316,6 +369,7 @@
   function parseTrace(text, opt) {
     const s = text.replace(/^\uFEFF/, '').trimStart();
     if (s[0] === '{' || s[0] === '[') {
+      if (opt && opt.where && [].concat(opt.where).length) throw new Error('Filters (--where) select CSV rows by column; this file is JSON.');
       let docs, bad = 0;
       try { const whole = JSON.parse(s); docs = Array.isArray(whole) ? whole : [whole]; }
       catch (e) { const jl = parseJsonLines(s); docs = jl.docs; bad = jl.bad; }
@@ -345,7 +399,7 @@
     return lines.join('\n') + '\n';
   }
 
-  const api = { parseTrace, parseCSV, toCSV, toSeconds, LIMITS, parseAgentX, parseMooncake, parseTraceLab, tracelabRow, prefixReuse, finish };
+  const api = { parseTrace, parseCSV, toCSV, toSeconds, LIMITS, parseAgentX, parseMooncake, parseTraceLab, tracelabRow, prefixReuse, finish, instanceBalance };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FleetIngest = api;
 })(typeof window !== 'undefined' ? window : this);
