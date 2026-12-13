@@ -737,7 +737,9 @@
       const p = { id: n.id, name: c.name, site: c.site, siteKind: c.siteKind, role: c.role, gpu: c.gpu, tp: +c.tp || 0,
         min: c.autoscale ? c.min : c.instances, max: c.autoscale ? Math.max(c.min, c.max, 1) : c.instances,
         auto: !!c.autoscale, coldStart: c.coldStart, upWait: c.upWait, downUtil: c.downUtil / 100, maxBatch: c.maxBatch, fabricGbps: c.fabricGbps, decode: [],
-        zone: zoneOf(c), offloadGB: +c.offloadGB || 0, offloadGBs: +c.offloadGBs || 50, loraAdapters: +c.loraAdapters || 0, loraSlots: Math.max(1, +c.loraSlots || 8), powerCapPct: +c.powerCapPct || 100, calib: (c.calibPrefill && c.calibPrefill !== 1) || (c.calibDecode && c.calibDecode !== 1) ? { prefill: c.calibPrefill || 1, decode: c.calibDecode || 1 } : null };
+        zone: zoneOf(c), offloadGB: +c.offloadGB || 0, offloadGBs: +c.offloadGBs || 50, loraAdapters: +c.loraAdapters || 0, loraSlots: Math.max(1, +c.loraSlots || 8), powerCapPct: +c.powerCapPct || 100, calib: (c.calibPrefill && c.calibPrefill !== 1) || (c.calibDecode && c.calibDecode !== 1) ? { prefill: c.calibPrefill || 1, decode: c.calibDecode || 1 } : null,
+        // fixed latency before the first token that no GPU spends: gateway, network, TEE, client SDK (calibrated)
+        overheadS: Math.max(0, +c.calibOverheadS || 0) };
       if (c.role === 'prefill') {
         for (const e of outs(n.id)) for (const r of reach(e)) {
           const d = byId[r.pool];
@@ -1353,8 +1355,12 @@
     const tpotByFin = Array.from({ length: D }, () => []);
     let ok = 0;
     const ttftAll = [], tpotAll = [];
+    const overheadOf = new Map(spec.pools.map(p => [p.id, p.overheadS || 0]));
     for (const r of reqs) {
       const sa = Math.floor(r.t); if (sa < D) arrivals[sa]++;
+      // the pool's fixed first-token overhead delays the whole stream; it uses no GPU, so it is added after scheduling
+      const oh = overheadOf.get(r.pPool) || 0;
+      if (oh > 0 && isFinite(r.tFirst)) { r.tFirst += oh; if (isFinite(r.tFinish)) r.tFinish += oh; }
       const done = isFinite(r.tFinish);
       r.ttft = isFinite(r.tFirst) ? r.tFirst - r.t : NaN;
       const streamed = streamThink ? r.dec : r.osl;

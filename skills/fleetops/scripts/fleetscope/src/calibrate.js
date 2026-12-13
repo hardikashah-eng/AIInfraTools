@@ -110,13 +110,34 @@
     const queueShare = rs.length ? mean(rs, q => Math.max(0, q.bQueue)) / Math.max(1e-9, mean(rs, q => q.ttft)) : 0;
     return { n: rs.length, ttftP50: pct(tt, 0.5), ttftP99: pct(tt, 0.99), tpotP50: pct(tp, 0.5), tpotP99: pct(tp, 0.99), queueShare };
   }
+  // TTFT against the prompt tokens a request had to prefill (cached tokens excluded): the median TTFT of up to eight
+  // equal-count bins of prompt size, and a least-squares line through them. The intercept is the latency every request
+  // pays whatever its size (gateway, network, TEE, queueing at light load); the slope is prefill speed. Null when the
+  // requests are too few or too alike in size to tell the two apart.
+  function ttftLine(pairs) {
+    const ps = pairs.filter(p => isFinite(p.tok) && p.tok >= 0 && isFinite(p.ttft) && p.ttft >= 0).sort((a, b) => a.tok - b.tok);
+    if (ps.length < 40) return null;
+    const k = Math.min(8, Math.floor(ps.length / 5)), pts = [];
+    for (let i = 0; i < k; i++) {
+      const bin = ps.slice(Math.floor(i * ps.length / k), Math.floor((i + 1) * ps.length / k));
+      const tt = bin.map(p => p.ttft).sort((a, b) => a - b), tk = bin.map(p => p.tok).sort((a, b) => a - b);
+      pts.push({ x: pct(tk, 0.5), y: pct(tt, 0.5) });
+    }
+    const mx = pts.reduce((a, p) => a + p.x, 0) / k, my = pts.reduce((a, p) => a + p.y, 0) / k;
+    const sxx = pts.reduce((a, p) => a + (p.x - mx) * (p.x - mx), 0);
+    if (!(sxx > 0) || pts[k - 1].x < 2 * Math.max(1, pts[0].x)) return null;
+    const slope = pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0) / sxx;
+    return { intercept: my - slope * mx, slopePerKTok: slope * 1000, bins: pts.length };
+  }
+  const uncached = q => q.isl - (q.cached || 0);
   // The measured side of a recorded trace already in the spec (requests with recTtft / recE2e).
   function recordedTarget(R, poolId) {
     const rs = R.reqs.filter(q => (!poolId || q.pPool === poolId) && isFinite(q.recTtft));
     if (!rs.length) return null;
     const tt = rs.map(q => q.recTtft).sort((a, b) => a - b);
     const tp = rs.filter(q => isFinite(q.recE2e) && q.osl > 1).map(q => (q.recE2e - q.recTtft) / (q.osl - 1)).filter(v => v > 0).sort((a, b) => a - b);
-    return { source: 'recorded trace', requests: rs.length, ttftP50: pct(tt, 0.5), ttftP99: pct(tt, 0.99), tpotP50: pct(tp, 0.5), tpotP99: pct(tp, 0.99) };
+    const line = ttftLine(rs.map(q => ({ tok: uncached(q), ttft: q.recTtft })));
+    return Object.assign({ source: 'recorded trace', requests: rs.length, ttftP50: pct(tt, 0.5), ttftP99: pct(tt, 0.99), tpotP50: pct(tp, 0.5), tpotP99: pct(tp, 0.99) }, line ? { ttftLine: line } : {});
   }
   function acceptance(target, sim) {
     const e = (a, b) => (isFinite(a) && isFinite(b) && b > 0 ? (a - b) / b : NaN);
@@ -149,9 +170,22 @@
     const pool = base.pools.find(p => p.id === poolId);
     let cal = Object.assign({ prefill: 1, decode: 1 }, pool.calib || {});
     const history = [];
-    const runWith = c => { pool.calib = c; const R = E.simulate(base); return measure(R, poolId); };
+    let lastR = null;
+    const runWith = c => { pool.calib = c; const R = E.simulate(base); lastR = R; return measure(R, poolId); };
     const before = runWith(Object.assign({}, cal));
-    history.push({ cal: Object.assign({}, cal), sim: before });
+    // A recorded trace whose TTFT has a floor no prompt size explains (the measured line's intercept above the
+    // simulated one): carry that as the pool's fixed overhead, so the prefill multiplier fits only the slope.
+    let overheadS = pool.overheadS || 0;
+    if (opt.useSpec && target.ttftLine) {
+      const simLine = ttftLine(lastR.reqs.filter(q => (q.pPool === poolId || q.dPool === poolId) && isFinite(q.ttft)).map(q => ({ tok: uncached(q), ttft: q.ttft - overheadS })));
+      const gap = simLine ? clamp(target.ttftLine.intercept - simLine.intercept, 0, isFinite(target.ttftP50) ? target.ttftP50 : 0) : 0;
+      // only a material floor: a few tens of milliseconds are within what prefill speed and queueing already explain
+      if (gap >= Math.max(0.05, 0.2 * (target.ttftP50 || 0))) overheadS = gap;
+    }
+    const changed = overheadS !== (pool.overheadS || 0);
+    pool.overheadS = overheadS;
+    // every candidate in the history carries the overhead, so the best one is reported with the overhead it ran with
+    history.push({ cal: Object.assign({}, cal), sim: changed ? runWith(Object.assign({}, cal)) : before });
     const iters = opt.iters || 10;
     for (let i = 0; i < iters; i++) {
       yield { done: i + 1, total: iters, text: 'Iteration ' + (i + 1) + ': prefill ×' + cal.prefill.toFixed(2) + ', decode ×' + cal.decode.toFixed(2) };
@@ -168,7 +202,7 @@
     // When simulated TTFT is mostly queueing, speed multipliers cannot close the gap: the graph has less capacity
     // than the fleet that was measured (instances, max batch, KV cache), so say that instead of forcing a fit.
     const diagnosis = acc.pass ? 'fit' : target.ttftP99 > 8 * target.ttftP50 ? 'overloaded' : best.sim.queueShare > 0.5 && best.sim.ttftP50 > (target.ttftP50 || 0) * 1.3 ? 'capacity' : (best.cal.prefill >= 9.9 || best.cal.prefill <= 0.11 || best.cal.decode >= 4.9 || best.cal.decode <= 0.21) ? 'limit' : 'tail';
-    return { poolId, target, before, after: best.sim, calib: { prefill: +best.cal.prefill.toFixed(3), decode: +best.cal.decode.toFixed(3) }, history,
+    return { poolId, target, before, after: best.sim, calib: { prefill: +best.cal.prefill.toFixed(3), decode: +best.cal.decode.toFixed(3), overheadS: +overheadS.toFixed(3) }, history,
       acceptanceBefore: acceptance(target, before), acceptance: acc, diagnosis };
   }
   const fitPool = (spec, poolId, target, opt) => { const it = fitPoolIter(spec, poolId, target, opt); let x; do x = it.next(); while (!x.done); return x.value; };
@@ -211,7 +245,7 @@
     return { faults: ts.length, days, gpus, perGpuDay: ts.length / (gpus * days) };
   }
 
-  const api = { parseProm, histQuantiles, fromVllmMetrics, fromBenchmark, traceFor, recordedTarget, measure, acceptance, benchSpec, fitPoolIter, fitPool, parseStepLog, fitTraining, faultRate };
+  const api = { parseProm, histQuantiles, fromVllmMetrics, fromBenchmark, traceFor, ttftLine, recordedTarget, measure, acceptance, benchSpec, fitPoolIter, fitPool, parseStepLog, fitTraining, faultRate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FleetCalibrate = api;
 })(typeof window !== 'undefined' ? window : this);

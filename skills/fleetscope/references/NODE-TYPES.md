@@ -101,6 +101,7 @@ Group: Compute. Inputs: yes. Outputs: yes.
 | `oncall` | `""` |
 | `calibPrefill` | `1` |
 | `calibDecode` | `1` |
+| `calibOverheadS` | `0` |
 | `clusterWorkload` | `""` |
 | `clusterAtH` | `0` |
 | `offloadGB` | `0` |

@@ -22,6 +22,32 @@ For `/metrics` and benchmark results, the pool is simulated alone at the measure
 
 **Apply** writes the multipliers onto the pool: it shows "✓ calibrated" and they can be edited in the pool's form.
 
+### On the command line
+
+```bash
+node tools/fleetscope.mjs calibrate --graph fleet.json --trace window-a.csv [--pool ID] -o calibrated.json [--json]
+node tools/fleetscope.mjs run --graph calibrated.json --trace window-b.csv     # check on a window it was not fitted to
+```
+
+`calibrate` fits one pool (name it with `--pool` when the graph has several) to the requests of the trace that recorded
+TTFT, with the graph as drawn, and prints the error before and after against the same acceptance bar. `-o` writes the
+graph with the pool's `calibPrefill`, `calibDecode` and `calibOverheadS`. `run --trace` prints the recorded-vs-simulated
+comparison under its stress table, so a held-out window shows whether the fit carries over.
+
+### A fixed first-token overhead
+
+TTFT measured at a gateway includes time no GPU spends: the gateway itself, the network, a TEE, the client SDK. A
+prefill-speed multiplier cannot produce it, because it is the same for a 1k-token prompt and a 64k-token one. When the
+trace has recorded TTFT for prompts of varied size, calibration fits a line through the median TTFT of up to eight
+prompt-size bins (uncached tokens): the intercept is that floor, the slope is prefill speed. When the recorded floor
+sits above the simulated one by at least 0.05 s and 20% of the recorded TTFT p50, the gap becomes the pool's **fixed
+first-token overhead** (`calibOverheadS`, also in the pool's form). It delays the first token and the end of every
+request on the pool, leaves TPOT alone, and uses no GPU. The prefill multiplier then fits the slope.
+
+On Chutes' DeepSeek-R1 traffic (34 instances of 8x H200, [validation/public/chutes.md](../../validation/public/chutes.md)),
+recorded TTFT was about 0.72 s plus 0.084 s per 1,000 uncached prompt tokens. Fitted on six minutes and checked on the
+next six, TTFT p50 went from 91% under the recording to 7% under, and TPOT p50 from 85% under to 1%.
+
 ### When the fit fails
 
 The result names the reason rather than forcing a fit:

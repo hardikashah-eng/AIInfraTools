@@ -8,13 +8,14 @@
 //   --data   where downloads are cached (default: public-data); --out where stores and reports go (default: validation-out)
 //   --full   also the large ones (Philly's full trace, ~1 GB)
 // Exit code 1 when any step fails; a dataset that can't be downloaded is skipped, and says so.
-// Licenses: Azure LLM traces, Philly and AcmeTrace CC BY 4.0; Alibaba clusterdata traces as published by Alibaba; BurstGPT CC BY 4.0; Mooncake traces Apache-2.0;
+// Licenses: Azure LLM traces, Philly and AcmeTrace CC BY 4.0; Alibaba clusterdata traces as published by Alibaba; BurstGPT CC BY 4.0; Chutes CC BY 4.0; Mooncake traces Apache-2.0;
 // MLPerf results are MLCommons publications (derived numbers are unverified by MLCommons); the FreeInference agent trace
 // and its cache replay CC BY 4.0 (Nixon et al., arXiv:2612.11778).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const AIINFRA = path.join(ROOT, 'bin', 'aiinfra.mjs'), FLEETOPS = path.join(ROOT, 'fleetops', 'tools', 'fleetops.mjs'), LEDGER = path.join(ROOT, 'gpu-ledger', 'tools', 'ledger.mjs');
@@ -47,6 +48,7 @@ export const DATASETS = {
   azure: { what: 'Azure LLM inference traces 2023 (code and conversation, one hour each)', files: { 'AzureLLMInferenceTrace_code.csv': `${RAW}/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_code.csv`, 'AzureLLMInferenceTrace_conv.csv': `${RAW}/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_conv.csv` } },
   maas: { what: 'Alibaba MaaS 2026: six months of production LLM inference instances (one daily shard, pulled from the archive by range requests)', files: { 'maas/app_cases.json': `${RAW}/alibaba/clusterdata/master/cluster-trace-v2026-maas/data/app_cases.json` } },
   burstgpt: { what: 'BurstGPT: ChatGPT and GPT-4 requests from an Azure OpenAI deployment (first 1.4M)', files: { 'BurstGPT_1.csv': `${RAW}/HPMLL/BurstGPT/main/data/BurstGPT_1.csv` } },
+  chutes: { what: 'Chutes (Harvard MadSys, CC BY 4.0): a year of production LLM requests; the paper\'s TTFT-by-cache table', files: { 'chutes/ttft_by_input_cached.parquet': `${RAW}/HarvardMadSys/chutes_workload/main/data/paper/cache/ttft_by_input_cached.parquet` } },
   mooncake: { what: 'Mooncake (Kimi) traces with prefix-block hashes: conversation and tool-agent', files: { 'conversation_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/conversation_trace.jsonl`, 'toolagent_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/toolagent_trace.jsonl` } },
   acme: { what: 'AcmeTrace Kalos: 3 months of LLM-development jobs on a 1,416-GPU A100 cluster', files: { 'trace_kalos.csv': `${RAW}/InternLM/AcmeTrace/main/data/job_trace/trace_kalos.csv` } },
   mlperf: { what: 'MLPerf Inference v5.0 Llama 2 70B Server results (H100, H200, B200, MI325X)', files: Object.fromEntries(['closed/NVIDIA/results/DGX-H100_H100-SXM-80GBx8_TRT', 'closed/NVIDIA/results/H200-SXM-141GBx8_TRT', 'closed/NVIDIA/results/B200-SXM-180GBx8_TRT', 'closed/AMD/results/8xMI325X_2xEPYC_9575F']
@@ -169,6 +171,43 @@ export const STEPS = [
     const r = run(AIINFRA, ['fleetscope', 'run', '--template', 'burst', '--trace', O('burst.csv')]);
     expect(Number.isFinite(r.out.fleet[0].ttftP99), 'a finite TTFT p99 from the replay');
     return { metrics: { requests: rows, slo: +r.out.fleet[0].slo.toFixed(4), ttftP99s: +r.out.fleet[0].ttftP99.toFixed(3), peakGpus: r.out.fleet[0].peakGpus }, commands: [c.command, r.command] };
+  } },
+  { id: 'chutes', needs: ['chutes'], title: 'Chutes: one model\'s window replayed, calibrated on half, checked on the other; prefix-cache benefit against the paper', go() {
+    // the trace is a 91 GB Parquet file: DuckDB reads only the row groups of the window, by range requests
+    if (spawnSync('python3', ['-c', 'import duckdb'], { encoding: 'utf8' }).status !== 0) return { skipped: 'needs Python with DuckDB (pip install duckdb) to read the Parquet trace' };
+    const helper = path.join(ROOT, 'validation', 'public', 'chutes_window.py'), py = (...a) => {
+      const r = spawnSync('python3', [helper, ...a], { encoding: 'utf8', timeout: 1800000 });
+      if (r.status !== 0) throw new Error(`chutes_window.py ${a.join(' ')} exited ${r.status ?? r.signal}: ${(r.stderr || '').trim().split('\n').pop()}`);
+      if (!JSON_OUT && r.stderr) process.stderr.write(r.stderr);
+    };
+    const R1 = 'de510462-c319-543b-9c67-00bcf807d2a7', win = D('chutes/deepseek-r1-window.csv'), tbl = D('chutes/ttft_by_input_cached.csv');
+    if (!fs.existsSync(win)) py('--url', 'https://harvardsys-datasets.s3.us-east-1.amazonaws.com/2026_chutes_anonymized/chutes_trace.parquet', '--chute', R1, '--from', '1970-06-26 04:06:00', '--to', '1970-06-26 04:19:00', '--out', win);
+    if (!fs.existsSync(tbl)) py('--table', D('chutes/ttft_by_input_cached.parquet'), '--out', tbl);
+    const cmds = [`python3 validation/public/chutes_window.py --url …/chutes_trace.parquet --chute ${R1} --from '1970-06-26 04:06:00' --to '1970-06-26 04:19:00' --out $DATA/chutes/deepseek-r1-window.csv`];
+    // DeepSeek-R1's first 12 minutes of the window: minutes 0-6 to calibrate, 6-12 to check
+    const conv = (out, extra) => { const c = run(AIINFRA, ['convert-trace', win, '-o', O(out), ...extra], { json: false }); cmds.push(c.command); return c.err; };
+    const sumTrain = conv('chutes-train.csv', ['--minutes', '6']); conv('chutes-test.csv', ['--start-offset', '360', '--minutes', '6']);
+    const reqs = fs.readFileSync(O('chutes-test.csv'), 'utf8').trim().split('\n').length - 1, inst = +(/; (\d+) instances/.exec(sumTrain) || [])[1];
+    expect(reqs > 15000, `over 15,000 DeepSeek-R1 requests in 6 minutes (got ${reqs})`);
+    expect(inst >= 20 && inst <= 60, `20 to 60 serving instances (got ${inst})`);
+    const graph = path.join(ROOT, 'validation', 'public', 'chutes-r1.graph.json');
+    const before = run(AIINFRA, ['fleetscope', 'run', '--graph', graph, '--trace', O('chutes-test.csv')]); cmds.push(before.command);
+    const cal = run(AIINFRA, ['fleetscope', 'calibrate', '--graph', graph, '--trace', O('chutes-train.csv'), '-o', O('chutes-r1-calibrated.json')]); cmds.push(cal.command);
+    const after = run(AIINFRA, ['fleetscope', 'run', '--graph', O('chutes-r1-calibrated.json'), '--trace', O('chutes-test.csv')]); cmds.push(after.command);
+    const b = before.out.fleet[0].recorded, a = after.out.fleet[0].recorded;
+    expect(b && a && a.compared >= 200, `at least 200 held-out requests with a recorded TTFT (got ${a && a.compared})`);
+    expect(cal.out.calib.overheadS > 0.2, `a fixed first-token overhead found in the recorded TTFT (got ${cal.out.calib.overheadS} s)`);
+    expect(Math.abs(a.errP50) <= 0.2 && Math.abs(a.errTpotP50) <= 0.2, `the calibrated pool within 20% of the held-out TTFT and TPOT p50 (got ${(a.errP50 * 100).toFixed(0)}% and ${(a.errTpotP50 * 100).toFixed(0)}%)`);
+    // prefix-cache benefit: TTFT uncached / 90% cached for 64k-token prompts, simulated at light load vs the paper's table
+    const req = createRequire(path.join(ROOT, 'fleetscope', 'src', 'x.js')), E = req('./engine.js');
+    const ratio = file => {
+      const g = JSON.parse(fs.readFileSync(file, 'utf8')), med = f => { const tr = Array.from({ length: 60 }, (_, i) => ({ t: i * 2, isl: 64000, osl: 100, cached: Math.round(f * 64000) })), x = E.simulate(E.compileGraph(g, () => tr).spec).reqs.map(q => q.ttft).filter(Number.isFinite).sort((p, q) => p - q); return x[x.length >> 1]; };
+      return med(0) / med(0.9);
+    };
+    const rows = fs.readFileSync(tbl, 'utf8').trim().split('\n').slice(1).map(l => l.split(',').map(Number)), cell = f => rows.find(r => r[0] === 64 && Math.abs(r[1] - f) < 1e-9)[3];
+    const measured = cell(0) / cell(0.9), un = ratio(graph), ca = ratio(O('chutes-r1-calibrated.json'));
+    expect(Math.abs(Math.log(ca / measured)) <= Math.log(2), `the calibrated cache benefit within 2x of the paper's (${ca.toFixed(1)}x vs ${measured.toFixed(1)}x)`);
+    return { metrics: { requests: reqs, instances: inst, heldOut: a.compared, ttftP50Recorded: +a.ttftP50.toFixed(3), errP50Before: +b.errP50.toFixed(2), errP50After: +a.errP50.toFixed(2), errTpotP50Before: +b.errTpotP50.toFixed(2), errTpotP50After: +a.errTpotP50.toFixed(2), overheadS: cal.out.calib.overheadS, cacheBenefit64kPaper: +measured.toFixed(2), cacheBenefit64kUncalibrated: +un.toFixed(2), cacheBenefit64kCalibrated: +ca.toFixed(2) }, commands: cmds };
   } },
   { id: 'mooncake', needs: ['mooncake'], title: 'Mooncake traces: agentic profile, prefix reuse and KV tiers', go() {
     const st = run(AIINFRA, ['agentic', 'stats', D('toolagent_trace.jsonl')]);
