@@ -1,0 +1,124 @@
+# Synthetic: an LMCache MP deployment written from the v0.5.7.post1 and v0.5.9 release posts. The server and the
+# coordinator run 0.5.8; two vLLM deployments of one model use the server.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lmcache-server
+  namespace: inference
+spec:
+  selector:
+    matchLabels: { app: lmcache-server }
+  template:
+    metadata:
+      labels: { app: lmcache-server }
+    spec:
+      containers:
+        - name: server
+          image: lmcache/standalone:v0.5.8
+          command: ["lmcache", "server"]
+          args: ["--chunk-size", "256", "--rocm-host-event-wait"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lmcache-server
+  namespace: inference
+spec:
+  selector: { app: lmcache-server }
+  ports:
+    - { name: mp, port: 5555 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lmcache-coordinator
+  namespace: inference
+spec:
+  selector:
+    matchLabels: { app: lmcache-coordinator }
+  template:
+    metadata:
+      labels: { app: lmcache-coordinator }
+    spec:
+      containers:
+        - name: coordinator
+          image: lmcache/standalone:v0.5.8
+          command: ["lmcache", "coordinator"]
+          args: ["--api-key-file", "/etc/lmcache/api-key"]
+          livenessProbe:
+            httpGet: { path: /metrics, port: 8080 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8080 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lmcache-coordinator
+  namespace: inference
+  labels: { app: lmcache-coordinator }
+spec:
+  selector: { app: lmcache-coordinator }
+  ports:
+    - { name: http, port: 8080 }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: lmcache-coordinator
+  namespace: inference
+spec:
+  selector:
+    matchLabels: { app: lmcache-coordinator }
+  endpoints:
+    - { port: http, path: /metrics, interval: 30s }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-chat
+  namespace: inference
+spec:
+  selector:
+    matchLabels: { app: llama-chat }
+  template:
+    metadata:
+      labels: { app: llama-chat }
+    spec:
+      containers:
+        - name: vllm
+          image: lmcache/vllm-openai:v0.5.7
+          command: ["vllm", "serve", "meta-llama/Llama-3.3-70B-Instruct"]
+          args:
+            - --tensor-parallel-size
+            - "4"
+            - --kv-transfer-config
+            - '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_extra_config":{"lmcache.mp.server_urls":["tcp://lmcache-server:5555"]}}'
+          volumeMounts:
+            - { name: hf-cache, mountPath: /root/.cache/huggingface }
+      volumes:
+        - name: hf-cache
+          persistentVolumeClaim: { claimName: hf-cache }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-batch
+  namespace: inference
+spec:
+  selector:
+    matchLabels: { app: llama-batch }
+  template:
+    metadata:
+      labels: { app: llama-batch }
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0
+          command: ["vllm", "serve", "meta-llama/Llama-3.3-70B-Instruct"]
+          args:
+            - --tensor-parallel-size
+            - "4"
+            - --kv-cache-dtype
+            - fp8
+            - --kv-transfer-config
+            - '{"kv_connector":"LMCacheMPConnector","kv_role":"kv_both","kv_connector_extra_config":{"lmcache.mp.server_urls":["lmcache-server:5555"],"lmcache.mp.chunk_size":512}}'
