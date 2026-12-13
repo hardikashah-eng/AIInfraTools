@@ -199,6 +199,22 @@ export const TOOLS = [
       minSamples: num('Timed successful streams a deployment needs for a recommendation (default 20)'),
       patchOut: str('Write the recommended values as a LiteLLM model_list fragment to this path') } },
     cli: i => opt(opt(opt(opt(opt(opt(opt(opt(['hybrid', 'ttft-timeout', '--input', i.input], '--sites', i.sites), '--service', i.service), '--config', i.config), '--timeout', i.timeout), '--sweep', i.sweep && [].concat(i.sweep).join(',')), '--max-cut', i.maxCut), '--min-samples', i.minSamples), '--patch-out', i.patchOut).concat('--json') },
+  { name: 'hybrid_token_limits', title: 'Replay LiteLLM itpm/otpm token limits on recorded gateway traffic', annotations: WRITES,
+    description: 'Before LiteLLM\'s separate input and output tokens-per-minute limits (itpm/otpm on a deployment, v1.113) are turned on or changed, replays recorded requests (LiteLLM spend logs, or rows: t, deployment, model, input, cached, output, maxTokens, status) through LiteLLM\'s reservation model: input reserved against itpm, output against otpm from the request\'s max_tokens, else the deployment\'s, else min(max output, a quarter of otpm), settled to real usage when the request ends and refunded on failure. ' +
+      'Reports per deployment the busiest window\'s real input and output, the 429s the configured or given limits would cause (ITPM, OTPM, both), how many are reservations only (real usage would fit), the reservation ratio, and the smallest itpm/otpm rejecting at most max_reject percent plus headroom. With a LiteLLM config it also flags tpm set alongside itpm/otpm (ignored), environment references, and a missing enforce_model_rate_limits pre-call check. Rows that match no deployment are listed, never dropped. patch_out writes a local model_list fragment; nothing is sent to a gateway.',
+    input: { type: 'object', required: ['input'], properties: {
+      input: str('Path to LiteLLM spend logs (JSON) or request rows as JSON, JSON lines or CSV'),
+      config: str('Path to the LiteLLM proxy config (YAML or JSON) to replay and check'),
+      itpm: num('One input tokens-per-minute limit to try for every deployment'),
+      otpm: num('One output tokens-per-minute limit to try for every deployment'),
+      maxOutput: num('The model\'s max output tokens when a request sends no max_tokens (default 4096)'),
+      reserveFraction: num('NO_MAX_TOKENS_TPM_RESERVATION_FRACTION, 0.01 to 1 (default 0.25)'),
+      window: num('Window length in seconds, LITELLM_RATE_LIMIT_WINDOW_SIZE (default 60)'),
+      maxReject: num('Most requests a recommended limit may reject, percent (default 0.5)'),
+      headroom: num('Headroom added to a recommendation, percent (default 20)'),
+      minSamples: num('Requests a deployment needs for a recommendation (default 20)'),
+      patchOut: str('Write the recommended limits as a LiteLLM model_list fragment to this path') } },
+    cli: i => opt(opt(opt(opt(opt(opt(opt(opt(opt(opt(['hybrid', 'token-limits', '--input', i.input], '--config', i.config), '--itpm', i.itpm), '--otpm', i.otpm), '--max-output', i.maxOutput), '--reserve-fraction', i.reserveFraction), '--window', i.window), '--max-reject', i.maxReject), '--headroom', i.headroom), '--min-samples', i.minSamples), '--patch-out', i.patchOut).concat('--json') },
   // one query layer over the fleetops store (fleetops/docs/QUERY.md): what the store holds, saved questions, any query
   { name: 'fleet_schema', title: 'What the fleet store holds', schema: 'fleetops.query.schema', annotations: T,
     description: 'The datasets in a fleetops store (one per record kind: device, log, placement, serving, flow, memtier, gateway, job, port, request, finding…), each field\'s type and unit and whether it is a window percentile or a cumulative counter, the FOLLOW relations, and what THIS store holds: records, time range, sources and field fill rates. Call it first: a dataset listed as absent cannot answer a question here.',

@@ -48,8 +48,8 @@ test('handshake: negotiates the protocol, names the server, answers ping; notifi
   assert.equal(c.unsolicited.length, 0);
 });
 
-// 31 typed tools, run_command, and one inference_* tool per installed inference command
-const N = 32 + inferenceTools().length;
+// 32 typed tools, run_command, and one inference_* tool per installed inference command
+const N = 33 + inferenceTools().length;
 
 test(`tools/list: ${N} tools, valid input and output schemas, nothing that acts on infrastructure`, async () => {
   tools = (await c.send('tools/list')).result.tools;
@@ -163,6 +163,12 @@ test('calls: Hybrid Path Doctor on evidence and on a LiteLLM export', { timeout:
   assert.equal(tt.kind, 'aiinfra.hybrid.ttft-timeout');
   assert.equal(tt.deployments.find(d => d.deployment === 'onprem-vllm').recommended.timeoutS, 4);
   assert.ok(tt.findings.some(f => f.id === 'below-p99' && f.severity === 'error') && fs.existsSync(patch));
+  const limits = path.join(dir, 'limits-patch.yaml');
+  const tl = checked('hybrid_token_limits', await call('hybrid_token_limits', { input: EXH('token-limits-requests.csv'), config: EXH('token-limits-litellm.yaml'), patchOut: limits }));
+  assert.equal(tl.kind, 'aiinfra.hybrid.token-limits');
+  assert.ok(tl.findings.some(f => f.id === 'reservation-only' && f.deployment === 'onprem-vllm') && fs.existsSync(limits));
+  const tlFlag = checked('hybrid_token_limits', await call('hybrid_token_limits', { input: EXH('token-limits-requests.csv'), itpm: 1000000, otpm: 1000000, maxReject: 1, headroom: 10, window: 60, reserveFraction: 0.25, maxOutput: 4096, minSamples: 5 }));
+  assert.equal(tlFlag.counts.error, 0);
 });
 
 test('calls for the loop: a shadow verdict (store and Prometheus), a canary\'s status, agent economics', { timeout: 300000 }, async () => {
