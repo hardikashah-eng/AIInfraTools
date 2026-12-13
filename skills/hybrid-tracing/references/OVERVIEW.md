@@ -33,6 +33,10 @@ data or credentials that should not be in a trace (reported masked).
 `stream_ttft_timeout` on recorded gateway attempts before it is turned on: per deployment, the successful streams a
 value would cut, the stalls it would end sooner, the smallest safe value, and configured deadlines that would cut a
 fallback again.
+[Token limit replay](docs/TOKEN-LIMITS.md) (`aiinfra hybrid token-limits`) replays LiteLLM's input and output
+token limits (`itpm`/`otpm`) on recorded requests or spend logs before they are turned on: per deployment, the 429s a
+value would cause, how many of them are output reservations only (callers with no or a large `max_tokens`), and the
+smallest values that fit the traffic.
 It also runs [in the browser](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample) on a local file;
 nothing is uploaded.
 
