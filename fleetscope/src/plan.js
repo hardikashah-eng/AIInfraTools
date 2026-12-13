@@ -84,7 +84,10 @@
         out.fleet = SUITE.map(x => {
           const st = x.st === 'halfDown' ? { name: x.name, outages: [{ target: big.id, fraction: 0.5, start: 0, dur: 1e9, recovery: 0 }] } : x.st;
           const s = E.simulate(c.spec, st).summary;
-          return { name: x.name === 'Largest pool half down' ? big.name + ' half down' : x.name, slo: s.slo, ttftP99: s.ttftP99, tpotP99: s.tpotP99, costPerHr: s.costPerHr, peakGpus: s.peakGpus, rejected: s.rejected, lost: s.lost, bottleneck: s.bottleneck.first ? s.bottleneck.first.name + ': ' + s.bottleneck.first.label : null };
+          const row = { name: x.name === 'Largest pool half down' ? big.name + ' half down' : x.name, slo: s.slo, ttftP99: s.ttftP99, tpotP99: s.tpotP99, costPerHr: s.costPerHr, peakGpus: s.peakGpus, rejected: s.rejected, lost: s.lost, bottleneck: s.bottleneck.first ? s.bottleneck.first.name + ': ' + s.bottleneck.first.label : null };
+          // a replayed log that recorded latency: how far the simulation is from it, on the same requests
+          if (s.recorded) row.recorded = s.recorded;
+          return row;
         });
         out.lint = E.lintSpec(c.spec).map(x => x.msg);
       }

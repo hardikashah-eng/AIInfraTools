@@ -16,6 +16,7 @@ The same simulator runs headless, for scripts, CI and LLM agents (every command 
 node tools/fleetscope.mjs templates                                   # built-in fleets
 node tools/fleetscope.mjs run --template burst                        # stress suite: SLO, TTFT/TPOT p99, cost, peak GPUs, first bottleneck
 node tools/fleetscope.mjs run --scenario scenarios/hybrid-chat --trace requests.jsonl   # replay your own request log
+node tools/fleetscope.mjs calibrate --graph fleet.json --trace requests.csv -o calibrated.json   # fit a pool to the latency it recorded
 node tools/fleetscope.mjs ask "What if the cloud link drops to 25 Gbps?" --template xpd -o edited.json
 node tools/fleetscope.mjs compare --base scenarios/prod --head scenarios/proposed
 ```

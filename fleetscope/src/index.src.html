@@ -551,7 +551,7 @@ function cfgLine(n) {
     case 'chat': return fInt(c.users) + ' users · ' + c.turns + ' turns · ' + c.thinkS + ' s think';
     case 'trace': return (c.trace === 'uploaded' ? (traces.uploaded ? traces.uploaded.name : 'upload a CSV') : c.trace === 'live' ? (traces.live ? traces.live.name : 'live forecast') : (E.TRACES[c.trace] || { label: c.trace }).label.replace('Sample: ', '')) + ' · ' + c.scale + '×';
     case 'router': return ({ 'primary-first': 'Primary first, burst at ' + c.burstWait + ' s', 'least-wait': 'Least estimated wait', 'round-robin': 'Round robin' })[c.policy];
-    case 'pool': { const m = prof(); const tp = m ? E.profile(c.gpu, m.cfg, c.tp).tp : 1; return ((+c.calibPrefill || 1) !== 1 || (+c.calibDecode || 1) !== 1 ? '\u2713 calibrated · ' : '') + roleName[c.role] + ' · ' + c.gpu + (tp > 1 ? ' ×' + tp : '') + ' · ' + (c.autoscale ? c.min + '–' + c.max + ' inst, ' + c.coldStart + ' s cold' : c.instances + ' inst'); }
+    case 'pool': { const m = prof(); const tp = m ? E.profile(c.gpu, m.cfg, c.tp).tp : 1; return ((+c.calibPrefill || 1) !== 1 || (+c.calibDecode || 1) !== 1 || +c.calibOverheadS > 0 ? '\u2713 calibrated · ' : '') + roleName[c.role] + ' · ' + c.gpu + (tp > 1 ? ' ×' + tp : '') + ' · ' + (c.autoscale ? c.min + '–' + c.max + ' inst, ' + c.coldStart + ' s cold' : c.instances + ' inst'); }
     case 'link': return c.gbps + ' Gbps · ' + c.rttMs + ' ms RTT · $' + c.egressPerGB + '/GB';
     case 'train': return E.MODELS[c.model].label.replace(/ \(.*\)/, '') + ' · ' + fInt(c.gpus) + ' × ' + c.gpu;
     case 'model': return c.params + 'B params' + (c.active !== c.params ? ' (' + c.active + 'B active)' : '') + ' · ' + c.wPrec.toUpperCase() + (c.thinkTokens ? ' · thinks ~' + fK(c.thinkTokens) : '');
@@ -817,7 +817,7 @@ const FIELDS = {
     ] },
     { p: 'clusterWorkload', k: 'select', label: 'Capacity follows cluster workload', opts: () => [['', 'None (as drawn)']].concat(clusterInferenceNames().map(n => [n, n])), hint: 'Instances the cluster cannot keep ready (preempted, starting up, pending) are taken away from this pool, so cluster decisions show up as SLO breaches here.' },
     { p: 'clusterAtH', k: 'number', label: 'Starting at cluster hour', min: 0, max: 72, step: 0.25, show: c => !!c.clusterWorkload },
-    { k: 'grid', ctl: [{ p: 'calibPrefill', k: 'number', label: 'Calibrated prefill ×', min: 0.05, max: 20, step: 0.01 }, { p: 'calibDecode', k: 'number', label: 'Calibrated decode ×', min: 0.05, max: 20, step: 0.01 }] },
+    { k: 'grid', ctl: [{ p: 'calibPrefill', k: 'number', label: 'Calibrated prefill ×', min: 0.05, max: 20, step: 0.01 }, { p: 'calibDecode', k: 'number', label: 'Calibrated decode ×', min: 0.05, max: 20, step: 0.01 }, { p: 'calibOverheadS', k: 'number', label: 'Fixed first-token overhead (s)', min: 0, max: 30, step: 0.01 }] },
     { k: 'poolReadout' }
   ],
   link: [
@@ -2188,7 +2188,7 @@ $('#analysis').addEventListener('click', e => {
     if (!src) { toast('Add a Trace replay node to play the projection.'); return; }
     src.cfg.trace = 'live'; src.cfg.scale = 1; src.cfg.replay = 'timestamps'; renderGraph(); scheduleRun(0); toast('Playing the forecast on ' + src.cfg.name); return;
   }
-  if (a && a.dataset.act === 'calApply') { const r = S.analysis.res, n = nodeById(r.poolId); if (n) { n.cfg.calibPrefill = r.calib.prefill; n.cfg.calibDecode = r.calib.decode; renderGraph(); toast(n.cfg.name + ' calibrated'); scheduleRun(0); if (S.sel && S.sel.type === 'calib') renderCalibPanel(); } return; }
+  if (a && a.dataset.act === 'calApply') { const r = S.analysis.res, n = nodeById(r.poolId); if (n) { n.cfg.calibPrefill = r.calib.prefill; n.cfg.calibDecode = r.calib.decode; n.cfg.calibOverheadS = r.calib.overheadS || 0; renderGraph(); toast(n.cfg.name + ' calibrated'); scheduleRun(0); if (S.sel && S.sel.type === 'calib') renderCalibPanel(); } return; }
   if (a && a.dataset.act === 'cancelJob') { if (S.job) S.job.cancel = true; S.job = null; S.analysis = null; renderAnalysis(); return; }
   const su = t.closest('[data-suite]');
   if (su) { const r = S.analysis.rows[+su.dataset.suite]; if (r.st) { S.stressDraft = JSON.parse(JSON.stringify(r.st)); applyStress(r.st); } else { S.stress = null; scheduleRun(0); } return; }
@@ -2480,7 +2480,7 @@ function renderCalibPanel() {
   box.innerHTML = '<span class="typetag" style="background:var(--accent)">Calibrate</span><h2>Fit a pool to measurements</h2>' +
     '<div class="sub">Performance starts from spec sheets. Calibration adjusts two multipliers per pool, prefill throughput and decode step time, until simulated TTFT and TPOT match what you measured. The spec\u2019s acceptance bar is within 10% at p50 and 20% at p99.</div>' +
     '<div class="ctl"><label for="calPool">Pool</label><select id="calPool" data-cal="pool">' + pools.map(p => '<option value="' + p.id + '"' + (p.id === CAL.pool ? ' selected' : '') + '>' + esc(p.cfg.name) + '</option>').join('') + '</select></div>' +
-    (pn ? '<div class="sub">Now: prefill ×' + (+pn.cfg.calibPrefill || 1).toFixed(2) + ', decode ×' + (+pn.cfg.calibDecode || 1).toFixed(2) + ((+pn.cfg.calibPrefill || 1) !== 1 || (+pn.cfg.calibDecode || 1) !== 1 ? ' <button class="linkbtn" type="button" data-act="calReset">Reset</button>' : ' (uncalibrated)') + '</div>' : '') +
+    (pn ? '<div class="sub">Now: prefill ×' + (+pn.cfg.calibPrefill || 1).toFixed(2) + ', decode ×' + (+pn.cfg.calibDecode || 1).toFixed(2) + (+pn.cfg.calibOverheadS > 0 ? ', overhead ' + (+pn.cfg.calibOverheadS).toFixed(2) + ' s' : '') + ((+pn.cfg.calibPrefill || 1) !== 1 || (+pn.cfg.calibDecode || 1) !== 1 || +pn.cfg.calibOverheadS > 0 ? ' <button class="linkbtn" type="button" data-act="calReset">Reset</button>' : ' (uncalibrated)') + '</div>' : '') +
     '<div class="ctl"><span>Measurements from</span><div class="seg" data-calseg="source">' + srcs.map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (CAL.source === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div></div>' +
     (CAL.source === 'recorded' ? '<div class="sub">' + (rec ? fInt(rec.requests) + ' requests on this pool carry recorded TTFT' + (isFinite(rec.tpotP50) ? ' and end-to-end latency' : '') + ': p50 ' + fS(rec.ttftP50) + ', p99 ' + fS(rec.ttftP99) + '. The graph should match the fleet that served them.' : 'Upload a trace with recorded latency on the Trace replay node first, or use a metrics snapshot or benchmark result.') + '</div>'
       : '<label class="upload">' + (CAL.source === 'metrics' ? 'Drop a <code>curl http://server:8000/metrics</code> snapshot' : 'Drop a <code>benchmark_serving.py --save-result</code> JSON') + '<input type="file" data-cal="file" accept=".txt,.prom,.json"><br><span>' + (CAL.fileName ? esc(CAL.fileName) : 'Only latency histograms, token counts and request counts are read.') + '</span></label>' +
@@ -2506,7 +2506,7 @@ function calibPanelEvents(e) {
   const sg = t.closest('[data-calseg] button');
   if (sg) { CAL.source = sg.dataset.v; CAL.file = null; CAL.fileName = ''; renderCalibPanel(); return true; }
   const a = t.closest('[data-act]');
-  if (a && a.dataset.act === 'calReset') { const n = nodeById(CAL.pool); n.cfg.calibPrefill = 1; n.cfg.calibDecode = 1; renderGraph(); scheduleRun(0); renderCalibPanel(); return true; }
+  if (a && a.dataset.act === 'calReset') { const n = nodeById(CAL.pool); n.cfg.calibPrefill = 1; n.cfg.calibDecode = 1; n.cfg.calibOverheadS = 0; renderGraph(); scheduleRun(0); renderCalibPanel(); return true; }
   if (a && a.dataset.act === 'calFit') { runCalibration(); return true; }
   return false;
 }
@@ -2527,7 +2527,7 @@ function calibCard(A) {
   const row = (m, rec, b, a, ok, bar) => '<tr><td>' + m + '</td><td class="num">' + fS(rec) + '</td><td class="num">' + fS(b) + '</td><td class="num">' + fS(a) + '</td><td class="num" style="color:' + (ok ? 'var(--good)' : 'var(--crit)') + '">' + (isFinite(a) && rec ? ((a - rec) / rec >= 0 ? '+' : '') + Math.round(100 * (a - rec) / rec) + '%' : '–') + '</td><td class="num">±' + Math.round(bar * 100) + '%</td></tr>';
   const acc = r.acceptance.rows;
   const get = k => acc.find(x => x.metric === k) || {};
-  return '<p class="lead">Measured on <b>' + esc(A.name) + '</b> (' + esc(t.source) + (t.requests ? ', ' + fInt(t.requests) + ' requests' : '') + '). Fitted <b>prefill ×' + r.calib.prefill.toFixed(2) + '</b> and <b>decode ×' + r.calib.decode.toFixed(2) + '</b>: ' +
+  return '<p class="lead">Measured on <b>' + esc(A.name) + '</b> (' + esc(t.source) + (t.requests ? ', ' + fInt(t.requests) + ' requests' : '') + '). Fitted <b>prefill ×' + r.calib.prefill.toFixed(2) + '</b> and <b>decode ×' + r.calib.decode.toFixed(2) + '</b>' + (r.calib.overheadS ? ', plus a fixed first-token overhead of <b>' + r.calib.overheadS.toFixed(2) + ' s</b> (gateway, network, TEE: latency no GPU spends)' : '') + ': ' +
     (r.acceptance.pass ? '<span style="color:var(--good)">inside the acceptance bar</span>.' : '<span style="color:var(--crit)">still outside the bar</span>' + ({ overloaded: ': the measured window was overloaded (its TTFT p99 is ' + Math.round(t.ttftP99 / t.ttftP50) + '× its p50), and queueing that deep cannot be fitted reliably. Calibrate on a window where the fleet met its SLO.', capacity: ': simulated TTFT is ' + Math.round(100 * r.after.queueShare) + '% queueing, so the graph has less capacity than the fleet that was measured. Match its instances, max batch and KV cache first, then calibrate again; speed multipliers cannot fix queueing.', limit: ': a multiplier hit its limit, so the measurements and the graph disagree by more than speed alone explains (model, GPU type or precision may differ).', tail: ': the medians match but the tail differs, which usually means routing, batching or burstiness differ from the measured fleet.' }[r.diagnosis] || '.')) +
     (r.calib.prefill < 0.8 || r.calib.decode > 1.25 ? ' The pool is slower than its spec sheet suggests.' : r.calib.prefill > 1.25 || r.calib.decode < 0.8 ? ' The pool is faster than the spec-sheet estimate.' : '') + '</p>' +
     '<table class="atable"><thead><tr><th>Metric</th><th>Measured</th><th>Sim before</th><th>Sim after</th><th>Error after</th><th>Bar</th></tr></thead><tbody>' +

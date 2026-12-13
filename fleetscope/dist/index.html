@@ -2292,7 +2292,9 @@ button, select, input { font: inherit; color: inherit; }
       const p = { id: n.id, name: c.name, site: c.site, siteKind: c.siteKind, role: c.role, gpu: c.gpu, tp: +c.tp || 0,
         min: c.autoscale ? c.min : c.instances, max: c.autoscale ? Math.max(c.min, c.max, 1) : c.instances,
         auto: !!c.autoscale, coldStart: c.coldStart, upWait: c.upWait, downUtil: c.downUtil / 100, maxBatch: c.maxBatch, fabricGbps: c.fabricGbps, decode: [],
-        zone: zoneOf(c), offloadGB: +c.offloadGB || 0, offloadGBs: +c.offloadGBs || 50, loraAdapters: +c.loraAdapters || 0, loraSlots: Math.max(1, +c.loraSlots || 8), powerCapPct: +c.powerCapPct || 100, calib: (c.calibPrefill && c.calibPrefill !== 1) || (c.calibDecode && c.calibDecode !== 1) ? { prefill: c.calibPrefill || 1, decode: c.calibDecode || 1 } : null };
+        zone: zoneOf(c), offloadGB: +c.offloadGB || 0, offloadGBs: +c.offloadGBs || 50, loraAdapters: +c.loraAdapters || 0, loraSlots: Math.max(1, +c.loraSlots || 8), powerCapPct: +c.powerCapPct || 100, calib: (c.calibPrefill && c.calibPrefill !== 1) || (c.calibDecode && c.calibDecode !== 1) ? { prefill: c.calibPrefill || 1, decode: c.calibDecode || 1 } : null,
+        // fixed latency before the first token that no GPU spends: gateway, network, TEE, client SDK (calibrated)
+        overheadS: Math.max(0, +c.calibOverheadS || 0) };
       if (c.role === 'prefill') {
         for (const e of outs(n.id)) for (const r of reach(e)) {
           const d = byId[r.pool];
@@ -2908,8 +2910,12 @@ button, select, input { font: inherit; color: inherit; }
     const tpotByFin = Array.from({ length: D }, () => []);
     let ok = 0;
     const ttftAll = [], tpotAll = [];
+    const overheadOf = new Map(spec.pools.map(p => [p.id, p.overheadS || 0]));
     for (const r of reqs) {
       const sa = Math.floor(r.t); if (sa < D) arrivals[sa]++;
+      // the pool's fixed first-token overhead delays the whole stream; it uses no GPU, so it is added after scheduling
+      const oh = overheadOf.get(r.pPool) || 0;
+      if (oh > 0 && isFinite(r.tFirst)) { r.tFirst += oh; if (isFinite(r.tFinish)) r.tFinish += oh; }
       const done = isFinite(r.tFinish);
       r.ttft = isFinite(r.tFirst) ? r.tFirst - r.t : NaN;
       const streamed = streamThink ? r.dec : r.osl;
@@ -3026,7 +3032,7 @@ button, select, input { font: inherit; color: inherit; }
     router: { title: 'Router', group: 'Routing', color: 'route', inputs: true, outputs: true, w: 200,
       defaults: () => ({ name: 'Router', policy: 'primary-first', burstWait: 1.5, affinity: 'ideal', enforceResidency: false, owner: '', oncall: '' }) },
     pool: { title: 'GPU pool', group: 'Compute', color: 'pool', inputs: true, outputs: true, w: 290,
-      defaults: () => ({ name: 'On-prem pool', site: 'On-prem DC', siteKind: 'onprem', role: 'agg', gpu: 'H100', tp: 0, instances: 4, autoscale: false, min: 0, max: 8, coldStart: 90, upWait: 1, downUtil: 30, maxBatch: 256, fabricGbps: 400, zone: 'auto', owner: '', oncall: '', calibPrefill: 1, calibDecode: 1, clusterWorkload: '', clusterAtH: 0, offloadGB: 0, offloadGBs: 50, loraAdapters: 0, loraSlots: 8, powerCapPct: 100 }) },
+      defaults: () => ({ name: 'On-prem pool', site: 'On-prem DC', siteKind: 'onprem', role: 'agg', gpu: 'H100', tp: 0, instances: 4, autoscale: false, min: 0, max: 8, coldStart: 90, upWait: 1, downUtil: 30, maxBatch: 256, fabricGbps: 400, zone: 'auto', owner: '', oncall: '', calibPrefill: 1, calibDecode: 1, calibOverheadS: 0, clusterWorkload: '', clusterAtH: 0, offloadGB: 0, offloadGBs: 50, loraAdapters: 0, loraSlots: 8, powerCapPct: 100 }) },
     link: { title: 'Cross-site link', group: 'Network', color: 'link', inputs: true, outputs: true, w: 210,
       defaults: () => ({ name: 'Cloud link', gbps: 100, rttMs: 20, egressPerGB: 0.05, encrypted: true, owner: '', oncall: '' }) },
     train: { title: 'Training job', group: 'Compute', color: 'train', inputs: false, outputs: true, w: 250,
@@ -3132,6 +3138,7 @@ button, select, input { font: inherit; color: inherit; }
      cached   prompt tokens served from a prefix cache, when the log records it
      ttft/queue/e2e  recorded latencies in seconds, used to compare with the simulation
      session  user or session id, when the log records one
+     instance the serving replica a request ran on, when the log records one (only counted, for load balance)
      agent    subagent id within a session (agentic traces), gap  seconds since the session's previous request ended
    Only timing and token counts are read; prompt and response text are never touched. */
 (function (root) {
@@ -3191,6 +3198,7 @@ button, select, input { font: inherit; color: inherit; }
       if (isFinite(r.e2e) && r.e2e >= 0) row.e2e = r.e2e;
       if (r.session != null && r.session !== '') row.session = String(r.session);
       if (r.agent != null && r.agent !== '') row.agent = String(r.agent);
+      if (r.instance != null && r.instance !== '') row.instance = String(r.instance);
       if (isFinite(r.api) && r.api >= 0) row.api = r.api;
       if (isFinite(r.tools)) row.tools = r.tools;
       trace.push(row);
@@ -3203,7 +3211,30 @@ button, select, input { font: inherit; color: inherit; }
       withTtft: trace.filter(r => r.ttft != null).length,
       sessions: new Set(trace.filter(r => r.session != null).map(r => r.session)).size
     };
+    const bal = instanceBalance(trace);
+    if (bal) stats.instances = bal;
     return { trace, format, notes, stats };
+  }
+
+  // How evenly the requests (and their prompt tokens) spread over the replicas that served them. max/mean is 1.0 when
+  // even; cv is the coefficient of variation. Null when the log names no replica or only one.
+  function instanceBalance(trace) {
+    const by = new Map();
+    for (const r of trace) {
+      if (r.instance == null) continue;
+      const x = by.get(r.instance) || { n: 0, tokens: 0 };
+      x.n++; x.tokens += r.isl; by.set(r.instance, x);
+    }
+    if (by.size < 2) return null;
+    const stat = vals => {
+      const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
+      const sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) * (b - mean), 0) / vals.length);
+      return { maxOverMean: +(Math.max(...vals) / mean).toFixed(3), minOverMean: +(Math.min(...vals) / mean).toFixed(3), cv: +(sd / mean).toFixed(3) };
+    };
+    const xs = [...by.values()];
+    let busiest = null;
+    for (const [k, v] of by) if (!busiest || v.tokens > busiest[1].tokens) busiest = [k, v];
+    return { count: by.size, requests: stat(xs.map(x => x.n)), promptTokens: stat(xs.map(x => x.tokens)), busiest: busiest[0] };
   }
 
   // ---------- CSV ----------
@@ -3219,40 +3250,68 @@ button, select, input { font: inherit; color: inherit; }
     return out.map(s => s.trim());
   }
   const CSV_COLS = {
-    t: ['timestamp', 'arrival_ts', 'arrival', 'arrival_time', 'time', 't', 'ts', 'timestamp_ms', 'arrival_ms', 'start_time', 'starttime'],
-    isl: ['contexttokens', 'context_tokens', 'input_tokens', 'isl', 'prompt_tokens', 'input_len', 'num_prompt_tokens', 'request tokens', 'request_tokens'],
-    osl: ['generatedtokens', 'generated_tokens', 'output_tokens', 'osl', 'completion_tokens', 'output_len', 'num_output_tokens', 'response tokens', 'response_tokens'],
-    cached: ['cached_tokens', 'cache_read_tokens', 'cached_prompt_tokens'],
+    t: ['timestamp', 'arrival_ts', 'arrival', 'arrival_time', 'time', 't', 'ts', 'timestamp_ms', 'arrival_ms', 'start_time', 'starttime', 'started_at', 'created_at'],
+    isl: ['contexttokens', 'context_tokens', 'input_tokens', 'isl', 'prompt_tokens', 'input_len', 'num_prompt_tokens', 'request tokens', 'request_tokens', 'it'],
+    osl: ['generatedtokens', 'generated_tokens', 'output_tokens', 'osl', 'completion_tokens', 'output_len', 'num_output_tokens', 'response tokens', 'response_tokens', 'ot'],
+    cached: ['cached_tokens', 'cache_read_tokens', 'cached_prompt_tokens', 'ct'],
+    end: ['completed_at', 'finished_at', 'end_time', 'endtime', 'end_ts'],
+    instance: ['instance_id', 'instance', 'replica', 'replica_id', 'server_id'],
+    fn: ['function_name', 'endpoint', 'route'],
     ttft: ['ttft_s', 'ttft', 'ttft_ms', 'time_to_first_token'],
     queue: ['queue_s', 'queue_time', 'queue_ms', 'time_in_queue'],
     e2e: ['e2e_s', 'e2e', 'latency_s', 'latency', 'latency_ms', 'e2e_ms'],
     session: ['session', 'session_id', 'user', 'user_id', 'conversation_id']
   };
+  // --where COL=VALUE filters for CSV: [{ col, value }], every one must hold (exact match on the column's text)
+  function parseWhere(list) {
+    return [].concat(list || []).map(w => {
+      const m = /^([^=]+)=(.*)$/.exec(String(w));
+      if (!m) throw new Error('A filter is COLUMN=VALUE, e.g. chute_id=de510462-c319-543b-9c67-00bcf807d2a7 (got ' + w + ').');
+      return { col: m[1].trim().toLowerCase(), value: m[2].trim() };
+    });
+  }
   function parseCSV(text, opt) {
     const lines = text.split(/\r?\n/).filter(l => l.trim().length);
     if (lines.length < 2) throw new Error('The file has no data rows.');
     const head = splitCsvLine(lines[0]).map(h => h.toLowerCase());
     const col = {};
     for (const k in CSV_COLS) col[k] = head.findIndex(h => CSV_COLS[k].includes(h));
+    const where = parseWhere(opt && opt.where).map(w => {
+      const i = head.indexOf(w.col);
+      if (i < 0) throw new Error('No column "' + w.col + '" to filter on. The columns are: ' + head.join(', ') + '.');
+      return Object.assign(w, { i });
+    });
     if (col.t < 0 || col.isl < 0 || col.osl < 0) {
       throw new Error('Columns not found. The CSV needs timestamp, input-token and output-token columns, e.g. TIMESTAMP, ContextTokens, GeneratedTokens (Azure trace format), Timestamp, Request tokens, Response tokens (BurstGPT) or timestamp, input_tokens, output_tokens.');
     }
-    const tUnit = /ms$/.test(head[col.t]) ? 'ms' : null;
-    const rows = [];
+    const tUnit = /ms$/.test(head[col.t]) ? 'ms' : null, endUnit = col.end >= 0 && /ms$/.test(head[col.end]) ? 'ms' : null;
+    const rows = [], notes = [], noTokens = new Map();
+    let filtered = 0;
     for (let k = 1; k < lines.length; k++) {
       const c = splitCsvLine(lines[k]);
       const at = i => (i >= 0 ? c[i] : undefined);
+      if (where.length && !where.every(w => at(w.i) === w.value)) { filtered++; continue; }
+      const num = i => (i >= 0 && at(i) !== '' && at(i) != null ? +at(i) : NaN);
+      const t = toSeconds(at(col.t), tUnit), isl = num(col.isl), osl = num(col.osl);
+      // calls that carry no prompt or output tokens (embeddings, model listings, transcription) are not LLM requests
+      if (col.fn >= 0 && !(isl > 0 && osl > 0)) { const f = at(col.fn) || '?'; noTokens.set(f, (noTokens.get(f) || 0) + 1); continue; }
+      let e2e = col.e2e >= 0 ? toDuration(at(col.e2e), head[col.e2e]) : NaN;
+      if (!isFinite(e2e) && col.end >= 0) { const end = toSeconds(at(col.end), endUnit); if (isFinite(end) && end >= t) e2e = end - t; }
       rows.push({
-        t: toSeconds(at(col.t), tUnit), isl: +at(col.isl), osl: +at(col.osl),
-        cached: col.cached >= 0 && at(col.cached) !== '' && at(col.cached) != null ? +at(col.cached) : NaN,
+        t, isl, osl,
+        cached: num(col.cached),
         ttft: col.ttft >= 0 ? toDuration(at(col.ttft), head[col.ttft]) : NaN,
         queue: col.queue >= 0 ? toDuration(at(col.queue), head[col.queue]) : NaN,
-        e2e: col.e2e >= 0 ? toDuration(at(col.e2e), head[col.e2e]) : NaN,
-        session: col.session >= 0 ? at(col.session) : null
+        e2e,
+        session: col.session >= 0 ? at(col.session) : null,
+        instance: col.instance >= 0 ? at(col.instance) : null
       });
     }
-    const azure = head.includes('contexttokens');
-    return finish(rows, azure ? 'Azure trace CSV' : 'CSV', [], opt);
+    if (where.length) notes.push('kept ' + rows.length.toLocaleString('en-US') + ' rows where ' + where.map(w => w.col + '=' + w.value).join(' and ') + ' (' + filtered.toLocaleString('en-US') + ' others left out)');
+    if (noTokens.size) notes.push('skipped ' + [...noTokens].sort((a, b) => b[1] - a[1]).map(([f, n]) => n + ' ' + f).join(', ') + ' (no prompt or output tokens)');
+    if (!rows.length && where.length) throw new Error('No rows match ' + where.map(w => w.col + '=' + w.value).join(' and ') + '.');
+    const fmt = head.includes('contexttokens') ? 'Azure trace CSV' : head.includes('chute_id') ? 'Chutes trace CSV' : 'CSV';
+    return finish(rows, fmt, notes, opt);
   }
 
   // ---------- OpenTelemetry spans (vLLM --otlp-traces-endpoint) ----------
@@ -3443,6 +3502,7 @@ button, select, input { font: inherit; color: inherit; }
   function parseTrace(text, opt) {
     const s = text.replace(/^\uFEFF/, '').trimStart();
     if (s[0] === '{' || s[0] === '[') {
+      if (opt && opt.where && [].concat(opt.where).length) throw new Error('Filters (--where) select CSV rows by column; this file is JSON.');
       let docs, bad = 0;
       try { const whole = JSON.parse(s); docs = Array.isArray(whole) ? whole : [whole]; }
       catch (e) { const jl = parseJsonLines(s); docs = jl.docs; bad = jl.bad; }
@@ -3472,7 +3532,7 @@ button, select, input { font: inherit; color: inherit; }
     return lines.join('\n') + '\n';
   }
 
-  const api = { parseTrace, parseCSV, toCSV, toSeconds, LIMITS, parseAgentX, parseMooncake, parseTraceLab, tracelabRow, prefixReuse, finish };
+  const api = { parseTrace, parseCSV, toCSV, toSeconds, LIMITS, parseAgentX, parseMooncake, parseTraceLab, tracelabRow, prefixReuse, finish, instanceBalance };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FleetIngest = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -3591,13 +3651,34 @@ button, select, input { font: inherit; color: inherit; }
     const queueShare = rs.length ? mean(rs, q => Math.max(0, q.bQueue)) / Math.max(1e-9, mean(rs, q => q.ttft)) : 0;
     return { n: rs.length, ttftP50: pct(tt, 0.5), ttftP99: pct(tt, 0.99), tpotP50: pct(tp, 0.5), tpotP99: pct(tp, 0.99), queueShare };
   }
+  // TTFT against the prompt tokens a request had to prefill (cached tokens excluded): the median TTFT of up to eight
+  // equal-count bins of prompt size, and a least-squares line through them. The intercept is the latency every request
+  // pays whatever its size (gateway, network, TEE, queueing at light load); the slope is prefill speed. Null when the
+  // requests are too few or too alike in size to tell the two apart.
+  function ttftLine(pairs) {
+    const ps = pairs.filter(p => isFinite(p.tok) && p.tok >= 0 && isFinite(p.ttft) && p.ttft >= 0).sort((a, b) => a.tok - b.tok);
+    if (ps.length < 40) return null;
+    const k = Math.min(8, Math.floor(ps.length / 5)), pts = [];
+    for (let i = 0; i < k; i++) {
+      const bin = ps.slice(Math.floor(i * ps.length / k), Math.floor((i + 1) * ps.length / k));
+      const tt = bin.map(p => p.ttft).sort((a, b) => a - b), tk = bin.map(p => p.tok).sort((a, b) => a - b);
+      pts.push({ x: pct(tk, 0.5), y: pct(tt, 0.5) });
+    }
+    const mx = pts.reduce((a, p) => a + p.x, 0) / k, my = pts.reduce((a, p) => a + p.y, 0) / k;
+    const sxx = pts.reduce((a, p) => a + (p.x - mx) * (p.x - mx), 0);
+    if (!(sxx > 0) || pts[k - 1].x < 2 * Math.max(1, pts[0].x)) return null;
+    const slope = pts.reduce((a, p) => a + (p.x - mx) * (p.y - my), 0) / sxx;
+    return { intercept: my - slope * mx, slopePerKTok: slope * 1000, bins: pts.length };
+  }
+  const uncached = q => q.isl - (q.cached || 0);
   // The measured side of a recorded trace already in the spec (requests with recTtft / recE2e).
   function recordedTarget(R, poolId) {
     const rs = R.reqs.filter(q => (!poolId || q.pPool === poolId) && isFinite(q.recTtft));
     if (!rs.length) return null;
     const tt = rs.map(q => q.recTtft).sort((a, b) => a - b);
     const tp = rs.filter(q => isFinite(q.recE2e) && q.osl > 1).map(q => (q.recE2e - q.recTtft) / (q.osl - 1)).filter(v => v > 0).sort((a, b) => a - b);
-    return { source: 'recorded trace', requests: rs.length, ttftP50: pct(tt, 0.5), ttftP99: pct(tt, 0.99), tpotP50: pct(tp, 0.5), tpotP99: pct(tp, 0.99) };
+    const line = ttftLine(rs.map(q => ({ tok: uncached(q), ttft: q.recTtft })));
+    return Object.assign({ source: 'recorded trace', requests: rs.length, ttftP50: pct(tt, 0.5), ttftP99: pct(tt, 0.99), tpotP50: pct(tp, 0.5), tpotP99: pct(tp, 0.99) }, line ? { ttftLine: line } : {});
   }
   function acceptance(target, sim) {
     const e = (a, b) => (isFinite(a) && isFinite(b) && b > 0 ? (a - b) / b : NaN);
@@ -3630,9 +3711,22 @@ button, select, input { font: inherit; color: inherit; }
     const pool = base.pools.find(p => p.id === poolId);
     let cal = Object.assign({ prefill: 1, decode: 1 }, pool.calib || {});
     const history = [];
-    const runWith = c => { pool.calib = c; const R = E.simulate(base); return measure(R, poolId); };
+    let lastR = null;
+    const runWith = c => { pool.calib = c; const R = E.simulate(base); lastR = R; return measure(R, poolId); };
     const before = runWith(Object.assign({}, cal));
-    history.push({ cal: Object.assign({}, cal), sim: before });
+    // A recorded trace whose TTFT has a floor no prompt size explains (the measured line's intercept above the
+    // simulated one): carry that as the pool's fixed overhead, so the prefill multiplier fits only the slope.
+    let overheadS = pool.overheadS || 0;
+    if (opt.useSpec && target.ttftLine) {
+      const simLine = ttftLine(lastR.reqs.filter(q => (q.pPool === poolId || q.dPool === poolId) && isFinite(q.ttft)).map(q => ({ tok: uncached(q), ttft: q.ttft - overheadS })));
+      const gap = simLine ? clamp(target.ttftLine.intercept - simLine.intercept, 0, isFinite(target.ttftP50) ? target.ttftP50 : 0) : 0;
+      // only a material floor: a few tens of milliseconds are within what prefill speed and queueing already explain
+      if (gap >= Math.max(0.05, 0.2 * (target.ttftP50 || 0))) overheadS = gap;
+    }
+    const changed = overheadS !== (pool.overheadS || 0);
+    pool.overheadS = overheadS;
+    // every candidate in the history carries the overhead, so the best one is reported with the overhead it ran with
+    history.push({ cal: Object.assign({}, cal), sim: changed ? runWith(Object.assign({}, cal)) : before });
     const iters = opt.iters || 10;
     for (let i = 0; i < iters; i++) {
       yield { done: i + 1, total: iters, text: 'Iteration ' + (i + 1) + ': prefill ×' + cal.prefill.toFixed(2) + ', decode ×' + cal.decode.toFixed(2) };
@@ -3649,7 +3743,7 @@ button, select, input { font: inherit; color: inherit; }
     // When simulated TTFT is mostly queueing, speed multipliers cannot close the gap: the graph has less capacity
     // than the fleet that was measured (instances, max batch, KV cache), so say that instead of forcing a fit.
     const diagnosis = acc.pass ? 'fit' : target.ttftP99 > 8 * target.ttftP50 ? 'overloaded' : best.sim.queueShare > 0.5 && best.sim.ttftP50 > (target.ttftP50 || 0) * 1.3 ? 'capacity' : (best.cal.prefill >= 9.9 || best.cal.prefill <= 0.11 || best.cal.decode >= 4.9 || best.cal.decode <= 0.21) ? 'limit' : 'tail';
-    return { poolId, target, before, after: best.sim, calib: { prefill: +best.cal.prefill.toFixed(3), decode: +best.cal.decode.toFixed(3) }, history,
+    return { poolId, target, before, after: best.sim, calib: { prefill: +best.cal.prefill.toFixed(3), decode: +best.cal.decode.toFixed(3), overheadS: +overheadS.toFixed(3) }, history,
       acceptanceBefore: acceptance(target, before), acceptance: acc, diagnosis };
   }
   const fitPool = (spec, poolId, target, opt) => { const it = fitPoolIter(spec, poolId, target, opt); let x; do x = it.next(); while (!x.done); return x.value; };
@@ -3692,7 +3786,7 @@ button, select, input { font: inherit; color: inherit; }
     return { faults: ts.length, days, gpus, perGpuDay: ts.length / (gpus * days) };
   }
 
-  const api = { parseProm, histQuantiles, fromVllmMetrics, fromBenchmark, traceFor, recordedTarget, measure, acceptance, benchSpec, fitPoolIter, fitPool, parseStepLog, fitTraining, faultRate };
+  const api = { parseProm, histQuantiles, fromVllmMetrics, fromBenchmark, traceFor, ttftLine, recordedTarget, measure, acceptance, benchSpec, fitPoolIter, fitPool, parseStepLog, fitTraining, faultRate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FleetCalibrate = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -4082,7 +4176,7 @@ function cfgLine(n) {
     case 'chat': return fInt(c.users) + ' users · ' + c.turns + ' turns · ' + c.thinkS + ' s think';
     case 'trace': return (c.trace === 'uploaded' ? (traces.uploaded ? traces.uploaded.name : 'upload a CSV') : c.trace === 'live' ? (traces.live ? traces.live.name : 'live forecast') : (E.TRACES[c.trace] || { label: c.trace }).label.replace('Sample: ', '')) + ' · ' + c.scale + '×';
     case 'router': return ({ 'primary-first': 'Primary first, burst at ' + c.burstWait + ' s', 'least-wait': 'Least estimated wait', 'round-robin': 'Round robin' })[c.policy];
-    case 'pool': { const m = prof(); const tp = m ? E.profile(c.gpu, m.cfg, c.tp).tp : 1; return ((+c.calibPrefill || 1) !== 1 || (+c.calibDecode || 1) !== 1 ? '\u2713 calibrated · ' : '') + roleName[c.role] + ' · ' + c.gpu + (tp > 1 ? ' ×' + tp : '') + ' · ' + (c.autoscale ? c.min + '–' + c.max + ' inst, ' + c.coldStart + ' s cold' : c.instances + ' inst'); }
+    case 'pool': { const m = prof(); const tp = m ? E.profile(c.gpu, m.cfg, c.tp).tp : 1; return ((+c.calibPrefill || 1) !== 1 || (+c.calibDecode || 1) !== 1 || +c.calibOverheadS > 0 ? '\u2713 calibrated · ' : '') + roleName[c.role] + ' · ' + c.gpu + (tp > 1 ? ' ×' + tp : '') + ' · ' + (c.autoscale ? c.min + '–' + c.max + ' inst, ' + c.coldStart + ' s cold' : c.instances + ' inst'); }
     case 'link': return c.gbps + ' Gbps · ' + c.rttMs + ' ms RTT · $' + c.egressPerGB + '/GB';
     case 'train': return E.MODELS[c.model].label.replace(/ \(.*\)/, '') + ' · ' + fInt(c.gpus) + ' × ' + c.gpu;
     case 'model': return c.params + 'B params' + (c.active !== c.params ? ' (' + c.active + 'B active)' : '') + ' · ' + c.wPrec.toUpperCase() + (c.thinkTokens ? ' · thinks ~' + fK(c.thinkTokens) : '');
@@ -4348,7 +4442,7 @@ const FIELDS = {
     ] },
     { p: 'clusterWorkload', k: 'select', label: 'Capacity follows cluster workload', opts: () => [['', 'None (as drawn)']].concat(clusterInferenceNames().map(n => [n, n])), hint: 'Instances the cluster cannot keep ready (preempted, starting up, pending) are taken away from this pool, so cluster decisions show up as SLO breaches here.' },
     { p: 'clusterAtH', k: 'number', label: 'Starting at cluster hour', min: 0, max: 72, step: 0.25, show: c => !!c.clusterWorkload },
-    { k: 'grid', ctl: [{ p: 'calibPrefill', k: 'number', label: 'Calibrated prefill ×', min: 0.05, max: 20, step: 0.01 }, { p: 'calibDecode', k: 'number', label: 'Calibrated decode ×', min: 0.05, max: 20, step: 0.01 }] },
+    { k: 'grid', ctl: [{ p: 'calibPrefill', k: 'number', label: 'Calibrated prefill ×', min: 0.05, max: 20, step: 0.01 }, { p: 'calibDecode', k: 'number', label: 'Calibrated decode ×', min: 0.05, max: 20, step: 0.01 }, { p: 'calibOverheadS', k: 'number', label: 'Fixed first-token overhead (s)', min: 0, max: 30, step: 0.01 }] },
     { k: 'poolReadout' }
   ],
   link: [
@@ -5719,7 +5813,7 @@ $('#analysis').addEventListener('click', e => {
     if (!src) { toast('Add a Trace replay node to play the projection.'); return; }
     src.cfg.trace = 'live'; src.cfg.scale = 1; src.cfg.replay = 'timestamps'; renderGraph(); scheduleRun(0); toast('Playing the forecast on ' + src.cfg.name); return;
   }
-  if (a && a.dataset.act === 'calApply') { const r = S.analysis.res, n = nodeById(r.poolId); if (n) { n.cfg.calibPrefill = r.calib.prefill; n.cfg.calibDecode = r.calib.decode; renderGraph(); toast(n.cfg.name + ' calibrated'); scheduleRun(0); if (S.sel && S.sel.type === 'calib') renderCalibPanel(); } return; }
+  if (a && a.dataset.act === 'calApply') { const r = S.analysis.res, n = nodeById(r.poolId); if (n) { n.cfg.calibPrefill = r.calib.prefill; n.cfg.calibDecode = r.calib.decode; n.cfg.calibOverheadS = r.calib.overheadS || 0; renderGraph(); toast(n.cfg.name + ' calibrated'); scheduleRun(0); if (S.sel && S.sel.type === 'calib') renderCalibPanel(); } return; }
   if (a && a.dataset.act === 'cancelJob') { if (S.job) S.job.cancel = true; S.job = null; S.analysis = null; renderAnalysis(); return; }
   const su = t.closest('[data-suite]');
   if (su) { const r = S.analysis.rows[+su.dataset.suite]; if (r.st) { S.stressDraft = JSON.parse(JSON.stringify(r.st)); applyStress(r.st); } else { S.stress = null; scheduleRun(0); } return; }
@@ -6011,7 +6105,7 @@ function renderCalibPanel() {
   box.innerHTML = '<span class="typetag" style="background:var(--accent)">Calibrate</span><h2>Fit a pool to measurements</h2>' +
     '<div class="sub">Performance starts from spec sheets. Calibration adjusts two multipliers per pool, prefill throughput and decode step time, until simulated TTFT and TPOT match what you measured. The spec\u2019s acceptance bar is within 10% at p50 and 20% at p99.</div>' +
     '<div class="ctl"><label for="calPool">Pool</label><select id="calPool" data-cal="pool">' + pools.map(p => '<option value="' + p.id + '"' + (p.id === CAL.pool ? ' selected' : '') + '>' + esc(p.cfg.name) + '</option>').join('') + '</select></div>' +
-    (pn ? '<div class="sub">Now: prefill ×' + (+pn.cfg.calibPrefill || 1).toFixed(2) + ', decode ×' + (+pn.cfg.calibDecode || 1).toFixed(2) + ((+pn.cfg.calibPrefill || 1) !== 1 || (+pn.cfg.calibDecode || 1) !== 1 ? ' <button class="linkbtn" type="button" data-act="calReset">Reset</button>' : ' (uncalibrated)') + '</div>' : '') +
+    (pn ? '<div class="sub">Now: prefill ×' + (+pn.cfg.calibPrefill || 1).toFixed(2) + ', decode ×' + (+pn.cfg.calibDecode || 1).toFixed(2) + (+pn.cfg.calibOverheadS > 0 ? ', overhead ' + (+pn.cfg.calibOverheadS).toFixed(2) + ' s' : '') + ((+pn.cfg.calibPrefill || 1) !== 1 || (+pn.cfg.calibDecode || 1) !== 1 || +pn.cfg.calibOverheadS > 0 ? ' <button class="linkbtn" type="button" data-act="calReset">Reset</button>' : ' (uncalibrated)') + '</div>' : '') +
     '<div class="ctl"><span>Measurements from</span><div class="seg" data-calseg="source">' + srcs.map(([k, l]) => '<button type="button" data-v="' + k + '" class="' + (CAL.source === k ? 'on' : '') + '">' + l + '</button>').join('') + '</div></div>' +
     (CAL.source === 'recorded' ? '<div class="sub">' + (rec ? fInt(rec.requests) + ' requests on this pool carry recorded TTFT' + (isFinite(rec.tpotP50) ? ' and end-to-end latency' : '') + ': p50 ' + fS(rec.ttftP50) + ', p99 ' + fS(rec.ttftP99) + '. The graph should match the fleet that served them.' : 'Upload a trace with recorded latency on the Trace replay node first, or use a metrics snapshot or benchmark result.') + '</div>'
       : '<label class="upload">' + (CAL.source === 'metrics' ? 'Drop a <code>curl http://server:8000/metrics</code> snapshot' : 'Drop a <code>benchmark_serving.py --save-result</code> JSON') + '<input type="file" data-cal="file" accept=".txt,.prom,.json"><br><span>' + (CAL.fileName ? esc(CAL.fileName) : 'Only latency histograms, token counts and request counts are read.') + '</span></label>' +
@@ -6037,7 +6131,7 @@ function calibPanelEvents(e) {
   const sg = t.closest('[data-calseg] button');
   if (sg) { CAL.source = sg.dataset.v; CAL.file = null; CAL.fileName = ''; renderCalibPanel(); return true; }
   const a = t.closest('[data-act]');
-  if (a && a.dataset.act === 'calReset') { const n = nodeById(CAL.pool); n.cfg.calibPrefill = 1; n.cfg.calibDecode = 1; renderGraph(); scheduleRun(0); renderCalibPanel(); return true; }
+  if (a && a.dataset.act === 'calReset') { const n = nodeById(CAL.pool); n.cfg.calibPrefill = 1; n.cfg.calibDecode = 1; n.cfg.calibOverheadS = 0; renderGraph(); scheduleRun(0); renderCalibPanel(); return true; }
   if (a && a.dataset.act === 'calFit') { runCalibration(); return true; }
   return false;
 }
@@ -6058,7 +6152,7 @@ function calibCard(A) {
   const row = (m, rec, b, a, ok, bar) => '<tr><td>' + m + '</td><td class="num">' + fS(rec) + '</td><td class="num">' + fS(b) + '</td><td class="num">' + fS(a) + '</td><td class="num" style="color:' + (ok ? 'var(--good)' : 'var(--crit)') + '">' + (isFinite(a) && rec ? ((a - rec) / rec >= 0 ? '+' : '') + Math.round(100 * (a - rec) / rec) + '%' : '–') + '</td><td class="num">±' + Math.round(bar * 100) + '%</td></tr>';
   const acc = r.acceptance.rows;
   const get = k => acc.find(x => x.metric === k) || {};
-  return '<p class="lead">Measured on <b>' + esc(A.name) + '</b> (' + esc(t.source) + (t.requests ? ', ' + fInt(t.requests) + ' requests' : '') + '). Fitted <b>prefill ×' + r.calib.prefill.toFixed(2) + '</b> and <b>decode ×' + r.calib.decode.toFixed(2) + '</b>: ' +
+  return '<p class="lead">Measured on <b>' + esc(A.name) + '</b> (' + esc(t.source) + (t.requests ? ', ' + fInt(t.requests) + ' requests' : '') + '). Fitted <b>prefill ×' + r.calib.prefill.toFixed(2) + '</b> and <b>decode ×' + r.calib.decode.toFixed(2) + '</b>' + (r.calib.overheadS ? ', plus a fixed first-token overhead of <b>' + r.calib.overheadS.toFixed(2) + ' s</b> (gateway, network, TEE: latency no GPU spends)' : '') + ': ' +
     (r.acceptance.pass ? '<span style="color:var(--good)">inside the acceptance bar</span>.' : '<span style="color:var(--crit)">still outside the bar</span>' + ({ overloaded: ': the measured window was overloaded (its TTFT p99 is ' + Math.round(t.ttftP99 / t.ttftP50) + '× its p50), and queueing that deep cannot be fitted reliably. Calibrate on a window where the fleet met its SLO.', capacity: ': simulated TTFT is ' + Math.round(100 * r.after.queueShare) + '% queueing, so the graph has less capacity than the fleet that was measured. Match its instances, max batch and KV cache first, then calibrate again; speed multipliers cannot fix queueing.', limit: ': a multiplier hit its limit, so the measurements and the graph disagree by more than speed alone explains (model, GPU type or precision may differ).', tail: ': the medians match but the tail differs, which usually means routing, batching or burstiness differ from the measured fleet.' }[r.diagnosis] || '.')) +
     (r.calib.prefill < 0.8 || r.calib.decode > 1.25 ? ' The pool is slower than its spec sheet suggests.' : r.calib.prefill > 1.25 || r.calib.decode < 0.8 ? ' The pool is faster than the spec-sheet estimate.' : '') + '</p>' +
     '<table class="atable"><thead><tr><th>Metric</th><th>Measured</th><th>Sim before</th><th>Sim after</th><th>Error after</th><th>Bar</th></tr></thead><tbody>' +
@@ -7340,7 +7434,10 @@ window.addEventListener('resize', () => {});
         out.fleet = SUITE.map(x => {
           const st = x.st === 'halfDown' ? { name: x.name, outages: [{ target: big.id, fraction: 0.5, start: 0, dur: 1e9, recovery: 0 }] } : x.st;
           const s = E.simulate(c.spec, st).summary;
-          return { name: x.name === 'Largest pool half down' ? big.name + ' half down' : x.name, slo: s.slo, ttftP99: s.ttftP99, tpotP99: s.tpotP99, costPerHr: s.costPerHr, peakGpus: s.peakGpus, rejected: s.rejected, lost: s.lost, bottleneck: s.bottleneck.first ? s.bottleneck.first.name + ': ' + s.bottleneck.first.label : null };
+          const row = { name: x.name === 'Largest pool half down' ? big.name + ' half down' : x.name, slo: s.slo, ttftP99: s.ttftP99, tpotP99: s.tpotP99, costPerHr: s.costPerHr, peakGpus: s.peakGpus, rejected: s.rejected, lost: s.lost, bottleneck: s.bottleneck.first ? s.bottleneck.first.name + ': ' + s.bottleneck.first.label : null };
+          // a replayed log that recorded latency: how far the simulation is from it, on the same requests
+          if (s.recorded) row.recorded = s.recorded;
+          return row;
         });
         out.lint = E.lintSpec(c.spec).map(x => x.msg);
       }
