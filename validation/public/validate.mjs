@@ -22,6 +22,8 @@ const DATA = path.resolve(opt('data') || 'public-data'), OUT = path.resolve(opt(
 const ONLY = opt('only') ? new Set(opt('only').split(',')) : null;
 const RAW = 'https://raw.githubusercontent.com', MLP = `${RAW}/mlcommons/inference_results_v5.0/main`;
 
+const GENTD26 = ['basemodel_update_latency_anon', 'controlnet_latency_data_anon', 'lora_request_trace', 'lora_update_latency_anon', 'model_predict_data_anon',
+  'pipeline_inference_data_anon', 'pipeline_update_latency_anon', 'pod_gpu_duty_cycle_anon', 'pod_gpu_memory_used_bytes_anon', 'pod_memory_util_anon', 'qps', 'queue_rt_raw_anon', 'queue_size_raw_anon'];
 export const DATASETS = {
   azure: { what: 'Azure LLM inference traces 2023 (code and conversation, one hour each)', files: { 'AzureLLMInferenceTrace_code.csv': `${RAW}/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_code.csv`, 'AzureLLMInferenceTrace_conv.csv': `${RAW}/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_conv.csv` } },
   burstgpt: { what: 'BurstGPT: ChatGPT and GPT-4 requests from an Azure OpenAI deployment (first 1.4M)', files: { 'BurstGPT_1.csv': `${RAW}/HPMLL/BurstGPT/main/data/BurstGPT_1.csv` } },
@@ -29,6 +31,7 @@ export const DATASETS = {
   acme: { what: 'AcmeTrace Kalos: 3 months of LLM-development jobs on a 1,416-GPU A100 cluster', files: { 'trace_kalos.csv': `${RAW}/InternLM/AcmeTrace/main/data/job_trace/trace_kalos.csv` } },
   mlperf: { what: 'MLPerf Inference v5.0 Llama 2 70B Server results (H100, H200, B200, MI325X)', files: Object.fromEntries(['closed/NVIDIA/results/DGX-H100_H100-SXM-80GBx8_TRT', 'closed/NVIDIA/results/H200-SXM-141GBx8_TRT', 'closed/NVIDIA/results/B200-SXM-180GBx8_TRT', 'closed/AMD/results/8xMI325X_2xEPYC_9575F']
     .map(s => [`mlperf/${s}/llama2-70b-99/Server/performance/run_1/mlperf_log_summary.txt`, `${MLP}/${s}/llama2-70b-99/Server/performance/run_1/mlperf_log_summary.txt`])) },
+  gentd26: { what: 'Alibaba GenTD26: a Stable Diffusion serving system, gateway to GPU (about 23 hours) and its app trace (3 weeks)', files: Object.fromEntries(GENTD26.map(n => [`gentd26/${n}.tar.gz`, `${RAW}/alibaba/clusterdata/master/cluster-trace-v2026-GenAI/${n}.tar.gz`])) },
   philly: { what: 'Microsoft Philly: the full 2017 trace (jobs, machines, GPU utilization)', full: true, files: { 'philly-trace.tar.gz': 'https://media.githubusercontent.com/media/msr-fiddle/philly-traces/master/trace-data.tar.gz' } },
 };
 
@@ -135,6 +138,37 @@ export const STEPS = [
     expect(xid && xid.gpu === '1' && /^GPU-/.test(xid.uuid || ''), 'the kernel XID 48 resolved from its PCI address to GPU 1 and its UUID');
     expect(new Set(ev.map(e => e.source)).size >= 3, 'events from at least three sources in one view');
     return { metrics: { events: ev.length, sources: [...new Set(ev.map(e => e.source))].length, hard: ev.filter(e => e.severity === 'hard').length }, commands: [r.command] };
+  } },
+  { id: 'gentd26', needs: ['gentd26'], title: 'GenTD26: a diffusion serving system\'s gateway, model loads and pod GPUs; incidents and their causes', go() {
+    const dir = O('gentd26'); fs.mkdirSync(dir, { recursive: true });
+    for (const n of GENTD26) {
+      const x = spawnSync('tar', ['xzf', D(`gentd26/${n}.tar.gz`), '-C', dir, '--exclude', '._*'], { encoding: 'utf8' });
+      if (x.status !== 0) throw new Error(`tar ${n}: ${x.stderr}`);
+    }
+    const S = O('stores/gentd26'), cmds = [];
+    cmds.push(run(FLEETOPS, ['data', 'import', 'gentd26', dir, '--store', S]).command);
+    const sum = run(FLEETOPS, ['data', 'summary', '--store', S]).out.summary;
+    expect(sum.device?.records > 100000, `over 100,000 pod GPU samples (got ${sum.device?.records})`);
+    expect(sum.gateway?.records > 5000, `over 5,000 gateway windows (got ${sum.gateway?.records})`);
+    const q = (k, w) => run(FLEETOPS, ['data', 'query', k, '--store', S, ...w.flatMap(x => ['--where', x]), '--limit', '1000000']).out;
+    const pods = new Set((q('device', []).records || []).map(r => r.node));
+    expect(pods.size >= 130 && pods.size <= 160, `about 143 pods with GPU samples (got ${pods.size})`);
+    const pipe = q('gateway', ['model=sd-pipeline']).records || [], hours = (Math.max(...pipe.map(r => r.t)) - Math.min(...pipe.map(r => r.t))) / 3600;
+    expect(hours > 20 && hours < 25, `about 23 hours of the serving system (got ${hours.toFixed(1)})`);
+    const app = q('gateway', ['gateway=gentd26-app', 'model=all']).records || [];
+    const reqs = app.reduce((t, r) => t + (r.requests || 0), 0), failed = app.reduce((t, r) => t + (r.failed || 0), 0), unfinished = app.reduce((t, r) => t + (r.unfinished || 0), 0);
+    const failRate = failed / (reqs - unfinished);
+    expect(Math.abs(failRate - 398 / 26790) < 0.002, `the app trace's failure rate about 1.5% (got ${(failRate * 100).toFixed(2)}%)`);
+    const det = run(FLEETOPS, ['rca', 'detect', '--store', S, '--diagnose']);
+    cmds.push(det.command.replace(' --json', ''));
+    const ds = det.out.incidents || [], tops = ds.map(d => (d.hypotheses[0] || {}).rule || 'none');
+    expect(ds.length >= 1 && ds.length <= 60, `a bounded number of incidents over the three weeks (got ${ds.length})`);
+    expect(ds.some(d => d.incident.symptom === 'errors'), 'failure bursts found as errors incidents');
+    expect(!tops.includes('change'), 'no incident blamed on a change: model and LoRA loads are routine, not changes');
+    expect(!ds.some(d => d.incident.pool === 'gentd26/sd-pipeline'), 'no incident on the serving system itself: its latency holds steady over the 23 hours');
+    return { metrics: { pods: pods.size, hours: +hours.toFixed(1), gatewayWindows: sum.gateway.records, appRequests: reqs, appFailRate: +failRate.toFixed(4),
+      incidents: ds.length, errors: ds.filter(d => d.incident.symptom === 'errors').length, latency: ds.filter(d => d.incident.symptom === 'latency').length,
+      causes: Object.entries(tops.reduce((m, k) => ({ ...m, [k]: (m[k] || 0) + 1 }), {})).map(([k, v]) => `${k} ${v}`).join(' ') }, commands: cmds };
   } },
   { id: 'philly-full', needs: ['philly'], full: true, title: 'Philly, the full trace: import a week from the original archive', go() {
     const dir = O('philly'); fs.mkdirSync(dir, { recursive: true });
