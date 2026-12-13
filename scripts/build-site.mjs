@@ -14,6 +14,7 @@ export const PAGES = {
   'pathdoctor/index.html': 'hybrid-tracing/dist/index.html',
   'infrascry/index.html': 'fleetops/dist/infrascry/index.html',
   'studio/index.html': 'fleetops/dist/studio/index.html',
+  'studio/decide/index.html': 'fleetops/dist/studio/decide/index.html',
   'deploy/index.html': 'site/deploy/index.html',
   'img/sizer.png': 'inference-sizer/docs/img/overview.png',
   'img/what-fits.png': 'inference-sizer/docs/img/what-fits.png',
@@ -23,7 +24,7 @@ export const PAGES = {
 };
 
 // Tool pages that carry the side menu, and the menu id of each.
-export const TOOL_PAGES = { 'studio/index.html': 'studio', 'sizer/index.html': 'sizer', 'fleetscope/index.html': 'fleetscope', 'pathdoctor/index.html': 'pathdoctor', 'infrascry/index.html': 'infrascry', 'deploy/index.html': 'deploy' };
+export const TOOL_PAGES = { 'studio/index.html': 'studio', 'studio/decide/index.html': 'decide', 'sizer/index.html': 'sizer', 'fleetscope/index.html': 'fleetscope', 'pathdoctor/index.html': 'pathdoctor', 'infrascry/index.html': 'infrascry', 'deploy/index.html': 'deploy' };
 
 // <script data-inline="PATH"></script> → the module at PATH as a classic inline script. The module must have no
 // imports and export only top-level const and function declarations (site/deploy/options.mjs is written that way), so
@@ -39,19 +40,20 @@ export function inlineModules(html) {
   });
 }
 
-export function withMenu(html, current) {
+// root: the path from the page back to the site root ('../' for a tool at the top level, '../../' one level down)
+export function withMenu(html, current, root = '../') {
   const menu = fs.readFileSync(path.join(ROOT, 'site/tools-menu.js'), 'utf8');
   if (/<\/script/i.test(menu)) throw new Error('site/tools-menu.js contains a closing script tag');
   const at = html.lastIndexOf('</body>');
   if (at < 0) throw new Error(`no </body> to put the menu before (${current})`);
-  return `${html.slice(0, at)}<script data-root="../" data-current="${current}">\n${menu}</script>\n${html.slice(at)}`;
+  return `${html.slice(0, at)}<script data-root="${root}" data-current="${current}">\n${menu}</script>\n${html.slice(at)}`;
 }
 
 export function build(out = path.join(ROOT, '_site')) {
   fs.rmSync(out, { recursive: true, force: true });
   for (const [to, from] of Object.entries(PAGES)) {
     const dst = path.join(out, to); fs.mkdirSync(path.dirname(dst), { recursive: true });
-    if (TOOL_PAGES[to]) fs.writeFileSync(dst, withMenu(inlineModules(fs.readFileSync(path.join(ROOT, from), 'utf8')), TOOL_PAGES[to]));
+    if (TOOL_PAGES[to]) fs.writeFileSync(dst, withMenu(inlineModules(fs.readFileSync(path.join(ROOT, from), 'utf8')), TOOL_PAGES[to], '../'.repeat(to.split('/').length - 1)));
     else fs.copyFileSync(path.join(ROOT, from), dst);
   }
   fs.writeFileSync(path.join(out, '.nojekyll'), '');

@@ -5,6 +5,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New: Studio Decide, which chips for one workload across vendors
+
+- **Studio Decide (`studio/decide/`): one page that sizes a workload on NVIDIA, AMD, Intel, AWS, Google and SambaNova chips and picks one.** For a model, traffic and TTFT/TPOT targets it ranks each chip by cost ($/h, $/M output tokens, rented or owned), latency headroom, whether its figures are spec-sheet or estimated, and what this stack can see on that vendor (gpu-health checks; whether the chart's collector keeps its metrics: today it drops Gaudi and Neuron). It recommends the cheapest measured chip, names what cheaper estimated chips would save, and copies a decision memo; the inputs live in the link. Built from the Inference Sizer's engine with no fetches; CI checks the page is current. See [fleetops/docs/DECIDE.md](fleetops/docs/DECIDE.md).
+
 ### New: availability per gateway model (SwissAI serving trace)
 
 - **Availability per gateway model, and incident detection that holds up on bursty real traffic (`fleetops availability`, `data import swissai`).** On a month of the SwissAI serving trace (2.6 million requests, 110 model names), `fleetops availability --slo 99.5` reports each model's availability, error budget spent and worst days, and lists never-served names (27, e.g. a misspelled `Qwen/Qwen3-32Bb`) and low-volume models apart. Gateway error detection now takes the median window failure rate over a week as its baseline (so an outage's retry storm doesn't become normal), needs the rate up 5 points, and ends incidents at their last bad window, splitting across quiet gaps: against an independent reference, recall 0.88 → 0.98 and precision 0.70 → 0.74, the longest error incident 121 h → 12 h and latency 201 h → 9 h. MCP: `run_command` with `fleetops availability`.
