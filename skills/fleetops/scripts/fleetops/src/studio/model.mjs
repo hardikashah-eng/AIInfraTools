@@ -1,8 +1,13 @@
 // Intelligence Studio: the model behind its three views, computed from the fleet query layer (the same routes
 // Infrascry, `fleetops serve` and agents use). Nothing here touches the DOM or the network: `call(method, url, body)`
-// answers the /api/fleet-query routes ({ status, body } with body parsed), so the page runs it on the demo fleet in
-// memory and the tests run it on the same store. Every number shown links to the saved query or question that gives
-// it in Infrascry, so a reviewer can check it.
+// answers the /api/fleet-query routes ({ status, body } with body parsed, or a promise of it), so the page runs it on
+// the bundled sample fleet or an offline snapshot in memory, or against your own `fleetops serve` (live or history),
+// and the tests run it on a store. Every number shown links to the saved query or question that gives it in Infrascry,
+// on the same source and window, so a reviewer can check it.
+//
+// opts (all optional): scope { from, to } (epoch s) sent with every query, so the views cover that window (live: the
+// last hour or day; history: a range you pick); label, the window in words for the tiles ("last 24 hours");
+// link { source, scopeTime, scopeFrom, scopeTo }, carried into every Infrascry link (never a token).
 //
 //   Home         what needs a person now: tiles, then the top actions, each with its evidence
 //   Fleet map    sites → nodes → GPUs, any vendor, coloured by faults and temperature
@@ -17,51 +22,63 @@ export const INFRASCRY = '../infrascry/';
 export const HOT_C = 80;               // a GPU at or above this is hot (°C); most accelerators throttle in the high 80s
 export const TTFT_TARGET_S = 1;        // the p99 time-to-first-token target the Home tile counts against
 
-// links into Infrascry: a saved query (with parameters), a question, or a query's text
-export function evidence(kind, value, params) {
+const evidenceLink = (...a) => evidence(...a);
+// where Studio's data comes from, as Infrascry names it in a link: the bundled sample, your server, or a local file
+export const SOURCES = ['sample', 'connect', 'offline'];
+// the link fields Infrascry reads; anything else in `link` (a token, a server address) never goes into a URL
+const LINK_FIELDS = ['source', 'scopeTime', 'scopeFrom', 'scopeTo'];
+
+// links into Infrascry: a saved query (with parameters), a question, or a query's text, on the same source and window
+export function evidence(kind, value, params, link) {
   const h = new URLSearchParams();
   if (kind === 'saved') { h.set('saved', value); if (params && Object.keys(params).length) h.set('p', JSON.stringify(params)); }
   else if (kind === 'ask') h.set('ask', value);
   else if (kind === 'q') h.set('q', value);
   else throw new Error(`evidence: unknown kind ${kind}`);
+  if (link && link.source !== undefined && !SOURCES.includes(link.source)) throw new Error(`evidence: unknown source ${link.source}`);
+  for (const k of LINK_FIELDS) if (link && link[k] != null && link[k] !== '') h.set(k, String(link[k]));
   return `${INFRASCRY}#${h.toString()}`;
 }
 
-function rows(call, name, params) {
-  const r = call('POST', `${QUERY}/saved`, { name, params: params || {} });
+const scoped = (body, opts) => (opts && opts.scope ? Object.assign(body, { scope: opts.scope }) : body);
+async function rows(call, name, params, opts) {
+  const r = await call('POST', `${QUERY}/saved`, scoped({ name, params: params || {} }, opts));
   if (!r || r.status !== 200) throw new Error(`saved query ${name}: ${r && r.body && r.body.error || `status ${r && r.status}`}`);
   return r.body;
 }
-function query(call, text) {
-  const r = call('POST', QUERY, { query: text });
+async function query(call, text, opts) {
+  const r = await call('POST', QUERY, scoped({ query: text }, opts));
   if (!r || r.status !== 200) throw new Error(`query failed: ${r && r.body && r.body.error || `status ${r && r.status}`}`);
   return r.body;
 }
+// the window in words: the selected one, or the saved query's own
+const span = (opts, own) => (opts && opts.label ? opts.label : own);
 
 const SEV_RANK = { critical: 0, high: 1, warning: 2, note: 3 };
 const sum = (xs, f) => xs.reduce((n, x) => n + (Number(f(x)) || 0), 0);
 
 // ---- Home ---------------------------------------------------------------------------------------------------------
-export function home(call) {
-  const findings = rows(call, 'critical_findings', { since: '7d', limit: 50 });
-  const faults = rows(call, 'gpu_faults_by_node', { since: '24h' });
-  const ttft = rows(call, 'pools_over_ttft', { target_s: TTFT_TARGET_S, since: '24h' });
-  const spend = rows(call, 'gateway_spend_by_model', { since: '7d' });
-  const jobs = rows(call, 'failed_jobs_by_cause', { since: '7d' });
-  const inv = query(call, 'FROM inventory | SUMMARIZE devices = max(devices) BY node');
+export async function home(call, opts = {}) {
+  const evidence = (k, v, p) => evidenceLink(k, v, p, opts.link);
+  const findings = await rows(call, 'critical_findings', { since: '7d', limit: 50 }, opts);
+  const faults = await rows(call, 'gpu_faults_by_node', { since: '24h' }, opts);
+  const ttft = await rows(call, 'pools_over_ttft', { target_s: TTFT_TARGET_S, since: '24h' }, opts);
+  const spend = await rows(call, 'gateway_spend_by_model', { since: '7d' }, opts);
+  const jobs = await rows(call, 'failed_jobs_by_cause', { since: '7d' }, opts);
+  const inv = await query(call, 'FROM inventory | SUMMARIZE devices = max(devices) BY node', opts);
   const gpus = sum(inv.rows, r => r.devices);
 
   const tiles = [
     { id: 'attention', label: 'Needs a person', value: findings.rows.length, unit: 'findings', tone: findings.rows.some(r => r.severity === 'critical') ? 'bad' : findings.rows.length ? 'warn' : 'ok',
-      detail: `${findings.rows.filter(r => r.severity === 'critical').length} critical · ${findings.rows.filter(r => r.severity === 'high').length} high, last 7 days`, href: evidence('saved', 'critical_findings') },
+      detail: `${findings.rows.filter(r => r.severity === 'critical').length} critical · ${findings.rows.filter(r => r.severity === 'high').length} high, ${span(opts, 'last 7 days')}`, href: evidence('saved', 'critical_findings') },
     { id: 'faults', label: 'GPU hard faults', value: sum(faults.rows, r => r.faults), unit: 'faults', tone: faults.rows.length ? 'bad' : 'ok',
-      detail: `on ${faults.rows.length} node${faults.rows.length === 1 ? '' : 's'}, last 24 hours`, href: evidence('saved', 'gpu_faults_by_node') },
+      detail: `on ${faults.rows.length} node${faults.rows.length === 1 ? '' : 's'}, ${span(opts, 'last 24 hours')}`, href: evidence('saved', 'gpu_faults_by_node') },
     { id: 'ttft', label: `Pools over ${TTFT_TARGET_S} s TTFT p99`, value: ttft.rows.length, unit: 'pools', tone: ttft.rows.length ? 'warn' : 'ok',
-      detail: ttft.rows.length ? `worst ${ttft.rows[0].pool}: ${ttft.rows[0].worst_ttft_p99_s} s` : 'every pool under target, last 24 hours', href: evidence('saved', 'pools_over_ttft', { target_s: TTFT_TARGET_S }) },
+      detail: ttft.rows.length ? `worst ${ttft.rows[0].pool}: ${ttft.rows[0].worst_ttft_p99_s} s` : `every pool under target, ${span(opts, 'last 24 hours')}`, href: evidence('saved', 'pools_over_ttft', { target_s: TTFT_TARGET_S }) },
     { id: 'spend', label: 'Gateway spend', value: Math.round(sum(spend.rows, r => r.spend_usd)), unit: 'USD', tone: 'info',
-      detail: spend.rows.length ? `top model ${spend.rows[0].model}, last 7 days` : 'no gateway records', href: evidence('saved', 'gateway_spend_by_model') },
+      detail: spend.rows.length ? `top model ${spend.rows[0].model}, ${span(opts, 'last 7 days')}` : 'no gateway records', href: evidence('saved', 'gateway_spend_by_model') },
     { id: 'jobs', label: 'Failed jobs', value: sum(jobs.rows, r => r.jobs), unit: 'jobs', tone: jobs.rows.some(r => r.cause === 'device') ? 'bad' : jobs.rows.length ? 'warn' : 'ok',
-      detail: jobs.rows.length ? jobs.rows.map(r => `${r.jobs} ${r.cause}`).join(' · ') : 'none, last 7 days', href: evidence('saved', 'failed_jobs_by_cause') },
+      detail: jobs.rows.length ? jobs.rows.map(r => `${r.jobs} ${r.cause}`).join(' · ') : `none, ${span(opts, 'last 7 days')}`, href: evidence('saved', 'failed_jobs_by_cause') },
     { id: 'gpus', label: 'Accelerators seen', value: gpus, unit: 'devices', tone: 'info', detail: `on ${inv.rows.length} node${inv.rows.length === 1 ? '' : 's'} in inventory`, href: evidence('q', 'FROM inventory | SUMMARIZE devices = max(devices) BY node, site, vendor, sku | SORT site, node') },
   ];
 
@@ -83,10 +100,11 @@ export function home(call) {
 }
 
 // ---- Fleet map ----------------------------------------------------------------------------------------------------
-export function fleet(call) {
-  const inv = query(call, 'FROM inventory | SUMMARIZE devices = max(devices), last = max(t) BY node, site, region, vendor, sku | SORT site, node');
-  const hot = rows(call, 'hottest_gpus', { since: '24h', limit: 1000 });
-  const faults = rows(call, 'gpu_faults_by_node', { since: '24h' });
+export async function fleet(call, opts = {}) {
+  const evidence = (k, v, p) => evidenceLink(k, v, p, opts.link);
+  const inv = await query(call, 'FROM inventory | SUMMARIZE devices = max(devices), last = max(t) BY node, site, region, vendor, sku | SORT site, node', opts);
+  const hot = await rows(call, 'hottest_gpus', { since: '24h', limit: 1000 }, opts);
+  const faults = await rows(call, 'gpu_faults_by_node', { since: '24h' }, opts);
   const faultBy = new Map(faults.rows.map(r => [r.node, r]));
   const temps = new Map();
   for (const r of hot.rows) { if (!temps.has(r.node)) temps.set(r.node, new Map()); temps.get(r.node).set(String(r.gpu), r.hottest_c); }
@@ -115,8 +133,9 @@ export function fleet(call) {
 }
 
 // ---- Investigate --------------------------------------------------------------------------------------------------
-export function investigate(call) {
-  const ex = call('GET', `${QUERY}/ask`), saved = call('GET', `${QUERY}/saved`);
+export async function investigate(call, opts = {}) {
+  const evidence = (k, v, p) => evidenceLink(k, v, p, opts.link);
+  const ex = await call('GET', `${QUERY}/ask`), saved = await call('GET', `${QUERY}/saved`);
   if (!ex || ex.status !== 200 || !saved || saved.status !== 200) throw new Error('the query layer did not list its questions');
   return {
     questions: ex.body.examples.map(q => ({ text: q, href: evidence('ask', q) })),

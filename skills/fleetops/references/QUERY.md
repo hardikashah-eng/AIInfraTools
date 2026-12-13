@@ -314,6 +314,8 @@ action. Results come back with the query that ran, its clock, the columns with t
 
 ## In the browser: Infrascry
 
+[Intelligence Studio](STUDIO.md) runs on the same routes: what needs a person, the fleet map and the questions to start from, on the sample, your server (live or a past range) or a snapshot file, with every number linking here on the same source.
+
 Infrascry, the query page (`aiinfra query ui`), runs queries and shows the results as a table, without the command
 line. It is in three places, all the same page:
 
