@@ -22,6 +22,7 @@ node tools/size.mjs --list                                     # GPU and model i
 node tools/size.mjs --catalog specs/example.json --model qwen3-30b-a3b --gpu H200 --json
 node tools/size.mjs --model deepseek-v3 --gpu B200 --fleetscope ../fleetscope/scenarios/deepseek/graph.json
 node tools/size.mjs --model llama33-70b --compare B200,H200,MI300X --set tpot=25   # same targets on several GPUs, cheapest first
+node tools/size.mjs --model llama33-70b --pd-search B200,MI355X,Gaudi3 --set avgIn=16000   # each chip alone, and prefill on one chip with decode on another
 echo '{"model":"llama33-70b","gpu":"H200","conc":400}' | node tools/size.mjs --input - --json
 node tools/size.mjs --list --json                              # full GPU and model specs, and every input name
 node tools/size.mjs --model llama33-70b --gpu H200 --set conc=800 --calibration profile.json   # measured efficiencies
