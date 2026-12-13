@@ -38,6 +38,8 @@
 //   rollout    a step of a version rollout: { id, event: applied|verified|rolled-back|halted, stage, field, version, nodes }
 //   suggestion a change worth making, from aiinfra suggest: { id, change, status: open|accepted|dismissed|snoozed, layer, title,
 //              goal, effect, saves, risk, confidence, command, sessions }   (the latest per id is current: /api/suggestions)
+//   metric     one value of a named metric of one component (a service, a pod, a container) at t: { component, metric, value }
+//              (RCAEval's per-service metrics, logs and traces rollups; any Prometheus-style series through data import custom)
 //   finding    one finding from a diagnostic command's --json output (fleetops data import findings; src/query/findings.mjs):
 //              { command, severity: critical|high|warning|note, entity: { type, id }, title, action?, evidence: [...] }
 // Later PRs add calibration, drift, incident and optimization records.
@@ -76,6 +78,7 @@ export const KINDS = {
   suggestion: ['id', 'change', 'status'],
   prediction: ['id', 'event'],
   finding: ['command', 'severity'],
+  metric: ['component', 'metric'],
 };
 
 export const KERNEL_LEVELS = new Set(['timeline', 'category', 'op', 'kernel', 'roofline', 'collective']);

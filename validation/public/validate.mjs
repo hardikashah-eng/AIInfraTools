@@ -50,6 +50,7 @@ export const DATASETS = {
   burstgpt: { what: 'BurstGPT: ChatGPT and GPT-4 requests from an Azure OpenAI deployment (first 1.4M)', files: { 'BurstGPT_1.csv': `${RAW}/HPMLL/BurstGPT/main/data/BurstGPT_1.csv` } },
   chutes: { what: 'Chutes (Harvard MadSys, CC BY 4.0): a year of production LLM requests; the paper\'s TTFT-by-cache table', files: { 'chutes/ttft_by_input_cached.parquet': `${RAW}/HarvardMadSys/chutes_workload/main/data/paper/cache/ttft_by_input_cached.parquet` } },
   mooncake: { what: 'Mooncake (Kimi) traces with prefix-block hashes: conversation and tool-agent', files: { 'conversation_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/conversation_trace.jsonl`, 'toolagent_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/toolagent_trace.jsonl` } },
+  rcaeval: { what: 'RCAEval RE2-OB: 90 faults injected into Online Boutique services, each with its root-cause service (metrics, through rcaeval_cases.py)', files: {} },
   acme: { what: 'AcmeTrace Kalos: 3 months of LLM-development jobs on a 1,416-GPU A100 cluster', files: { 'trace_kalos.csv': `${RAW}/InternLM/AcmeTrace/main/data/job_trace/trace_kalos.csv` } },
   mlperf: { what: 'MLPerf Inference v5.0 Llama 2 70B Server results (H100, H200, B200, MI325X)', files: Object.fromEntries(['closed/NVIDIA/results/DGX-H100_H100-SXM-80GBx8_TRT', 'closed/NVIDIA/results/H200-SXM-141GBx8_TRT', 'closed/NVIDIA/results/B200-SXM-180GBx8_TRT', 'closed/AMD/results/8xMI325X_2xEPYC_9575F']
     .map(s => [`mlperf/${s}/llama2-70b-99/Server/performance/run_1/mlperf_log_summary.txt`, `${MLP}/${s}/llama2-70b-99/Server/performance/run_1/mlperf_log_summary.txt`])) },
@@ -216,6 +217,36 @@ export const STEPS = [
     const kv = run(AIINFRA, ['inference', 'kv-tiers', '--trace', D('conversation_trace.jsonl'), '--model', 'llama33-70b', '--gpu', 'H100', '--tp', '4']);
     expect(kv.out.inputs.requests > 10000, `over 10,000 conversation requests (got ${kv.out.inputs.requests})`);
     return { metrics: { toolagentRequests: st.out.requests, cacheHit: +st.out.cacheHit.toFixed(3), islP50: st.out.isl.p50, kvRequests: kv.out.inputs.requests, gpuKvGB: kv.out.tiersGB?.gpu }, commands: [st.command, kv.command] };
+  } },
+  { id: 'rcaeval', needs: ['rcaeval'], title: 'RCAEval RE2-OB: find each injected fault and name its service', go() {
+    // the cases' metrics from Hugging Face as CSV (Python and DuckDB; not -I, which hides pip's user site-packages)
+    const x = spawnSync('python3', [path.join(ROOT, 'validation', 'public', 'rcaeval_cases.py'), O('rcaeval'), '--dataset', 'RE2-OB'], { encoding: 'utf8', maxBuffer: 1 << 26, cwd: OUT, timeout: 1800000 });
+    if (x.status === 3 || x.error) return { skipped: `rcaeval_cases.py: ${(x.stderr || x.error?.message || '').trim().split('\n').pop() || 'needs Python and DuckDB'}` };
+    if (x.status !== 0) throw new Error(`rcaeval_cases.py exited ${x.status}: ${(x.stderr || '').trim().split('\n').pop()}`);
+    const got = JSON.parse(x.stdout), S = O('stores/rcaeval'), labels = O('rcaeval-labels.jsonl'), cmds = ['python3 validation/public/rcaeval_cases.py $OUT/rcaeval --dataset RE2-OB'];
+    fs.rmSync(S, { recursive: true, force: true }); fs.rmSync(labels, { force: true });
+    for (let i = 0; i < got.cases.length; i += 30) run(FLEETOPS, ['data', 'import', 'rcaeval', ...got.cases.slice(i, i + 30), '--store', S, '--labels-out', labels]);
+    cmds.push('fleetops data import rcaeval $OUT/rcaeval/cases/* --store $OUT/stores/rcaeval --labels-out $OUT/rcaeval-labels.jsonl');
+    expect(got.cases.length >= 85, `about 90 RE2-OB cases (got ${got.cases.length}; missing: ${got.missing.slice(0, 3).join('; ')})`);
+    // localization: given the injection time, is the root-cause service ranked first, in the top 3?
+    const ev = run(FLEETOPS, ['rca', 'eval', '--labels', labels, '--store', S]);
+    cmds.push(ev.command);
+    const e = ev.out.evaluation;
+    expect(e.top1 >= 0.8, `the root-cause service first in at least 80% of cases (got ${(e.top1 * 100).toFixed(0)}%)`);
+    expect(e.top3 >= 0.92, `in the top 3 in at least 92% (got ${(e.top3 * 100).toFixed(0)}%)`);
+    // detection: the change point found without being told (within a minute before to 10 after the injection), and
+    // no change found in the normal period before it
+    let found = 0, early = 0, falseAlarm = 0;
+    const L = fs.readFileSync(labels, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    for (const l of L) {
+      const w = run(FLEETOPS, ['rca', 'localize', '--from', String(l.incident.start), '--to', String(l.incident.to), '--store', S]).out.localize;
+      if (w.found && w.at >= l.incident.from - 60 && w.at <= l.incident.from + 600) found++; else if (w.found && w.at < l.incident.from - 60) early++;
+      if (run(FLEETOPS, ['rca', 'localize', '--from', String(l.incident.start), '--to', String(l.incident.from - 1), '--store', S]).out.localize.found) falseAlarm++;
+    }
+    cmds.push('fleetops rca localize --from START --to END --store $OUT/stores/rcaeval --json   # each case, and its normal period alone');
+    expect(found / L.length >= 0.85, `the fault's change point found in at least 85% of cases (got ${found}/${L.length})`);
+    expect(falseAlarm / L.length <= 0.1, `a change "found" in at most 10% of the normal periods (got ${falseAlarm}/${L.length})`);
+    return { metrics: { cases: L.length, top1: +e.top1.toFixed(3), top3: +e.top3.toFixed(3), detected: +(found / L.length).toFixed(3), earlyAlarms: early, falseAlarms: +(falseAlarm / L.length).toFixed(3) }, commands: cmds };
   } },
   { id: 'acme', needs: ['acme'], title: 'AcmeTrace Kalos: job outcomes, failure incidents, no node named from a count', go() {
     const S = O('stores/acme'), cmds = [];

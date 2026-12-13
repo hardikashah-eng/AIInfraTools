@@ -161,6 +161,15 @@ gpu-health state changes: `{ key, node, gpu, from, to, why, faultClass }`.
 
 A measured run at a known load: `{ system, gpu, gpus, model, scenario, qps, samplesPerS, tokPerS, oslMean, islMean?, ttftP50, ttftP99, tpotP50, tpotP99, ttftLimit?, tpotLimit?, valid }`.
 
+### `metric`
+
+`{ component, metric, value }`: one value of one named series of one component (a service, a pod, a container) at
+`t`, in its source's units. `data import rcaeval` writes a microservice's per-service metrics as they are (cpu, mem,
+diskio, socket, workload, latency-50, latency-90, error) and its logs and spans as per-minute `log-lines`,
+`log-errors`, `trace-spans`, `trace-errors` and `trace-p95`; any other source maps to it with `data import custom
+--map` (`kind: metric`). `fleetops rca localize` ranks the components by how far these series moved
+([RCA.md](RCA.md#which-service-rca-localize)).
+
 ## One identity across the sources
 
 The sources name the same GPU differently: DCGM by node and index (and the pod on it), NVSentinel and DRA by UUID,
