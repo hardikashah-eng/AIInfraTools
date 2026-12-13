@@ -80,6 +80,8 @@ Sources (SOURCE):
   step-log         JSON lines {t, rank, node, step, durS, commS?, dataS?, ckptS?, mfu?, loss?, gradNorm?, n?}   [--job J]
   requests         gateway or proxy request logs (LiteLLM, OpenAI-style usage, OTLP gen_ai spans, CSV with t, isl,
                    osl, ttft?, e2e?): token counts and latencies, never prompts   [--pool P] [--start T]
+  rcaeval          an RCAEval failure case directory (metrics.csv, logs.csv, traces.csv, inject_time.txt) → per-service
+                   metric records   [--step 10] [--log-step 60] [--labels-out FILE] (its root-cause service and fault)
   auto             recognize each file by its content (exporter scrapes, vLLM metrics, nvidia-smi, kubectl JSON,
                    sacct, kernel and NCCL logs, step logs, Kineto, OTLP, NCCL Inspector, request logs, …)
   admission        tools/admit-node.sh output: versions, topology, DCGM diag, NCCL bandwidth, burn-in and SDC canary of a node
@@ -121,6 +123,10 @@ Root-cause analysis (diagnoses are stored as incident records):
         find job-failure and latency incidents (seasonal baseline + CUSUM, grouped); --diagnose ranks causes for each
   fleetops rca diagnose --symptom job-failures|latency|device --from T --to T [--pool P] [--nodes n1,n2] [--format md]
   fleetops rca eval --labels FILE      top-1 / top-3 accuracy on labeled incidents (JSON lines: { incident, cause })
+        a label with cause "component" scores the localizer: is its component ranked first, in the top 3
+  fleetops rca localize --from T --to T [--at T] [--component C,…] [--z 10] [--min-series 3] [--persist 6]
+        which service, pod or container changed (metric records): the change point (or --at, e.g. a fault's start)
+        and every component ranked by how far its metrics left their normal range (median and IQR before)
   fleetops rca bench [--per-cause 10] [--seed 1] [--only PREFIX] [--injections] [--labels FILE] [--weights W] [--fit OUT]
         [--min-top1 0.8] [--min-top3 0.95]
         accuracy per cause on synthetic scenarios (default), injected faults and/or postmortem labels; --fit writes rule

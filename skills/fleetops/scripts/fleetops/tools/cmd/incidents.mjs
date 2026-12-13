@@ -7,6 +7,7 @@ import * as RCA from '../../src/rca.mjs';
 import * as Detect from '../../src/detect.mjs';
 import * as Bench from '../../src/bench.mjs';
 import * as Inject from '../../src/inject.mjs';
+import * as Localize from '../../src/localize.mjs';
 import { J, OUT, say, read, time, fmt, hdrs, lokiQueries, dur } from './common.mjs';
 import { HELP } from './help.mjs';
 
@@ -50,6 +51,18 @@ export async function rca(store, cmd, o) {
     if (J) { OUT.evaluation = r; return; }
     say(`${r.incidents} labeled incidents: top-1 ${(r.top1 * 100).toFixed(0)}%, top-3 ${(r.top3 * 100).toFixed(0)}%`);
     for (const x of r.rows) say(`  ${x.id}: labeled ${x.cause}, ranked ${x.rank ?? 'not found'} (${x.got.join(', ')})`);
+    return;
+  }
+  if (cmd === 'localize') {
+    if (!o.from || !o.to || o.from === true || o.to === true) throw new Error('rca localize --from T --to T [--at T]');
+    const n = k => (o[k] != null && o[k] !== true ? +o[k] : undefined);
+    const r = Localize.localize(store, { from: time(o.from), to: time(o.to), at: o.at && o.at !== true ? time(o.at) : undefined,
+      components: o.component && o.component !== true ? String(o.component).split(',') : undefined, z: n('z'), minSeries: n('min-series'), persist: n('persist') });
+    if (J) { OUT.localize = r; return; }
+    if (!r.found) { say(`No component stands out: ${r.why}.`); return; }
+    say(`${r.atSource === 'given' ? 'From' : 'Change found at'} ${new Date(r.at * 1000).toISOString()} (${r.series} series):`);
+    const v = x => (Number.isFinite(x) ? (Math.abs(x) >= 1e4 ? x.toExponential(2) : String(+x.toPrecision(3))) : '–');
+    r.ranked.slice(0, 5).forEach((c, i) => say(`  ${i + 1}. ${c.component}  ${c.metric} ${v(c.median)} → ${v(c.peak)} (${c.score.toFixed(1)}× its normal spread${c.scaleBy !== 'iqr' ? `, by ${c.scaleBy}` : ''}; points at ${c.fault})`));
     return;
   }
   if (cmd === 'bench') return bench(store, o, weights);
