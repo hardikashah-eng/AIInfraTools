@@ -77,6 +77,20 @@ Seconds throughout. There are two ways to get these records:
   - `--field ttftP99` with `histogram_quantile(0.99, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket[5m])))`;
   - `--field kvUsage` with `vllm:gpu_cache_usage_perc`.
 
+### `gateway`
+
+One model behind a gateway or proxy over a window: `{ gateway, model, windowS, rate, failRate?, requests?, failed?, unfinished?, latencyP50?, latencyP99?, ttftP50?, ttftP99?, islMean?, oslMean?, cachedShare?, spend? }`.
+`latency*` is end to end, so it also covers non-streaming requests and non-LLM work (diffusion, embeddings). Sources:
+- LiteLLM's Prometheus metrics over remote write (`fleetops serve`), one record per window;
+- `data import gentd26`: Alibaba GenTD26, a Stable Diffusion serving system. Per minute, `gentd26/sd-pipeline` adds
+  `requestsTimed`, `predictP50` (the run itself), `queueWaitP50`, `queueWaitP99`, `queued`, `pipelineUpdateP50` (time
+  swapping models before the run) and `baseModelLoads`, `loraLoads`, `controlnetLoads` with their median load times
+  (`…LoadP50`); `gentd26/api` is the API request rate; `gentd26-app/<checkpoint>` and `gentd26-app/all` are the
+  application trace per hour. The pods' GPUs become `device` records (`sm` from the GPU duty cycle,
+  `utilSource: "gpu-duty-cycle"`, `memUsedGB`).
+
+`rca detect` watches each gateway model for latency and failure-rate incidents ([RCA.md](RCA.md)).
+
 ### `flow`
 
 One flow-control priority band of an llm-d or Gateway API Inference Extension pool over a window, from the endpoint

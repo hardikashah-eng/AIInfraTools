@@ -92,6 +92,8 @@ function context(store, inc, { lookbackH = 24 } = {}) {
   c.deviceNow = store.distinct('device', ['node', 'gpu'], { from, to });
   c.deviceBefore = (store.coarse || store).distinct('device', ['node', 'gpu'], { from: before, to: from - 2 * H });
   c.serving = store.query('serving', { from: before, to });
+  // a gateway model's windows when the incident is on one (pool `gateway/model`, from detectGateway)
+  c.gateway = inc.pool && inc.pool.includes('/') ? store.query('gateway', { from: before, to, where: r => `${r.gateway}/${r.model}` === inc.pool }) : [];
   c.calibration = store.query('calibration', { to });
   c.store = store; // for narrow, rule-specific lookups (one node's samples)
   // training steps of the job (6 h of history for its own baseline) and requests of the pool (the day before too)
@@ -400,14 +402,19 @@ const RULES = {
 
   // Request rate well above its baseline, or above the pool's calibrated capacity.
   load(c) {
-    if (c.inc.symptom !== 'latency') return null;
-    const rs = c.serving.filter(r => r.pool === c.inc.pool), during = rs.filter(r => r.t > c.from && r.t <= c.to), before = rs.filter(r => r.t <= c.from);
+    if (c.inc.symptom !== 'latency' && c.inc.symptom !== 'errors') return null;
+    const sv = c.serving.filter(r => r.pool === c.inc.pool), kind = sv.length ? 'serving' : 'gateway';
+    const rs = sv.length ? sv : c.gateway, during = rs.filter(r => r.t > c.from && r.t <= c.to);
+    // a gateway's traffic follows the day: compare with the same hours the day before when they were seen, so an
+    // evening peak is not "load" against a day median that includes the night
+    const sameHours = kind === 'gateway' ? rs.filter(r => r.t > c.from - 86400 && r.t <= c.to - 86400) : [];
+    const before = sameHours.length >= 3 ? sameHours : rs.filter(r => r.t <= c.from);
     const r1 = median(during.map(r => r.rate)), r0 = median(before.map(r => r.rate));
     if (!Number.isFinite(r1) || !Number.isFinite(r0) || r0 <= 0 || r1 < 1.2 * r0) return null;
     const isl1 = median(during.map(r => r.islMean)), isl0 = median(before.map(r => r.islMean));
     return {
       cause: 'load', title: `Traffic on ${c.inc.pool} ${(r1 / r0).toFixed(1)}× its baseline`, score: clamp01(0.3 + 0.4 * Math.min(1, (r1 / r0 - 1))),
-      evidence: [{ what: `request rate ${r1.toFixed(2)}/s vs ${r0.toFixed(2)}/s in the day before`, refs: during.slice(0, 3).map(r => ref('serving', r, { pool: r.pool })) },
+      evidence: [{ what: `request rate ${r1.toFixed(2)}/s vs ${r0.toFixed(2)}/s ${sameHours.length >= 3 ? 'in the same hours the day before' : 'in the day before'}`, refs: during.slice(0, 3).map(r => ref(kind, r, kind === 'serving' ? { pool: r.pool } : { gateway: r.gateway, model: r.model })) },
         ...(Number.isFinite(isl1) && Number.isFinite(isl0) && isl1 > 1.2 * isl0 ? [{ what: `prompts ${Math.round(isl1)} tokens on average vs ${Math.round(isl0)}` }] : [])],
       against: [],
       verify: ['Check the autoscaler: did replicas scale up, and how fast?', 'Run the FleetScope live twin with this rate to see whether the calibrated pool meets the SLO.'],
@@ -631,6 +638,37 @@ const RULES = {
       against: [],
       verify: [`Compare ${top.st} spans of slow and normal requests in the trace view (exemplars).`, top.st === 'queue' ? 'Check replica count and the scheduler\'s waiting queue.' : 'Check for a model, kernel or engine change at the onset, and GPU clocks on the engines.'],
       likelyCause: top.st === 'queue' ? 'capacity' : 'infra', targets: { pool: c.inc.pool, stage: top.st },
+    };
+  },
+
+  // A gateway model's end-to-end latency rose: which part of the request grew, from the gateway's own per-window fields.
+  // queue (queueWaitP50: waiting for a worker), loading (pipelineUpdateP50: model, LoRA or ControlNet swaps before the
+  // run) or inference (predictP50: the run itself; with a flat request rate, heavier requests or slower GPUs).
+  'gateway-stage'(c) {
+    if (c.inc.symptom !== 'latency' || !c.gateway.length) return null;
+    const during = c.gateway.filter(r => r.t > c.from && r.t <= c.to), before = c.gateway.filter(r => r.t <= c.from);
+    if (during.length < 3 || before.length < 10) return null;
+    const STAGES = [['queue', 'queueWaitP50'], ['loading', 'pipelineUpdateP50'], ['inference', 'predictP50']];
+    const grow = STAGES.map(([st, f]) => ({ st, f, a: median(before.map(r => r[f])), b: median(during.map(r => r[f])) }))
+      .filter(x => Number.isFinite(x.a) && Number.isFinite(x.b)).map(x => Object.assign(x, { d: x.b - x.a }));
+    if (!grow.length) return null;
+    const e0 = median(before.map(r => r.latencyP50)), e1 = median(during.map(r => r.latencyP50)), added = e1 - e0;
+    const top = grow.slice().sort((a, b) => b.d - a.d)[0], total = grow.reduce((t, x) => t + Math.max(0, x.d), 0);
+    if (!(top.d > 0) || !(top.b >= 1.3 * top.a) || !(Number.isFinite(added) && added > 0) || top.d < 0.3 * added) return null;
+    const r0 = median(before.map(r => r.rate)), r1 = median(during.map(r => r.rate)), flatRate = !(r1 >= 1.2 * r0);
+    const loads = x => ['baseModelLoads', 'loraLoads', 'controlnetLoads'].reduce((t, k) => t + (x[k] || 0), 0);
+    const l0 = median(before.map(loads)), l1 = median(during.map(loads));
+    const hint = { queue: 'requests wait for a worker: capacity or scheduling', loading: `the pipeline spends longer swapping base models, LoRAs or ControlNets before it runs${Number.isFinite(l0) && Number.isFinite(l1) ? ` (loads per window ${l0} → ${l1})` : ''}: adapter churn or slower model storage`, inference: flatRate ? 'the run itself got longer while the request rate stayed flat: heavier requests (more steps, images or resolution) or slower GPUs' : 'the run itself got longer as traffic rose' }[top.st];
+    return {
+      cause: 'gateway-stage', title: `${top.st} time per request on ${c.inc.pool} ${top.a.toFixed(2)} → ${top.b.toFixed(2)} s (${Math.round(100 * Math.min(1, top.d / added))}% of the added latency)`,
+      score: clamp01(0.3 + 0.35 * Math.min(1, top.d / Math.max(total, 1e-9)) + 0.15 * Math.min(1, top.d / added)),
+      evidence: [{ what: `median ${top.st} ${top.a.toFixed(2)} s in the day before vs ${top.b.toFixed(2)} s during (end to end ${e0.toFixed(2)} → ${e1.toFixed(2)} s); ${hint}`, refs: during.slice(0, 3).map(r => ref('gateway', r, { gateway: r.gateway, model: r.model })) },
+        ...grow.filter(x => x !== top).map(x => ({ what: `${x.st}: ${x.a.toFixed(2)} → ${x.b.toFixed(2)} s` })),
+        ...(Number.isFinite(r0) && Number.isFinite(r1) ? [{ what: `request rate ${r1.toFixed(2)}/s vs ${r0.toFixed(2)}/s` }] : [])],
+      against: [],
+      verify: [top.st === 'inference' ? 'Compare the slow requests\' parameters (steps, images, resolution, model) with normal ones, and the GPU duty cycle of the workers over the window.'
+        : top.st === 'loading' ? 'Count model and adapter swaps per worker over the window and check where the weights are read from.' : 'Check the worker count and the gateway queue over the window.'],
+      likelyCause: top.st === 'queue' ? 'capacity' : top.st === 'loading' ? 'infra' : flatRate ? 'app' : 'capacity', targets: { pool: c.inc.pool, stage: top.st },
     };
   },
 

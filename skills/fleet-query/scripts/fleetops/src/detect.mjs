@@ -120,6 +120,77 @@ export function detectServing(store, { from, to, targets = {}, k = 0.5, h = 5, d
   return out.map(i => Object.assign(i, { id: `latency:${i.pool}:${i.metric}@${iso(i.from)}` }));
 }
 
+// Gateway incidents (LiteLLM and other gateway or proxy records: one model over a window), per gateway model; the pool
+// is `gateway/model`. Two symptoms:
+//   latency  a robust z-score CUSUM on latencyP99 (end to end: also non-streaming and non-LLM work such as diffusion),
+//            against the same time of day on earlier days, else the trailing `refS` seconds; windows with fewer than
+//            `minRequests` requests are skipped (one slow request is not a p99)
+//   errors   a Poisson CUSUM on failed requests against the expected count (the trailing day's pooled failure rate ×
+//            the window's requests), so a busier window is not an incident; an incident needs `minFailures`
+// With `targets` ({ "gw/model": { latencyP99: 60, failRate: 0.05 } }), windows above a target are incidents as well.
+const lowerBound = (a, x) => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; };
+export function detectGateway(store, { from, to, targets = {}, k = 0.5, h = 5, days = 7, refS = 86400, minRequests = 20, minFailures = 5, ratio = 3, minExcess = 3, hErr = 6, floor = 0.001 } = {}) {
+  const recs = store.query('gateway', { from: from != null ? from - (days + 1) * 86400 : undefined, to });
+  const pools = new Map();
+  for (const r of recs) { const pool = `${r.gateway}/${r.model}`; if (!pools.has(pool)) pools.set(pool, []); pools.get(pool).push(r); }
+  const out = [];
+  const nOf = r => (Number.isFinite(r.requests) ? r.requests : Number.isFinite(r.requestsTimed) ? r.requestsTimed : Number.isFinite(r.rate) ? r.rate * (r.windowS || 60) : NaN);
+  for (const [pool, rs0] of pools) {
+    const rs = rs0.slice().sort((a, b) => a.t - b.t), lim = targets[pool] || {};
+    // latency
+    const pts = rs.filter(r => Number.isFinite(r.latencyP99) && !(nOf(r) < minRequests));
+    if (pts.length >= 6) {
+      const ts = pts.map(r => r.t), vs = pts.map(r => r.latencyP99);
+      const series = pts.map((r, i) => {
+        const w = r.windowS || 60, same = [];
+        for (let d = 1; d <= days; d++) { const c = r.t - d * 86400; for (let j = lowerBound(ts, c - w / 2); j < ts.length && ts[j] <= c + w / 2; j++) same.push(vs[j]); }
+        const ref = same.length >= 6 ? same : vs.slice(lowerBound(ts, r.t - refS), i);
+        if (ref.length < 6) return null;
+        const med = median(ref), mad = median(ref.map(v => Math.abs(v - med)));
+        return { t: r.t, t0: r.t - w, v: r.latencyP99, med, scale: 1.4826 * (mad || 0) };
+      }).filter(Boolean);
+      for (const x of zCusum(series, { k, h })) if (from == null || x.to > from) out.push({ symptom: 'latency', pool, gateway: rs[0].gateway, model: rs[0].model, metric: 'latencyP99', from: x.from, to: x.to, alarmAt: x.alarmAt, peak: x.peak, baseline: x.base, method: 'cusum' });
+    }
+    // errors: failures per window against the expected count
+    const ers = rs.filter(r => Number.isFinite(r.failRate) && Number.isFinite(nOf(r)) && nOf(r) > 0);
+    if (ers.length >= 6) {
+      const n = ers.map(nOf), f = ers.map((r, i) => Math.round(r.failRate * n[i]));
+      const cn = [0], cf = [0];
+      for (let i = 0; i < ers.length; i++) { cn.push(cn[i] + n[i]); cf.push(cf[i] + f[i]); }
+      const ts = ers.map(r => r.t), series = [];
+      for (let i = 0; i < ers.length; i++) {
+        const j = lowerBound(ts, ers[i].t - refS), N = cn[i] - cn[j];
+        if (N < 50) continue; // too little history for a baseline rate
+        const p0 = Math.max(floor, (cf[i] - cf[j]) / N);
+        series.push({ t: ers[i].t - (ers[i].windowS || 60), x: f[i], base: p0 * n[i], n: n[i], p0, rate: ers[i].failRate, w: ers[i].windowS || 60 });
+      }
+      // a window is one bin; the CUSUM's bin length is only used for the alarm time
+      const runs = poissonCusum(series, { binS: series.length ? series[0].w : 60, ratio, minExcess, h: hErr, floor: 0 });
+      for (const x of runs) {
+        const inRun = series.filter(p => p.t >= x.from && p.t < x.to);
+        if (x.sum < minFailures || (from != null && x.to <= from)) continue;
+        const reqs = inRun.reduce((t, p) => t + p.n, 0);
+        out.push({ symptom: 'errors', pool, gateway: rs[0].gateway, model: rs[0].model, metric: 'failRate', from: x.from, to: x.to, alarmAt: x.alarmAt,
+          failures: x.sum, requests: Math.round(reqs), peak: Math.max(...inRun.map(p => p.rate)), baseline: +(median(inRun.map(p => p.p0))).toFixed(5), method: 'cusum' });
+      }
+    }
+    // targets
+    for (const m of ['latencyP99', 'failRate']) {
+      if (!Number.isFinite(lim[m])) continue;
+      let cur = null;
+      for (const r of rs) {
+        if ((from != null && r.t <= from) || !Number.isFinite(r[m]) || nOf(r) < minRequests) continue;
+        const w = r.windowS || 60;
+        if (r[m] > lim[m]) {
+          if (cur && r.t - cur.to <= 2 * w) { cur.to = r.t; cur.peak = Math.max(cur.peak, r[m]); }
+          else { cur = { symptom: m === 'failRate' ? 'errors' : 'latency', pool, gateway: r.gateway, model: r.model, metric: m, from: r.t - w, to: r.t, alarmAt: r.t, peak: r[m], limit: lim[m], method: 'target' }; out.push(cur); }
+        }
+      }
+    }
+  }
+  return out.map(i => Object.assign(i, { id: `${i.symptom}:${i.pool}:${i.metric}@${iso(i.from)}` }));
+}
+
 // Fold incidents that are one event: same symptom (and pool) with windows that overlap or sit within `gapS`. Different
 // symptoms that overlap are linked (`related`), not merged, since each may need its own diagnosis.
 export function groupIncidents(list, { gapS = 1800 } = {}) {

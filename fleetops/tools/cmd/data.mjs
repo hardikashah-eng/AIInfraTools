@@ -175,6 +175,15 @@ export function importSource(store, src, files, o) {
         }
         break;
       }
+      // Alibaba GenTD26: the directory of its CSVs (cluster-trace-v2026-GenAI, extracted)
+      case 'gentd26': {
+        if (!fs.existsSync(f) || !fs.statSync(f).isDirectory()) throw new Error(`gentd26 takes the directory of GenTD26's extracted CSVs (got ${f})`);
+        const x = Pub.gentd26(n => (fs.existsSync(path.join(f, n)) ? read(path.join(f, n)) : null), { appWindowS: o.window ? +o.window : 3600 });
+        if (x.missing.length === Pub.GENTD26_FILES.length) throw new Error(`${f}: none of GenTD26's files (${Pub.GENTD26_FILES.slice(0, 3).join(', ')}, …)`);
+        if (x.missing.length) console.error(`${f}: missing ${x.missing.join(', ')}; imported the rest`);
+        put('gateway', x.gateway); put('device', x.device);
+        break;
+      }
       // gateway or proxy request logs (LiteLLM, OpenAI-style usage, OTLP gen_ai spans, CSV), through FleetScope's parser;
       // token counts and latencies only, never prompts or completions
       case 'requests': {
