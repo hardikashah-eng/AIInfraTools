@@ -1,0 +1,17 @@
+{
+ "create clusterroles": true,
+ "create clusterrolebindings": true,
+ "create deployments": true,
+ "create services": true,
+ "create configmaps": true,
+ "create serviceaccounts": true,
+ "create secrets": true,
+ "list pods": true,
+ "list nodes": true,
+ "create daemonsets": true,
+ "create persistentvolumeclaims": true,
+ "create cronjobs": true,
+ "list events": true,
+ "create namespaces": true,
+ "create storageclasses": true
+}
