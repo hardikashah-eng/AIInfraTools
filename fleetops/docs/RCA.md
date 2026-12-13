@@ -14,6 +14,7 @@ node tools/fleetops.mjs rca eval --labels incidents.jsonl                       
 - **Baselines:** every series is compared with a seasonal baseline: the same time of day on previous days, or the trailing day while there is less history.
 - **Job failures:** a Poisson CUSUM in 10-minute bins (`--bin`). The incident starts where the change began, not at the alarm.
 - **Serving latency:** a CUSUM on robust z-scores of TTFT and TPOT p99, plus any window above a target from `--targets` (`{ "chat": { "ttftP99": 1.0 } }`).
+- **Gateway models** (`gateway` records: LiteLLM, GenTD26): per `gateway/model`, a CUSUM on robust z-scores of end-to-end latency p99 (windows with fewer than 20 requests are skipped: their p99 is a maximum), and a Poisson CUSUM on failed requests against the expected count (the trailing day's failure rate × the window's requests), so a busy window is not an incident and 5 failures are needed. Symptoms `latency` (metric `latencyP99`) and `errors` (metric `failRate`); targets as `{ "litellm/gpt-4o": { "latencyP99": 20, "failRate": 0.02 } }`.
 - **Grouping:** incidents that are one event are folded together; overlapping incidents with different symptoms are linked.
 - **The fixed-threshold detector** (an hour at ≥ 50 failures and ≥ 4× the trailing median) is still available as `--method threshold`.
 
@@ -26,10 +27,11 @@ node tools/fleetops.mjs rca eval --labels incidents.jsonl                       
 | `change` | a change in scope up to 6 h before onset; closer and riskier kinds (driver, firmware, deploy) score higher | the change |
 | `infrastructure` | many owners and many nodes failing at once while devices look healthy | storage, network, scheduler, registry |
 | `kv-pressure` | KV-cache use ≥ 85% during a latency regression, with preemptions and queue growth | capacity per replica |
-| `load` | request rate ≥ 1.2× its baseline, or longer prompts | capacity |
+| `load` | request rate ≥ 1.2× its baseline, or longer prompts (gateway models: against the same hours the day before, so a daily peak is not load) | capacity |
 | `silent-corruption` | a data-parallel replica that disagrees with its peers' parameter checksums, a failed canary or replay, the first rank to go non-finite ([SDC.md](SDC.md)) | one GPU computing wrong answers |
 | `monitoring-gap` | far fewer devices reporting than the day before | the monitoring |
 | `fabric-congestion` | communication slower on most of a training job's nodes at once, and the uplinks of their leaf switches show congestion (xmit wait, pause frames) | the fabric between them ([FABRIC-STORAGE.md](FABRIC-STORAGE.md)) |
+| `gateway-stage` | on a gateway model's latency incident, which part of the request grew: queue wait, model or adapter loading, or the run itself (with a flat request rate: heavier requests or slower GPUs) | capacity, adapter churn, the requests |
 | `storage-stall` | steps wait longer on data or checkpoint writes, and one storage target the job uses got slower | that OST, export or bucket |
 
 `slow-link` also names the node's switch port, and whether that port's counters show a bad link or congestion.

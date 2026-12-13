@@ -97,6 +97,8 @@ Sources (SOURCE):
   azure-llm        Azure LLM inference trace CSV            [--pool P] [--limit N]
   mlperf           MLPerf mlperf_log_summary.txt files      [--isl N] (the path names the system, model and scenario)
   acme             AcmeTrace job trace CSV                  [--cluster NAME]
+  gentd26          Alibaba GenTD26 directory (its CSVs)     [--window S]  gateway records per minute (rate, e2e and queue
+                   latency, model/LoRA/ControlNet loads), the pods' GPU duty and memory, and the app trace per S (3600)
   findings         a diagnostic command's --json output     [--command NAME] [--t EPOCH]  one finding record per finding
                    (fleetops qos, disagg, impact, dra; aiinfra inference preflights, keys, policy, bom, drift, survive,
                    exit; any JSON with a findings array), for FROM finding in fleetops query

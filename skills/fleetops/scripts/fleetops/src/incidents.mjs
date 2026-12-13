@@ -19,6 +19,7 @@ export function severityOf(inc) {
   const i = inc.incident || inc;
   if (i.symptom === 'job-failures') return i.failures >= 500 ? 'sev1' : i.failures >= 100 ? 'sev2' : 'sev3';
   if (i.symptom === 'latency') { const r = i.peak / (i.limit || i.baseline || i.peak); return r >= 3 ? 'sev1' : r >= 1.5 ? 'sev2' : 'sev3'; }
+  if (i.symptom === 'errors') { const r = (i.peak || 0) / Math.max(i.limit || i.baseline || 0, 0.001); return i.failures >= 500 || i.peak >= 0.5 ? 'sev1' : i.failures >= 50 || r >= 10 ? 'sev2' : 'sev3'; }
   if (i.symptom === 'training-hang') return 'sev2';
   return 'sev3';
 }

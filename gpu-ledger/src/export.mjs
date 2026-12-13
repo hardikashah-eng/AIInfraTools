@@ -21,6 +21,7 @@ export function reportText(L, { by = ['org'], ins = [], top = 10, budgets: b = [
   const c = L.coverage;
   line(`${md ? '- ' : '  '}coverage: org known for ${pct(c.attributedOrg)}, person for ${pct(c.attributedUser)}, utilization measured for ${pct(c.utilization)}, priced ${pct(c.priced)} of GPU-hours`);
   if (c.utilization < 0.5) line(`${md ? '- ' : '  '}  without utilization, idle time can't be seen: everything not lost counts as useful (an upper bound)`);
+  if (c.busyFromGpuUtil > 0) line(`${md ? '- ' : '  '}  busy comes from GPU utilization or a duty cycle for ${pct(c.busyFromGpuUtil)} of GPU-hours: any kernel counts as busy, so idle there is a lower bound${c.sm != null && c.sm < c.utilization ? `; SM activity measured for ${pct(c.sm)}` : ''}`);
   const canc = L.rows.filter(x => x.r.status === 'cancelled').reduce((a, x) => a + x.alloc, 0);
   if (canc > 0.1 * t.alloc && L.policy.cancelled === 'useful') line(`${md ? '- ' : '  '}cancelled runs (${pct(canc / t.alloc)} of GPU-hours) count as useful: stopping after a checkpoint is normal (--policy with cancelled: lost-tail to change)`);
   const lb = Object.entries(L.lostBases).sort((a, b) => b[1] - a[1]);
