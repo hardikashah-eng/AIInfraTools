@@ -1,0 +1,265 @@
+{
+ "apiVersion": "v1",
+ "kind": "List",
+ "items": [
+  {
+   "metadata": {
+    "name": "cpu-a",
+    "labels": {
+     "kubernetes.io/hostname": "cpu-a",
+     "node.kubernetes.io/instance-type": "m7i.4xlarge"
+    }
+   },
+   "spec": {},
+   "status": {
+    "capacity": {
+     "cpu": "16",
+     "memory": "64453364Ki",
+     "pods": "110"
+    },
+    "allocatable": {
+     "cpu": "16",
+     "memory": "64453364Ki",
+     "pods": "110"
+    }
+   }
+  },
+  {
+   "metadata": {
+    "name": "cpu-b",
+    "labels": {
+     "kubernetes.io/hostname": "cpu-b",
+     "node.kubernetes.io/instance-type": "m7i.4xlarge"
+    }
+   },
+   "spec": {},
+   "status": {
+    "capacity": {
+     "cpu": "16",
+     "memory": "64453364Ki",
+     "pods": "110"
+    },
+    "allocatable": {
+     "cpu": "16",
+     "memory": "64453364Ki",
+     "pods": "110"
+    }
+   }
+  },
+  {
+   "metadata": {
+    "name": "h100-a",
+    "labels": {
+     "kubernetes.io/hostname": "h100-a",
+     "nvidia.com/gpu.present": "true",
+     "nvidia.com/gpu.product": "NVIDIA-H100-80GB-HBM3",
+     "node.kubernetes.io/instance-type": "p5.48xlarge"
+    }
+   },
+   "spec": {
+    "taints": [
+     {
+      "key": "nvidia.com/gpu",
+      "value": "present",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2097152000Ki",
+     "nvidia.com/gpu": "8"
+    },
+    "allocatable": {
+     "cpu": "192",
+     "memory": "2097152000Ki",
+     "nvidia.com/gpu": "8"
+    }
+   }
+  },
+  {
+   "metadata": {
+    "name": "h100-b",
+    "labels": {
+     "kubernetes.io/hostname": "h100-b",
+     "nvidia.com/gpu.present": "true",
+     "nvidia.com/gpu.product": "NVIDIA-H100-80GB-HBM3",
+     "node.kubernetes.io/instance-type": "p5.48xlarge"
+    }
+   },
+   "spec": {
+    "taints": [
+     {
+      "key": "nvidia.com/gpu",
+      "value": "present",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2097152000Ki",
+     "nvidia.com/gpu": "8"
+    },
+    "allocatable": {
+     "cpu": "192",
+     "memory": "2097152000Ki",
+     "nvidia.com/gpu": "8"
+    }
+   }
+  },
+  {
+   "metadata": {
+    "name": "mi300x-a",
+    "labels": {
+     "kubernetes.io/hostname": "mi300x-a",
+     "amd.com/gpu.present": "true",
+     "amd.com/gpu.product-name": "AMD_Instinct_MI300X_OAM",
+     "feature.node.kubernetes.io/pci-1002.present": "true"
+    }
+   },
+   "spec": {
+    "taints": [
+     {
+      "key": "amd.com/gpu",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2097152000Ki",
+     "amd.com/gpu": "8"
+    },
+    "allocatable": {
+     "cpu": "192",
+     "memory": "2097152000Ki",
+     "amd.com/gpu": "8"
+    }
+   }
+  },
+  {
+   "metadata": {
+    "name": "mi300x-b",
+    "labels": {
+     "kubernetes.io/hostname": "mi300x-b",
+     "amd.com/gpu.present": "true",
+     "amd.com/gpu.product-name": "AMD_Instinct_MI300X_OAM",
+     "feature.node.kubernetes.io/pci-1002.present": "true"
+    }
+   },
+   "spec": {
+    "taints": [
+     {
+      "key": "amd.com/gpu",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2097152000Ki",
+     "amd.com/gpu": "8"
+    },
+    "allocatable": {
+     "cpu": "192",
+     "memory": "2097152000Ki",
+     "amd.com/gpu": "8"
+    }
+   }
+  },
+  {
+   "metadata": {
+    "name": "gaudi3-a",
+    "labels": {
+     "kubernetes.io/hostname": "gaudi3-a",
+     "node.kubernetes.io/instance-type": "gaudi3-8x"
+    }
+   },
+   "spec": {
+    "taints": [
+     {
+      "key": "habana.ai/gaudi",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {
+    "capacity": {
+     "cpu": "160",
+     "memory": "1048576000Ki",
+     "habana.ai/gaudi": "8"
+    },
+    "allocatable": {
+     "cpu": "160",
+     "memory": "1048576000Ki",
+     "habana.ai/gaudi": "8"
+    }
+   }
+  },
+  {
+   "metadata": {
+    "name": "gaudi3-b",
+    "labels": {
+     "kubernetes.io/hostname": "gaudi3-b",
+     "node.kubernetes.io/instance-type": "gaudi3-8x"
+    }
+   },
+   "spec": {
+    "taints": [
+     {
+      "key": "habana.ai/gaudi",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {
+    "capacity": {
+     "cpu": "160",
+     "memory": "1048576000Ki",
+     "habana.ai/gaudi": "8"
+    },
+    "allocatable": {
+     "cpu": "160",
+     "memory": "1048576000Ki",
+     "habana.ai/gaudi": "8"
+    }
+   }
+  },
+  {
+   "metadata": {
+    "name": "trn2-a",
+    "labels": {
+     "kubernetes.io/hostname": "trn2-a",
+     "node.kubernetes.io/instance-type": "trn2.48xlarge"
+    }
+   },
+   "spec": {
+    "taints": [
+     {
+      "key": "aws.amazon.com/neuron",
+      "effect": "NoSchedule"
+     }
+    ]
+   },
+   "status": {
+    "capacity": {
+     "cpu": "192",
+     "memory": "2097152000Ki",
+     "aws.amazon.com/neuron": "16",
+     "aws.amazon.com/neuroncore": "128"
+    },
+    "allocatable": {
+     "cpu": "192",
+     "memory": "2097152000Ki",
+     "aws.amazon.com/neuron": "16",
+     "aws.amazon.com/neuroncore": "128"
+    }
+   }
+  }
+ ]
+}

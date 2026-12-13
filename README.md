@@ -113,6 +113,7 @@ npx aiinfra-tools scan                                                          
 npx aiinfra-tools plan                                                            # what up would do here: steps, permissions, billing, undo
 npx aiinfra-tools up                                                              # picks Kubernetes or Docker here
 npx aiinfra-tools doctor                                                          # is every signal arriving?
+npx aiinfra-tools preflight --namespace ai                                        # before up k8s: can this cluster take it, per GPU vendor
 npx aiinfra-tools airgap --registry registry.corp.example/aiinfra --out airgap/   # air-gapped: mirror script, values, security sheet
 deploy/cloud/up.sh gcp | aws | azure | k8s | vm                                   # a hub
 deploy/cloud/up.sh k8s --site onprem-sd --hub https://fleetops.example.com          # a site joining it

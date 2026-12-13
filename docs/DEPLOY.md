@@ -55,6 +55,29 @@ It finds the server and token itself: with `--k8s` it port-forwards to the `flee
 token from the `fleetops-tokens` Secret (never printed); on a single machine it reads the installer's tokens file.
 `--url` and `--token` (or `FLEETOPS_TOKEN`) say otherwise. Exit 1 when something is broken, so it fits a CI job.
 
+### Before installing on a cluster: `aiinfra preflight`
+
+`aiinfra preflight --namespace NS` reads the cluster that `aiinfra up k8s` would install into, and says what would
+fail or go quiet after the install. It runs `kubectl version`, `kubectl get` and `kubectl auth can-i`, reads no Secret
+and changes nothing. It exits 1 when a check would fail the install.
+
+| Check | Fails or warns when |
+| --- | --- |
+| Cluster | the API server does not answer; Kubernetes older than 1.21 |
+| Permissions | you cannot create what the chart makes, or lack the reads its two read-only ClusterRoles grant (Kubernetes refuses those) |
+| Storage | no default StorageClass, or `fleetops.persistence.storageClass` does not exist; `--platform eks` without EKS Auto Mode's storage driver |
+| Pod security | the namespace enforces `baseline` or `restricted`, which refuses the node agent (root with `CAP_SYSLOG`, host network) |
+| Room | no node that nothing keeps off can hold the largest pod (by allocatable, not free) |
+| Release | the chart's cluster-wide names already belong to another release |
+| Each accelerator vendor | the node agent misses some of its nodes (affinity, taints), or its GPU metrics will not reach fleetops: no exporter, an exporter the collector does not scrape, or series the collector drops |
+
+The last row comes from the chart itself (`nodeAgent.affinity`, `nodeAgent.tolerations`, the collector's scrape
+jobs and keep-list) with your `--values` files merged over it, so it follows your settings. When the node agent misses
+nodes, preflight prints the `nodeAgent` values that reach them. Today's chart collects NVIDIA and AMD GPU metrics;
+Intel Gaudi and AWS Neuron nodes show up here with the reason. `--from DIR` reads the same objects from files
+(`kubectl get nodes -o json > nodes.json` and so on), for a review away from the cluster;
+`tests/fixtures/preflight/mixed` is an example.
+
 ### Before installing: `aiinfra scan`
 
 `aiinfra scan` is the installer's first screen. It looks at this machine and changes nothing:

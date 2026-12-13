@@ -33,6 +33,7 @@ TOOLS.scan = { file: 'bin/scan.mjs', what: 'before installing: accelerators of e
 TOOLS.plan = { file: 'bin/plan.mjs', what: 'what aiinfra up would do here, before it does it: steps, workloads, permissions, egress, billing, undo' };
 TOOLS.up = { file: 'bin/up.mjs', what: 'the whole stack in one command: Kubernetes (Helm) when kubectl reaches a cluster, else Docker on this machine' };
 TOOLS.airgap = { file: 'bin/airgap.mjs', what: 'the chart for an air-gapped cluster: image bundle, mirror script, private-registry values, security review sheet' };
+TOOLS.preflight = { file: 'bin/preflight.mjs', what: 'before aiinfra up k8s: can this cluster take the chart? permissions, storage, pod security, room, and per GPU vendor: node agent reach and metrics' };
 TOOLS.doctor = { file: 'bin/doctor.mjs', what: 'is every signal arriving? GPU metrics, inventory, kernel log, Kubernetes, per GPU node, with fixes' };
 TOOLS.demo = { file: 'fleetops/tools/loop-demo.mjs', what: 'the whole loop on a real week of a GPU cluster: observe → diagnose → simulate → approve → optimize → verify' };
 // commands that are one tool's subcommand, promoted to the top level: `aiinfra assess …` is `aiinfra harness-ledger assess …`

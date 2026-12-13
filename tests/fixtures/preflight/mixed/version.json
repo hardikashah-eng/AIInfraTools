@@ -1,0 +1,12 @@
+{
+ "clientVersion": {
+  "major": "1",
+  "minor": "31",
+  "gitVersion": "v1.31.4"
+ },
+ "serverVersion": {
+  "major": "1",
+  "minor": "31",
+  "gitVersion": "v1.31.4"
+ }
+}
