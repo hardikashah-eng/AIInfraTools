@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - name: DuckDB (reads the Parquet traces: Alibaba MaaS by shard, Chutes by range requests)
+      - name: 'DuckDB (reads the Parquet traces: Alibaba MaaS by shard, Chutes by range requests)'
         run: python -m pip install --quiet duckdb==1.4.1
       - name: Validate
         run: node validation/public/validate.mjs --data public-data --out validation-out ${{ inputs.full && '--full' || '' }}

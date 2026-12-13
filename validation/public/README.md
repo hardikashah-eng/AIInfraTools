@@ -24,6 +24,7 @@ A dataset that can't be downloaded is skipped and says why. Any failed check exi
 | openrca | OpenRCA Bank (21 days, 136 labeled failures; the telemetry is a local copy, the published RCA-agent's answers come from GitHub) | `fleetops data import openrca --labels-out --baseline`, `rca eval` | 136 tasks; the archived agent scores about 0.22; fleetops scores above it and finds the component in at least 35% of points ([results](openrca.md)) |
 | mlperf | MLPerf Inference v5.0, Llama 2 70B Server (H100, H200, B200, MI325X) | `fleetops data import mlperf`, `calibrate benchmarks` | the calibrated sizer matches the 8 GPUs MLPerf used on H100 |
 | gentd26 | Alibaba GenTD26: a Stable Diffusion serving system's gateway, model loads and pod GPUs (about 23 hours), and its app trace (3 weeks) | `fleetops data import gentd26`, `rca detect --diagnose` | about 143 pods with GPU samples over about 23 hours; the app trace's failure rate about 1.5%; failure bursts found as `errors` incidents; no incident on the steady serving system; none blamed on a change |
+| swissai | SwissAI serving trace 2025 (ETH EASL), the first 300 MB of `trace.jsonl` by range request ([what it found](swissai.md)) | `fleetops data import swissai`, `availability --slo 99.5`, `rca detect` | over 300,000 requests; failure share 1–40%; every request counted once and availability exactly 1 − the failure share; 1–150 error incidents, none open over a day, none on a never-served model |
 | logs | real-format kernel log, `kubectl` events, NVSentinel, `nvidia-smi -q` (ship with the repo) | `fleetops logs --files` | the kernel's XID 48 resolved from its PCI address to GPU 1 and its UUID; ≥ 3 sources in one view |
 | philly-full | Philly, the original archive (`--full`) | `fleetops data import philly-machines`, `philly-jobs` | > 10,000 placements in the week |
 
@@ -70,6 +71,8 @@ The results of that run:
 | causes | 8 put down to traffic above the same hours of the day before; 13 with no supported cause, said so. None blamed on a change: the thousands of routine model and LoRA loads are not stored as changes |
 
 Two fixes came out of it: `rca detect` now watches gateway models (latency and errors, [RCA.md](../../fleetops/docs/RCA.md)), and the `load` rule compares a gateway model's traffic with the same hours the day before. Against the whole previous day, every evening peak read as "2× its baseline" (14 of 21 incidents). The new `gateway-stage` rule names the part of the request that grew (queue, model loading or the run itself); the app trace has no stage timings, so it does not fire there.
+
+Since the SwissAI evaluation ([swissai.md](swissai.md)) incidents end at their last bad window and split across quiet gaps: the app trace's 114-hour incident over 5 failures now ends after 4 hours, and it has 32 shorter incidents (19 errors, 13 latency) instead of 21.
 
 Limits: `model_predict_data_anon.csv` covers a subset of requests (its median is above the end-to-end median), so `predictP50` is a signal of change, not a share of latency. The app trace and the container metrics are different periods and can't be joined.
 

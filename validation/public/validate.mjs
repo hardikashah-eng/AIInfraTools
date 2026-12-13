@@ -10,7 +10,7 @@
 // Exit code 1 when any step fails; a dataset that can't be downloaded is skipped, and says so.
 // Licenses: Azure LLM traces, Philly and AcmeTrace CC BY 4.0; Alibaba clusterdata traces as published by Alibaba; BurstGPT CC BY 4.0; Chutes CC BY 4.0; Mooncake traces Apache-2.0;
 // MLPerf results are MLCommons publications (derived numbers are unverified by MLCommons); the FreeInference agent trace
-// and its cache replay CC BY 4.0 (Nixon et al., arXiv:2612.11778).
+// and its cache replay CC BY 4.0 (Nixon et al., arXiv:2612.11778); the SwissAI serving trace as its dataset card states (license tag "other").
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -39,6 +39,7 @@ function duckdbPython() {
   return { ok: false, why: `needs Python 3 with DuckDB (pip install duckdb, or pip install --target ${pydeps} duckdb)` };
 }
 
+const SWISSAI_BYTES = 300 * 1024 * 1024; // the prefix of trace.jsonl the swissai step reads
 const GENTD26 = ['basemodel_update_latency_anon', 'controlnet_latency_data_anon', 'lora_request_trace', 'lora_update_latency_anon', 'model_predict_data_anon',
   'pipeline_inference_data_anon', 'pipeline_update_latency_anon', 'pod_gpu_duty_cycle_anon', 'pod_gpu_memory_used_bytes_anon', 'pod_memory_util_anon', 'qps', 'queue_rt_raw_anon', 'queue_size_raw_anon'];
 export const DATASETS = {
@@ -59,6 +60,8 @@ export const DATASETS = {
   mlperf: { what: 'MLPerf Inference v5.0 Llama 2 70B Server results (H100, H200, B200, MI325X)', files: Object.fromEntries(['closed/NVIDIA/results/DGX-H100_H100-SXM-80GBx8_TRT', 'closed/NVIDIA/results/H200-SXM-141GBx8_TRT', 'closed/NVIDIA/results/B200-SXM-180GBx8_TRT', 'closed/AMD/results/8xMI325X_2xEPYC_9575F']
     .map(s => [`mlperf/${s}/llama2-70b-99/Server/performance/run_1/mlperf_log_summary.txt`, `${MLP}/${s}/llama2-70b-99/Server/performance/run_1/mlperf_log_summary.txt`])) },
   gentd26: { what: 'Alibaba GenTD26: a Stable Diffusion serving system, gateway to GPU (about 23 hours) and its app trace (3 weeks)', files: Object.fromEntries(GENTD26.map(n => [`gentd26/${n}.tar.gz`, `${RAW}/alibaba/clusterdata/master/cluster-trace-v2026-GenAI/${n}.tar.gz`])) },
+  // a prefix of whole lines of the 7 GB trace.jsonl on Hugging Face (range request), fetched by the step itself
+  swissai: { what: 'SwissAI serving trace 2025 (ETH EASL): requests to the Swiss AI gateway with model, status and timing; the first 300 MB', files: {} },
   philly: { what: 'Microsoft Philly: the full 2017 trace (jobs, machines, GPU utilization)', full: true, files: { 'philly-trace.tar.gz': 'https://media.githubusercontent.com/media/msr-fiddle/philly-traces/master/trace-data.tar.gz' } },
 };
 
@@ -336,6 +339,43 @@ export const STEPS = [
     return { metrics: { pods: pods.size, hours: +hours.toFixed(1), gatewayWindows: sum.gateway.records, appRequests: reqs, appFailRate: +failRate.toFixed(4),
       incidents: ds.length, errors: ds.filter(d => d.incident.symptom === 'errors').length, latency: ds.filter(d => d.incident.symptom === 'latency').length,
       causes: Object.entries(tops.reduce((m, k) => ({ ...m, [k]: (m[k] || 0) + 1 }), {})).map(([k, v]) => `${k} ${v}`).join(' ') }, commands: cmds };
+  } },
+  { id: 'swissai', needs: ['swissai'], title: 'SwissAI serving trace: availability per model and error incidents, on a prefix of the 2025 trace', go() {
+    // whole lines from the first SWISSAI_BYTES of trace.jsonl: a range request, not the 7 GB file
+    const f = D('swissai/trace-prefix.jsonl'), url = 'https://huggingface.co/datasets/eth-easl/swissai-serving-trace/resolve/main/trace.jsonl';
+    if (!fs.existsSync(f)) {
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      const x = spawnSync('curl', ['-fsSL', '--retry', '2', '--max-time', '900', '-r', `0-${SWISSAI_BYTES - 1}`, '-o', `${f}.part`, url], { encoding: 'utf8' });
+      if (x.status !== 0) { fs.rmSync(`${f}.part`, { force: true }); return { skipped: `download failed: ${(x.stderr || x.error?.message || `curl exit ${x.status}`).trim().split('\n').pop()}` }; }
+      const buf = fs.readFileSync(`${f}.part`), cut = buf.lastIndexOf(10);
+      fs.writeFileSync(f, cut >= 0 ? buf.subarray(0, cut + 1) : buf); fs.rmSync(`${f}.part`, { force: true });
+    }
+    const S = O('stores/swissai'), cmds = [];
+    fs.rmSync(S, { recursive: true, force: true });
+    const imp = run(FLEETOPS, ['data', 'import', 'swissai', f, '--store', S]);
+    cmds.push(imp.command.replace(' --json', ''));
+    const st = imp.out.swissai, share = st.failed / st.requests;
+    expect(st.requests > 300000, `over 300,000 requests in the prefix (got ${st.requests})`);
+    expect(st.models >= 5, `several models (got ${st.models})`);
+    expect(share > 0.01 && share < 0.4, `a failure share near the month's 8.7% (got ${(100 * share).toFixed(1)}%)`);
+    expect(st.bad <= 1 && st.skipped === 0, `every line read (bad ${st.bad}, skipped ${st.skipped})`);
+    const av = run(FLEETOPS, ['availability', '--store', S, '--slo', '99.5']);
+    cmds.push(av.command.replace(' --json', ''));
+    const a = av.out.availability;
+    expect(a.exact, 'availability from exact request and failure counts');
+    expect(a.fleet.withAll.requests === st.requests && a.fleet.withAll.failed === st.failed, `every request counted once (${a.fleet.withAll.requests} of ${st.requests}, ${a.fleet.withAll.failed} of ${st.failed} failed)`);
+    expect(Math.abs(a.fleet.withAll.availability - (1 - share)) < 1e-4, 'fleet availability is 1 − the failure share');
+    for (const m of a.models) expect(m.requests >= 200 && m.failed < m.requests, `${m.model}: judged models have volume and at least one success`);
+    const det = run(FLEETOPS, ['rca', 'detect', '--store', S, '--from', String(Math.floor(st.from)), '--to', String(Math.ceil(st.to) + 300)]);
+    cmds.push(det.command.replace(' --json', ''));
+    const inc = det.out.incidents || [], err = inc.filter(i => i.symptom === 'errors'), never = new Set(a.neverServed.map(x => `swissai/${x.model}`));
+    expect(err.length >= 1 && err.length <= 150, `a bounded number of error incidents (got ${err.length})`);
+    expect(inc.every(i => i.to - i.from <= 24 * 3600), `no incident held open for more than a day (longest ${(Math.max(...inc.map(i => i.to - i.from)) / 3600).toFixed(1)} h)`);
+    expect(!inc.some(i => never.has(i.pool)), 'no incident on a model that never served a request');
+    const top = a.models[0];
+    return { metrics: { requests: st.requests, models: st.models, failShare: +share.toFixed(4), judged: a.models.length, breached: a.fleet.breached, neverServed: a.neverServed.length,
+      topModel: top ? `${top.model} ${(100 * top.availability).toFixed(2)}%` : null, errorIncidents: err.length, latencyIncidents: inc.length - err.length,
+      longestIncidentH: inc.length ? +(Math.max(...inc.map(i => i.to - i.from)) / 3600).toFixed(1) : 0 }, commands: cmds };
   } },
   { id: 'philly-full', needs: ['philly'], full: true, title: 'Philly, the full trace: import a week from the original archive', go() {
     const dir = O('philly'); fs.mkdirSync(dir, { recursive: true });

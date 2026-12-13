@@ -102,6 +102,8 @@ Sources (SOURCE):
   acme             AcmeTrace job trace CSV                  [--cluster NAME]
   gentd26          Alibaba GenTD26 directory (its CSVs)     [--window S]  gateway records per minute (rate, e2e and queue
                    latency, model/LoRA/ControlNet loads), the pods' GPU duty and memory, and the app trace per S (3600)
+  swissai          SwissAI serving trace JSON lines or CSV  [--window S] [--gateway NAME]  gateway records per model per S
+                   (300): requests, failed, failRate, latency of the successes, tokens (trace.jsonl 2025, data.jsonl 2024)
   findings         a diagnostic command's --json output     [--command NAME] [--t EPOCH]  one finding record per finding
                    (fleetops qos, disagg, impact, dra; aiinfra inference preflights, keys, policy, bom, drift, survive,
                    exit; any JSON with a findings array), for FROM finding in fleetops query
@@ -366,6 +368,11 @@ Multi-tenant QoS (llm-d / Inference Gateway flow control):
         backpressure), a band shed while a lower band is served, shedding below saturation (limits, not GPUs), past
         saturation (capacity), queue-TTL evictions, client cancels, a tenant shed out of proportion. Without a file:
         the store's latest window (data import epp)
+
+  fleetops availability [--from T] [--to T] [--gateway G] [--slo 99.5] [--by day|hour|none] [--min-requests 200]
+        availability per gateway model against an SLO: requests, failures, error budget spent, the worst days (or hours);
+        models whose every request failed (never served: a wrong name, nothing deployed) and models below --min-requests
+        are listed apart, not judged
 
 Fault injection on a TEST cluster (dry-run unless --live; every target must be in the --allow file):
   fleetops inject list

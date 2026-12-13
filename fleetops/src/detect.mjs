@@ -38,7 +38,8 @@ export function poissonCusum(series, { binS, ratio = 3, minExcess = 3, h = 6, fl
   const out = [];
   let S = 0, start = null, cur = null;
   for (const p of series) {
-    const l0 = Math.max(floor, p.base || 0), l1 = Math.max(ratio * l0, l0 + minExcess);
+    // p.l1min: a floor for the shifted rate that a point may carry (an error-rate rise too small to matter)
+    const l0 = Math.max(floor, p.base || 0), l1 = Math.max(ratio * l0, l0 + minExcess, p.l1min || 0);
     const inc = p.x * Math.log(l1 / l0) - (l1 - l0);
     const prev = S;
     S = Math.min(cap * h, Math.max(0, S + inc));
@@ -129,7 +130,17 @@ export function detectServing(store, { from, to, targets = {}, k = 0.5, h = 5, d
 //            the window's requests), so a busier window is not an incident; an incident needs `minFailures`
 // With `targets` ({ "gw/model": { latencyP99: 60, failRate: 0.05 } }), windows above a target are incidents as well.
 const lowerBound = (a, x) => { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; };
-export function detectGateway(store, { from, to, targets = {}, k = 0.5, h = 5, days = 7, refS = 86400, minRequests = 20, minFailures = 5, ratio = 3, minExcess = 3, hErr = 6, floor = 0.001 } = {}) {
+// Errors: each window's failures against what the model's usual failure rate would give. The usual rate is the median
+// window rate over the previous `days` (an outage, however long, is a minority of windows, so it does not become the
+// baseline); with fewer than 12 earlier windows, the pooled rate of the trailing `refS`. An incident needs the rate up
+// by at least `minRateExcess` (a 0.1% → 0.3% blip is not an availability incident), `minFailures` failures and
+// `minRequests` requests. It ends at its last bad window, and splits where bad windows are more than `maxGapS` (and
+// four windows) apart: sparse or bursty traffic would otherwise hold one incident open for days. Latency runs end and
+// split the same way, at windows more than two robust deviations above the baseline. Models with fewer than `minPoolRequests`
+// requests in the range, or none that ever succeeded (a misspelled model name, a model never deployed), are not watched:
+// `fleetops availability` lists them.
+export function detectGateway(store, { from, to, targets = {}, k = 0.5, h = 5, days = 7, refS = 86400, minRequests = 20, minFailures = 5, ratio = 3, minExcess = 3, hErr = 6, floor = 0.001,
+  minRateExcess = 0.05, maxGapS = 3600, minPoolRequests = 200 } = {}) {
   const recs = store.query('gateway', { from: from != null ? from - (days + 1) * 86400 : undefined, to });
   const pools = new Map();
   for (const r of recs) { const pool = `${r.gateway}/${r.model}`; if (!pools.has(pool)) pools.set(pool, []); pools.get(pool).push(r); }
@@ -149,29 +160,65 @@ export function detectGateway(store, { from, to, targets = {}, k = 0.5, h = 5, d
         const med = median(ref), mad = median(ref.map(v => Math.abs(v - med)));
         return { t: r.t, t0: r.t - w, v: r.latencyP99, med, scale: 1.4826 * (mad || 0) };
       }).filter(Boolean);
-      for (const x of zCusum(series, { k, h })) if (from == null || x.to > from) out.push({ symptom: 'latency', pool, gateway: rs[0].gateway, model: rs[0].model, metric: 'latencyP99', from: x.from, to: x.to, alarmAt: x.alarmAt, peak: x.peak, baseline: x.base, method: 'cusum' });
+      // a run ends at its last window clearly above the baseline (z ≥ 2), and splits where those are maxGapS apart
+      const zOf = p => (p.v - p.med) / Math.max(p.scale, 0.05 * Math.abs(p.med), 1e-9);
+      for (const x of zCusum(series, { k, h })) {
+        const high = series.filter(p => p.t0 >= x.from && p.t <= x.to && zOf(p) >= 2), segs = [];
+        for (const p of high) { const sg = segs[segs.length - 1]; if (sg && p.t0 - sg.last.t <= Math.max(maxGapS, 4 * (p.t - p.t0))) sg.last = p; else segs.push({ first: p, last: p }); }
+        if (!segs.length) segs.push({ first: { t0: x.from, t: x.alarmAt }, last: { t: x.to } });
+        segs.forEach((sg, si) => {
+          const lo = si === 0 ? Math.min(x.from, sg.first.t0) : sg.first.t0, hi = sg.last.t;
+          if (from != null && hi <= from) return;
+          const inSeg = series.filter(p => p.t0 >= lo && p.t <= hi);
+          out.push({ symptom: 'latency', pool, gateway: rs[0].gateway, model: rs[0].model, metric: 'latencyP99', from: lo, to: hi, alarmAt: si === 0 && x.alarmAt <= hi ? x.alarmAt : sg.first.t,
+            peak: inSeg.length ? Math.max(...inSeg.map(p => p.v)) : x.peak, baseline: x.base, method: 'cusum' });
+        });
+      }
     }
     // errors: failures per window against the expected count
     const ers = rs.filter(r => Number.isFinite(r.failRate) && Number.isFinite(nOf(r)) && nOf(r) > 0);
-    if (ers.length >= 6) {
+    const total = ers.reduce((t, r) => t + nOf(r), 0), okAll = ers.reduce((t, r) => t + nOf(r) * (1 - r.failRate), 0);
+    if (ers.length >= 6 && total >= minPoolRequests && okAll >= 0.5) {
       const n = ers.map(nOf), f = ers.map((r, i) => Math.round(r.failRate * n[i]));
       const cn = [0], cf = [0];
       for (let i = 0; i < ers.length; i++) { cn.push(cn[i] + n[i]); cf.push(cf[i] + f[i]); }
       const ts = ers.map(r => r.t), series = [];
+      let cacheKey = null, cacheP = null;
       for (let i = 0; i < ers.length; i++) {
-        const j = lowerBound(ts, ers[i].t - refS), N = cn[i] - cn[j];
-        if (N < 50) continue; // too little history for a baseline rate
-        const p0 = Math.max(floor, (cf[i] - cf[j]) / N);
-        series.push({ t: ers[i].t - (ers[i].windowS || 60), x: f[i], base: p0 * n[i], n: n[i], p0, rate: ers[i].failRate, w: ers[i].windowS || 60 });
+        // the median window rate over the previous `days`, refreshed once an hour. Every window counts once, whatever its
+        // volume: during an outage clients retry, so outage windows carry many requests, and weighting by volume (or
+        // keeping only busy windows) would make the outage the baseline
+        const hour = Math.floor(ers[i].t / 3600);
+        if (hour !== cacheKey) {
+          const rates = [];
+          for (let j = lowerBound(ts, ers[i].t - days * 86400); j < i; j++) rates.push(f[j] / n[j]);
+          cacheKey = hour; cacheP = rates.length >= 12 ? median(rates) : null;
+        }
+        let p0 = cacheP;
+        if (p0 == null) {
+          const j = lowerBound(ts, ers[i].t - refS), N = cn[i] - cn[j];
+          if (N < 50) continue; // too little history for a baseline rate
+          p0 = (cf[i] - cf[j]) / N;
+        }
+        p0 = Math.max(floor, p0);
+        series.push({ t: ers[i].t - (ers[i].windowS || 60), x: f[i], base: p0 * n[i], n: n[i], p0, rate: ers[i].failRate, w: ers[i].windowS || 60, l1min: Math.min(1, p0 + minRateExcess) * n[i] });
       }
       // a window is one bin; the CUSUM's bin length is only used for the alarm time
       const runs = poissonCusum(series, { binS: series.length ? series[0].w : 60, ratio, minExcess, h: hErr, floor: 0 });
       for (const x of runs) {
         const inRun = series.filter(p => p.t >= x.from && p.t < x.to);
-        if (x.sum < minFailures || (from != null && x.to <= from)) continue;
-        const reqs = inRun.reduce((t, p) => t + p.n, 0);
-        out.push({ symptom: 'errors', pool, gateway: rs[0].gateway, model: rs[0].model, metric: 'failRate', from: x.from, to: x.to, alarmAt: x.alarmAt,
-          failures: x.sum, requests: Math.round(reqs), peak: Math.max(...inRun.map(p => p.rate)), baseline: +(median(inRun.map(p => p.p0))).toFixed(5), method: 'cusum' });
+        // the bad windows: failures above the expected count and the rate up by at least minRateExcess
+        const bad = inRun.filter(p => p.x > p.base && p.rate >= p.p0 + minRateExcess);
+        const segs = [];
+        for (const p of bad) { const s = segs[segs.length - 1]; if (s && p.t - s.last.t <= Math.max(maxGapS, 4 * p.w)) s.last = p; else segs.push({ first: p, last: p }); }
+        segs.forEach((sg, si) => {
+          const lo = si === 0 ? Math.min(x.from, sg.first.t) : sg.first.t, hi = sg.last.t + sg.last.w;
+          const pts = inRun.filter(p => p.t >= lo && p.t < hi), fails = pts.reduce((t, p) => t + p.x, 0), reqs = pts.reduce((t, p) => t + p.n, 0);
+          if (fails < minFailures || reqs < minRequests || (from != null && hi <= from)) return;
+          const alarmAt = si === 0 && x.alarmAt <= hi ? x.alarmAt : sg.first.t + sg.first.w;
+          out.push({ symptom: 'errors', pool, gateway: rs[0].gateway, model: rs[0].model, metric: 'failRate', from: lo, to: hi, alarmAt,
+            failures: fails, requests: Math.round(reqs), peak: Math.max(...pts.map(p => p.rate)), baseline: +(median(pts.map(p => p.p0))).toFixed(5), method: 'cusum' });
+        });
       }
     }
     // targets
