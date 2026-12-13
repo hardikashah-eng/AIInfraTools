@@ -88,8 +88,17 @@ One model behind a gateway or proxy over a window: `{ gateway, model, windowS, r
   (`…LoadP50`); `gentd26/api` is the API request rate; `gentd26-app/<checkpoint>` and `gentd26-app/all` are the
   application trace per hour. The pods' GPUs become `device` records (`sm` from the GPU duty cycle,
   `utilSource: "gpu-duty-cycle"`, `memUsedGB`).
+- `data import swissai FILE`: the SwissAI serving trace (ETH EASL, [Hugging Face](https://huggingface.co/datasets/eth-easl/swissai-serving-trace)):
+  `trace.jsonl` (2025: `status`, `created_at`, `finished_at`, `reported_token_*`) or `data.jsonl` (2024: `level`,
+  `start_time`, `end_time`, `input_tokens`, `output_tokens`), as published or as a CSV with the same columns. Per model and
+  `--window` (300 s): `requests` and `failed` (exact, so availability is exact), `failRate`, `latencyP50`/`latencyP99` of
+  the requests that succeeded (failures are mostly instant rejections or long timeouts; their own median is
+  `failedLatencyP50`), `unfinished` (no end time; not counted as failed), `islMean`/`oslMean` where the backend reported
+  tokens (−1 means it didn't). `--gateway NAME` names the gateway (default `swissai`). From a Parquet copy:
+  `duckdb -c "COPY (SELECT * FROM 'trace.parquet') TO 'trace.jsonl' (FORMAT JSON)"`.
 
-`rca detect` watches each gateway model for latency and failure-rate incidents ([RCA.md](RCA.md)).
+`rca detect` watches each gateway model for latency and failure-rate incidents ([RCA.md](RCA.md)); `fleetops availability`
+holds each model to an SLO from `requests` and `failed` (estimated from `rate` and `failRate` when a source has no counts).
 
 ### `flow`
 

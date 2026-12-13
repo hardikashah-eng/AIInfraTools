@@ -18,6 +18,7 @@ import { powerCmd, admitCmd } from './cmd/capacity.mjs';
 import { shadowCmd } from './cmd/shadow.mjs';
 import { whatifCmd } from './cmd/whatif.mjs';
 import { qosCmd } from './cmd/qos.mjs';
+import { availabilityCmd } from './cmd/availability.mjs';
 import { evidenceCmd } from './cmd/evidence.mjs';
 import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
@@ -60,6 +61,7 @@ async function main() {
   if (area === 'query') return queryCmd(store, cmd, rest, o);
   if (area === 'logs') return logsCmd(store, [cmd, ...rest].filter(Boolean), o);
   if (area === 'qos') return qosCmd(store, [cmd, ...rest].filter(Boolean), o);
+  if (area === 'availability') return availabilityCmd(store, o);
   if (area === 'calibrate') return calibrate(store, cmd, o);
   if (area === 'rca') return rca(store, cmd, o);
   if (area === 'optimize') return optimize(store, cmd, o);

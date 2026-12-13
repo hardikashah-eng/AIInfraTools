@@ -73,6 +73,10 @@ Root-cause analysis uses them to point at a GPU seen failing only in dmesg, a ba
 
 `fleetops rca` finds incidents (job-failure spikes, serving latency regressions) and ranks their likely causes with rules over the store: workload, hardware, change, infrastructure, KV-cache pressure, load and monitoring gaps. Every hypothesis cites its evidence and says how to confirm it; `rca eval` measures top-1/top-3 accuracy on labeled incidents. On the Philly week it finds six failure spikes and traces each to one tenant's retry storm across 100+ machines, with the GPUs ruled out. See [docs/RCA.md](RCA.md).
 
+## Availability per gateway model
+
+`fleetops availability --slo 99.5` holds every model behind a gateway to an SLO: requests, failures, the error budget spent and the days (or hours, `--by hour`) that spent it. Models whose every request failed (a misspelled name, nothing deployed) and models below `--min-requests` are listed apart, not averaged in. On the SwissAI serving trace's month (2.6 million requests, 110 model names), 9 of 25 judged models met 99.5%; the busiest, Qwen3-32B, ran at 91.6% with one day at 27%, and 27 model names never served a request. See [docs/AVAILABILITY.md](AVAILABILITY.md).
+
 ## Measured root-cause accuracy
 
 `fleetops rca bench` scores root-cause analysis on labeled incidents: synthetic scenarios with distractors, faults injected on a test cluster (`fleetops inject`, dry-run unless `--live`, targets limited to an allowlist), and postmortems. It reports top-1/top-3 per cause and whether the right component was named, fits rule weights on real labels (`--fit`), and gates CI. Detection now uses seasonal baselines and CUSUM change-point detection, with grouping. The benchmark's first run found and fixed eight weaknesses in the rules (73% → 99% top-1 on scenarios not used for tuning). See [docs/BENCHMARK.md](BENCHMARK.md), including three ways to test against production traces.
