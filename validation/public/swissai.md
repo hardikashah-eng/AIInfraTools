@@ -76,9 +76,9 @@ incident into spells; its app trace now has 32 incidents (19 errors, 13 latency)
 `swissai` range-downloads the first 300 MB of `trace.jsonl` (whole lines), imports it, and checks: over 300,000
 requests, several models, a failure share between 1% and 40%, every line read, availability from exact counts with every
 request counted once and equal to 1 − the failure share, judged models with volume and a success, between 1 and 150
-error incidents, none open longer than a day, and none on a never-served model. On the first 300 MB of the month
-(time-ordered, 1,146,203 requests) it gives 18 models, 6.74% failed, Qwen3-32B at 90.74%, 28 error incidents, the
-longest 9.3 h.
+error incidents, none open longer than a day, and none on a never-served model. Its first run in CI (2026-12-13, the
+published file): 767,337 requests to 96 model names, 16.9% failed; 22 judged models (16 breach 99.5%), 19 never served;
+Qwen3-32B at 83.66%; 52 error and 32 latency incidents, the longest 12.4 h.
 
 ## Limits
 
@@ -88,4 +88,5 @@ longest 9.3 h.
   client caused (an invalid request) count as failures unless the model never served anything.
 - The trace is bursty batch work more than steady user traffic, so time-of-day baselines mean little here; the detector
   falls back to trailing windows.
-- Only a prefix of the 2025 trace is checked in CI; the month above is one run on a local copy.
+- Only a prefix of the 2025 trace is checked in CI; the month above is one run on a local copy. The published file's
+  first 300 MB is not the same month (it fails more: 16.9% against 8.7%), so the two sets of numbers differ.
