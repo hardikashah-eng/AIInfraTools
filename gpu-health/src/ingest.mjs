@@ -8,7 +8,8 @@ import { VENDORS } from './vendors.mjs';
 //     clockMHz, maxClockMHz, throttle,  // throttle: 0..1 share of the interval spent clock-limited (thermal/power)
 //     tempC, memTempC, powerW, powerBrake (0..1 share of the interval in power-brake slowdown), eccSbeTotal, eccDbeTotal, remapPending, remapFailed, remapUsed, remapSpare,
 //     pcieWidth, pcieWidthMax, pcieGen, pcieGenMax, linkErrTotal (correctable NVLink/XGMI), linkUeTotal (uncorrectable),
-//     faultCountTotal (a vendor's own cumulative fault counter), faults: [codes], cpuWait? }
+//     faultCountTotal (a vendor's own cumulative fault counter), faults: [codes], cpuWait?,
+//     partition?, partitionMode? }  // a logical partition of a GPU (AMD DPX/QPX/CPX): its id, and the GPU's mode
 // Fields a vendor doesn't report are simply absent; the checks that need them don't run (see coverage in vendors.mjs).
 // Jobs are joined later by (node, gpu); exporters that carry pod labels can set `job` directly.
 
@@ -67,24 +68,44 @@ export function samplesFromExporter(text, opts = {}) {
     const v = labels[key];
     return fold && key === fold.label && /^\d+$/.test(v) ? String(Math.floor(Number(v) / Number(fold.per))) : String(v);
   };
+  // compute partitions: which logical partition a series is from, and the mode the GPU is in ("NA" on secondaries)
+  const part = map.partition && map.partition.id ? map.partition : null;
+  const partOf = labels => { const v = part && labels[part.id]; return v != null && /^\d+$/.test(String(v)) ? String(v) : null; };
   for (const s of parsePrometheus(text)) {
     const f = fieldOf(s);
     const isFault = map.fault && s.name === map.fault;
     if (!f && !isFault) continue;
     const node = String(pick(s.labels, map.node) || opts.node || 'unknown').replace(/:\d+$/, '');
     if (f && f[2] === 'node') { if (!nodeVals.has(node)) nodeVals.set(node, {}); nodeVals.get(node)[f[0]] = (nodeVals.get(node)[f[0]] || 0) + s.value * f[1]; continue; }
-    const gpu = deviceOf(s.labels);
-    const k = node + '/' + gpu;
-    if (!byGpu.has(k)) byGpu.set(k, { t, site: opts.site || '', node, gpu, vendor, kind: profile.kind || 'gpu', sku: pick(s.labels, map.sku) || map.defaultSku || '', faults: [] });
+    const gpu = deviceOf(s.labels), pid = partOf(s.labels);
+    // a partition is its own device; when the exporter numbers partitions within a GPU (one gpu_id, several partition
+    // ids) they are told apart below, after every series is read
+    const k = node + '/' + gpu + (pid != null ? '#' + pid : '');
+    if (!byGpu.has(k)) {
+      byGpu.set(k, { t, site: opts.site || '', node, gpu, vendor, kind: profile.kind || 'gpu', sku: pick(s.labels, map.sku) || map.defaultSku || '', faults: [] });
+      if (pid != null) byGpu.get(k).partition = pid;
+    }
     const smp = byGpu.get(k);
+    const mode = part && s.labels[part.mode];
+    if (mode && !/^(na|n\/a)$/i.test(mode)) smp.partitionMode = String(mode).toUpperCase();
     const job = pick(s.labels, map.job || []);
     if (job) smp.job = job;
     if (isFault) { if (s.value > 0) smp.faults.push((map.faultPrefix || '') + String(s.value)); continue; }
     if (f[2] === 'mean') { const mk = k + '|' + f[0]; const a = means.get(mk) || { smp, field: f[0], sum: 0, n: 0 }; a.sum += s.value * f[1]; a.n++; means.set(mk, a); continue; }
+    if (f[2] === 'max') { smp[f[0]] = Math.max(smp[f[0]] ?? -Infinity, s.value * f[1]); continue; }
     if (map.fields[s.name]) smp[f[0]] = s.value * f[1];
     else smp[f[0]] = (smp[f[0]] || 0) + s.value * f[1]; // label-value keys: mem + SRAM ECC add up
   }
   for (const a of means.values()) a.smp[a.field] = a.sum / a.n;
+  if (part) {
+    // several partitions under one device id: name each "gpu.partition" so none is merged into another
+    const ids = new Map();
+    for (const smp of byGpu.values()) if (smp.partition != null) { const d = smp.node + '/' + smp.gpu; ids.set(d, (ids.get(d) || new Set()).add(smp.partition)); }
+    for (const smp of byGpu.values()) if (smp.partition != null && ids.get(smp.node + '/' + smp.gpu).size > 1) smp.gpu = smp.gpu + '.' + smp.partition;
+    // a secondary partition (id > 0) has no sensor of its own for what the GPU reports as a whole: its 0 is not a
+    // reading, so the field is left absent (fail-closed checks then ask the primary partition, not a fake zero)
+    for (const smp of byGpu.values()) if (smp.partition != null && smp.partition !== '0') for (const f of part.deviceWide || []) delete smp[f];
+  }
   for (const smp of byGpu.values()) {
     Object.assign(smp, nodeVals.get(smp.node) || {});
     if (smp.tensor == null && map.tensorFrom && smp[map.tensorFrom] != null) smp.tensor = smp[map.tensorFrom];

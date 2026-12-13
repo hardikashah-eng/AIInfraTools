@@ -1,0 +1,31 @@
+# HELP gpu_gfx_activity Graphics engine usage (%)
+# TYPE gpu_gfx_activity gauge
+gpu_gfx_activity{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 60
+gpu_umc_activity{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 40
+gpu_used_vram{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 40960
+gpu_total_vram{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 98304
+gpu_junction_temperature{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 66
+gpu_memory_temperature{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 72
+gpu_clock{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303",clock_index="0",clock_type="GPU_CLOCK_TYPE_SYSTEM"} 2100
+gpu_ecc_correct_total{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 0
+gpu_ecc_uncorrect_total{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 0
+pcie_speed{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 5
+pcie_max_speed{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 5
+gpu_package_power{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 520
+gpu_violation_socket_thermal_residency_percentage{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 0
+gpu_violation_hbm_thermal_residency_percentage{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 0
+gpu_violation_vr_thermal_residency_percentage{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 0
+gpu_violation_processor_hot_residency_percentage{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 0
+gpu_violation_ppt_residency_percentage{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="DPX",gpu_id="3",gpu_partition_id="0",hostname="mi300x-03",serial_number="PCB303"} 0
+gpu_gfx_activity{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 60
+gpu_umc_activity{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 40
+gpu_used_vram{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 40960
+gpu_total_vram{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 98304
+gpu_junction_temperature{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 66
+gpu_memory_temperature{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 72
+gpu_clock{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA",clock_index="0",clock_type="GPU_CLOCK_TYPE_SYSTEM"} 2100
+gpu_ecc_correct_total{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 0
+gpu_ecc_uncorrect_total{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 0
+pcie_speed{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 5
+pcie_max_speed{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 5
+gpu_package_power{card_model="AMD Instinct MI300X OAM",gpu_compute_partition_type="NA",gpu_id="3",gpu_partition_id="1",hostname="mi300x-03",serial_number="NA"} 0

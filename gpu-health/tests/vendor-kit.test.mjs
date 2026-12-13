@@ -136,7 +136,7 @@ test('vendor kit: every profile meets the contract, and the coverage table names
     for (const [code, d] of Object.entries(v.faults)) assert.ok(['hard', 'soft', 'ignore'].includes(d.severity), `${k}.${code}`);
     if (v.mapping) for (const [m, f] of Object.entries(v.mapping.fields)) {
       assert.ok(FIELDS.has(f[0]), `${k}: ${m} maps to a known field (${f[0]})`);
-      assert.ok(f[2] === undefined || ['mean', 'node'].includes(f[2]), `${k}: ${m} aggregation`);
+      assert.ok(f[2] === undefined || ['mean', 'max', 'node'].includes(f[2]), `${k}: ${m} aggregation`);
       assert.ok(typeof f[1] === 'number' && f[1] > 0, `${k}: ${m} has a scale`);
     }
     for (const x of [...Object.keys(v.executors || {}), ...(v.unsupported || [])]) assert.ok(actions.has(x), `${k}: ${x} is an action gpu-health knows`);
