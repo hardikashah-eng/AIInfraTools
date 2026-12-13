@@ -41,6 +41,15 @@ export function insights(L, { opts = {}, sizer = null, models = {} } = {}) {
       evidence: `${rows.length} allocation(s), busy ${Math.round(100 * s(rows, x => x.alloc - x.idle) / s(rows, x => x.alloc))}% of the time; ${fmt(gs / H)} GPU-h idle`,
       action: 'Find what it waits on (data, a dependency, a hung rank) or request fewer GPUs; a utilization guard can stop allocations idle for hours', savings: { gpuH: gs / H, usd: s(rows, x => x.wasted || 0) * gs / Math.max(1, s(rows, x => x.idle + x.lost)) }, basis: 'measured', confidence: 'medium' });
   }
+  // 2b. inference replicas that held GPUs with no work on them (no token counters to size against: serving-scale needs
+  // them, this one needs only utilization). Online serving keeps headroom, so only replicas idle most of the time count.
+  for (const [k, rows] of by(L.rows.filter(x => x.measured && !x.r.shared && x.r.useCase === 'inference' && !x.r.serving && x.r.util.busy < o.lowBusy && x.alloc >= 2 * H), x => `${who(x)}|${x.r.name || x.r.group || x.r.id}`)) {
+    const gs = s(rows, x => x.idle); if (!big(gs)) continue;
+    const r = rows[0].r, reps = new Set(rows.map(x => x.r.group || x.r.id)).size;
+    add({ id: `idle-replicas:${k}`, kind: 'idle-replicas', owner: { user: r.user, team: r.team, org: r.org }, title: `${r.name || r.id}: serving replicas held GPUs with no work on them`,
+      evidence: `${reps} replica(s), ${rows.length} allocation(s) busy ${Math.round(100 * s(rows, x => x.alloc - x.idle) / s(rows, x => x.alloc))}% of the time; ${fmt(gs / H)} GPU-h idle${r.util.smSource === 'gpu_util' ? ' (busy from GPU utilization: any kernel counts, so idle is a lower bound)' : ''}`,
+      action: 'Scale the deployment to its traffic: fewer replicas off-peak, or scale to zero when it gets none; check the router still sends it requests', savings: { gpuH: gs / H, usd: s(rows, x => x.wasted || 0) }, basis: 'measured', confidence: 'medium' });
+  }
   // 3. failures that repeat: the same job failing again and again
   for (const [k, rows] of by(L.rows.filter(x => x.lost > 0), x => `${who(x)}|${x.r.group || x.r.name || x.r.id}`)) {
     if (rows.length < o.failStorm) continue;
@@ -149,7 +158,8 @@ export function insights(L, { opts = {}, sizer = null, models = {} } = {}) {
       evidence: `${fmt(busy / H)} GPU-h busy at ${Math.round(sm * 100)}% SM activity on ${r.gpus} GPUs`, action: 'Look at input pipeline, communication and kernel efficiency (fleetops goodput / tracing)',
       savings: { gpuH: busy / H * Math.max(0, 1 - sm / 0.5), usd: s(rows, x => (x.rate || 0) * (x.alloc - x.idle) / H) * Math.max(0, 1 - sm / 0.5) }, basis: 'upper bound (to 50% SM active)', confidence: 'low' });
   }
-  return out.sort((a, b) => (b.savings.usdMonth ?? -1) - (a.savings.usdMonth ?? -1));
+  // by money; unpriced savings (no rate card for the type) by GPU-hours, after the priced ones
+  return out.sort((a, b) => (b.savings.usdMonth ?? -1) - (a.savings.usdMonth ?? -1) || (b.savings.gpuHMonth ?? 0) - (a.savings.gpuHMonth ?? 0));
 }
 
 // The Inference Sizer as a sizer for 6c: GPUs needed for a model at a rate, and its size. Optional.

@@ -25,11 +25,17 @@ export const GPU_SPECS = Object.assign(
   { 'H20': { hbmGB: 96, tflops: 148 }, 'A100-40GB': { hbmGB: 40, tflops: 312 }, 'L4': { hbmGB: 24, tflops: 121 }, 'A10': { hbmGB: 24, tflops: 125 },
     'T4': { hbmGB: 16, tflops: 65 }, 'V100': { hbmGB: 32, tflops: 125 }, 'P100': { hbmGB: 16, tflops: 19 }, 'K80': { hbmGB: 12, tflops: 4 } });
 // "NVIDIA-H100-80GB-HBM3", "h100", "Tesla V100-SXM2-32GB" → a key above (or the input when unknown)
+// Anonymized types (a public trace's "gpu_<sha256>", "unknown_<hash>") are kept as they are: a hex digest can contain
+// "A10" or "B200" by chance, and a guessed spec would size work against hardware nobody named.
+export const ANONYMIZED_GPU = /^(?:gpu|unknown|type)?[_-]?[0-9a-f]{16,}$/i;
 export function gpuKey(s) {
   if (!s) return null;
+  if (ANONYMIZED_GPU.test(String(s))) return String(s);
   const u = String(s).toUpperCase().replace(/^NVIDIA[- ]|^TESLA[- ]|^AMD[- ]|^INSTINCT[- ]/g, '');
   if (/A100.*40GB/.test(u)) return 'A100-40GB';
-  for (const k of Object.keys(GPU_SPECS).sort((a, b) => b.length - a.length)) if (!k.endsWith('-40GB') && u.includes(k)) return k;
+  // a key counts only as a whole token: not inside a longer model number (A10 in A100) or a hex string
+  const whole = k => { const i = u.indexOf(k); return i >= 0 && !/[A-Z0-9]/.test(u[i - 1] || '') && !/[0-9]/.test(u[i + k.length] || ''); };
+  for (const k of Object.keys(GPU_SPECS).sort((a, b) => b.length - a.length)) if (!k.endsWith('-40GB') && whole(k)) return k;
   return String(s);
 }
 

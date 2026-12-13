@@ -8,7 +8,7 @@
 //   --data   where downloads are cached (default: public-data); --out where stores and reports go (default: validation-out)
 //   --full   also the large ones (Philly's full trace, ~1 GB)
 // Exit code 1 when any step fails; a dataset that can't be downloaded is skipped, and says so.
-// Licenses: Azure LLM traces, Philly and AcmeTrace CC BY 4.0; BurstGPT CC BY 4.0; Mooncake traces Apache-2.0;
+// Licenses: Azure LLM traces, Philly and AcmeTrace CC BY 4.0; Alibaba clusterdata traces as published by Alibaba; BurstGPT CC BY 4.0; Mooncake traces Apache-2.0;
 // MLPerf results are MLCommons publications (derived numbers are unverified by MLCommons); the FreeInference agent trace
 // and its cache replay CC BY 4.0 (Nixon et al., arXiv:2612.11778).
 import fs from 'node:fs';
@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const AIINFRA = path.join(ROOT, 'bin', 'aiinfra.mjs'), FLEETOPS = path.join(ROOT, 'fleetops', 'tools', 'fleetops.mjs');
+const AIINFRA = path.join(ROOT, 'bin', 'aiinfra.mjs'), FLEETOPS = path.join(ROOT, 'fleetops', 'tools', 'fleetops.mjs'), LEDGER = path.join(ROOT, 'gpu-ledger', 'tools', 'ledger.mjs');
 const args = process.argv.slice(2), opt = k => { const i = args.indexOf(`--${k}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : undefined; };
 const DATA = path.resolve(opt('data') || 'public-data'), OUT = path.resolve(opt('out') || 'validation-out'), FULL = args.includes('--full'), JSON_OUT = args.includes('--json');
 const ONLY = opt('only') ? new Set(opt('only').split(',')) : null;
@@ -38,16 +38,20 @@ function duckdbPython() {
   return { ok: false, why: `needs Python 3 with DuckDB (pip install duckdb, or pip install --target ${pydeps} duckdb)` };
 }
 
+const GENTD26 = ['basemodel_update_latency_anon', 'controlnet_latency_data_anon', 'lora_request_trace', 'lora_update_latency_anon', 'model_predict_data_anon',
+  'pipeline_inference_data_anon', 'pipeline_update_latency_anon', 'pod_gpu_duty_cycle_anon', 'pod_gpu_memory_used_bytes_anon', 'pod_memory_util_anon', 'qps', 'queue_rt_raw_anon', 'queue_size_raw_anon'];
 export const DATASETS = {
   // the week itself is on Hugging Face: the step fetches it (fetchOne), so only the release's replay is listed here
   freeinference: { what: 'FreeInference agent trace, one week (2026-06-07): 6,859 agent requests with 16-token prefix blocks, and the release\'s own cache replay', files: {
     'freeinference/2026-06-07_2026-06-13/tallies.parquet': `${RAW}/HarvardMadSys/freeinference_agentic_trace/main/data/v1/simulation/2026-06-07_2026-06-13/tallies.parquet` } },
   azure: { what: 'Azure LLM inference traces 2023 (code and conversation, one hour each)', files: { 'AzureLLMInferenceTrace_code.csv': `${RAW}/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_code.csv`, 'AzureLLMInferenceTrace_conv.csv': `${RAW}/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_conv.csv` } },
+  maas: { what: 'Alibaba MaaS 2026: six months of production LLM inference instances (one daily shard, pulled from the archive by range requests)', files: { 'maas/app_cases.json': `${RAW}/alibaba/clusterdata/master/cluster-trace-v2026-maas/data/app_cases.json` } },
   burstgpt: { what: 'BurstGPT: ChatGPT and GPT-4 requests from an Azure OpenAI deployment (first 1.4M)', files: { 'BurstGPT_1.csv': `${RAW}/HPMLL/BurstGPT/main/data/BurstGPT_1.csv` } },
   mooncake: { what: 'Mooncake (Kimi) traces with prefix-block hashes: conversation and tool-agent', files: { 'conversation_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/conversation_trace.jsonl`, 'toolagent_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/toolagent_trace.jsonl` } },
   acme: { what: 'AcmeTrace Kalos: 3 months of LLM-development jobs on a 1,416-GPU A100 cluster', files: { 'trace_kalos.csv': `${RAW}/InternLM/AcmeTrace/main/data/job_trace/trace_kalos.csv` } },
   mlperf: { what: 'MLPerf Inference v5.0 Llama 2 70B Server results (H100, H200, B200, MI325X)', files: Object.fromEntries(['closed/NVIDIA/results/DGX-H100_H100-SXM-80GBx8_TRT', 'closed/NVIDIA/results/H200-SXM-141GBx8_TRT', 'closed/NVIDIA/results/B200-SXM-180GBx8_TRT', 'closed/AMD/results/8xMI325X_2xEPYC_9575F']
     .map(s => [`mlperf/${s}/llama2-70b-99/Server/performance/run_1/mlperf_log_summary.txt`, `${MLP}/${s}/llama2-70b-99/Server/performance/run_1/mlperf_log_summary.txt`])) },
+  gentd26: { what: 'Alibaba GenTD26: a Stable Diffusion serving system, gateway to GPU (about 23 hours) and its app trace (3 weeks)', files: Object.fromEntries(GENTD26.map(n => [`gentd26/${n}.tar.gz`, `${RAW}/alibaba/clusterdata/master/cluster-trace-v2026-GenAI/${n}.tar.gz`])) },
   philly: { what: 'Microsoft Philly: the full 2017 trace (jobs, machines, GPU utilization)', full: true, files: { 'philly-trace.tar.gz': 'https://media.githubusercontent.com/media/msr-fiddle/philly-traces/master/trace-data.tar.gz' } },
 };
 
@@ -71,7 +75,7 @@ function run(script, argv, { json = true, cwd = OUT, timeoutMs = 600000 } = {}) 
   const t0 = Date.now(), r = spawnSync(process.execPath, [script, ...argv, ...(json ? ['--json'] : [])], { encoding: 'utf8', cwd, maxBuffer: 1 << 28, timeout: timeoutMs, env: { ...process.env, NO_COLOR: '1' } });
   let out = null;
   if (json) { try { out = JSON.parse(r.stdout); } catch { out = null; } }
-  const shown = `${script === AIINFRA ? 'aiinfra' : script === FLEETOPS ? 'fleetops' : path.basename(script)} ${argv.join(' ')}`.replaceAll(DATA, '$DATA').replaceAll(OUT, '$OUT');
+  const shown = `${script === AIINFRA ? 'aiinfra' : script === FLEETOPS ? 'fleetops' : script === LEDGER ? 'gpu-ledger' : path.basename(script)} ${argv.join(' ')}`.replaceAll(DATA, '$DATA').replaceAll(OUT, '$OUT');
   if (r.status !== 0) throw Object.assign(new Error(`${shown} exited ${r.status ?? r.signal}: ${(r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' | ')}`), { command: shown });
   return { out, text: r.stdout, err: r.stderr, s: (Date.now() - t0) / 1000, command: shown };
 }
@@ -131,6 +135,32 @@ export const STEPS = [
     expect(Number.isFinite(asDrawn.ttftP99) && Number.isFinite(asDrawn.tpotP99), 'finite TTFT and TPOT p99 from the replay');
     return { metrics: { requests: sum.request.records, replayed: fs1.out.trace.requests, slo: asDrawn.slo, ttftP99s: +asDrawn.ttftP99.toFixed(3), tpotP99s: +asDrawn.tpotP99.toFixed(4) }, commands: cmds };
   } },
+  { id: 'maas', needs: ['maas'], title: 'Alibaba MaaS 2026: allocated GPU-hours, idle and idle serving replicas against the trace itself', go() {
+    // one instance_daily shard out of the 10.5 GB zip (HTTP range requests, DuckDB), a week of it as CSV, and the trace's own numbers
+    // not -I: that also hides the user site-packages, where `pip install duckdb` puts DuckDB on a CI runner
+    const x = spawnSync('python3', [path.join(ROOT, 'validation', 'public', 'maas_extract.py'), O('maas'), '--days', '140-146'], { encoding: 'utf8', maxBuffer: 1 << 26, cwd: OUT });
+    if (x.status === 3 || x.error) return { skipped: `maas_extract.py: ${(x.stderr || x.error?.message || '').trim().split('\n').pop() || 'needs Python and DuckDB'}` };
+    if (x.status !== 0) throw new Error(`maas_extract.py exited ${x.status}: ${(x.stderr || '').trim().split('\n').slice(-3).join(' | ')}`);
+    const truth = JSON.parse(x.stdout), U = O('maas/usage.jsonl'), cmds = [];
+    fs.rmSync(U, { force: true });
+    cmds.push(run(LEDGER, ['import', 'maas', truth.csv, '--origin', '2026-01-01', '--out', U]).command);
+    const rep = run(LEDGER, ['report', '--usage', U, '--by', 'label:workload']); cmds.push(rep.command);
+    const j = rep.out, gh = j.totals.alloc / 3600, idle = j.totals.idle / j.totals.alloc;
+    expect(truth.rows > 10000, `a week of instance segments in the shard (got ${truth.rows})`);
+    expect(Math.abs(gh - truth.gpuHours) / truth.gpuHours < 0.001, `allocated GPU-hours as the trace sums them (${Math.round(gh)} vs ${Math.round(truth.gpuHours)})`);
+    expect(Math.abs(idle - truth.idleShare) < 0.005, `idle share as the duty cycle gives it (${idle.toFixed(4)} vs ${truth.idleShare.toFixed(4)})`);
+    for (const g of j.groups) {
+      const t = truth.byWorkload[g.key['label:workload']];
+      expect(t && Math.abs(g.alloc / 3600 - t.gpuHours) / t.gpuHours < 0.001, `${g.key['label:workload']} GPU-hours as the trace sums them`);
+    }
+    expect(j.coverage.busyFromGpuUtil > 0.99, 'busy marked as a duty cycle (any kernel counts)');
+    fs.writeFileSync(O('maas/thresholds.json'), JSON.stringify({ minMonthlyGpuH: 0 }));
+    const ins = run(LEDGER, ['insights', '--usage', U, '--thresholds', O('maas/thresholds.json')]); cmds.push(ins.command);
+    const scale = (j.to - j.from) / (30 * 86400), reps = ins.out.insights.filter(i => i.kind === 'idle-replicas');
+    const found = reps.reduce((a, i) => a + i.savings.gpuHMonth * scale, 0);
+    expect(truth.lowBusyOnlineIdleGpuH === 0 || Math.abs(found - truth.lowBusyOnlineIdleGpuH) / truth.lowBusyOnlineIdleGpuH < 0.02, `idle serving replicas found for the online idle the trace shows (${Math.round(found)} vs ${Math.round(truth.lowBusyOnlineIdleGpuH)} GPU-h)`);
+    return { metrics: { segments: truth.rows, gpuHours: Math.round(gh), idleShare: +idle.toFixed(4), traceIdleShare: +truth.idleShare.toFixed(4), idleReplicaGpuH: Math.round(found), traceLowBusyOnlineIdleGpuH: Math.round(truth.lowBusyOnlineIdleGpuH), idleReplicaInsights: reps.length, smMeasured: +truth.smMeasuredShare.toFixed(3) }, commands: [`python3 validation/public/maas_extract.py $OUT/maas --days 140-146`, ...cmds] };
+  } },
   { id: 'burstgpt', needs: ['burstgpt'], title: 'BurstGPT: convert a busy half hour and replay it', go() {
     // the trace is sparse at first; this window (from second 4,449,900) is one of its busiest
     const c = run(AIINFRA, ['convert-trace', D('BurstGPT_1.csv'), '-o', O('burst.csv'), '--start-offset', '4449900', '--minutes', '30'], { json: false });
@@ -184,6 +214,37 @@ export const STEPS = [
     expect(xid && xid.gpu === '1' && /^GPU-/.test(xid.uuid || ''), 'the kernel XID 48 resolved from its PCI address to GPU 1 and its UUID');
     expect(new Set(ev.map(e => e.source)).size >= 3, 'events from at least three sources in one view');
     return { metrics: { events: ev.length, sources: [...new Set(ev.map(e => e.source))].length, hard: ev.filter(e => e.severity === 'hard').length }, commands: [r.command] };
+  } },
+  { id: 'gentd26', needs: ['gentd26'], title: 'GenTD26: a diffusion serving system\'s gateway, model loads and pod GPUs; incidents and their causes', go() {
+    const dir = O('gentd26'); fs.mkdirSync(dir, { recursive: true });
+    for (const n of GENTD26) {
+      const x = spawnSync('tar', ['xzf', D(`gentd26/${n}.tar.gz`), '-C', dir, '--exclude', '._*'], { encoding: 'utf8' });
+      if (x.status !== 0) throw new Error(`tar ${n}: ${x.stderr}`);
+    }
+    const S = O('stores/gentd26'), cmds = [];
+    cmds.push(run(FLEETOPS, ['data', 'import', 'gentd26', dir, '--store', S]).command);
+    const sum = run(FLEETOPS, ['data', 'summary', '--store', S]).out.summary;
+    expect(sum.device?.records > 100000, `over 100,000 pod GPU samples (got ${sum.device?.records})`);
+    expect(sum.gateway?.records > 5000, `over 5,000 gateway windows (got ${sum.gateway?.records})`);
+    const q = (k, w) => run(FLEETOPS, ['data', 'query', k, '--store', S, ...w.flatMap(x => ['--where', x]), '--limit', '1000000']).out;
+    const pods = new Set((q('device', []).records || []).map(r => r.node));
+    expect(pods.size >= 130 && pods.size <= 160, `about 143 pods with GPU samples (got ${pods.size})`);
+    const pipe = q('gateway', ['model=sd-pipeline']).records || [], hours = (Math.max(...pipe.map(r => r.t)) - Math.min(...pipe.map(r => r.t))) / 3600;
+    expect(hours > 20 && hours < 25, `about 23 hours of the serving system (got ${hours.toFixed(1)})`);
+    const app = q('gateway', ['gateway=gentd26-app', 'model=all']).records || [];
+    const reqs = app.reduce((t, r) => t + (r.requests || 0), 0), failed = app.reduce((t, r) => t + (r.failed || 0), 0), unfinished = app.reduce((t, r) => t + (r.unfinished || 0), 0);
+    const failRate = failed / (reqs - unfinished);
+    expect(Math.abs(failRate - 398 / 26790) < 0.002, `the app trace's failure rate about 1.5% (got ${(failRate * 100).toFixed(2)}%)`);
+    const det = run(FLEETOPS, ['rca', 'detect', '--store', S, '--diagnose']);
+    cmds.push(det.command.replace(' --json', ''));
+    const ds = det.out.incidents || [], tops = ds.map(d => (d.hypotheses[0] || {}).rule || 'none');
+    expect(ds.length >= 1 && ds.length <= 60, `a bounded number of incidents over the three weeks (got ${ds.length})`);
+    expect(ds.some(d => d.incident.symptom === 'errors'), 'failure bursts found as errors incidents');
+    expect(!tops.includes('change'), 'no incident blamed on a change: model and LoRA loads are routine, not changes');
+    expect(!ds.some(d => d.incident.pool === 'gentd26/sd-pipeline'), 'no incident on the serving system itself: its latency holds steady over the 23 hours');
+    return { metrics: { pods: pods.size, hours: +hours.toFixed(1), gatewayWindows: sum.gateway.records, appRequests: reqs, appFailRate: +failRate.toFixed(4),
+      incidents: ds.length, errors: ds.filter(d => d.incident.symptom === 'errors').length, latency: ds.filter(d => d.incident.symptom === 'latency').length,
+      causes: Object.entries(tops.reduce((m, k) => ({ ...m, [k]: (m[k] || 0) + 1 }), {})).map(([k, v]) => `${k} ${v}`).join(' ') }, commands: cmds };
   } },
   { id: 'philly-full', needs: ['philly'], full: true, title: 'Philly, the full trace: import a week from the original archive', go() {
     const dir = O('philly'); fs.mkdirSync(dir, { recursive: true });
