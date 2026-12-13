@@ -8,7 +8,7 @@
 //   --data   where downloads are cached (default: public-data); --out where stores and reports go (default: validation-out)
 //   --full   also the large ones (Philly's full trace, ~1 GB)
 // Exit code 1 when any step fails; a dataset that can't be downloaded is skipped, and says so.
-// Licenses: Azure LLM traces, Philly and AcmeTrace CC BY 4.0; BurstGPT CC BY 4.0; Mooncake traces Apache-2.0;
+// Licenses: Azure LLM traces, Philly and AcmeTrace CC BY 4.0; Alibaba clusterdata traces as published by Alibaba; BurstGPT CC BY 4.0; Mooncake traces Apache-2.0;
 // MLPerf results are MLCommons publications (derived numbers are unverified by MLCommons).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const AIINFRA = path.join(ROOT, 'bin', 'aiinfra.mjs'), FLEETOPS = path.join(ROOT, 'fleetops', 'tools', 'fleetops.mjs');
+const AIINFRA = path.join(ROOT, 'bin', 'aiinfra.mjs'), FLEETOPS = path.join(ROOT, 'fleetops', 'tools', 'fleetops.mjs'), LEDGER = path.join(ROOT, 'gpu-ledger', 'tools', 'ledger.mjs');
 const args = process.argv.slice(2), opt = k => { const i = args.indexOf(`--${k}`); return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : undefined; };
 const DATA = path.resolve(opt('data') || 'public-data'), OUT = path.resolve(opt('out') || 'validation-out'), FULL = args.includes('--full'), JSON_OUT = args.includes('--json');
 const ONLY = opt('only') ? new Set(opt('only').split(',')) : null;
@@ -26,6 +26,7 @@ const GENTD26 = ['basemodel_update_latency_anon', 'controlnet_latency_data_anon'
   'pipeline_inference_data_anon', 'pipeline_update_latency_anon', 'pod_gpu_duty_cycle_anon', 'pod_gpu_memory_used_bytes_anon', 'pod_memory_util_anon', 'qps', 'queue_rt_raw_anon', 'queue_size_raw_anon'];
 export const DATASETS = {
   azure: { what: 'Azure LLM inference traces 2023 (code and conversation, one hour each)', files: { 'AzureLLMInferenceTrace_code.csv': `${RAW}/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_code.csv`, 'AzureLLMInferenceTrace_conv.csv': `${RAW}/Azure/AzurePublicDataset/master/data/AzureLLMInferenceTrace_conv.csv` } },
+  maas: { what: 'Alibaba MaaS 2026: six months of production LLM inference instances (one daily shard, pulled from the archive by range requests)', files: { 'maas/app_cases.json': `${RAW}/alibaba/clusterdata/master/cluster-trace-v2026-maas/data/app_cases.json` } },
   burstgpt: { what: 'BurstGPT: ChatGPT and GPT-4 requests from an Azure OpenAI deployment (first 1.4M)', files: { 'BurstGPT_1.csv': `${RAW}/HPMLL/BurstGPT/main/data/BurstGPT_1.csv` } },
   mooncake: { what: 'Mooncake (Kimi) traces with prefix-block hashes: conversation and tool-agent', files: { 'conversation_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/conversation_trace.jsonl`, 'toolagent_trace.jsonl': `${RAW}/kvcache-ai/Mooncake/main/FAST25-release/traces/toolagent_trace.jsonl` } },
   acme: { what: 'AcmeTrace Kalos: 3 months of LLM-development jobs on a 1,416-GPU A100 cluster', files: { 'trace_kalos.csv': `${RAW}/InternLM/AcmeTrace/main/data/job_trace/trace_kalos.csv` } },
@@ -53,7 +54,7 @@ function run(script, argv, { json = true, cwd = OUT, timeoutMs = 600000 } = {}) 
   const t0 = Date.now(), r = spawnSync(process.execPath, [script, ...argv, ...(json ? ['--json'] : [])], { encoding: 'utf8', cwd, maxBuffer: 1 << 28, timeout: timeoutMs, env: { ...process.env, NO_COLOR: '1' } });
   let out = null;
   if (json) { try { out = JSON.parse(r.stdout); } catch { out = null; } }
-  const shown = `${script === AIINFRA ? 'aiinfra' : script === FLEETOPS ? 'fleetops' : path.basename(script)} ${argv.join(' ')}`.replaceAll(DATA, '$DATA').replaceAll(OUT, '$OUT');
+  const shown = `${script === AIINFRA ? 'aiinfra' : script === FLEETOPS ? 'fleetops' : script === LEDGER ? 'gpu-ledger' : path.basename(script)} ${argv.join(' ')}`.replaceAll(DATA, '$DATA').replaceAll(OUT, '$OUT');
   if (r.status !== 0) throw Object.assign(new Error(`${shown} exited ${r.status ?? r.signal}: ${(r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' | ')}`), { command: shown });
   return { out, text: r.stdout, err: r.stderr, s: (Date.now() - t0) / 1000, command: shown };
 }
@@ -84,6 +85,32 @@ export const STEPS = [
     expect(fs1.out.trace.requests > 2000, `a 10-minute window of over 2,000 requests (got ${fs1.out.trace.requests})`);
     expect(Number.isFinite(asDrawn.ttftP99) && Number.isFinite(asDrawn.tpotP99), 'finite TTFT and TPOT p99 from the replay');
     return { metrics: { requests: sum.request.records, replayed: fs1.out.trace.requests, slo: asDrawn.slo, ttftP99s: +asDrawn.ttftP99.toFixed(3), tpotP99s: +asDrawn.tpotP99.toFixed(4) }, commands: cmds };
+  } },
+  { id: 'maas', needs: ['maas'], title: 'Alibaba MaaS 2026: allocated GPU-hours, idle and idle serving replicas against the trace itself', go() {
+    // one instance_daily shard out of the 10.5 GB zip (HTTP range requests, DuckDB), a week of it as CSV, and the trace's own numbers
+    // not -I: that also hides the user site-packages, where `pip install duckdb` puts DuckDB on a CI runner
+    const x = spawnSync('python3', [path.join(ROOT, 'validation', 'public', 'maas_extract.py'), O('maas'), '--days', '140-146'], { encoding: 'utf8', maxBuffer: 1 << 26, cwd: OUT });
+    if (x.status === 3 || x.error) return { skipped: `maas_extract.py: ${(x.stderr || x.error?.message || '').trim().split('\n').pop() || 'needs Python and DuckDB'}` };
+    if (x.status !== 0) throw new Error(`maas_extract.py exited ${x.status}: ${(x.stderr || '').trim().split('\n').slice(-3).join(' | ')}`);
+    const truth = JSON.parse(x.stdout), U = O('maas/usage.jsonl'), cmds = [];
+    fs.rmSync(U, { force: true });
+    cmds.push(run(LEDGER, ['import', 'maas', truth.csv, '--origin', '2026-01-01', '--out', U]).command);
+    const rep = run(LEDGER, ['report', '--usage', U, '--by', 'label:workload']); cmds.push(rep.command);
+    const j = rep.out, gh = j.totals.alloc / 3600, idle = j.totals.idle / j.totals.alloc;
+    expect(truth.rows > 10000, `a week of instance segments in the shard (got ${truth.rows})`);
+    expect(Math.abs(gh - truth.gpuHours) / truth.gpuHours < 0.001, `allocated GPU-hours as the trace sums them (${Math.round(gh)} vs ${Math.round(truth.gpuHours)})`);
+    expect(Math.abs(idle - truth.idleShare) < 0.005, `idle share as the duty cycle gives it (${idle.toFixed(4)} vs ${truth.idleShare.toFixed(4)})`);
+    for (const g of j.groups) {
+      const t = truth.byWorkload[g.key['label:workload']];
+      expect(t && Math.abs(g.alloc / 3600 - t.gpuHours) / t.gpuHours < 0.001, `${g.key['label:workload']} GPU-hours as the trace sums them`);
+    }
+    expect(j.coverage.busyFromGpuUtil > 0.99, 'busy marked as a duty cycle (any kernel counts)');
+    fs.writeFileSync(O('maas/thresholds.json'), JSON.stringify({ minMonthlyGpuH: 0 }));
+    const ins = run(LEDGER, ['insights', '--usage', U, '--thresholds', O('maas/thresholds.json')]); cmds.push(ins.command);
+    const scale = (j.to - j.from) / (30 * 86400), reps = ins.out.insights.filter(i => i.kind === 'idle-replicas');
+    const found = reps.reduce((a, i) => a + i.savings.gpuHMonth * scale, 0);
+    expect(truth.lowBusyOnlineIdleGpuH === 0 || Math.abs(found - truth.lowBusyOnlineIdleGpuH) / truth.lowBusyOnlineIdleGpuH < 0.02, `idle serving replicas found for the online idle the trace shows (${Math.round(found)} vs ${Math.round(truth.lowBusyOnlineIdleGpuH)} GPU-h)`);
+    return { metrics: { segments: truth.rows, gpuHours: Math.round(gh), idleShare: +idle.toFixed(4), traceIdleShare: +truth.idleShare.toFixed(4), idleReplicaGpuH: Math.round(found), traceLowBusyOnlineIdleGpuH: Math.round(truth.lowBusyOnlineIdleGpuH), idleReplicaInsights: reps.length, smMeasured: +truth.smMeasuredShare.toFixed(3) }, commands: [`python3 validation/public/maas_extract.py $OUT/maas --days 140-146`, ...cmds] };
   } },
   { id: 'burstgpt', needs: ['burstgpt'], title: 'BurstGPT: convert a busy half hour and replay it', go() {
     // the trace is sparse at first; this window (from second 4,449,900) is one of its busiest
