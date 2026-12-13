@@ -99,6 +99,7 @@ export const STEPS = [
     const helper = path.join(ROOT, 'validation', 'public', 'chutes_window.py'), py = (...a) => {
       const r = spawnSync('python3', [helper, ...a], { encoding: 'utf8', timeout: 1800000 });
       if (r.status !== 0) throw new Error(`chutes_window.py ${a.join(' ')} exited ${r.status ?? r.signal}: ${(r.stderr || '').trim().split('\n').pop()}`);
+      if (!JSON_OUT && r.stderr) process.stderr.write(r.stderr);
     };
     const R1 = 'de510462-c319-543b-9c67-00bcf807d2a7', win = D('chutes/deepseek-r1-window.csv'), tbl = D('chutes/ttft_by_input_cached.csv');
     if (!fs.existsSync(win)) py('--url', 'https://harvardsys-datasets.s3.us-east-1.amazonaws.com/2026_chutes_anonymized/chutes_trace.parquet', '--chute', R1, '--from', '1970-06-26 04:06:00', '--to', '1970-06-26 04:19:00', '--out', win);
