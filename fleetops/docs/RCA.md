@@ -49,8 +49,9 @@ node tools/fleetops.mjs rca eval --labels incidents.jsonl                       
 
 For systems whose telemetry is per-component KPIs, spans and logs rather than GPUs and jobs (microservices, the hosts
 under them), `component-fault` names the component a failure started on, when it started, and the kind of fault. It
-reads `metric` records (`{ component, name, family, value }`; `fleetops data import openrca` writes them from OpenRCA,
-`data import custom --map` from anything else). `fleetops rca localize --from T --to T` prints the ranking on its own.
+reads `metric` records (`{ component, metric, family, value }`; `fleetops data import openrca` writes them from OpenRCA,
+`data import custom --map` from anything else). `fleetops rca localize --from T --to T --method calibrated` prints the
+ranking on its own (the default when the records carry families).
 The method is in `src/localize.mjs`:
 
 - **Change.** Each series in the window gets its best change point. The change must hold (the median of the next five
@@ -91,3 +92,34 @@ and limits.
 - **Ruled out:** hardware, change (the trace has no change feed), infrastructure, monitoring gap.
 
 The trace has no exit codes or logs, so the first verification step (read a few failed jobs' errors) can't be run here. The diagnosis says what the evidence supports: an application-level retry storm from one tenant, not a fleet fault.
+
+## Which service: `rca localize`
+
+The rules above name a kind of cause (a change, the hardware, load). In a microservice system the question is also
+which service. `fleetops rca localize` answers it from per-component `metric` records (`{ component, metric, value }`:
+a service's CPU, memory, disk I/O, sockets, latency, errors, log and span rollups), the way RCAEval's BARO baseline
+does (Pham et al., FSE 2024):
+
+```bash
+fleetops data import rcaeval re2ob_checkoutservice_cpu_1/ --labels-out labels.jsonl   # an RCAEval case (CSV)
+fleetops rca localize --from 2024-01-15T21:24Z --to 2024-01-15T21:48Z                 # finds the change point itself (--method change)
+fleetops rca localize --from … --to … --at 2024-01-15T21:36:06Z                       # or is told when the fault began
+fleetops rca eval --labels labels.jsonl                                                # cause "component": top-1 / top-3
+```
+
+- **When:** every 10 s, each series' median over the last 30 s is compared with its normal range so far. A change is
+  declared where at least 3 series sit 10 or more spreads away for 6 checks in a row (a minute); the onset is the start
+  of the first such window. A quiet period returns nothing.
+- **Which:** each series' normal range is its median and interquartile range before the change, floored at 1% of the
+  median so a near-constant series (a process's resident memory) does not win on a few-percent step. A series scores
+  the largest robust z-score it reaches after the change; a component scores its highest series. The answer names
+  that series, so it explains itself ("checkoutservice cpu 0.41 → 20, 240× its normal spread; points at cpu").
+- **In diagnose:** when the store holds metric records for the window, the diagnosis lists the five components that
+  moved most (`components`) and names the first in its narrative. `rca eval` scores labels with
+  `"cause": "component", "component": "<service>"` against that list.
+
+On RCAEval's Online Boutique suites (167 cases with metrics; the 1% floor and the onset thresholds were chosen on
+RE1-OB and checked on RE2-OB, held out), given the injection time, the root-cause service is first in 81% of cases
+and in the top 3 in 95% (RE2-OB: 86% and 96%). Finding the change point itself, it finds 93% of RE2-OB's faults
+within a minute before to ten after the injection, and "finds" a change in 2% of their normal periods. Details and
+per-fault numbers: [validation/public/rcaeval.md](../../validation/public/rcaeval.md).

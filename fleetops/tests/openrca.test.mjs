@@ -26,12 +26,12 @@ const W = T0 + 5 * 86400 + 6 * 3600; // the incident window: 30 minutes on day 5
 function fleet({ step = true } = {}) {
   const recs = [];
   for (let t = T0; t < W + 1800; t += 60) {
-    const cpu = (c, base) => recs.push({ t, component: c, name: 'OSLinux-CPU_CPU_CPUCpuUtil', family: 'cpu', value: base + 3 * rng() });
+    const cpu = (c, base) => recs.push({ t, component: c, metric: 'OSLinux-CPU_CPU_CPUCpuUtil', family: 'cpu', value: base + 3 * rng() });
     cpu('Tomcat01', step && t >= W + 720 ? 95 : 20); cpu('MG01', 30); cpu('Redis01', 25);
     const burst = (t - T0) % 7200 < 300 || (t >= W + 300 && t < W + 600);
-    recs.push({ t, component: 'MG01', name: 'OSLinux-OSLinux_LOCALDISK_LOCALDISK-sda_DSKRead', family: 'disk-io', value: burst ? 900 + 50 * rng() : 5 * rng() });
-    recs.push({ t, component: 'Redis01', name: 'OSLinux-OSLinux_NETWORK_ens160_NETPacketsIn', family: 'network', value: 1000 + 100 * rng() });
-    recs.push({ t, component: 'Tomcat01', name: 'span.count', family: 'traffic', value: t >= W + 900 ? 1 : 500 });
+    recs.push({ t, component: 'MG01', metric: 'OSLinux-OSLinux_LOCALDISK_LOCALDISK-sda_DSKRead', family: 'disk-io', value: burst ? 900 + 50 * rng() : 5 * rng() });
+    recs.push({ t, component: 'Redis01', metric: 'OSLinux-OSLinux_NETWORK_ens160_NETPacketsIn', family: 'network', value: 1000 + 100 * rng() });
+    recs.push({ t, component: 'Tomcat01', metric: 'span.count', family: 'traffic', value: t >= W + 900 ? 1 : 500 });
   }
   return recs;
 }
@@ -71,9 +71,9 @@ test('import: raw telemetry and the per-minute rollups become metric records by 
   fs.writeFileSync(path.join(r1, 'log_per_minute.csv'), 'minute,cmdb_id,log_name,lines,error_lines\n1614787200,apache01,gc,10,2\n1614787200,apache01,catalina,5,1\n');
   const got = [], seen = O.importTelemetry(d, rs => got.push(...rs), { batch: 2 });
   assert.deepEqual(seen, { app: 1, kpi: 1, logs: 1, spans: 1, 'span-rollup': 1, 'log-rollup': 1 });
-  const by = (c, n) => got.filter(r => r.component === c && r.name === n);
+  const by = (c, n) => got.filter(r => r.component === c && r.metric === n);
   assert.deepEqual(by('Tomcat01', 'OSLinux-CPU_CPU_CPUCpuUtil').map(r => [r.t, r.family, r.value]), [[1614787200, 'cpu', 12.5]]);
-  assert.equal(got.filter(r => r.name.startsWith('Mysql')).length, 0, 'non-fault KPIs are left out by default');
+  assert.equal(got.filter(r => r.metric.startsWith('Mysql')).length, 0, 'non-fault KPIs are left out by default');
   assert.deepEqual(by('ServiceTest9', 'app.successRate').map(r => r.value), [99.5]);
   assert.equal(by('IG01', 'span.count')[0].value, 20);
   assert.equal(by('IG01', 'span.p95Ms')[0].value, 19.05);
@@ -83,7 +83,7 @@ test('import: raw telemetry and the per-minute rollups become metric records by 
   assert.deepEqual(by('apache01', 'log.errorLines').map(r => r.value), [3]);
   assert.ok(got.every(r => r.t % 60 === 0 && r.source === 'openrca'));
   const all = []; O.importTelemetry(path.join(day, 'metric', 'metric_container.csv'), rs => all.push(...rs), { all: true });
-  assert.equal(all.find(r => r.name.startsWith('Mysql')).family, 'other');
+  assert.equal(all.find(r => r.metric.startsWith('Mysql')).family, 'other');
   assert.equal(O.kindOf(path.join(d, 'Bank', 'notes.csv')), null);
 });
 
@@ -116,7 +116,7 @@ test('labels: windows from the instructions in local time, one or two failures, 
 });
 
 test('localize: the step that is unusual for its series wins over a burst its series makes every two hours', () => {
-  const recs = fleet(), r = L.localize(recs, { from: W, to: W + 1800 });
+  const recs = fleet(), r = L.localizeWindow(recs, { from: W, to: W + 1800 });
   const top = r.components[0];
   assert.equal(top.component, 'Tomcat01');
   assert.equal(top.family, 'cpu');
@@ -128,18 +128,18 @@ test('localize: the step that is unusual for its series wins over a burst its se
   assert.ok(!r.components.some(c => c.evidence.some(e => e.family === 'traffic')), 'traffic never ranks');
   assert.ok(r.checked >= 5 && r.calibrated >= 1);
   // without the step, nothing on Tomcat01 stands out
-  const quiet = L.localize(fleet({ step: false }), { from: W, to: W + 1800 });
+  const quiet = L.localizeWindow(fleet({ step: false }), { from: W, to: W + 1800 });
   assert.ok(!quiet.components.length || quiet.components[0].component !== 'Tomcat01');
-  assert.throws(() => L.localize(recs, { from: W, to: W }), /from < to/);
+  assert.throws(() => L.localizeWindow(recs, { from: W, to: W }), /from < to/);
 });
 
 test('localize: no history means an unknown share (0.5), network says its class and no reason, many series are corrected', () => {
   const recs = [];
   for (let t = W - 1800; t < W + 1800; t += 60) {
-    recs.push({ t, component: 'A', name: 'net', family: 'network', value: t >= W + 600 ? 10 : 1000 });
-    for (let k = 0; k < 6; k++) recs.push({ t, component: 'B', name: `disk${k}`, family: 'disk-io', value: t >= W + 900 && k === 0 ? 50 : 10 + (t % 120 ? 0 : 1) });
+    recs.push({ t, component: 'A', metric: 'net', family: 'network', value: t >= W + 600 ? 10 : 1000 });
+    for (let k = 0; k < 6; k++) recs.push({ t, component: 'B', metric: `disk${k}`, family: 'disk-io', value: t >= W + 900 && k === 0 ? 50 : 10 + (t % 120 ? 0 : 1) });
   }
-  const r = L.localize(recs, { from: W, to: W + 1800 });
+  const r = L.localizeWindow(recs, { from: W, to: W + 1800 });
   const a = r.components.find(c => c.component === 'A');
   assert.equal(a.reason, null);
   assert.match(a.faultClass, /latency or packet loss/);
@@ -153,7 +153,7 @@ test('localize: no history means an unknown share (0.5), network says its class 
   assert.equal(L.floorOf(s), 0.5);
   assert.equal(L.floorOf(s), 0.5, 'kept');
   assert.equal(L.changeAt([{ t: 0, v: 1 }, { t: 60, v: 1 }], 0, 120), null);
-  assert.equal(L.localize([], { from: W, to: W + 60 }).components.length, 0);
+  assert.equal(L.localizeWindow([], { from: W, to: W + 60 }).components.length, 0);
 });
 
 test('scoring: OpenRCA points per failure and element; time within a minute; order matters', () => {
@@ -201,7 +201,7 @@ test('rca: the component-fault rule ranks from metric records, says nothing with
 test('CLI: data import openrca with labels and a baseline, rca localize, rca eval', () => {
   const d = tmp(), sys = path.join(d, 'Bank'), tel = path.join(sys, 'telemetry', '2021_03_09', 'metric'), store = path.join(d, 'store'), labels = path.join(d, 'labels.jsonl');
   fs.mkdirSync(tel, { recursive: true });
-  const rows = fleet().filter(r => r.family !== 'traffic').map(r => `${r.t},${r.component},${r.name},${r.value}`);
+  const rows = fleet().filter(r => r.family !== 'traffic').map(r => `${r.t},${r.component},${r.metric},${r.value}`);
   fs.writeFileSync(path.join(tel, 'metric_container.csv'), 'timestamp,cmdb_id,kpi_name,value\n' + rows.join('\n') + '\n');
   const local = new Date((W + 8 * 3600) * 1000), dt = t => new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 19).replace('T', ' ');
   fs.writeFileSync(path.join(sys, 'record.csv'), `level,component,timestamp,datetime,reason\npod,Tomcat01,${W + 720}.0,${dt(W + 720)},high CPU usage\n`);
@@ -217,7 +217,17 @@ test('CLI: data import openrca with labels and a baseline, rca localize, rca eva
   assert.equal(JSON.parse(loc.stdout).localize.components[0].component, 'Tomcat01');
   const txt = run(['rca', 'localize', '--store', store, '--from', String(W), '--to', String(W + 1800)]);
   assert.match(txt.stdout, /1\. Tomcat01 {2}CPU \(high CPU usage\)/);
-  assert.match(run(['rca', 'localize', '--store', store, '--from', String(T0 - 86400 * 30), '--to', String(T0 - 86400 * 30 + 1800)]).stdout, /No component's series changed/);
+  assert.equal(JSON.parse(loc.stdout).localize.method, 'calibrated', 'records with fault families pick the calibrated method');
+  assert.match(run(['rca', 'localize', '--method', 'calibrated', '--store', store, '--from', String(T0 - 86400 * 30), '--to', String(T0 - 86400 * 30 + 1800)]).stdout, /No component's series changed/);
+  // an empty window has no families to go by: the change-point method says why it found nothing
+  assert.match(run(['rca', 'localize', '--store', store, '--from', String(T0 - 86400 * 30), '--to', String(T0 - 86400 * 30 + 1800)]).stdout, /No component stands out: no metric records/);
+  const chg = JSON.parse(run(['rca', 'localize', '--method', 'change', '--at', String(W + 720), '--store', store, '--from', String(W), '--to', String(W + 1800), '--json']).stdout).localize;
+  assert.equal(chg.method, 'change');
+  assert.equal(chg.atSource, 'given');
+  assert.ok(chg.ranked.length > 0);
+  const bad0 = run(['rca', 'localize', '--method', 'baro', '--store', store, '--from', String(W), '--to', String(W + 1800)]);
+  assert.notEqual(bad0.status, 0);
+  assert.match(bad0.stderr + bad0.stdout, /--method is change or calibrated/);
   assert.notEqual(run(['rca', 'localize', '--store', store]).status, 0);
   const ev = run(['rca', 'eval', '--store', store, '--labels', labels]);
   assert.equal(ev.status, 0, ev.stderr);

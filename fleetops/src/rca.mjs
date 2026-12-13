@@ -18,6 +18,7 @@ import { growth, ERROR_COUNTERS, CONGESTION_COUNTERS } from './adapters/fabric.m
 import { findSdc } from './sdc.mjs';
 import { DEVICE_CLASSES } from './adapters/logs.mjs';
 import { medianUpper as median } from './stats.mjs';
+import * as Localize from './localize.mjs';
 import { componentFault, locate, locateSummary } from './localize.mjs';
 
 const H = 3600;
@@ -724,18 +725,34 @@ export function diagnose(store, inc, opts = {}) {
   const conf = !top ? 'none' : top.score >= 0.75 && (!hyps[1] || top.score - hyps[1].score >= 0.15) ? 'high' : top.score >= 0.5 ? 'medium' : 'low';
   const narrative = !top ? 'No rule found support for a cause in the store for this window.'
     : `Most likely: ${top.title} (${conf} confidence). ${top.evidence.map(e => e.what).join('; ')}.${top.against.length ? ` Against: ${top.against.join('; ')}.` : ''} To confirm: ${top.verify[0]}${hyps[1] ? ` Next most likely: ${hyps[1].title}.` : ''}`;
-  return { t: inc.to, id: inc.id || `${inc.symptom}@${iso(inc.from)}`, incident: inc, confidence: conf, hypotheses: hyps, ruledOut, narrative, source: 'fleetops-rca' };
+  const d = { t: inc.to, id: inc.id || `${inc.symptom}@${iso(inc.from)}`, incident: inc, confidence: conf, hypotheses: hyps, ruledOut, narrative, source: 'fleetops-rca' };
+  // per-component metrics in the store (services, pods): which component moved first and most from its normal range
+  const loc = Localize.localize(store, { from: inc.start ?? inc.from - (opts.lookbackH || 1) * 3600, to: inc.to, at: inc.from });
+  if (loc.found) {
+    d.components = loc.ranked.slice(0, 5).map(x => ({ component: x.component, metric: x.metric, fault: x.fault, score: +x.score.toFixed(2), median: x.median, peak: x.peak, peakAt: x.peakAt }));
+    const c0 = d.components[0];
+    d.narrative += ` Component that moved most: ${c0.component} (${c0.metric} reached ${c0.score}× its normal spread; points at ${c0.fault}).`;
+  }
+  return d;
 }
 
 // Top-1 / top-3 accuracy on labeled incidents: [{ incident, cause }] where cause is a rule id.
 export function evaluate(store, labeled, opts) {
-  const rows = labeled.map(l => { const d = diagnose(store, l.incident, opts); const rank = d.hypotheses.findIndex(h => h.rule === l.cause); return Object.assign({ id: d.id, cause: l.cause, got: d.hypotheses.slice(0, 3).map(h => h.rule), rank: rank < 0 ? null : rank + 1 }, locate(d, l)); });
+  // cause "component": the label names the component at fault (RCAEval's root-cause service); score the localizer.
+  // Labels with component / reason / time (OpenRCA tasks) are also scored the way OpenRCA scores them (locate).
+  const rows = labeled.map(l => {
+    const d = diagnose(store, l.incident, opts);
+    if (l.cause === 'component') { const got = (d.components || []).map(c => c.component), rank = got.indexOf(l.component); return { id: d.id, cause: `component:${l.component}`, got: got.slice(0, 3), rank: rank < 0 ? null : rank + 1 }; }
+    const rank = d.hypotheses.findIndex(h => h.rule === l.cause);
+    return Object.assign({ id: d.id, cause: l.cause, got: d.hypotheses.slice(0, 3).map(h => h.rule), rank: rank < 0 ? null : rank + 1 }, locate(d, l));
+  });
   const n = rows.length || 1;
   return Object.assign({ incidents: rows.length, top1: rows.filter(r => r.rank === 1).length / n, top3: rows.filter(r => r.rank && r.rank <= 3).length / n, rows }, locateSummary(rows));
 }
 
 export function markdown(d) {
   const L = [`## ${d.id}`, '', `**${d.hypotheses[0] ? d.hypotheses[0].title : 'No cause found'}** — confidence ${d.confidence}`, '', d.narrative, '', `Checked with no support: ${d.ruledOut.join(', ') || '–'}.`, ''];
+  if (d.components) L.push('Components that moved most from their normal range:', '', ...d.components.map((c, i) => `${i + 1}. ${c.component}: ${c.metric}, ${c.score}× its normal spread (points at ${c.fault})`), '');
   d.hypotheses.forEach((h, i) => {
     L.push(`### ${i + 1}. ${h.title} (${h.rule}, score ${h.score.toFixed(2)})`, '');
     for (const e of h.evidence) L.push(`- ${e.what}`);

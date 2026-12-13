@@ -7,7 +7,7 @@ import * as RCA from '../../src/rca.mjs';
 import * as Detect from '../../src/detect.mjs';
 import * as Bench from '../../src/bench.mjs';
 import * as Inject from '../../src/inject.mjs';
-import * as Loc from '../../src/localize.mjs';
+import * as Localize from '../../src/localize.mjs';
 import { J, OUT, say, read, time, fmt, hdrs, lokiQueries, dur } from './common.mjs';
 import { HELP } from './help.mjs';
 
@@ -56,13 +56,29 @@ export async function rca(store, cmd, o) {
     return;
   }
   if (cmd === 'localize') {
-    if (!o.from || !o.to) throw new Error('--from T --to T');
-    const from = time(o.from), to = time(o.to), lead = o.lead ? +o.lead : 1800, e = Loc.storeSeries(store, from, to, { refDays: o['ref-days'] ? +o['ref-days'] : 7 });
-    const r = Loc.localize(e.series, { from, to, lead, cache: e.cache });
+    if (!o.from || !o.to || o.from === true || o.to === true) throw new Error('rca localize --from T --to T [--method change|calibrated] [--at T]');
+    const n = k => (o[k] != null && o[k] !== true ? +o[k] : undefined), from = time(o.from), to = time(o.to);
+    const v = x => (Number.isFinite(x) ? (Math.abs(x) >= 1e4 ? x.toExponential(2) : String(+x.toPrecision(3))) : '–');
+    // change: against the change point (fault injection, a known start); calibrated: against the series' own history
+    // (long, noisy telemetry). By default: calibrated when the records carry fault families and no --at is given.
+    let method = o.method && o.method !== true ? String(o.method) : null;
+    if (method && !['change', 'calibrated'].includes(method)) throw new Error(`--method is change or calibrated (got ${method})`);
+    if (!method) method = o.at == null && store.query('metric', { from, to, where: r => r.family != null && r.family !== 'other' }).length ? 'calibrated' : 'change';
+    if (method === 'calibrated') {
+      const lead = n('lead') ?? 1800, e = Localize.storeSeries(store, from, to, { refDays: n('ref-days') ?? 7 });
+      const r = Object.assign({ method }, Localize.localizeWindow(e.series, { from, to, lead, cache: e.cache }));
+      if (J) { OUT.localize = r; return; }
+      if (!r.components.length) { say(`No component's series changed unusually in the window (${r.checked} series checked).`); return; }
+      say(`${r.checked} series checked, ${r.calibrated} of the changed ones against their own history:`);
+      r.components.slice(0, n('top') ?? 5).forEach((c, i) => say(`  ${i + 1}. ${c.component}  ${c.faultClass}${c.reason ? ` (${c.reason})` : ''}, from ${new Date(c.onset * 1000).toISOString().slice(0, 16)}Z, score ${c.score.toFixed(3)}: ${c.evidence[0].metric} ${c.evidence[0].z} robust units`));
+      return;
+    }
+    const r = Object.assign({ method }, Localize.localize(store, { from, to, at: o.at && o.at !== true ? time(o.at) : undefined,
+      components: o.component && o.component !== true ? String(o.component).split(',') : undefined, z: n('z'), minSeries: n('min-series'), persist: n('persist') }));
     if (J) { OUT.localize = r; return; }
-    if (!r.components.length) { say(`No component's series changed unusually in the window (${r.checked} series checked).`); return; }
-    say(`${r.checked} series checked, ${r.calibrated} of the changed ones against their own history:`);
-    r.components.slice(0, o.top ? +o.top : 5).forEach((c, i) => say(`  ${i + 1}. ${c.component}  ${c.faultClass}${c.reason ? ` (${c.reason})` : ''}, from ${new Date(c.onset * 1000).toISOString().slice(0, 16)}Z, score ${c.score.toFixed(3)}: ${c.evidence[0].name} ${c.evidence[0].z} robust units`));
+    if (!r.found) { say(`No component stands out: ${r.why}.`); return; }
+    say(`${r.atSource === 'given' ? 'From' : 'Change found at'} ${new Date(r.at * 1000).toISOString()} (${r.series} series):`);
+    r.ranked.slice(0, n('top') ?? 5).forEach((c, i) => say(`  ${i + 1}. ${c.component}  ${c.metric} ${v(c.median)} → ${v(c.peak)} (${c.score.toFixed(1)}× its normal spread${c.scaleBy !== 'iqr' ? `, by ${c.scaleBy}` : ''}; points at ${c.fault})`));
     return;
   }
   if (cmd === 'bench') return bench(store, o, weights);

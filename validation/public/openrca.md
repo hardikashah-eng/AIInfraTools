@@ -75,7 +75,7 @@ Redis. Log error counts move with request volume more than with faults.
 1. **Nothing in fleetops could read service telemetry.** The rules read GPU devices, jobs, serving pools, fabric and
    storage. There was no record kind for a service's or host's KPI series, so `rca diagnose` had nothing to rank in a
    microservice system and found no cause.
-   - **Fixed:** a `metric` record kind (`{ component, name, family, value }`), an OpenRCA importer, and a
+   - **Fixed:** a `metric` record kind (`{ component, metric, family, value }`, shared with RCAEval), an OpenRCA importer, and a
      `component-fault` rule.
 2. **A plain "largest deviation" ranking is wrong most of the time.** The first version ranked components by their
    largest robust z-score in the window. It found the component 9% of the time:

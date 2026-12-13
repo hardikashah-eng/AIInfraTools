@@ -11,7 +11,7 @@
 // The per-minute rollups the dataset script writes (trace_per_minute, log_per_minute, metric_kpi_failure_windows,
 // metric_app; exported to CSV with DuckDB) are read too.
 //
-// Everything becomes `metric` records, one per component, series and minute: { t, component, name, family, value }.
+// Everything becomes `metric` records, one per component, series and minute: { t, component, metric, family, value }.
 // Families say what kind of fault a series shows (src/localize.mjs ranks on them). Only the KPIs that name a fault are
 // kept by default (CPU, memory, JVM, disk, file system, network); `all` keeps every KPI as family `other`.
 import fs from 'node:fs';
@@ -70,7 +70,7 @@ export function* kpis(f, { all = false } = {}) {
     const t = num(r.timestamp), v = num(r.value);
     if (t == null || v == null || !r.cmdb_id || !r.kpi_name) continue;
     const family = familyOf(r.kpi_name) || (all ? 'other' : null);
-    if (family) yield { t: minute(t), component: r.cmdb_id, name: r.kpi_name, family, value: v, source: 'openrca' };
+    if (family) yield { t: minute(t), component: r.cmdb_id, metric: r.kpi_name, family, value: v, source: 'openrca' };
   }
 }
 export function* app(f) {
@@ -79,7 +79,7 @@ export function* app(f) {
     if (t == null || !r.tc) continue;
     for (const [k, name] of [['sr', 'app.successRate'], ['mrt', 'app.meanResponseMs'], ['cnt', 'app.requests']]) {
       const v = num(r[k]);
-      if (v != null) yield { t: minute(t), component: r.tc, name, family: 'traffic', value: v, source: 'openrca' };
+      if (v != null) yield { t: minute(t), component: r.tc, metric: name, family: 'traffic', value: v, source: 'openrca' };
     }
   }
 }
@@ -95,8 +95,8 @@ export function spans(f) {
   return [...by.entries()].flatMap(([k, ds]) => { const [t, c] = k.split('|'); return spanRecords(+t, c, ds.length, q(ds, 0.95)); });
 }
 const spanRecords = (t, component, n, p95) => [
-  { t, component, name: 'span.count', family: 'traffic', value: n, source: 'openrca' },
-  ...(p95 != null ? [{ t, component, name: 'span.p95Ms', family: 'latency', value: p95, source: 'openrca' }] : []),
+  { t, component, metric: 'span.count', family: 'traffic', value: n, source: 'openrca' },
+  ...(p95 != null ? [{ t, component, metric: 'span.p95Ms', family: 'latency', value: p95, source: 'openrca' }] : []),
 ];
 // raw logs: per minute and component, lines and lines that report a failure
 export function logs(f) {
@@ -110,8 +110,8 @@ export function logs(f) {
   return [...by.entries()].flatMap(([k, a]) => { const [t, c] = k.split('|'); return logRecords(+t, c, a.lines, a.errors); });
 }
 const logRecords = (t, component, lines, errors) => [
-  { t, component, name: 'log.lines', family: 'traffic', value: lines, source: 'openrca' },
-  { t, component, name: 'log.errorLines', family: 'errors', value: errors, source: 'openrca' },
+  { t, component, metric: 'log.lines', family: 'traffic', value: lines, source: 'openrca' },
+  { t, component, metric: 'log.errorLines', family: 'errors', value: errors, source: 'openrca' },
 ];
 // the dataset script's rollups (minute, cmdb_id, spans, duration_p95 | duration_p50_p95_p99 "[a, b, c]")
 export function* spanRollup(f) {
