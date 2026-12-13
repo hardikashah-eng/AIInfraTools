@@ -15,6 +15,7 @@ import * as Logs from '../../src/adapters/logs.mjs';
 import * as Topo from '../../src/adapters/topology.mjs';
 import * as Dra from '../../src/adapters/dra.mjs';
 import * as TraceLens from '../../src/adapters/tracelens.mjs';
+import * as RCAEval from '../../src/adapters/rcaeval.mjs';
 import * as Procure from '../../src/procure.mjs';
 import { writeGpuHealth, toFleetScopeTrace, toGpuLedger } from '../../src/export.mjs';
 import * as Bench from '../../src/bench.mjs';
@@ -165,6 +166,15 @@ export function importSource(store, src, files, o) {
         const pool = o.pool && o.pool !== true ? o.pool : path.basename(f).replace(/\.(jsonl?|csv|txt)$/, '');
         const t0 = time(o.start) ?? tOf(f) - Math.max(0, ...parsed.trace.map(r => +r.t || 0));
         put('request', parsed.trace.filter(r => +r.isl > 0 && +r.osl > 0).map(r => ({ t: r.abs != null ? r.abs : t0 + +r.t, pool, isl: +r.isl, osl: +r.osl, cached: r.cached != null ? +r.cached : undefined, ttft: r.ttft != null ? +r.ttft : undefined, e2e: r.e2e != null ? +r.e2e : undefined, source: 'requests' })));
+        break;
+      }
+      // an RCAEval failure case (a directory of metrics.csv, logs.csv, traces.csv, inject_time.txt) → metric records,
+      // and with --labels-out its label (root-cause service and fault) for rca eval
+      case 'rcaeval': {
+        if (!fs.statSync(f).isDirectory()) throw new Error(`${f}: give an RCAEval case directory (metrics.csv, inject_time.txt, …)`);
+        const c = RCAEval.readCase(f, { step: o.step ? +o.step : 10, logStep: o['log-step'] ? +o['log-step'] : 60 });
+        put('metric', c.records);
+        if (o['labels-out'] && o['labels-out'] !== true && c.label) fs.appendFileSync(o['labels-out'], JSON.stringify(c.label) + '\n');
         break;
       }
       case 'auto': {
