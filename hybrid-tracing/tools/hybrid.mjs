@@ -9,9 +9,10 @@ import { analyzeFabric } from '../src/path-fabric.mjs';
 import { analyzeFallback } from '../src/path-fallback.mjs';
 import { lintText } from '../src/lint.mjs';
 import { requestsFromRecords, requestsFromLiteLLM, readConfig, replayTtft, patchYaml } from '../src/ttft-timeout.mjs';
+import { requestsFromRows, readLimitsConfig, replayLimits, patchLimitsYaml } from '../src/token-limits.mjs';
 import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
 
-const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
+const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
 
 function demo(args) {
   const { values } = parseArgs({ args, options: {json: {type: 'boolean'}, help: {type: 'boolean', short: 'h'}} });
@@ -112,12 +113,42 @@ function ttftCmd(args) {
   if (values.fail && r.counts.error) process.exitCode = 3;
 }
 
+function tokenLimitsCmd(args) {
+  const { values } = parseArgs({ args, options: { input: { type: 'string' }, config: { type: 'string' }, itpm: { type: 'string' }, otpm: { type: 'string' },
+    'max-output': { type: 'string' }, 'reserve-fraction': { type: 'string' }, window: { type: 'string' }, 'max-reject': { type: 'string' }, headroom: { type: 'string' },
+    'min-samples': { type: 'string' }, 'patch-out': { type: 'string' }, fail: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(usage + '\ntoken-limits: replay LiteLLM\'s itpm/otpm deployment limits (v1.113) on recorded requests (rows as CSV, JSON lines or JSON:\nt, deployment, model, input, cached, output, maxTokens, status; or LiteLLM spend logs) with its reservation model, and\nrecommend values per deployment. With --config, replay and check the configured values. --fail exits 3 on an error\nfinding. See docs/TOKEN-LIMITS.md.\n');
+  if (!values.input) throw new Error('--input is required');
+  const number = k => { if (values[k] === undefined) return undefined; const n = Number(values[k]); if (values[k].trim() === '' || !Number.isFinite(n)) throw new Error(`--${k} takes a number (got ${values[k]})`); return n; };
+  const raw = fs.readFileSync(values.input, 'utf8');
+  const requests = requestsFromRows(parseRecords(raw, values.input));
+  const config = values.config ? readLimitsConfig(/\.json$/i.test(values.config) ? JSON.parse(fs.readFileSync(values.config, 'utf8')) : parseYaml(fs.readFileSync(values.config, 'utf8'))) : null;
+  const r = replayLimits({ requests, config }, { itpm: number('itpm'), otpm: number('otpm'), maxOutput: number('max-output'), reserveFraction: number('reserve-fraction'),
+    windowS: number('window'), maxRejectPct: number('max-reject'), headroomPct: number('headroom'), minSamples: number('min-samples') });
+  if (values['patch-out']) { fs.writeFileSync(values['patch-out'], patchLimitsYaml(r, config)); r.patch = values['patch-out']; }
+  if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  else {
+    const pad = (v, n) => String(v ?? '–').padEnd(n);
+    const lim = d => `${d.configured.itpm ?? 'off'}/${d.configured.otpm ?? 'off'}`;
+    process.stdout.write([
+      `ITPM/OTPM replay: ${r.input.replayed} of ${r.input.rows} requests on ${r.input.deployments} deployments, ${r.settings.windowS} s windows; at most ${r.settings.maxRejectPct}% rejected, ${r.settings.headroomPct}% headroom`,
+      '',
+      `${pad('deployment', 18)}${pad('requests', 9)}${pad('peak in/out', 16)}${pad('itpm/otpm', 16)}${pad('429s', 14)}${pad('res. only', 10)}${pad('reserve×', 9)}recommended itpm/otpm`,
+      ...r.deployments.map(d => `${pad(d.deployment, 18)}${pad(d.requests, 9)}${pad(`${d.peak.inputTokens}/${d.peak.outputTokens}`, 16)}${pad(lim(d), 16)}${pad(d.replay ? `${d.replay.rejected} (${d.replay.rejectedPct}%)` : '–', 14)}${pad(d.replay ? d.replay.reservationOnly : '–', 10)}${pad(d.reservation.ratio, 9)}${d.recommended.itpm === null ? `none (${d.recommended.reason})` : `${d.recommended.itpm}/${d.recommended.otpm}`}`),
+      ...(r.findings.length ? ['', ...r.findings.map(f => `${f.severity.padEnd(8)}${f.id}  ${f.deployment}: ${f.message}\n        → ${f.advice}`)] : []),
+      ...(r.patch ? ['', `Wrote the recommended limits to ${r.patch} (merge by hand).`] : []),
+    ].join('\n') + '\n');
+  }
+  if (values.fail && r.counts.error) process.exitCode = 3;
+}
+
 function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help' || command === '-h') return process.stdout.write(usage);
   if (command === 'demo') return demo(args);
   if (command === 'lint') return lintCmd(args);
   if (command === 'ttft-timeout') return ttftCmd(args);
+  if (command === 'token-limits') return tokenLimitsCmd(args);
   if (command !== 'diagnose' && command !== 'doctor') throw new Error(`unknown command: ${command}`);
   const { values } = parseArgs({ args, options: {
     input: { type: 'string' }, preset: { type: 'string' }, sites: { type: 'string' }, service: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
@@ -145,6 +176,6 @@ function main() {
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 try { main(); } catch (e) {
-  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
+  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout', 'token-limits'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
   process.exitCode = 1;
 }

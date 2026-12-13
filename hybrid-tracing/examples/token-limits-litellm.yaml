@@ -1,0 +1,27 @@
+# Synthetic LiteLLM proxy config for aiinfra hybrid token-limits (docs/TOKEN-LIMITS.md). Not a real deployment.
+model_list:
+  - model_name: chat
+    litellm_params:
+      model: hosted_vllm/llama-3.3-70b
+      api_base: http://vllm-a.onprem.internal:8000/v1
+      itpm: 200000
+      otpm: 20000
+    model_info:
+      id: onprem-vllm
+  - model_name: chat
+    litellm_params:
+      model: hosted_vllm/llama-3.3-70b
+      api_base: https://gpu.neocloud.example/v1
+      itpm: 50000
+      otpm: 50000
+      tpm: 100000
+    model_info:
+      id: neocloud-vllm
+  - model_name: summarize
+    litellm_params:
+      model: openai/gpt-summarizer
+      itpm: os.environ/SUMMARIZE_ITPM
+    model_info:
+      id: api-provider
+router_settings:
+  routing_strategy: simple-shuffle
