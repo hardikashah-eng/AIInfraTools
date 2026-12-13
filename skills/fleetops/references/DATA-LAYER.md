@@ -157,18 +157,31 @@ See [KERNELS.md](KERNELS.md).
 
 gpu-health state changes: `{ key, node, gpu, from, to, why, faultClass }`.
 
+### `metric`
+
+One series of one component at `t`, usually per minute: `{ component, metric, family?, value }`. For service and host
+telemetry that has no device, job or pool: a KPI, a service's CPU or latency, a span count or p95 latency, a log error
+count.
+
+| Field | Meaning |
+|---|---|
+| `component` | the service, pod, container or host |
+| `metric` | the series as its source names it: a KPI name, `cpu`, `latency-90`, `span.p95Ms`, `log.errorLines`, `app.successRate`, … |
+| `family` | optional: the fault a change shows, when the importer knows it: `cpu`, `memory`, `disk-io`, `disk-space`, `jvm-heap`, `jvm-cpu`, `network`, `latency` and `errors` rank in `component-fault` ([RCA.md](RCA.md)); `traffic` and `other` are context |
+| `value` | in the series' own unit |
+
+Sources:
+- `data import openrca`: OpenRCA's raw telemetry or its per-minute rollups, with families.
+- `data import rcaeval`: an RCAEval case's per-service metrics as they are (cpu, mem, diskio, socket, workload,
+  latency-50, latency-90, error), and its logs and spans as per-minute `log-lines`, `log-errors`, `trace-spans`,
+  `trace-errors` and `trace-p95`.
+- `data import custom --map` with `kind: metric`.
+
+`fleetops rca localize` ranks the components by how far these series moved ([RCA.md](RCA.md#which-service-rca-localize)).
+
 ### `benchmark`
 
 A measured run at a known load: `{ system, gpu, gpus, model, scenario, qps, samplesPerS, tokPerS, oslMean, islMean?, ttftP50, ttftP99, tpotP50, tpotP99, ttftLimit?, tpotLimit?, valid }`.
-
-### `metric`
-
-`{ component, metric, value }`: one value of one named series of one component (a service, a pod, a container) at
-`t`, in its source's units. `data import rcaeval` writes a microservice's per-service metrics as they are (cpu, mem,
-diskio, socket, workload, latency-50, latency-90, error) and its logs and spans as per-minute `log-lines`,
-`log-errors`, `trace-spans`, `trace-errors` and `trace-p95`; any other source maps to it with `data import custom
---map` (`kind: metric`). `fleetops rca localize` ranks the components by how far these series moved
-([RCA.md](RCA.md#which-service-rca-localize)).
 
 ## One identity across the sources
 

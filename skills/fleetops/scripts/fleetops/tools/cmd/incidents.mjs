@@ -50,19 +50,35 @@ export async function rca(store, cmd, o) {
     const r = RCA.evaluate(store, labeled);
     if (J) { OUT.evaluation = r; return; }
     say(`${r.incidents} labeled incidents: top-1 ${(r.top1 * 100).toFixed(0)}%, top-3 ${(r.top3 * 100).toFixed(0)}%`);
-    for (const x of r.rows) say(`  ${x.id}: labeled ${x.cause}, ranked ${x.rank ?? 'not found'} (${x.got.join(', ')})`);
+    const pc = v => (v == null ? '–' : `${(v * 100).toFixed(0)}%`), line = (name, x) => say(`${name}: mean task score ${x.score.toFixed(3)}, fully correct ${pc(x.fullyCorrect)}; component ${pc(x.per.component.accuracy)} of ${x.per.component.points}, reason ${pc(x.per.reason.accuracy)} of ${x.per.reason.points}, time (±1 min) ${pc(x.per.time.accuracy)} of ${x.per.time.points}`);
+    if (r.localization) { line('component-fault, scored like OpenRCA', r.localization); if (r.baseline) line('baseline in the labels, scored the same way', r.baseline); }
+    for (const x of r.rows) say(`  ${x.id}: labeled ${x.cause}, ranked ${x.rank ?? 'not found'} (${x.got.join(', ')})${x.locate ? `; predicted ${x.locate.pred.length ? x.locate.pred.map(p => `${p.component} / ${p.reason ?? 'no reason'} / ${new Date(p.time * 1000).toISOString().slice(0, 16)}`).join(', ') : 'nothing'}, score ${x.locate.score.toFixed(2)}` : ''}`);
     return;
   }
   if (cmd === 'localize') {
-    if (!o.from || !o.to || o.from === true || o.to === true) throw new Error('rca localize --from T --to T [--at T]');
-    const n = k => (o[k] != null && o[k] !== true ? +o[k] : undefined);
-    const r = Localize.localize(store, { from: time(o.from), to: time(o.to), at: o.at && o.at !== true ? time(o.at) : undefined,
-      components: o.component && o.component !== true ? String(o.component).split(',') : undefined, z: n('z'), minSeries: n('min-series'), persist: n('persist') });
+    if (!o.from || !o.to || o.from === true || o.to === true) throw new Error('rca localize --from T --to T [--method change|calibrated] [--at T]');
+    const n = k => (o[k] != null && o[k] !== true ? +o[k] : undefined), from = time(o.from), to = time(o.to);
+    const v = x => (Number.isFinite(x) ? (Math.abs(x) >= 1e4 ? x.toExponential(2) : String(+x.toPrecision(3))) : '–');
+    // change: against the change point (fault injection, a known start); calibrated: against the series' own history
+    // (long, noisy telemetry). By default: calibrated when the records carry fault families and no --at is given.
+    let method = o.method && o.method !== true ? String(o.method) : null;
+    if (method && !['change', 'calibrated'].includes(method)) throw new Error(`--method is change or calibrated (got ${method})`);
+    if (!method) method = o.at == null && store.query('metric', { from, to, where: r => r.family != null && r.family !== 'other' }).length ? 'calibrated' : 'change';
+    if (method === 'calibrated') {
+      const lead = n('lead') ?? 1800, e = Localize.storeSeries(store, from, to, { refDays: n('ref-days') ?? 7 });
+      const r = Object.assign({ method }, Localize.localizeWindow(e.series, { from, to, lead, cache: e.cache }));
+      if (J) { OUT.localize = r; return; }
+      if (!r.components.length) { say(`No component's series changed unusually in the window (${r.checked} series checked).`); return; }
+      say(`${r.checked} series checked, ${r.calibrated} of the changed ones against their own history:`);
+      r.components.slice(0, n('top') ?? 5).forEach((c, i) => say(`  ${i + 1}. ${c.component}  ${c.faultClass}${c.reason ? ` (${c.reason})` : ''}, from ${new Date(c.onset * 1000).toISOString().slice(0, 16)}Z, score ${c.score.toFixed(3)}: ${c.evidence[0].metric} ${c.evidence[0].z} robust units`));
+      return;
+    }
+    const r = Object.assign({ method }, Localize.localize(store, { from, to, at: o.at && o.at !== true ? time(o.at) : undefined,
+      components: o.component && o.component !== true ? String(o.component).split(',') : undefined, z: n('z'), minSeries: n('min-series'), persist: n('persist') }));
     if (J) { OUT.localize = r; return; }
     if (!r.found) { say(`No component stands out: ${r.why}.`); return; }
     say(`${r.atSource === 'given' ? 'From' : 'Change found at'} ${new Date(r.at * 1000).toISOString()} (${r.series} series):`);
-    const v = x => (Number.isFinite(x) ? (Math.abs(x) >= 1e4 ? x.toExponential(2) : String(+x.toPrecision(3))) : '–');
-    r.ranked.slice(0, 5).forEach((c, i) => say(`  ${i + 1}. ${c.component}  ${c.metric} ${v(c.median)} → ${v(c.peak)} (${c.score.toFixed(1)}× its normal spread${c.scaleBy !== 'iqr' ? `, by ${c.scaleBy}` : ''}; points at ${c.fault})`));
+    r.ranked.slice(0, n('top') ?? 5).forEach((c, i) => say(`  ${i + 1}. ${c.component}  ${c.metric} ${v(c.median)} → ${v(c.peak)} (${c.score.toFixed(1)}× its normal spread${c.scaleBy !== 'iqr' ? `, by ${c.scaleBy}` : ''}; points at ${c.fault})`));
     return;
   }
   if (cmd === 'bench') return bench(store, o, weights);

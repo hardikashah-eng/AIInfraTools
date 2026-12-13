@@ -33,6 +33,7 @@ node tools/fleetops.mjs rca eval --labels incidents.jsonl                       
 | `fabric-congestion` | communication slower on most of a training job's nodes at once, and the uplinks of their leaf switches show congestion (xmit wait, pause frames) | the fabric between them ([FABRIC-STORAGE.md](FABRIC-STORAGE.md)) |
 | `gateway-stage` | on a gateway model's latency incident, which part of the request grew: queue wait, model or adapter loading, or the run itself (with a flat request rate: heavier requests or slower GPUs) | capacity, adapter churn, the requests |
 | `storage-stall` | steps wait longer on data or checkpoint writes, and one storage target the job uses got slower | that OST, export or bucket |
+| `component-fault` | per-component service and host series (`metric` records: KPIs, span latency, log errors): the series whose change in the window is most unusual for that series ([below](#service-and-host-telemetry-component-fault)) | the component it is on, and the fault its family names |
 
 `slow-link` also names the node's switch port, and whether that port's counters show a bad link or congestion.
 
@@ -43,6 +44,34 @@ node tools/fleetops.mjs rca eval --labels incidents.jsonl                       
 - **Storage:** each diagnosis is stored as an `incident` record.
 
 **Accuracy.** `rca eval` runs the diagnosis on labeled incidents (`{ "incident": { "symptom", "from", "to", "pool"? }, "cause": "<rule>" }`) and reports top-1 and top-3. Start labeling from postmortems now; the tests use one synthetic incident per rule, and each rule ranks first on its own.
+
+## Service and host telemetry (`component-fault`)
+
+For systems whose telemetry is per-component KPIs, spans and logs rather than GPUs and jobs (microservices, the hosts
+under them), `component-fault` names the component a failure started on, when it started, and the kind of fault. It
+reads `metric` records (`{ component, metric, family, value }`; `fleetops data import openrca` writes them from OpenRCA,
+`data import custom --map` from anything else). `fleetops rca localize --from T --to T --method calibrated` prints the
+ranking on its own (the default when the records carry families).
+The method is in `src/localize.mjs`:
+
+- **Change.** Each series in the window gets its best change point. The change must hold (the median of the next five
+  points) and start there (the point itself). It is measured in robust units against everything before it, the
+  30-minute lead-in included, and in the direction the family's faults push.
+- **Calibration.** The same change statistic is computed on the series' other windows of the same length (7 days either
+  side). The score is the share of those windows with a smaller change, so a series that jumps every half hour scores
+  low. Series that sit at one value get a scale floor from their own history.
+- **Many series.** A component's best of m series in one family counts as pct^m, since six disk series give six chances
+  to look unusual.
+- **Answer.** The top component, its onset, and its family's fault: CPU, memory, disk I/O, disk space, JVM heap, JVM
+  CPU. Network, span latency and log errors give a class and no specific reason. In OpenRCA's Bank system, latency and
+  packet loss move the same KPIs.
+
+**Scoring.** `rca eval` scores labels that name the failures (`failures: [{ component, reason, time }]`, `asks`) the
+way OpenRCA does. Each asked element of each failure is a point: time within 60 s, component and reason exact. When a
+label carries another tool's answer (`baseline`), that is scored the same way. On OpenRCA Bank's 136 tasks, fleetops
+scores 0.367 against the published RCA-agent's 0.222. It finds the component in 47% of points against 27%, and the
+time in 34% against 19%. See [validation/public/openrca.md](../../validation/public/openrca.md) for the full results
+and limits.
 
 ## On real data: Microsoft Philly, 8–14 November 2017
 
@@ -73,7 +102,7 @@ does (Pham et al., FSE 2024):
 
 ```bash
 fleetops data import rcaeval re2ob_checkoutservice_cpu_1/ --labels-out labels.jsonl   # an RCAEval case (CSV)
-fleetops rca localize --from 2024-01-15T21:24Z --to 2024-01-15T21:48Z                 # finds the change point itself
+fleetops rca localize --from 2024-01-15T21:24Z --to 2024-01-15T21:48Z                 # finds the change point itself (--method change)
 fleetops rca localize --from … --to … --at 2024-01-15T21:36:06Z                       # or is told when the fault began
 fleetops rca eval --labels labels.jsonl                                                # cause "component": top-1 / top-3
 ```
