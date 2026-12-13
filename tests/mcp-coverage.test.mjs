@@ -18,7 +18,7 @@ const FROM_HELP = () => [
   ...pick(help('fleetops'), /^\s+fleetops ([a-z][a-z-]*)(?: ([a-z][a-z-]*(?:\|[a-z-]+)*))?/gm, 'fleetops'),
   ...pick(help('gpu-health'), /^\s+gpu-health ([a-z][a-z-]*)(?: (list|approve|reject|execute))?/gm, 'gpu-health'),
   ...pick(help('harness-ledger'), /^\s+harness-ledger ([a-z][a-z-]*)/gm, 'harness-ledger'),
-  ...pick(help('ledger'), /^\s+gpu-ledger ([a-z][a-z-]*)(?: (k8s|slurm|opencost|csv|aws-cur|gcp-billing|acme|philly))?/gm, 'ledger'),
+  ...pick(help('ledger'), /^\s+gpu-ledger ([a-z][a-z-]*)(?: (k8s|slurm|opencost|csv|aws-cur|gcp-billing|acme|maas|philly))?/gm, 'ledger'),
   ...pick(help('agentic'), /tools\/agentic\.mjs ([a-z]+)/gm, 'agentic'),
   ...pick(help('fleetscope'), /tools\/fleetscope\.mjs ([a-z]+)/gm, 'fleetscope'),
   ...pick(help('hybrid'), /aiinfra hybrid ([a-z][a-z-]*)/gm, 'hybrid'),

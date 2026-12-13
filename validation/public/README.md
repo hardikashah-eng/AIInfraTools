@@ -14,6 +14,7 @@ A dataset that can't be downloaded is skipped and says why. Any failed check exi
 |---|---|---|---|
 | demo | Philly, one real week (ships with the repo) | `aiinfra demo`: observe → diagnose → simulate → plan | ~315,000 GPU-hours; ≥ 5 failure incidents with a workload cause; a plan worth > 1,000 GPU-hours a week |
 | azure | Azure LLM inference traces 2023 (code, conversation) | `fleetops data import azure-llm`, `convert-trace`, `fleetscope run --trace` | > 20,000 requests; a 10-minute window of > 2,000 replays with finite TTFT and TPOT p99 |
+| maas | Alibaba MaaS 2026, one `instance_daily` shard pulled from the 10.5 GB archive with range requests, days 140–146 ([what it found](maas.md)) | `maas_extract.py` (DuckDB), `gpu-ledger import maas`, `report`, `insights` | > 10,000 instance segments; GPU-hours within 0.1% of the trace's sum, overall and per workload; idle share within 0.5 points of the duty cycle's; the idle serving replicas found within 2% of the online idle the trace shows |
 | burstgpt | BurstGPT (Azure OpenAI ChatGPT and GPT-4 requests) | `convert-trace` on a busy half hour, `fleetscope run --trace` | > 1,000 requests; a finite TTFT p99 |
 | mooncake | Mooncake (Kimi) conversation and tool-agent traces | `agentic stats`, `inference kv-tiers` | > 20,000 tool-agent requests; prefix hit rate 30–95%; > 10,000 conversation requests sized |
 | acme | AcmeTrace Kalos (3 months, 1,416 A100s) | `fleetops data import acme`, `rca detect --diagnose` | > 50,000 jobs; failure incidents found; no node named from a node count |

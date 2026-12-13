@@ -40,6 +40,9 @@ export function ledger(records, opts = {}) {
     utilization: rows.filter(x => x.measured).reduce((a, x) => a + x.alloc, 0) / g,
     priced: rows.filter(x => x.rate != null).reduce((a, x) => a + x.alloc, 0) / g,
     gpuType: rows.filter(x => x.r.gpuType).reduce((a, x) => a + x.alloc, 0) / g,
+    // SM activity measured at all, and busy taken from GPU utilization or a duty cycle (any kernel counts as busy)
+    sm: rows.filter(x => x.smBusy != null).reduce((a, x) => a + x.alloc, 0) / g,
+    busyFromGpuUtil: rows.filter(x => x.measured && x.r.util.smSource === 'gpu_util').reduce((a, x) => a + x.alloc, 0) / g,
   };
   const lostBases = {};
   for (const x of rows) if (x.lost > 0) lostBases[x.lostBasis] = (lostBases[x.lostBasis] || 0) + x.lost;
@@ -60,10 +63,11 @@ export function sum(rows) {
   return t;
 }
 
-// Group rows by any record fields (org, team, user, project, useCase, gpuType, cluster, model, status, …) and an
+// Group rows by any record fields (org, team, user, project, useCase, gpuType, cluster, model, status, …) or a label
+// (label:pdRole), and an
 // optional period (day | week | month). A period splits each allocation at the boundaries.
 export function groupBy(L, keys = ['org'], period = null) {
-  const keyOf = x => keys.map(k => (k === 'model' ? (x.r.serving || {}).model || '–' : x.r[k] ?? '–'));
+  const keyOf = x => keys.map(k => (k === 'model' ? (x.r.serving || {}).model || '–' : k.startsWith('label:') ? (x.r.labels || {})[k.slice(6)] ?? '–' : x.r[k] ?? '–'));
   const out = new Map();
   const add = (pk, x) => { const kk = keyOf(x), id = JSON.stringify([pk, ...kk]); if (!out.has(id)) out.set(id, { period: pk, key: Object.fromEntries(keys.map((k, i) => [k, kk[i]])), rows: [] }); out.get(id).rows.push(x); };
   if (!period) for (const x of L.rows) add(null, x);
