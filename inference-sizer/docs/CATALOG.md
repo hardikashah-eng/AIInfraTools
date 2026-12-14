@@ -72,8 +72,8 @@ A repo looked at and left out goes in `REVIEWED` in that script, with the reason
    `ACCELERATORS` (see [ACCELERATORS.md](ACCELERATORS.md)), with a `match` that doesn't catch other SKUs.
 3. **Tests:** add the new SKU names to `tests/accelerators.test.mjs`. Check any published KV-per-token figure in
    `inference-sizer/tests/attention.test.mjs`.
-4. **Build and check:** run `npm run build` in `inference-sizer/` and `fleetscope/`. Then run `npm test` at the root,
-   in `inference-sizer/` and in `fleetscope/`. Run `node scripts/schemas.mjs --update` if `sizer list` output changed.
+4. **Build and check:** run `npm run build` in `inference-sizer/`, `fleetscope/` and `fleetops/` (Studio Decide embeds
+   the catalog). Then run `npm test` at the root, in `inference-sizer/`, `fleetscope/` and `fleetops/`. Run `node scripts/schemas.mjs --update` if `sizer list` output changed.
 5. **Changelog:** add a line under "Unreleased".
 
 ## Not in the lists yet, and why
