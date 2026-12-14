@@ -5,6 +5,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New: LMCache upgrade checks
+
+- **LMCache v0.5.7.post1 and v0.5.9 across a fleet (`aiinfra inference lmcache-preflight`).** Reads the LMCache servers, coordinators and engines a fleet already runs (workloads, Services, ServiceMonitors, PodMonitors, operator resources, command lines) and reports what each hits: the server's default transport moving from ZMQ to gRPC and the engines that can then no longer reach it (`tcp://` URLs, 0.5.7 and 0.5.8 clients), server URLs without a scheme, the removed `--rocm-host-event-wait`, engines of one model and world size on one server whose chunk sizes no longer agree, the coordinator's `/metrics` behind the API key (probes and scrapes without credentials get 401), the deprecated operator, fp8 KV caches and L2, and caches mounted under `/root` now that the images run as UID 1000. Each finding cites its release post; `--fail` gates CI. MCP: `inference_lmcache_preflight`.
+
 ### New: Studio Decide, which chips for one workload across vendors
 
 - **Studio Decide (`studio/decide/`): one page that sizes a workload on NVIDIA, AMD, Intel, AWS, Google and SambaNova chips and picks one.** For a model, traffic and TTFT/TPOT targets it ranks each chip by cost ($/h, $/M output tokens, rented or owned), latency headroom, whether its figures are spec-sheet or estimated, and what this stack can see on that vendor (gpu-health checks; whether the chart's collector keeps its metrics: today it drops Gaudi and Neuron). It recommends the cheapest measured chip, names what cheaper estimated chips would save, and copies a decision memo; the inputs live in the link. Built from the Inference Sizer's engine with no fetches; CI checks the page is current. See [fleetops/docs/DECIDE.md](fleetops/docs/DECIDE.md).

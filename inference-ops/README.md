@@ -51,6 +51,10 @@ an engine:
   manifests and `kubectl get nodes` or DRA ResourceSlices; rollouts that would half-fail and the driver that clears them.
 - [dynamo-preflight](docs/dynamo-preflight.md): NVIDIA Dynamo's breaking-change ledger (v1.6, v1.7, and the upcoming
   v1.8 and v1.9) against DynamoGraphDeployments, Helm values, Router policies and command lines, per component.
+- [lmcache-preflight](docs/lmcache-preflight.md): LMCache v0.5.7.post1 and v0.5.9 across a fleet's servers,
+  coordinators and engines: the server's move from ZMQ to gRPC and the engines that can no longer reach it, server URLs
+  without a scheme, chunk sizes that must now agree, the coordinator's `/metrics` behind the API key (and the
+  ServiceMonitors and probes that start getting 401), the deprecated operator, and the non-root images.
 - [router-preflight](docs/router-preflight.md): the move from the Gateway API Inference Extension's endpoint picker to
   llm-d-router v1.0 across Helm values, manifests, RBAC, dashboards and alert rules: EndpointPickerConfig apiVersions
   the EPP no longer loads, chart keys the new charts refuse (and the values rewritten for them), renamed images, the
