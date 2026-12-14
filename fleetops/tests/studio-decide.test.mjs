@@ -32,7 +32,7 @@ test('telemetry per vendor comes from gpu-health profiles and the chart collecto
   assert.throws(() => telemetry({ collectorYaml: 'nothing' }), /no __name__ keep rule/);
 });
 
-test('decide: sizes every chip, ranks by cost, and picks the cheapest one with measured figures', () => {
+test('decide: sizes every chip, ranks by cost, and picks the cheapest spec-backed modeled fit', () => {
   const r = D.decide({}, ENGINE);
   assert.equal(r.model.id, D.DEFAULT_MODEL);
   assert.deepEqual(r.rows.map(x => x.id).sort(), [...D.DEFAULT_CHIPS].sort());
@@ -40,14 +40,14 @@ test('decide: sizes every chip, ranks by cost, and picks the cheapest one with m
   assert.ok(fit.length >= 6, 'most chips meet the default targets');
   for (let i = 1; i < fit.length; i++) assert.ok(fit[i - 1].costPerHour <= fit[i].costPerHour, 'cheapest first');
   const pick = r.rows.find(x => x.id === r.pick);
-  assert.ok(pick && pick.found && !pick.estimated, 'the pick has measured figures');
+  assert.ok(pick && pick.found && !pick.estimated, 'the pick uses vendor specifications');
   assert.ok(fit.filter(x => !x.estimated).every(x => x.costPerHour >= pick.costPerHour));
   // every row's figures are the sizer's own: same chip count as Model.plan with the same settings
   const g = Catalog.GPUS.find(x => x.id === pick.id), m = Catalog.MODELS.find(x => x.id === r.model.id);
   const direct = Model.plan(Object.assign({}, Model.SETTINGS, m, g, { model: m.id, gpu: g.id, gpuLabel: g.label }), { noSens: true });
   assert.equal(pick.chips, direct.chosen.provGPUs);
   for (const x of fit) { assert.ok(x.headroom.tpot >= 1 - 1e-9, `${x.id} meets TPOT`); assert.ok(x.headroom.ttft >= 1 - 1e-9, `${x.id} meets TTFT`); }
-  assert.match(r.reason, /cheapest chip with measured figures/);
+  assert.match(r.reason, /cheapest modeled fit using vendor specifications/);
   assert.match(r.cli, /^aiinfra sizer --model llama33-70b --compare B200,H200,MI355X/);
   assert.ok(r.vendorsThatFit.length >= 4, 'several vendors meet the targets');
 });
@@ -92,9 +92,16 @@ test('view and memo: escaped, linked to the sizer, and reproducible from the CLI
   const html = D.view(r), md = D.memo(r);
   assert.match(html, /<tr data-chip="[^"]+" class="picked"/);
   assert.match(html, /\.\.\/\.\.\/sizer\//);
-  assert.match(md, /^# Chip decision: Llama 3\.3 70B/);
-  assert.match(md, /\*\*Pick: /);
+  assert.match(md, /^# Modeled shortlist: Llama 3\.3 70B/);
+  assert.match(md, /\*\*Shortlist: /);
   assert.ok(md.includes(r.cli));
+  assert.match(html, /Results are modeled, not measured/);
+  const low = D.decide({ chips: ['B200'], prices: { B200: 2 } }, ENGINE);
+  const high = D.decide({ chips: ['B200'], prices: { B200: 14 } }, ENGINE);
+  assert.equal(low.cli, high.cli);
+  assert.notEqual(low.rows[0].costPerHour, high.rows[0].costPerHour);
+  for (const render of [D.memo, D.view]) assert.match(render(high), /Catalog-price-only sizing replay/);
+  assert.match(D.memo(high), /14 \(your price\)/);
   assert.equal(md.split('\n').filter(l => /^\| (\d+|–) \|/.test(l)).length, r.rows.length);
   // data never becomes markup
   const evil = JSON.parse(JSON.stringify(r)); evil.rows[0].label = '<img src=x onerror=alert(1)>'; evil.reason = '"\'&<b>';
