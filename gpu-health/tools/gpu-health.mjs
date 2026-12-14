@@ -16,6 +16,7 @@ import { demoSamples, demoJobs, demoSteps, demoProbes, demoCluster, demoResults,
 import { flakinessFromState, flakinessHtml, flakinessMarkdown, flakinessDigest, recordTransitions, recordResults } from '../src/flakiness.mjs';
 import { metricsLint, metricsLintText, UsageError } from '../src/metrics-lint.mjs';
 import { collectors, collectorsText } from '../src/collectors.mjs';
+import { fabric, fabricText, readInputs } from '../src/fabric.mjs';
 
 const HELP = `gpu-health — GPU health, efficiency and savings, with an approval queue for fixes
 
@@ -45,6 +46,11 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
                                                    which gpu-health checks the dcgm-exporter collector list leaves blind,
                                                    lines the exporter refuses and fields 4.8.4 removed (FILE: collector CSV,
                                                    ConfigMap, v1 config or dcgm-exporter manifest; see docs/COLLECTORS.md)
+  gpu-health fabric FILE|DIR... [--host H] [--expect N]
+                                                   NVLink fabric health of rack-scale (NVL72) domains, per GPU and per domain:
+                                                   registration, degraded bandwidth, unhealthy routes, split cliques, short
+                                                   domains (FILE: nvidia-smi -q text or dcgm-exporter /metrics text; exits 3
+                                                   when a GPU is degraded or not registered; see docs/FABRIC.md)
 
   Common: --state DIR (default ./gpu-health-state), --config F (JSON, merged over the defaults; see docs/CONFIG.md),
           --json (one JSON object on stdout, for scripts and LLM agents)`;
@@ -303,6 +309,19 @@ async function main() {
     const r = collectors({ files: files.map(load), scrapes: scrapes.map(load), exporterVersion: o['exporter-version'] ?? null, vendors: config(o).vendors, mappings: config(o).ingest.mappings });
     if (J) Object.assign(OUT, r); else process.stdout.write(collectorsText(r));
     if (o.fail && r.summary.errors) process.exitCode = 3;
+    return;
+  }
+
+  if (cmd === 'fabric') {
+    // a FILE right after --json is still a FILE
+    const paths = o._.slice(1).concat(typeof o.json === 'string' ? [o.json] : []);
+    if (!paths.length) throw new UsageError('give nvidia-smi -q text or dcgm-exporter /metrics text: files or directories\n\n  gpu-health fabric FILE|DIR... [--host H] [--expect N] [--json]');
+    if (o.host === true) throw new UsageError('--host takes the host name of an nvidia-smi -q file without one');
+    if (o.expect === true) throw new UsageError('--expect takes the number of GPUs per NVLink domain, such as 72');
+    const { files, skipped } = readInputs(paths);
+    const r = fabric({ files, skipped, host: o.host != null ? String(o.host) : null, expect: o.expect ?? null, cfg: config(o) });
+    if (J) Object.assign(OUT, r); else process.stdout.write(fabricText(r));
+    if (!r.summary.ok) process.exitCode = 3;
     return;
   }
 

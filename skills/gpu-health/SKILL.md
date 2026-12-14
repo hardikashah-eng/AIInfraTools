@@ -132,6 +132,32 @@ gpu-health check as `covered`, `blind` or `not-exported`; `findings` have `rule`
    A `preset` or `source-missing` exporter's coverage is unknown: ask for the file. Details:
    [references/COLLECTORS.md](references/COLLECTORS.md).
 
+## Can every GPU in the NVLink domain use the fabric?
+
+Use this on rack-scale NVLink (GB200 / GB300 NVL72-class) when a ComputeDomain or IMEX job will not start on some
+GPUs, tensor-parallel jobs in one rack run slower than in another, or before handing a rack to serving.
+
+```bash
+for h in $(cat hosts); do ssh "$h" nvidia-smi -q > "smi/$h.txt"; done
+node scripts/gpu-health/tools/gpu-health.mjs fabric smi/ dcgm.prom --expect 72 --json
+```
+
+Inputs are `nvidia-smi -q` text (one file per host, named after it, or one file with `==> host <==` headers) and
+dcgm-exporter `/metrics` text with `DCGM_FI_DEV_FABRIC_HEALTH_MASK`. `gpus` has a `verdict` per GPU (`healthy`,
+`degraded`, `not-registered`, `unknown`, `not-applicable`); `domains` (ClusterUUID + CliqueId) the healthy count and
+`notHealthy`; `findings` have `rule` (`not-registered`, `bandwidth-degraded`, `route-unhealthy`, `host-split`,
+`cluster-split`, `domain-short`…), `severity`, `fix` and suggested `actions`. Exit 3 means something is degraded or
+not registered.
+
+1. **Lead with the usable share** (`summary.usableShare`) and the domains short of their GPUs, then the GPUs that are
+   not registered or degraded. One degraded GPU slows every tensor-parallel group it is in.
+2. **Not NVLink is not broken.** `not-applicable` GPUs (PCIe parts, no fabric) are left out of the share. `unknown`
+   means the health could not be read, not healthy: ask for `nvidia-smi -q` from that host.
+3. **A cluster split may be deliberate** (NVLink partitions): ask before calling it a fault. A host split is not.
+4. **Propose, don't act.** The `actions` are text; fabric restarts, reboots and RMAs go through the action queue and a
+   person. The health summary and fabric manager status are raw numbers: don't interpret them. Details:
+   [references/FABRIC.md](references/FABRIC.md).
+
 ## Risk triage
 
 Use this when asked which GPUs are likely to fail, whether a GPU is safe for a critical job, or where to place one.
