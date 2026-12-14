@@ -1,5 +1,6 @@
 # Weekly: are the formats the tools read and write still current upstream (vLLM metrics, Argo Rollouts / Flagger /
-# Prometheus Operator / KServe / LWS schemas, NVSentinel events, OpenCost, OpenTelemetry GenAI, OpenInference, TraceLab)?
+# Prometheus Operator / KServe / LWS / Agent Router schemas, NVSentinel events, OpenCost, OpenTelemetry GenAI, OpenInference,
+# TraceLab)?
 # Fails on a breaking change; opens (or updates) one "format drift" issue whenever anything isn't current.
 name: formats
 on:

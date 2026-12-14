@@ -37,9 +37,9 @@ The browser tools (FleetScope, Inference Sizer, Hybrid Path Doctor in `hybrid-tr
   its own.
 - **Tests come with the change.** A bug fix adds the test that would have caught it. Every tool's tests run in CI.
 - **Formats stay current:** `npm run check:formats` compares each upstream format the tools read or write with its
-  latest version: vLLM metrics; the Argo Rollouts, Flagger, Prometheus Operator, KServe and LWS schemas; NVSentinel
-  events; OpenCost; OpenTelemetry GenAI and OpenInference attributes; TraceLab. `.github/workflows/formats.yml` runs it
-  weekly and opens a "format drift" issue when anything moved. A breaking change (something read is gone, or a shipped
+  latest version: vLLM metrics; the Argo Rollouts, Flagger, Prometheus Operator, KServe, LWS and Agent Router (Envoy AI
+  Gateway) schemas; NVSentinel events; OpenCost; OpenTelemetry GenAI and OpenInference attributes; TraceLab.
+  `.github/workflows/formats.yml` runs it weekly and opens a "format drift" issue when anything moved. A breaking change (something read is gone, or a shipped
   manifest fails the new schema) fails the run. When you add a format, add its check there.
 
 ## Output schemas

@@ -1,0 +1,159 @@
+# Agent Router (formerly Envoy AI Gateway) in front of a two-region fleet: Frankfurt (Bedrock eu-central-1, Vertex AI
+# europe-west4, an on-prem InferencePool, an Amsterdam neocloud) and us-east-1. The EU support agent looks clean: its
+# priority 0 backends are all in the EU. Its priority 1 fallback is Bedrock in us-east-1, used only when both fail.
+# A catch-all rule sends every other model to OpenAI. Checked against examples/residency-policy.yaml, the same policy
+# as the LiteLLM gateway. Shapes from the Agent Router API (aigateway.envoyproxy.io/v1beta1) and its
+# provider-fallback example.
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIGatewayRoute
+metadata: {name: eu-gateway, namespace: ai-gateway}
+spec:
+  parentRefs: [{name: ai-gateway, kind: Gateway, group: gateway.networking.k8s.io}]
+  rules:
+    # the EU support agent: Bedrock Frankfurt and Vertex AI europe-west4 at 2:1, Bedrock us-east-1 when both fail
+    - matches:
+        - headers:
+            - {type: Exact, name: x-ai-eg-model, value: support-agent}
+      backendRefs:
+        - {name: bedrock-fra, priority: 0, weight: 2, modelNameOverride: "eu.meta.llama3-3-70b-instruct-v1:0"}
+        - {name: vertex-euw4, priority: 0, weight: 1, modelNameOverride: meta/llama-3.3-70b-instruct-maas}
+        - {name: bedrock-use1, priority: 1, modelNameOverride: "us.meta.llama3-3-70b-instruct-v1:0"}
+    # EU embeddings: the on-prem pool, and the Amsterdam neocloud for a quarter of the traffic
+    - matches:
+        - headers:
+            - {type: Exact, name: x-ai-eg-model, value: embed-eu}
+      backendRefs:
+        - {group: inference.networking.k8s.io, kind: InferencePool, name: bge-m3-fra, weight: 3}
+        - {name: embed-ams, weight: 1, modelNameOverride: BAAI/bge-m3}
+    # public chat: Bedrock us-east-1 and OpenAI; a Mistral backend nobody created, and an Anthropic fallback whose
+    # Envoy Gateway Backend was deleted
+    - matches:
+        - headers:
+            - {type: Exact, name: x-ai-eg-model, value: chat-global}
+      backendRefs:
+        - {name: bedrock-use1, modelNameOverride: "us.meta.llama3-3-70b-instruct-v1:0"}
+        - {name: openai, modelNameOverride: gpt-4.1}
+        - {name: mistral-global}
+        - {name: anthropic-direct, priority: 1, modelNameOverride: claude-sonnet-4-5}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIGatewayRoute
+metadata: {name: default-route, namespace: ai-gateway}
+spec:
+  parentRefs: [{name: ai-gateway, kind: Gateway, group: gateway.networking.k8s.io}]
+  rules:
+    # no model header: every other model goes straight to OpenAI
+    - backendRefs:
+        - {name: openai}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata: {name: bedrock-fra, namespace: ai-gateway}
+spec:
+  schema: {name: AWSBedrock}
+  backendRef: {name: bedrock-fra, kind: Backend, group: gateway.envoyproxy.io}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata: {name: bedrock-use1, namespace: ai-gateway}
+spec:
+  schema: {name: AWSBedrock}
+  backendRef: {name: bedrock-use1, kind: Backend, group: gateway.envoyproxy.io}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata: {name: vertex-euw4, namespace: ai-gateway}
+spec:
+  schema: {name: GCPVertexAI}
+  backendRef: {name: vertex-euw4, kind: Backend, group: gateway.envoyproxy.io}
+---
+# an OpenAI-compatible vLLM at a neocloud: no BackendSecurityPolicy, its region comes from the host
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata: {name: embed-ams, namespace: ai-gateway}
+spec:
+  schema: {name: OpenAI}
+  backendRef: {name: embed-ams, kind: Backend, group: gateway.envoyproxy.io}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata: {name: openai, namespace: ai-gateway}
+spec:
+  schema: {name: OpenAI}
+  backendRef: {name: openai, kind: Backend, group: gateway.envoyproxy.io}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: AIServiceBackend
+metadata: {name: anthropic-direct, namespace: ai-gateway}
+spec:
+  schema: {name: Anthropic}
+  backendRef: {name: anthropic, kind: Backend, group: gateway.envoyproxy.io}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: BackendSecurityPolicy
+metadata: {name: aws-fra, namespace: ai-gateway}
+spec:
+  targetRefs: [{group: aigateway.envoyproxy.io, kind: AIServiceBackend, name: bedrock-fra}]
+  type: AWSCredentials
+  awsCredentials:
+    region: eu-central-1
+    credentialsFile: {secretRef: {name: aws-credentials}}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: BackendSecurityPolicy
+metadata: {name: aws-use1, namespace: ai-gateway}
+spec:
+  targetRefs: [{group: aigateway.envoyproxy.io, kind: AIServiceBackend, name: bedrock-use1}]
+  type: AWSCredentials
+  awsCredentials:
+    region: us-east-1
+    credentialsFile: {secretRef: {name: aws-credentials}}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: BackendSecurityPolicy
+metadata: {name: gcp-euw4, namespace: ai-gateway}
+spec:
+  targetRefs: [{group: aigateway.envoyproxy.io, kind: AIServiceBackend, name: vertex-euw4}]
+  type: GCPCredentials
+  gcpCredentials:
+    projectName: support-prod
+    region: europe-west4
+    credentialsFile: {secretRef: {name: gcp-service-account}}
+---
+apiVersion: aigateway.envoyproxy.io/v1beta1
+kind: BackendSecurityPolicy
+metadata: {name: openai-key, namespace: ai-gateway}
+spec:
+  targetRefs: [{group: aigateway.envoyproxy.io, kind: AIServiceBackend, name: openai}]
+  type: APIKey
+  apiKey: {secretRef: {name: openai-api-key}}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata: {name: bedrock-fra, namespace: ai-gateway}
+spec:
+  endpoints: [{fqdn: {hostname: bedrock-runtime.eu-central-1.amazonaws.com, port: 443}}]
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata: {name: bedrock-use1, namespace: ai-gateway}
+spec:
+  endpoints: [{fqdn: {hostname: bedrock-runtime.us-east-1.amazonaws.com, port: 443}}]
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata: {name: vertex-euw4, namespace: ai-gateway}
+spec:
+  endpoints: [{fqdn: {hostname: europe-west4-aiplatform.googleapis.com, port: 443}}]
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata: {name: embed-ams, namespace: ai-gateway}
+spec:
+  endpoints: [{fqdn: {hostname: embed.ams-neocloud.example, port: 8000}}]
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata: {name: openai, namespace: ai-gateway}
+spec:
+  endpoints: [{fqdn: {hostname: api.openai.com, port: 443}}]

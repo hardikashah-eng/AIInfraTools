@@ -7,8 +7,11 @@ classes:
     allowed: ["*"]
     groups: [chat-global]
 regions:
-  hosts:                      # api_base host → region
+  hosts:                      # api_base (LiteLLM) or Backend endpoint (Agent Router) host → region
     "*.fra-dc1.internal": fra-dc1
     "*.ams-neocloud.example": ams-neocloud
+    "api.openai.com": us
   providers:                  # a provider whose endpoint has no region parameter
     openai: us
+  pools:                      # (Agent Router) InferencePool → region: self-hosted in this cluster
+    "bge-m3-*": fra-dc1

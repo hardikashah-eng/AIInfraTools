@@ -14,6 +14,7 @@ change to the gateway config.
 ```bash
 aiinfra inference residency --config litellm.yaml --policy residency.yaml          # the report
 aiinfra inference residency --config litellm.yaml --policy residency.yaml --fail   # exit 3 on a leak (CI)
+aiinfra inference residency --config agent-router.yaml --policy residency.yaml     # Agent Router (Envoy AI Gateway)
 ```
 
 ## The policy
@@ -46,6 +47,75 @@ From each group a class covers: the group's deployments; the groups its `fallbac
 from every group, since they apply to any; aliases (`model_group_alias`); and wildcard deployments for a name no group
 defines. A fallback to a group with no deployment is reported as *missing*. Groups no class covers are listed, so a
 new group can't slip in unchecked.
+
+## Agent Router (Envoy AI Gateway)
+
+Agent Router is Envoy AI Gateway under its new name (it joined the Agentic AI Foundation in September 2026; the API
+group `aigateway.envoyproxy.io`, its v1beta1 CRDs and the `aigw` CLI are unchanged), and KServe v0.21 ships it as its
+gateway. Its provider fallback is `priority` on an `AIGatewayRoute`'s `backendRefs`: priority 0 takes the traffic,
+priority 1 only when priority 0 fails. That is the same bad-day path as a LiteLLM fallback, so the same audit applies.
+Give `--config` the resources instead of a LiteLLM config; they are recognised by their API group, and the policy,
+output and exit codes are the same:
+
+```bash
+aiinfra inference residency --config agent-router.yaml --policy residency.yaml --fail
+kubectl get aigatewayroutes,aiservicebackends,backendsecuritypolicies,backends.gateway.envoyproxy.io -A -o json > live.json
+aiinfra inference residency --config live.json --policy residency.yaml --fail   # what the cluster runs
+```
+
+The input is YAML documents (`---`) or JSON, a single object, an array or a `kubectl` List. How it is read:
+
+- **Groups.** Each value an `AIGatewayRoute` rule matches on the `x-ai-eg-model` header (the model the client asked
+  for) is a model group, which the policy's classes name like LiteLLM groups. A rule with no `x-ai-eg-model` match
+  serves any model: it is a catch-all, walked like a LiteLLM wildcard deployment, and reaches only the models no
+  other rule names. A `RegularExpression` match is read as a pattern (`.*` and `.+` become `*`); one that can't be
+  (alternation, classes) is read as a catch-all, and either is reported in the notes. A model two rules both match
+  counts the backends of both.
+- **Paths.** Every `backendRef` of the rule is a place the request can go. A priority above 0 shows as
+  `priority N fallback` in the path, and the fix names the ref and the rule. Each row carries the ref's `weight` and
+  its `share` of the weight at its priority, and `modelNameOverride` (the model sent upstream) when set.
+- **Regions, first found.** The region of the `BackendSecurityPolicy` that targets the `AIServiceBackend`
+  (`awsCredentials.region`, `gcpCredentials.region`, with `projectName`); the host of its Envoy Gateway `Backend`
+  (`spec.endpoints[].fqdn.hostname` or `ip.address`) against `regions.hosts`, so
+  `bedrock-runtime.eu-central-1.amazonaws.com`, `europe-west4-aiplatform.googleapis.com` or `myres.openai.azure.com`
+  need a host pattern there (Azure credentials carry no region); when no `Backend` is in the input at all, the provider default in `regions.providers` (the
+  schema's provider: `OpenAI` → `openai`, `AWSBedrock` → `bedrock`, `AzureOpenAI` → `azure`, `GCPVertexAI` and
+  `GCPAnthropic` → `vertex_ai`, `Anthropic` → `anthropic`). A credentials region that disagrees with the host's is
+  reported. A `Backend` whose endpoints sit in different regions is one row per endpoint. A `Service` backend (the
+  default kind of `AIServiceBackend.spec.backendRef`) is matched as `name.namespace.svc.cluster.local`, then by name
+  in `regions.pools`.
+- **InferencePools.** A `backendRef` of kind `InferencePool` (`inference.networking.k8s.io`, or the older
+  `inference.networking.x-k8s.io`) is a self-hosted pool in the gateway's cluster. Its region comes from the
+  policy's `regions.pools`, patterns on `namespace/name` or `name`; otherwise it is unknown.
+- **Dangling references** are rows, not crashes: a `backendRef` to an `AIServiceBackend` that isn't in the input, or
+  an `AIServiceBackend` whose `Backend` isn't (when the input has Backends), is *missing* and fails `--fail`. A
+  `BackendSecurityPolicy` targeting a backend that doesn't exist is a note.
+
+```yaml
+regions:
+  hosts:
+    "bedrock-runtime.eu-central-1.amazonaws.com": eu-central-1
+    "europe-west4-aiplatform.googleapis.com": europe-west4
+    "myres.openai.azure.com": swedencentral
+  pools:                             # InferencePool (and in-cluster Service) → region
+    "llm/*": fra-dc1
+```
+
+The JSON output has the LiteLLM report's fields, plus `gateway: "agent-router"` and `findings` (notes, each with a
+`kind`), and on each row `route`, `rule`, `backendKind`, `schema`, `priority`, `weight`, `share`,
+`modelNameOverride` and, when not ok, `fix`.
+
+Fields read: `AIGatewayRoute.spec.rules[].matches[].headers[]` (`name`, `type`, `value`) and `.backendRefs[]`
+(`name`, `namespace`, `group`, `kind`, `priority`, `weight`, `modelNameOverride`, which Agent Router ignores on an
+InferencePool); `AIServiceBackend.spec.schema.name` and `.backendRef` (`name`, `namespace`, `kind`), and the v1alpha1
+`.backendSecurityPolicyRef`; `BackendSecurityPolicy.spec.targetRefs[]`, `awsCredentials.region`,
+`gcpCredentials.region` and `.projectName`; `Backend.spec.endpoints[]` (`fqdn.hostname`, `ip.address`, `unix.path`).
+Not read: `parentRefs` and the Gateway (every route is assumed attached), other header and path matches (a rule is
+assumed to serve every request whose model it matches), `GatewayConfig`, `MCPRoute` (tool calls are not model traffic
+here), `BackendTrafficPolicy` retries (a priority 1 ref is counted whether or not a retry would reach it), weight 0
+(still counted: one edit from taking traffic), and Gateway API conflict resolution between routes. The example
+(`examples/residency-agent-router.yaml`) was built from the upstream API and its provider-fallback example and is
+checked against the latest CRDs weekly (`npm run check:formats`); it was not run against a live cluster.
 
 ## Limits
 

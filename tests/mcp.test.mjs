@@ -260,6 +260,12 @@ test('inference_*: every installed inference command has a tool, and each runs o
     assert.ok(!r.isError, `${t.name}: ${r.content[0].text.slice(0, 300)}`);
     assert.ok(r.structuredContent && check(r.structuredContent), `${t.name}: unexpected result`);
   }
+  if (installed().includes('residency')) {
+    // the same tool on Agent Router (Envoy AI Gateway) resources: told apart by their API group
+    const ar = await call('inference_residency', { config: EX('residency-agent-router.yaml'), policy: EX('residency-policy.yaml') });
+    assert.ok(!ar.isError, ar.content[0].text.slice(0, 300));
+    assert.ok(ar.structuredContent.gateway === 'agent-router' && ar.structuredContent.counts.violation === 2 && ar.structuredContent.counts.missing === 2, 'inference_residency on Agent Router');
+  }
   if (installed().length) {
     const bad = await call(tools.find(x => x.name.startsWith('inference_')).name, {});
     assert.ok(bad.isError, 'a missing required argument is an error');

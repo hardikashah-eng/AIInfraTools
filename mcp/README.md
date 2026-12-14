@@ -54,7 +54,7 @@ From a clone instead of npm: `"command": "node", "args": ["/path/to/AIInfraTools
 | `inference_spec_decode` | the draft-token count that is fastest at the measured batch, and when to turn speculation off | – |
 | `inference_kv_tiers` | how much each KV tier (HBM, DRAM, NVMe, shared store) serves, and how big to make it | – |
 | `inference_spill` | where on-prem overflow should go (reserved, on-demand, API) and the LiteLLM config | – |
-| `inference_residency` | gateway paths, fallbacks included, that leave a data class's allowed regions | – |
+| `inference_residency` | gateway paths, fallbacks included, that leave a data class's allowed regions (LiteLLM or Agent Router / Envoy AI Gateway) | – |
 | `inference_policy` | one policy gate for a LiteLLM config and serving manifests: residency, approved models, limits, fallbacks, registries, digests, forbidden flags, region pins; writes SARIF when asked | – |
 | `inference_keys` | gateway keys and teams: data-class access, budgets, expiry, stale and unowned keys | – |
 | `inference_evidence` | the tools' reports packed with hashes, a chained root and an optional signature, mapped to ISO/IEC 42001, SOC 2, NIST AI RMF and EU AI Act families; or a pack verified | – |
