@@ -146,8 +146,8 @@ Inputs are `nvidia-smi -q` text (one file per host, named after it, or one file 
 dcgm-exporter `/metrics` text with `DCGM_FI_DEV_FABRIC_HEALTH_MASK`. `gpus` has a `verdict` per GPU (`healthy`,
 `degraded`, `not-registered`, `unknown`, `not-applicable`); `domains` (ClusterUUID + CliqueId) the healthy count and
 `notHealthy`; `findings` have `rule` (`not-registered`, `bandwidth-degraded`, `route-unhealthy`, `host-split`,
-`cluster-split`, `domain-short`…), `severity`, `fix` and suggested `actions`. Exit 3 means something is degraded or
-not registered.
+`cluster-split`, `domain-short`…), `severity`, `fix` and suggested `actions`. `summary.ok` is false when something is
+degraded or not registered or a finding is an error (`--fail` then exits 3, for CI).
 
 1. **Lead with the usable share** (`summary.usableShare`) and the domains short of their GPUs, then the GPUs that are
    not registered or degraded. One degraded GPU slows every tensor-parallel group it is in.

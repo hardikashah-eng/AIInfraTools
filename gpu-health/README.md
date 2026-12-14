@@ -185,8 +185,8 @@ node tools/gpu-health.mjs metrics-lint dashboards/*.json rules/*.yaml --scrape d
 # which checks the dcgm-exporter collector list leaves blind, and what the exporter refuses (see docs/COLLECTORS.md)
 node tools/gpu-health.mjs collectors exporters.yaml --scrape dcgm.prom --fail
 
-# NVLink fabric health of NVL72 domains, per GPU and per domain; exits 3 when a GPU is degraded or not registered (see docs/FABRIC.md)
-node tools/gpu-health.mjs fabric nvidia-smi-q/ dcgm.prom --expect 72
+# NVLink fabric health of NVL72 domains, per GPU and per domain; --fail exits 3 when a GPU is degraded or not registered (see docs/FABRIC.md)
+node tools/gpu-health.mjs fabric nvidia-smi-q/ dcgm.prom --expect 72 --fail
 
 # weekly report (cron), and receipts for owners
 node tools/gpu-health.mjs report --format html --out weekly.html --state /var/lib/gpu-health

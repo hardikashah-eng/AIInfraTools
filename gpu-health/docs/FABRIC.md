@@ -17,12 +17,12 @@ This is the **NVLink** fabric inside a rack. It is unrelated to the InfiniBand /
 diagnoses between nodes (switch ports, congestion: [fleetops FABRIC-STORAGE.md](../../fleetops/docs/FABRIC-STORAGE.md)).
 
 ```bash
-node tools/gpu-health.mjs fabric examples/fabric/healthy                 # a healthy two-host domain: exit 0
-node tools/gpu-health.mjs fabric examples/fabric --expect 72             # the example rack: exit 3
+node tools/gpu-health.mjs fabric examples/fabric/healthy --fail          # a healthy two-host domain: exit 0
+node tools/gpu-health.mjs fabric examples/fabric --expect 72 --fail      # the example rack: exit 3
 node tools/gpu-health.mjs fabric dump.txt --host gb-a07 --json           # one host's nvidia-smi -q
 # collect: one file per host, named after it
 for h in $(cat hosts); do ssh "$h" nvidia-smi -q > "smi/$h.txt"; done
-node tools/gpu-health.mjs fabric smi/ dcgm.prom --expect 72
+node tools/gpu-health.mjs fabric smi/ dcgm.prom --expect 72 --fail
 ```
 
 It is read-only: it never runs anything, writes no state and does not talk to the hosts or the exporter. Over MCP it
@@ -157,9 +157,10 @@ fleet: 26 of 32 NVLink-fabric GPUs (81.3%) fully usable on the fabric; 3 degrade
 In the health fields `true` is TRUE (the problem is present), `false` is FALSE, `null` is not supported or not
 reported.
 
-**Exit codes:** 3 when any GPU is degraded or not registered, or any finding is an error (a host split, a short
-domain); 0 otherwise, including when GPUs are unknown or not applicable; 2 for usage errors. Unlike `metrics-lint` and
-`collectors`, no `--fail` is needed: like `audit verify`, the check fails when what it checks is broken.
+**Exit codes:** as with `metrics-lint` and `collectors`, the findings are reported and the exit is 0 by default.
+`--fail` exits 3 when any GPU is degraded or not registered, or any finding is an error (a host split, a short
+domain under `--expect`): `summary.ok` is false exactly then. Unknown and not-applicable GPUs and warnings alone (a
+cluster split) never fail. Usage errors exit 2.
 
 ## Limits
 

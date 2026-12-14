@@ -427,7 +427,7 @@ export function fabricText(r) {
     if (f.actions.length) L.push(`        suggested actions (text only, nothing is run): ${f.actions.map(a => `${a.kind} [${a.mode}]`).join(' → ')}`);
   }
   L.push('', `fleet: ${s.healthy} of ${s.applicable} NVLink-fabric GPUs (${pctTxt(s.usableShare)}) fully usable on the fabric; ${s.degraded} degraded, ${s.notRegistered} not registered, ${s.unknown} unknown; ${s.notApplicable} not applicable (no NVLink fabric)`);
-  L.push(`${s.errors} error${s.errors === 1 ? '' : 's'}, ${s.warnings} warning${s.warnings === 1 ? '' : 's'}, ${s.infos} info${s.ok ? '' : '; exit 3'}`);
+  L.push(`${s.errors} error${s.errors === 1 ? '' : 's'}, ${s.warnings} warning${s.warnings === 1 ? '' : 's'}, ${s.infos} info${s.ok ? '' : '; --fail exits 3'}`);
   return L.join('\n') + '\n';
 }
 

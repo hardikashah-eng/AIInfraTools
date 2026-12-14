@@ -302,23 +302,37 @@ test('text output: per-GPU table, domains, findings, the fleet line', () => {
   assert.match(t, /NVLink domain 1f2e3d4c… \/ clique 32766: 24 GPUs on 6 hosts, 18 healthy; expect 72: 48 short/);
   assert.match(t, /cluster split into several cliques/);
   assert.match(t, /fleet: 26 of 32 NVLink-fabric GPUs \(81\.3%\) fully usable on the fabric; 3 degraded, 1 not registered, 2 unknown; 2 not applicable/);
-  assert.match(t, /exit 3\n$/);
+  assert.match(t, /; --fail exits 3\n$/);
+  assert.doesNotMatch(fabricText(fabric({ files: readInputs([EX('healthy')]).files })), /--fail exits 3/);
 });
 
-test('CLI: text, --json, exit 3 when degraded or not registered, usage errors exit 2, nothing written', () => {
+test('CLI: text, --json, exit 0 by default, --fail exits 3 when degraded, not registered or an error; usage errors exit 2; nothing written', () => {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'fabric-cli-'));
-  const ok = cli([EX('healthy')], cwd);
+  const ok = cli([EX('healthy'), '--fail'], cwd);
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stdout, /8 of 8 NVLink-fabric GPUs \(100\.0%\)/);
-  const bad = cli([EX(''), '--expect', '72'], cwd);
-  assert.equal(bad.status, 3);
+  // findings are reported either way; only --fail turns them into exit 3
+  const report = cli([EX(''), '--expect', '72'], cwd);
+  assert.equal(report.status, 0, report.stderr);
+  assert.match(report.stdout, /ERROR {3}not-registered/);
+  assert.equal(cli([EX(''), '--expect', '72', '--fail'], cwd).status, 3);
+  assert.equal(cli(['--fail', EX('')], cwd).status, 3, 'a FILE right after --fail is still a FILE');
   const j = cli(['--json', EX('dcgm-exporter-gb-c01.prom')], cwd);
-  assert.equal(j.status, 3);
+  assert.equal(j.status, 0);
   const o = JSON.parse(j.stdout);
   assert.equal(o.kind, 'gpu-health.fabric');
   assert.equal(o.summary.degraded, 1);
-  assert.equal(cli([EX('h100-pcie-01.txt')], cwd).status, 0, 'not applicable is not a failure');
-  assert.equal(cli([EX('rack-b.txt')], cwd).status, 3, 'a host split is an error');
+  assert.equal(o.summary.ok, false);
+  assert.equal(cli(['--json', EX('dcgm-exporter-gb-c01.prom'), '--fail'], cwd).status, 3, 'degraded');
+  assert.equal(cli([EX('gb-a03.txt'), '--fail'], cwd).status, 3, 'not registered');
+  assert.equal(cli([EX('h100-pcie-01.txt'), '--fail'], cwd).status, 0, 'not applicable is not a failure');
+  assert.equal(cli([EX('rack-b.txt'), '--fail'], cwd).status, 3, 'a host split is an error');
+  assert.equal(cli([EX('healthy'), '--expect', '9', '--fail'], cwd).status, 3, 'a short domain is an error');
+  assert.equal(cli([EX('healthy'), '--expect', '4', '--fail'], cwd).status, 0, 'an over-full domain is a warning');
+  const unknown = path.join(cwd, '..', `fabric-unknown-${process.pid}.prom`);
+  fs.writeFileSync(unknown, 'DCGM_FI_DEV_FABRIC_HEALTH_MASK{gpu="0",UUID="GPU-u",Hostname="u",DCGM_FI_DEV_FABRIC_CLUSTER_UUID="' + CL + '"} 426\n');
+  assert.equal(cli([unknown, '--fail'], cwd).status, 0, 'unknown is a warning, not a failure');
+  fs.rmSync(unknown);
   const one = cli([EX('healthy/gb-a01.txt'), '--host', 'renamed', '--json'], cwd);
   assert.equal(JSON.parse(one.stdout).gpus[0].host, 'renamed');
   assert.equal(cli([], cwd).status, 2);
@@ -330,5 +344,6 @@ test('CLI: text, --json, exit 3 when degraded or not registered, usage errors ex
   assert.match(JSON.parse(e.stdout).error, /cannot read/);
   assert.deepEqual(fs.readdirSync(cwd), [], 'read-only: no state directory, no files');
   const help = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gpu-health.mjs'), '--help'], { encoding: 'utf8', env: ENV });
-  assert.match(help.stdout, /^ {2}gpu-health fabric FILE\|DIR\.\.\./m);
+  assert.match(help.stdout, /^ {2}gpu-health fabric FILE\|DIR\.\.\. \[--host H\] \[--expect N\] \[--fail\]/m);
+  assert.match(help.stdout, /--fail\s+exits 3 when a GPU is degraded or not registered/);
 });
