@@ -1,6 +1,6 @@
 ---
 name: gpu-ledger
-description: GPU billing and waste for any cluster. Imports Kubernetes pods with DCGM and vLLM metrics, Slurm sacct, OpenCost allocations, CSV or a fleetops store, then reports GPU-hours and cost by org, team, person, project, use case, GPU type and model, split into useful, idle and lost-to-failure hours, with unallocated capacity, budgets and coverage. Ranks savings per month with evidence and owner (idle notebooks, jobs holding idle GPUs, repeated failures, a cheaper GPU type, GPU sharing, serving cost per token, over-provisioned replicas, model and hardware matching, unused commitments) and exports FOCUS 1.4 and showback CSV. Reconciles a cloud bill's FOCUS export with an AI gateway's (LiteLLM) to find double-counted model spend. Use for GPU chargeback or showback, who is wasting GPUs, cost per team or person, cost per million tokens, which GPU a model or job should run on, GPU budgets, or Bedrock/Vertex/Azure OpenAI spend counted twice.
+description: GPU billing and waste for any cluster. Imports Kubernetes pods with DCGM and vLLM metrics, Slurm sacct, OpenCost allocations, CSV or a fleetops store, then reports GPU-hours and cost by org, team, person, project, use case, GPU type and model, split into useful, idle and lost-to-failure hours, with unallocated capacity, budgets and coverage. Ranks savings per month with evidence and owner (idle notebooks, jobs holding idle GPUs, repeated failures, a cheaper GPU type, GPU sharing, serving cost per token, over-provisioned replicas, model and hardware matching, unused commitments) and exports FOCUS 1.4 and showback CSV. Reconciles a cloud bill's FOCUS export with an AI gateway's (LiteLLM) to find double-counted model spend, and reads FOCUS 1.5 model token costs per provider. Use for GPU chargeback or showback, who is wasting GPUs, cost per team or person, cost per million tokens, which GPU a model or job should run on, GPU budgets, or Bedrock/Vertex/Azure OpenAI spend counted twice.
 license: Apache-2.0 (see LICENSE.txt)
 ---
 
@@ -58,3 +58,11 @@ Requires Node.js 22+. Paths are relative to this skill's folder. The CLI is `scr
    - `findings`: worst first, each with an `action`.
    - `--emit allocation.csv` splits the bill's model rows by caller and model. Never add the gateway's costs to the
      bill's. How it matches is in [references/FOCUS-RECONCILE.md](references/FOCUS-RECONCILE.md).
+7. **What each model's tokens cost, per provider (FOCUS 1.5):** run
+   `gpu-ledger focus-tokens --bill aws.csv,gcp.json --gateway litellm.csv --json`.
+   - `models`: per ModelId and provider, tokens and cost for input, cache read, cache write and output, `perMillion`
+     rates, `cacheReadShare` and `cacheSavings` (or the reason it is not computed).
+   - `comparisons`: one model at more than one provider, the cheapest per direction and `atCheapest`.
+   - `findings`: unattributed token spend (rows without a ModelId), non-token units, unrecognized values, possible
+     double counting of cached tokens. `--by principal|service` gives top spenders. Never print `RequesterDetails`.
+     What it reads is in [references/FOCUS-TOKENS.md](references/FOCUS-TOKENS.md).

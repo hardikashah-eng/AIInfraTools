@@ -52,8 +52,8 @@ export function parseRows(text, name = '') {
   return parseCsv(t);
 }
 
-const blank = v => v == null || (typeof v === 'string' && v.trim() === '');
-const numOf = v => { if (blank(v)) return null; const x = Number(v); return Number.isFinite(x) ? x : null; };
+export const blank = v => v == null || (typeof v === 'string' && v.trim() === '');
+export const numOf = v => { if (blank(v)) return null; const x = Number(v); return Number.isFinite(x) ? x : null; };
 // "2026-12-01T00:00:00Z", "2026-12-01 00:00:00 UTC", "2026-12-01", epoch seconds → "2026-12-01"
 export function dayOf(v) {
   if (blank(v)) return null;
@@ -65,10 +65,15 @@ export function dayOf(v) {
   const ms = Date.parse(s);
   return Number.isFinite(ms) ? new Date(ms).toISOString().slice(0, 10) : null;
 }
+// SkuPriceDetails, a JSON string or an object → { details: object | null, error: true when it is not valid JSON }
+export function skuPriceDetails(v) {
+  if (v && typeof v === 'object' && !Array.isArray(v)) return { details: v, error: false };
+  if (typeof v !== 'string' || !v.trim()) return { details: null, error: false };
+  try { const d = JSON.parse(v); return d && typeof d === 'object' && !Array.isArray(d) ? { details: d, error: false } : { details: null, error: true }; } catch { return { details: null, error: true }; }
+}
 function modelOf(r) {
-  let d = r.SkuPriceDetails;
-  if (typeof d === 'string' && d.trim().startsWith('{')) { try { d = JSON.parse(d); } catch { d = null; } }
-  if (d && typeof d === 'object' && !blank(d.ModelId)) return String(d.ModelId);
+  const d = skuPriceDetails(r.SkuPriceDetails).details;
+  if (d && !blank(d.ModelId)) return String(d.ModelId);
   const sku = blank(r.SkuId) ? '' : String(r.SkuId);
   return sku.includes('/') ? sku.slice(sku.indexOf('/') + 1) : sku || null;
 }
@@ -97,7 +102,7 @@ export function normalize(rows, { file = '', side = 'bill' } = {}) {
     currencies: [...new Set(out.map(x => x.currency).filter(Boolean))].sort(), billed: round(out.reduce((a, x) => a + x.cost, 0)) };
 }
 
-const round = (v, d = 6) => Math.round(v * 10 ** d) / 10 ** d;
+export const round = (v, d = 6) => Math.round(v * 10 ** d) / 10 ** d;
 const periodOf = (day, period) => (period === 'month' ? day.slice(0, 7) : day);
 const isAiBill = (row, prov) => { const c = CLOUDS[prov]; return c ? c.services.test(row.service) : true; };
 
@@ -183,7 +188,7 @@ export function reconcile(bills, gateways, { map = {}, tolerance = 0.05, period 
 }
 
 const SEV = { error: 0, warning: 1, note: 2 };
-const usd = (v, cur) => `${!cur || cur === 'USD' ? '$' : cur + ' '}${v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2)}`;
+export const usd = (v, cur) => `${!cur || cur === 'USD' ? '$' : cur + ' '}${v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2)}`;
 
 function findingsOf({ providers, files, unmatched, gateways, tolerance, period }) {
   const out = [];
