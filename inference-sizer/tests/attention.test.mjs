@@ -67,6 +67,27 @@ test('the 2026-12-07 additions plan on current GPUs, and Beam keeps its publishe
   assert.deepEqual([e.swaFrac, e.swaWindow, e.kvHeads, e.experts, e.topk, e.maxCtx], [ergo.swaFrac, ergo.swaWindow, ergo.kvHeads, ergo.experts, ergo.topk, ergo.maxCtx]);
 });
 
+test('the 2026-12-14 addition: Bienenelfe 1.1 shares K/V across its indexed layers', () => {
+  for (const gpu of ['B300', 'VR200-NVL72', 'MI450X-Helios']) { const r = M.plan(S('bienenelfe-1.1', gpu, { ctx: 131072 })); assert.ok(r.chosen && r.chosen.provGPUs > 0, `bienenelfe-1.1 on ${gpu}`); }
+  // 40 sliding-window layers stop growing at 513 tokens; of the 10 indexed layers only 4 store K/V: 4 × 2 × 4 × 128 in BF16 = 8 KiB a token
+  const b = M.derive(S('bienenelfe-1.1', 'B300', { kvprec: 'bf16' }));
+  assert.deepEqual([b.swaLayers, b.fullLayers, b.keep, b.topK], [40, 10, 0.4, 2048]);
+  assert.equal((M.kvBytes(b, 131072) - M.kvBytes(b, 65536)) / 65536 / 1024, 8);
+  assert.equal(M.attnDec(b, 1e6) - M.attnDec(b, 5e5), 0, 'sparse and sliding-window layers stop growing');
+  // its config.json: layer_types with indexed_attention, kv_source_layers and index_topk
+  const types = Array.from({ length: 50 }, (_, i) => i % 5 === 4 ? 'indexed_attention' : 'sliding_attention');
+  const src = Array.from({ length: 50 }, (_, i) => ({ 9: 4, 14: 4, 34: 29, 39: 29, 44: 29, 49: 4 })[i] ?? i);
+  const r = C.fromHFConfig({ model_type: 'kolibri1_1', num_hidden_layers: 50, hidden_size: 2560, num_attention_heads: 48, num_key_value_heads: 4, head_dim: 128,
+    num_experts: 384, num_experts_per_tok: 6, moe_intermediate_size: 512, shared_expert_intermediate_size: 512, mlp_only_layers: [0, 1], vocab_size: 128000,
+    use_sliding_window: true, sliding_window: 513, layer_types: types, kv_source_layers: src, index_topk: 2048, max_position_embeddings: 262144 });
+  const m = C.MODELS.find(x => x.id === 'bienenelfe-1.1');
+  for (const k of ['layers', 'hidden', 'qHeads', 'kvHeads', 'headDim', 'swaFrac', 'swaWindow', 'kvKeep', 'sparseTopK', 'experts', 'topk', 'maxCtx']) assert.equal(r.model[k], m[k], k);
+  assert.ok(r.notes.some(n => /4 of 10 full-attention layers store their own K\/V/.test(n)));
+  // without kv_source_layers nothing changes
+  const plain = C.fromHFConfig({ num_hidden_layers: 4, hidden_size: 1024, num_attention_heads: 8, num_key_value_heads: 2, vocab_size: 1000, layer_types: ['sliding_attention', 'full_attention', 'sliding_attention', 'full_attention'], sliding_window: 128 });
+  assert.equal(plain.model.kvKeep, 1);
+});
+
 test('a Hugging Face config with Gated DeltaNet layers and an index top-k imports with them', () => {
   const r = C.fromHFConfig({ model_type: 'qwen3_5_moe', num_hidden_layers: 60, hidden_size: 4096, num_attention_heads: 32, num_key_value_heads: 2, head_dim: 256, full_attention_interval: 4,
     linear_num_value_heads: 64, linear_key_head_dim: 128, linear_value_head_dim: 128, num_experts: 512, num_experts_per_tok: 10, moe_intermediate_size: 1024, vocab_size: 248320, max_position_embeddings: 262144, index_topk: 2048 });

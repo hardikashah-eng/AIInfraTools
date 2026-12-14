@@ -745,9 +745,10 @@ button, select, input { font: inherit; color: inherit; }
     Object.assign({}, G, MLA, { id: 'glm-5.3', name: 'GLM-5.3 753B (MoE, MLA, sparse, 1M)', total: 753, active: 40, layers: 78, hidden: 6144, qHeads: 64, mlaNope: 192, mlaV: 256, sparseTopK: 2048, experts: 256, topk: 8, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/zai-org/GLM-5.3' }),
     // Mistral Large 4: MLA with sparse token selection (top-2048); nope/v head dims not published (DeepSeek's 128 assumed)
     Object.assign({}, G, MLA, { id: 'mistral-large-4', name: 'Mistral Large 4 1.05T-A52B (MoE, MLA, sparse)', total: 1050, active: 52, layers: 72, hidden: 6144, qHeads: 64, sparseTopK: 2048, experts: 128, topk: 4, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/mistralai/Mistral-Large-4-1T-A52B' }),
-    // Qwen3.5-397B and Qwen3.8 27B: three Gated DeltaNet layers per gated-attention layer (64 / 48 value heads × 128 × 128 fp32 state)
+    // Qwen3.5-397B and Qwen3.8 27B: three Gated DeltaNet layers per gated-attention layer (64 / 48 value heads × 128 × 128 fp32 state).
+    // Grafana's O11y-1 Flash is a LoRA fine-tune of Qwen3.8 27B (grafana.com/blog/introducing-grafana-o11y-1-flash), same layout.
     Object.assign({}, G, { id: 'qwen35-397b', name: 'Qwen3.5 397B-A17B (MoE, Gated DeltaNet hybrid)', total: 397, active: 17, layers: 60, hidden: 4096, qHeads: 32, kvHeads: 2, headDim: 256, linFrac: 0.75, linStateMB: 4.19, experts: 512, topk: 10, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.5-397B-A17B' }),
-    Object.assign({}, G, { id: 'qwen38-27b', name: 'Qwen3.8 27B (Gated DeltaNet hybrid)', total: 27, active: 27, layers: 64, hidden: 5120, qHeads: 24, kvHeads: 4, headDim: 256, linFrac: 0.75, linStateMB: 3.15, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.8-27B' }),
+    Object.assign({}, G, { id: 'qwen38-27b', name: 'Qwen3.8 27B (Gated DeltaNet hybrid)', total: 27, active: 27, layers: 64, hidden: 5120, qHeads: 24, kvHeads: 4, headDim: 256, linFrac: 0.75, linStateMB: 3.15, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.8-27B', alsoRepos: ['grafanalabs/o11y-1-flash'] }),
     // Qwen3.5-35B-A3B: three Gated DeltaNet layers (32 value heads × 128 × 128) per gated-attention layer, 8 routed + 1 shared
     // of 256 experts (card: 35B total, 3B activated). Tencent's WeMM-Ecom-35B-A3B is a fine-tune of it with the same layout.
     Object.assign({}, G, { id: 'qwen35-35b-a3b', name: 'Qwen3.5 35B-A3B (MoE, Gated DeltaNet hybrid)', total: 35, active: 3, layers: 40, hidden: 2048, qHeads: 16, kvHeads: 2, headDim: 256, linFrac: 0.75, linStateMB: 2.097, experts: 256, topk: 8, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.5-35B-A3B', alsoRepos: ['tencent/WeMM-Ecom-35B-A3B'] }),
@@ -809,6 +810,14 @@ button, select, input { font: inherit; color: inherit; }
     // MiniCPM5 15B-A2.5B (model card): gated GQA 32/2 × 128 in all 28 layers; 16 of 160 routed experts + 1 shared, layer 0
     // dense. 512K context. Released in BF16; the Base, Midtrain and SFT checkpoints share the shape.
     Object.assign({}, G, { id: 'minicpm5-15b-a2.5b', name: 'MiniCPM5 15B-A2.5B (MoE)', total: 15, active: 2.5, layers: 28, hidden: 2048, qHeads: 32, kvHeads: 2, headDim: 128, experts: 160, topk: 16, maxCtx: 524288, wprec: 'fp8', source: 'https://huggingface.co/openbmb/MiniCPM5-15B-A2.5B', alsoRepos: ['openbmb/MiniCPM5-15B-A2.5B-Base', 'openbmb/MiniCPM5-15B-A2.5B-Midtrain', 'openbmb/MiniCPM5-15B-A2.5B-SFT'] }),
+    // Aleph Alpha Bienenelfe 1.1 (config.json): GQA 48/4 × 128 in all 50 layers; 40 sliding-window layers (sliding_window
+    // 513: 512 preceding tokens plus the current one) and 10 indexed sparse layers (every fifth, NoPE), which attend 2048
+    // index-selected keys (index_topk) plus 8 sink and 128 local tokens. Only 4 of the 10 indexed layers store their own
+    // K/V (kv_source_layers: 9, 14 and 49 read layer 4's; 34, 39 and 44 read layer 29's), so kvKeep 0.4 stands for that
+    // sharing: the growing KV is exact, but attention below 5,120 tokens is undercounted on those layers. 6 of 384 routed
+    // experts + 1 shared, layers 0-1 dense. 75.1B/3.44B from the model card. Released in FP8 (128×128 blocks).
+    // 262,144 native context (1M by extrapolation per the card).
+    Object.assign({}, G, { id: 'bienenelfe-1.1', name: 'Aleph Alpha Bienenelfe 1.1 75B-A3.4B (MoE, sparse)', total: 75.1, active: 3.44, layers: 50, hidden: 2560, qHeads: 48, kvHeads: 4, headDim: 128, swaFrac: 40 / 50, swaWindow: 513, kvKeep: 0.4, sparseTopK: 2048, experts: 384, topk: 6, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1' }),
   ];
   const MODEL_DEFAULTS = { attn: 'gqa', globalKvHeads: 0, globalHeadDim: 0, kvShared: 0, experts: 0, topk: 0, swaFrac: 0, swaWindow: 0, linFrac: 0, linStateMB: 0, kvKeep: 1, sparseTopK: 0, mlaLatent: 512, mlaRope: 64, mlaNope: 128, mlaV: 128, wprec: 'fp8' };
   const GPU_DEFAULTS = { tfFp8: 0, tfFp4: 0, nodeKW: 0, price: 0, vendor: '' };
@@ -938,6 +947,16 @@ button, select, input { font: inherit; color: inherit; }
       kvKeep = +(r.reduce((a, x) => a + (x > 0 ? 1 / x : 1), 0) / r.length).toFixed(4);
       notes.push(`Compressed attention: KV kept for ${(kvKeep * 100).toFixed(1)}% of tokens on average (layers with ratio 0 counted as uncompressed); the ${c.sliding_window || 0}-token window each layer also keeps is not added.`);
     } else if (Array.isArray(c.compress_ratios)) notes.push(`compress_ratios is set but this importer reads it only for DeepSeek V4 (model_type ${c.model_type}); KV is sized without compression.`);
+    // Bienenelfe 1.1: kv_source_layers names the layer whose K/V each layer reads; a full-attention layer that reads another
+    // layer's K/V stores none, so the share that store their own becomes kvKeep
+    if (!csa && Array.isArray(c.kv_source_layers) && Array.isArray(c.layer_types) && c.kv_source_layers.length === c.layer_types.length) {
+      const full = c.layer_types.map((t, i) => i).filter(i => !/slid|linear/i.test(String(c.layer_types[i])));
+      const own = full.filter(i => +c.kv_source_layers[i] === i).length;
+      if (full.length && own < full.length) {
+        kvKeep = +(own / full.length).toFixed(4);
+        notes.push(`Shared KV: ${own} of ${full.length} full-attention layers store their own K/V (kv_source_layers), sized as kvKeep ${kvKeep}; attention below top-k is then undercounted.`);
+      }
+    }
     const ropeD = +first(c, ['qk_rope_head_dim'], 64);
     // sliding window
     let swaFrac = 0, swaWindow = 0;
