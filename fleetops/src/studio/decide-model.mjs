@@ -53,6 +53,7 @@ export function decide(request, { Model, Catalog, Registry, telemetry = {} }) {
   const ids = [...new Set((request.chips && request.chips.length ? request.chips : DEFAULT_CHIPS))];
   const inputs = {};
   for (const { k } of INPUTS) if (request.inputs && request.inputs[k] != null && request.inputs[k] !== '' && Number.isFinite(+request.inputs[k])) inputs[k] = +request.inputs[k];
+  if (inputs.avgIn != null && inputs.peakIn == null) inputs.peakIn = Math.max(m.peakIn ?? Model.SETTINGS.peakIn, inputs.avgIn);
   const rows = [];
   for (const id of ids) {
     const g = Catalog.GPUS.find(x => x.id === id);
@@ -65,7 +66,6 @@ export function decide(request, { Model, Catalog, Registry, telemetry = {} }) {
     const customPrice = override != null && override !== '' && Number.isFinite(+override) && +override >= 0;
     const price = customPrice ? +override : own ? reg.onprem : g.price;
     const s = Object.assign({}, Model.SETTINGS, m, g, inputs, { price, model: m.id, gpu: id, gpuLabel: g.label });
-    if (inputs.avgIn != null && inputs.peakIn == null) s.peakIn = Math.max(s.peakIn, inputs.avgIn);
     const r = Model.plan(s, { noSens: true });
     const c = r.chosen;
     const est = c ? (c.mode === 'disagg' ? { ttftAvgS: r.dis.P.ttftAvg, ttftPeakS: r.dis.P.ttftPeak, tpotS: r.dis.D.tpotOp } : { ttftAvgS: r.agg.best.ttftAvg, ttftPeakS: r.agg.best.ttftPeak, tpotS: r.agg.best.tpotOp }) : {};

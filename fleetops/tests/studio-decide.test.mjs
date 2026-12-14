@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import * as D from '../src/studio/decide-model.mjs';
 import { decideHtml, telemetry, modelScript, OUT, CSP } from '../build-decide.mjs';
 
@@ -85,6 +87,16 @@ test('decide: owned prices, your own prices, input overrides and bad requests', 
   assert.match(D.view(none), /class="pick none"/);
   assert.throws(() => D.decide({ model: 'nope' }, ENGINE), /unknown model nope/);
   assert.throws(() => D.decide({ chips: ['nope'] }, ENGINE), /unknown chip nope/);
+});
+
+test('the catalog-only replay uses the same effective prompt inputs in the actual CLI', () => {
+  const cli = fileURLToPath(new URL('../../bin/aiinfra.mjs', import.meta.url));
+  const report = D.decide({ chips: ['B200'], inputs: { avgIn: 16000, ttft: 20000 } }, ENGINE);
+  assert.equal(report.inputs.peakIn, 16000);
+  assert.match(report.cli, /--set peakIn=16000/);
+  const result = JSON.parse(execFileSync(process.execPath, [cli, ...report.cli.split(' ').slice(1), '--json'], { encoding: 'utf8' })).results[0];
+  assert.equal(result.estimates.ttftPeakS, report.rows[0].ttftPeakS);
+  assert.equal(result.costPerHour, report.rows[0].costPerHour);
 });
 
 test('view and memo: escaped, linked to the sizer, and reproducible from the CLI', () => {
