@@ -46,7 +46,7 @@ function manifests(files, kind, latest) {
 const vendored = f => fs.existsSync(path.join(root, f)) ? gz(f) : null;
 const sameSchema = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // the upstream releases the vendored copies and the adapters were last checked against: bump with the fixture or adapter
-const PINNED = { lws: 'v1.1.0', nvsentinel: 'v1.35.0' };
+const PINNED = { lws: 'v1.1.0', nvsentinel: 'v1.35.0', 'agent-router': 'v1.3.0' };
 
 const CHECKS = {
   async 'vllm-metrics'() {
@@ -137,6 +137,20 @@ const CHECKS = {
     const read = [...new Set(rd('harness-ledger/src/importers.mjs').match(/'(llm|openinference)\.[a-z_.]+'/g) || [])].map(s => s.slice(1, -1));
     const gone = read.filter(k => !py.includes(`"${k}"`));
     return gone.length ? { status: 'breaking', detail: `OpenInference no longer defines ${gone.join(', ')}` } : { status: 'ok', detail: `${read.length} attributes present` };
+  },
+  async 'agent-router'() {
+    // Agent Router (formerly Envoy AI Gateway): the CRD fields `inference residency` reads, and the example it ships
+    const repo = 'envoyproxy/ai-gateway', tag = await latestTag(repo);
+    const crd = async (file, kind) => Object.assign({ kind }, crdSchema(await raw(repo, tag, `manifests/charts/ai-gateway-crds-helm/templates/aigateway.envoyproxy.io_${file}.yaml`), kind));
+    const route = await crd('aigatewayroutes', 'AIGatewayRoute'), asb = await crd('aiservicebackends', 'AIServiceBackend'), bsp = await crd('backendsecuritypolicies', 'BackendSecurityPolicy');
+    const ex = ['inference-ops/examples/residency-agent-router.yaml'];
+    const errs = [...manifests(ex, 'AIGatewayRoute', route), ...manifests(ex, 'AIServiceBackend', asb), ...manifests(ex, 'BackendSecurityPolicy', bsp)];
+    const at = (schema, p) => p.split('.').reduce((x, k) => x && (k === '[]' ? x.items : x.properties && x.properties[k]), schema);
+    const read = { AIGatewayRoute: [route, ['spec.rules.[].matches.[].headers.[].name', 'spec.rules.[].matches.[].headers.[].type', 'spec.rules.[].matches.[].headers.[].value', ...['name', 'namespace', 'group', 'kind', 'priority', 'weight', 'modelNameOverride'].map(k => `spec.rules.[].backendRefs.[].${k}`)]],
+      AIServiceBackend: [asb, ['spec.schema.name', 'spec.backendRef.name', 'spec.backendRef.namespace', 'spec.backendRef.kind']],
+      BackendSecurityPolicy: [bsp, ['spec.targetRefs.[].kind', 'spec.targetRefs.[].name', 'spec.awsCredentials.region', 'spec.gcpCredentials.region', 'spec.gcpCredentials.projectName']] };
+    for (const [kind, [c, paths]] of Object.entries(read)) for (const p of paths) if (!at(c.schema, p)) errs.push(`${kind} ${c.version}: ${p} is gone`);
+    return errs.length ? { status: 'breaking', detail: `${tag}: ${errs.slice(0, 6).join('; ')}` } : tag !== PINNED['agent-router'] ? { status: 'newer', detail: `${tag} (read against ${PINNED['agent-router']}): every field residency reads is still there; the example passes` } : { status: 'ok', detail: `${tag}: every field residency reads is there; the example passes` };
   },
   async 'datasets'() {
     const out = [];

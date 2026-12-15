@@ -121,8 +121,8 @@ export const INFERENCE = {
   },
   residency: {
     name: 'inference_residency', title: 'Data residency of gateway routing', annotations: T,
-    description: 'Every path from each model group a data class covers to every deployment that can serve it (fallbacks, default_fallbacks, aliases, wildcards included), each deployment\'s region, and the paths that leave the regions the class allows. Reads a LiteLLM config and a residency policy.',
-    input: { type: 'object', required: ['config', 'policy'], properties: { config: str('Path to the LiteLLM proxy config'), policy: str('Path to the residency policy (classes, allowed regions, host patterns)') } },
+    description: 'Every path from each model group a data class covers to every deployment that can serve it (fallbacks, default_fallbacks, aliases, wildcards included), each deployment\'s region, and the paths that leave the regions the class allows. Reads a LiteLLM config, or Agent Router (Envoy AI Gateway) resources (AIGatewayRoute, AIServiceBackend, BackendSecurityPolicy, Envoy Gateway Backend; YAML documents or a kubectl List), and a residency policy. On Agent Router each requested model (x-ai-eg-model) is a group, priority 1+ backendRefs are fallbacks, a rule with no model match is a catch-all, InferencePools take their region from the policy, and refs that resolve to nothing are reported as missing.',
+    input: { type: 'object', required: ['config', 'policy'], properties: { config: str('Path to the LiteLLM proxy config, or to Agent Router resources (recognised by the API group aigateway.envoyproxy.io)'), policy: str('Path to the residency policy (classes, allowed regions, host patterns, InferencePool regions)') } },
     cli: i => ['inference', 'residency', '--config', i.config, '--policy', i.policy, '--json'],
   },
   policy: {

@@ -23,7 +23,9 @@ Every command:
 ## Governance
 
 These commands check a hybrid fleet's rules rather than its performance, from the same policy file as
-[residency](docs/residency.md):
+[residency](docs/residency.md). Residency walks every path a request can take through a LiteLLM or Agent Router (Envoy
+AI Gateway) gateway, fallbacks included (LiteLLM fallbacks, aliases and wildcards; Agent Router priority fallbacks,
+catch-all rules and InferencePools), and reports each one that leaves the regions its data may go to. The others:
 
 - [policy](docs/policy.md): a pre-deploy gate for the gateway config and serving manifests, with SARIF for CI.
 - [keys](docs/keys.md): who can call which model through the gateway, and what caps them.
