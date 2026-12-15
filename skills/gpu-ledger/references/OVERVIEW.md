@@ -97,6 +97,21 @@ reports:
 `--emit allocation.csv` writes the bill's model rows split by caller (`PrincipalId`, `CredentialId`) and model. The
 rows add up to the bill exactly. See [docs/FOCUS-RECONCILE.md](FOCUS-RECONCILE.md).
 
+## What each model's tokens cost, per provider
+
+FOCUS 1.5 puts the model (`ModelId`, `ModelFamily`, `ModelDeveloper`) and the token type (`TokenDirection`,
+`TokenCacheAction`) in `SkuPriceDetails`. `gpu-ledger focus-tokens --bill aws.csv,gcp.json --gateway litellm.csv`
+reads them from every provider's FOCUS export and the gateway's, and reports per model and provider:
+
+- input, output, cache-read and cache-write tokens, their cost and the effective $ per million tokens of each;
+- the cache-read share of input and what cache reads saved against the same provider's uncached rate;
+- for a model served by more than one provider, the spread and the cheapest;
+- the top spenders by provider, principal or allocated service (`--by`);
+- unattributed token spend (rows without the 1.5 properties), non-token units, unrecognized values and possible
+  double counting of cached tokens.
+
+It never prints `RequesterDetails`. See [docs/FOCUS-TOKENS.md](FOCUS-TOKENS.md).
+
 ## Prices
 
 On-prem GPUs are priced as amortized cost: capex over its life, plus power × PUE × $/kWh, plus opex per year, per
