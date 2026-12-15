@@ -1,0 +1,191 @@
+==> gb-b01.nvidia-smi-q.txt <==
+==============NVSMI LOG==============
+
+Timestamp                                 : Mon Dec 14 09:12:03 2026
+Driver Version                            : 580.95.05
+CUDA Version                              : 13.0
+
+Attached GPUs                             : 4
+GPU 00000008:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000000
+    GPU UUID                              : GPU-de1b6361-f521-3324-65cf-acb792716abc
+    Minor Number                          : 0
+    PCI
+        Bus Id                            : 00000008:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 4001
+        ClusterUUID                       : 7c0ffee0-1d2e-4f30-9a8b-0c1d2e3f4a5b
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
+
+GPU 00000009:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000001
+    GPU UUID                              : GPU-5120cbe8-ff00-65a1-b07b-b9db76a24308
+    Minor Number                          : 1
+    PCI
+        Bus Id                            : 00000009:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 4001
+        ClusterUUID                       : 7c0ffee0-1d2e-4f30-9a8b-0c1d2e3f4a5b
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
+
+GPU 00000018:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000002
+    GPU UUID                              : GPU-6996cf6d-84aa-abdb-fb31-9737771cc92d
+    Minor Number                          : 2
+    PCI
+        Bus Id                            : 00000018:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 4001
+        ClusterUUID                       : 7c0ffee0-1d2e-4f30-9a8b-0c1d2e3f4a5b
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
+
+GPU 00000019:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000003
+    GPU UUID                              : GPU-c0cbba5b-7453-0cb3-852f-83f84d2b9616
+    Minor Number                          : 3
+    PCI
+        Bus Id                            : 00000019:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 4001
+        ClusterUUID                       : 7c0ffee0-1d2e-4f30-9a8b-0c1d2e3f4a5b
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
+
+==> gb-b02.nvidia-smi-q.txt <==
+==============NVSMI LOG==============
+
+Timestamp                                 : Mon Dec 14 09:12:03 2026
+Driver Version                            : 580.95.05
+CUDA Version                              : 13.0
+
+Attached GPUs                             : 4
+GPU 00000008:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000000
+    GPU UUID                              : GPU-50c0eda4-3e4e-5fb2-4571-de905c4c71ac
+    Minor Number                          : 0
+    PCI
+        Bus Id                            : 00000008:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 4001
+        ClusterUUID                       : 7c0ffee0-1d2e-4f30-9a8b-0c1d2e3f4a5b
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
+
+GPU 00000009:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000001
+    GPU UUID                              : GPU-1dd02c8e-45ee-f007-31fb-b71cc1da9735
+    Minor Number                          : 1
+    PCI
+        Bus Id                            : 00000009:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 4001
+        ClusterUUID                       : 7c0ffee0-1d2e-4f30-9a8b-0c1d2e3f4a5b
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
+
+GPU 00000018:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000002
+    GPU UUID                              : GPU-6abe8d7f-ee92-0600-5a7f-a8ee08875b74
+    Minor Number                          : 2
+    PCI
+        Bus Id                            : 00000018:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 4002
+        ClusterUUID                       : 7c0ffee0-1d2e-4f30-9a8b-0c1d2e3f4a5b
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
+
+GPU 00000019:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000003
+    GPU UUID                              : GPU-63a50c71-5f51-87e3-9eff-624d3a7b8ad1
+    Minor Number                          : 3
+    PCI
+        Bus Id                            : 00000019:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 4002
+        ClusterUUID                       : 7c0ffee0-1d2e-4f30-9a8b-0c1d2e3f4a5b
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None

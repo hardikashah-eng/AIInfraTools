@@ -13,6 +13,8 @@ Over time it also answers a fifth: **which GPUs keep coming back broken?** The [
 
 And one about the monitoring itself: **which dashboards and alerts did an exporter upgrade break?** [`metrics-lint`](METRICS-LINT.md) checks Grafana dashboards and Prometheus rules against verified upstream renames (dcgm-exporter 4.9 and 4.10, NVIDIA Dynamo, and the OpenTelemetry GenAI token metrics of semantic-conventions-genai v0.1.0) and against the `/metrics` text of the exporters you run. It finds blank panels, alerts that can never fire, and percent thresholds on 0–1 ratios. And **which of gpu-health's own checks can't see anything?** [`collectors`](COLLECTORS.md) reads the dcgm-exporter collector lists, ConfigMaps and exporter manifests you run and reports the checks a trimmed list leaves blind (no XID, no ECC: no finding means no data, not healthy), lines the exporter refuses, the PCIe fields 4.8.4 removed, and exporters without Kubernetes mode.
 
+And one for rack-scale NVLink: **can every GPU in the NVL72 domain use the fabric?** [`fabric`](FABRIC.md) reads `nvidia-smi -q` and dcgm-exporter's fabric health mask and gives each GPU a verdict (healthy, degraded, not registered, unknown, not applicable), each NVLink domain its healthy count, and flags split cliques and, with `--expect 72`, short domains. This is the NVLink fabric inside a rack, not the InfiniBand/RoCE/EFA fabric fleetops diagnoses.
+
 Every finding becomes an **action** in a queue. Your policy decides whether an action runs automatically, waits for a person to approve it, or is shown only as a suggestion. Approved actions run as fixed commands (no shell). They are dry-run by default, and every step is written to an audit log.
 
 No dependencies: Node 22+.
@@ -183,6 +185,9 @@ node tools/gpu-health.mjs metrics-lint dashboards/*.json rules/*.yaml --scrape d
 # which checks the dcgm-exporter collector list leaves blind, and what the exporter refuses (see docs/COLLECTORS.md)
 node tools/gpu-health.mjs collectors exporters.yaml --scrape dcgm.prom --fail
 
+# NVLink fabric health of NVL72 domains, per GPU and per domain; --fail exits 3 when a GPU is degraded or not registered (see docs/FABRIC.md)
+node tools/gpu-health.mjs fabric nvidia-smi-q/ dcgm.prom --expect 72 --fail
+
 # weekly report (cron), and receipts for owners
 node tools/gpu-health.mjs report --format html --out weekly.html --state /var/lib/gpu-health
 node tools/gpu-health.mjs receipt embed-svc --state /var/lib/gpu-health
@@ -224,6 +229,7 @@ src/flakiness.mjs      flakiness view: repeat failures, repair hold rates, cohor
 src/metrics-lint.mjs   metrics-lint: dashboards and rules vs upstream renames and exporter scrapes
 src/metric-renames.mjs the curated rename map, one source link per entry
 src/collectors.mjs     collectors: dcgm-exporter collector lists vs the fields gpu-health's checks read
+src/fabric.mjs         fabric: NVLink fabric registration and health per GPU and per NVLink domain; the health-mask decoder
 src/promql.mjs         metric and label names a PromQL expression reads; comparisons against literals
 src/yaml.mjs           YAML subset for rule files and PrometheusRule objects
 src/server.mjs         approval page and API

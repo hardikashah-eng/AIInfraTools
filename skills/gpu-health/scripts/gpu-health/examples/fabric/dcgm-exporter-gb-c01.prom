@@ -1,0 +1,24 @@
+# HELP DCGM_FI_DEV_GPU_TEMP GPU temperature (in C).
+# TYPE DCGM_FI_DEV_GPU_TEMP gauge
+DCGM_FI_DEV_GPU_TEMP{gpu="0",UUID="GPU-fd9aeaa9-31cc-afd1-0734-a95734ce39f5",pci_bus_id="00000008:01:00.0",device="nvidia0",modelName="NVIDIA GB200",Hostname="gb-c01"} 41
+DCGM_FI_DEV_GPU_TEMP{gpu="1",UUID="GPU-57275415-7f33-b0b5-91fd-73d787f5741a",pci_bus_id="00000009:01:00.0",device="nvidia1",modelName="NVIDIA GB200",Hostname="gb-c01"} 42
+DCGM_FI_DEV_GPU_TEMP{gpu="2",UUID="GPU-2af2104d-2f09-31e4-45e4-8f772a7a404c",pci_bus_id="00000018:01:00.0",device="nvidia2",modelName="NVIDIA GB200",Hostname="gb-c01"} 43
+DCGM_FI_DEV_GPU_TEMP{gpu="3",UUID="GPU-8e627f03-fc2d-ae78-8b1e-0fe5510e0b1c",pci_bus_id="00000019:01:00.0",device="nvidia3",modelName="NVIDIA GB200",Hostname="gb-c01"} 44
+# HELP DCGM_FI_DEV_FABRIC_HEALTH_MASK GPU fabric health mask.
+# TYPE DCGM_FI_DEV_FABRIC_HEALTH_MASK gauge
+DCGM_FI_DEV_FABRIC_HEALTH_MASK{gpu="0",UUID="GPU-fd9aeaa9-31cc-afd1-0734-a95734ce39f5",pci_bus_id="00000008:01:00.0",device="nvidia0",modelName="NVIDIA GB200",Hostname="gb-c01"} 170
+DCGM_FI_DEV_FABRIC_HEALTH_MASK{gpu="1",UUID="GPU-57275415-7f33-b0b5-91fd-73d787f5741a",pci_bus_id="00000009:01:00.0",device="nvidia1",modelName="NVIDIA GB200",Hostname="gb-c01"} 169
+DCGM_FI_DEV_FABRIC_HEALTH_MASK{gpu="2",UUID="GPU-2af2104d-2f09-31e4-45e4-8f772a7a404c",pci_bus_id="00000018:01:00.0",device="nvidia2",modelName="NVIDIA GB200",Hostname="gb-c01"} 0
+DCGM_FI_DEV_FABRIC_HEALTH_MASK{gpu="3",UUID="GPU-8e627f03-fc2d-ae78-8b1e-0fe5510e0b1c",pci_bus_id="00000019:01:00.0",device="nvidia3",modelName="NVIDIA GB200",Hostname="gb-c01"} 426
+# HELP DCGM_FI_DEV_FABRIC_HEALTH_SUMMARY GPU fabric health summary.
+# TYPE DCGM_FI_DEV_FABRIC_HEALTH_SUMMARY gauge
+DCGM_FI_DEV_FABRIC_HEALTH_SUMMARY{gpu="0",UUID="GPU-fd9aeaa9-31cc-afd1-0734-a95734ce39f5",pci_bus_id="00000008:01:00.0",device="nvidia0",modelName="NVIDIA GB200",Hostname="gb-c01"} 1
+DCGM_FI_DEV_FABRIC_HEALTH_SUMMARY{gpu="1",UUID="GPU-57275415-7f33-b0b5-91fd-73d787f5741a",pci_bus_id="00000009:01:00.0",device="nvidia1",modelName="NVIDIA GB200",Hostname="gb-c01"} 2
+DCGM_FI_DEV_FABRIC_HEALTH_SUMMARY{gpu="2",UUID="GPU-2af2104d-2f09-31e4-45e4-8f772a7a404c",pci_bus_id="00000018:01:00.0",device="nvidia2",modelName="NVIDIA GB200",Hostname="gb-c01"} 0
+DCGM_FI_DEV_FABRIC_HEALTH_SUMMARY{gpu="3",UUID="GPU-8e627f03-fc2d-ae78-8b1e-0fe5510e0b1c",pci_bus_id="00000019:01:00.0",device="nvidia3",modelName="NVIDIA GB200",Hostname="gb-c01"} 1
+# HELP DCGM_FI_DEV_FABRIC_CLIQUE_ID GPU fabric clique ID.
+# TYPE DCGM_FI_DEV_FABRIC_CLIQUE_ID gauge
+DCGM_FI_DEV_FABRIC_CLIQUE_ID{gpu="0",UUID="GPU-fd9aeaa9-31cc-afd1-0734-a95734ce39f5",pci_bus_id="00000008:01:00.0",device="nvidia0",modelName="NVIDIA GB200",Hostname="gb-c01",DCGM_FI_DEV_FABRIC_CLUSTER_UUID="1f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a70"} 32766
+DCGM_FI_DEV_FABRIC_CLIQUE_ID{gpu="1",UUID="GPU-57275415-7f33-b0b5-91fd-73d787f5741a",pci_bus_id="00000009:01:00.0",device="nvidia1",modelName="NVIDIA GB200",Hostname="gb-c01",DCGM_FI_DEV_FABRIC_CLUSTER_UUID="1f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a70"} 32766
+DCGM_FI_DEV_FABRIC_CLIQUE_ID{gpu="2",UUID="GPU-2af2104d-2f09-31e4-45e4-8f772a7a404c",pci_bus_id="00000018:01:00.0",device="nvidia2",modelName="NVIDIA GB200",Hostname="gb-c01",DCGM_FI_DEV_FABRIC_CLUSTER_UUID="1f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a70"} 32766
+DCGM_FI_DEV_FABRIC_CLIQUE_ID{gpu="3",UUID="GPU-8e627f03-fc2d-ae78-8b1e-0fe5510e0b1c",pci_bus_id="00000019:01:00.0",device="nvidia3",modelName="NVIDIA GB200",Hostname="gb-c01",DCGM_FI_DEV_FABRIC_CLUSTER_UUID="1f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a70"} 32766
