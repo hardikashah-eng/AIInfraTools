@@ -133,3 +133,4 @@ number (for example "4 build runs a week"), I'll cap to it.
 | Date | Change | Why |
 | --- | --- | --- |
 | 2026-12-15 | First draft | Product review and competitive scan |
+| 2026-12-15 | Paused the "Daily AIInfraTools differentiation" scheduled task | Approved by Hardik: save credits, freeze breadth |
