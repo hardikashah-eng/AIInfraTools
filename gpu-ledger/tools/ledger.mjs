@@ -14,6 +14,7 @@ import { html } from '../src/html.mjs';
 import { rateCard } from '../src/core.mjs';
 import { demo } from '../src/demo.mjs';
 import * as FR from '../src/focus-reconcile.mjs';
+import * as FT from '../src/focus-tokens.mjs';
 
 const HELP = `gpu-ledger: who used which GPUs, what it cost, how much of it was useful, and where to save.
 
@@ -43,6 +44,10 @@ Reconcile FOCUS files from other tools (no --usage needed):
         the cloud bill against the AI gateway's FOCUS export (LiteLLM): what a plain union counts twice, model spend that
         never went through the gateway, gateway prices above the bill, ProviderName vs ServiceProviderName drift; --emit
         writes the bill's model rows split by caller and model, adding up to the bill
+  gpu-ledger focus-tokens --bill aws.csv,gcp.json [--gateway litellm.csv] [--cost billed|effective] [--by provider|principal|service] [--top 10] [--from DAY --to DAY] [--map bedrock=AWS] [--format text|md|json]
+        what each model's tokens cost per provider, from FOCUS 1.5 AI model properties (SkuPriceDetails ModelId,
+        TokenDirection, TokenCacheAction): $/M input, cache read, cache write and output, cache savings, the same model
+        across providers and the cheapest, top spenders, and unattributed token spend; never prints RequesterDetails
 
 Classes: every allocated GPU-hour is useful, idle (allocated, GPU not working: needs utilization) or lost (work a
 failure or preemption threw away: since the last checkpoint when known, otherwise estimated, and all of it when every
@@ -113,6 +118,7 @@ async function main() {
     return;
   }
   if (cmd === 'focus-reconcile') return focusReconcile();
+  if (cmd === 'focus-tokens') return focusTokens();
   const { c, L } = build();
   const ins = () => insights(L, { opts: c.thresholds, sizer: sizer(), models: c.models || {} });
   const bud = budgetsOf(L, c.budgets || {});
@@ -149,5 +155,21 @@ function focusReconcile() {
   if (J) return console.log(JSON.stringify(R));
   say(FR.reconcileText(R));
   if (R.emit) say(`\nwrote ${R.emit.file}: ${R.emit.rows} row(s), ${R.emit.billed} billed (the bill's model rows, split by caller and model)`);
+}
+function focusTokens() {
+  const list = k => (opt(k) || '').split(',').map(s => s.trim()).filter(Boolean);
+  const bills = list('bill'), gws = list('gateway');
+  if (!bills.length && !gws.length) throw new Error('focus-tokens needs --bill FILE[,FILE] (cloud or model providers\' FOCUS exports) and/or --gateway FILE[,FILE] (the gateway\'s, e.g. LiteLLM with FOCUS_FORMAT=csv)');
+  const cost = opt('cost') || 'billed', by = opt('by') || 'provider', top = opt('top') == null ? 10 : Number(opt('top'));
+  if (!FT.COSTS[cost]) throw new Error(`--cost billed or effective (got ${cost})`);
+  if (!FT.BY[by]) throw new Error(`--by provider, principal or service (got ${by})`);
+  if (!Number.isInteger(top) || top < 1) throw new Error(`--top takes a whole number, e.g. 10 (got ${opt('top')})`);
+  const fmt = J ? 'json' : opt('format') || 'text';
+  if (!['text', 'md', 'json'].includes(fmt)) throw new Error(`--format text, md or json (got ${fmt})`);
+  const map = Object.fromEntries(list('map').map(x => { const i = x.indexOf('='); if (i < 1) throw new Error(`--map gatewayProvider=BillProvider (got ${x})`); return [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }));
+  const load = (f, side) => FT.normalize(FT.parseRows(read(f), f), { file: path.basename(f), side, cost, map });
+  const R = FT.analyze([...bills.map(f => load(f, 'bill')), ...gws.map(f => load(f, 'gateway'))], { by, top, cost, from: opt('from'), to: opt('to') });
+  if (fmt === 'json') return console.log(JSON.stringify(R));
+  process.stdout.write(FT.tokensText(R, { md: fmt === 'md' }) + '\n');
 }
 main().catch(e => { if (J) console.log(JSON.stringify({ error: e.message })); else console.error(`error: ${e.message}`); process.exit(1); });
