@@ -50,6 +50,8 @@ export const CATALOG = {
   'agentic fit': RUN, 'agentic synth': RUN, 'agentic stats': RUN, 'agentic size': RUN, 'agentic validate': RUN,
   'hybrid diagnose': 'hybrid_diagnose', 'hybrid doctor': 'hybrid_doctor', 'hybrid lint': 'hybrid_lint', 'hybrid ttft-timeout': 'hybrid_ttft_timeout', 'hybrid token-limits': 'hybrid_token_limits',
   'enterprise finops': RUN, 'enterprise maintenance': RUN,
+  'hybrid aiperf-receipt': ex('local-only processing of benchmark exports and an offered-arrival ledger'),
+  'hybrid retry-amplification': ex('synthetic onboarding exercise, not an operational diagnostic'),
   'hybrid demo': ex('interactive onboarding with synthetic evidence, not an operational diagnostic'),
   'workload-profile list': RUN, 'workload-profile synth': RUN, 'workload-profile inspect': RUN,
   // single-command tools

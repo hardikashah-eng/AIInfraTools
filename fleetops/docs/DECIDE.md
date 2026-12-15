@@ -12,8 +12,7 @@ candidate chip with the [Inference Sizer](../../inference-sizer/README.md)'s eng
 - **What this stack can see on that vendor:** which of gpu-health's ten checks the vendor's profile can run, and
   whether the Helm chart's collector keeps that exporter's metrics at all.
 
-It recommends the cheapest chip with measured figures and says what any cheaper estimated chip would save. It ends
-with the `aiinfra sizer --compare` line that reproduces the sizing.
+It shortlists the cheapest modeled fit using vendor specifications and identifies cheaper alternatives that rely on estimated inputs. No row is a workload measurement. The memo records each effective price; the `aiinfra sizer --compare` command replays sizing at catalog rental prices only, not owned prices or custom overrides.
 
 Open it on the [Pages site](https://hardikashah-eng.github.io/AIInfraTools/studio/decide/) or from
 `fleetops/dist/studio/decide/index.html`. The page is self-contained, works offline, and fetches and sends nothing.

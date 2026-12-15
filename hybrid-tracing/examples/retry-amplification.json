@@ -1,0 +1,13 @@
+{
+  "evidenceClass": "synthetic",
+  "pathOptions": { "thresholdMs": 100, "sloMs": 500 },
+  "requests": [{
+    "id": "synthetic-r1",
+    "clientFirstContentMs": 910,
+    "attempts": [
+      { "id": "try-1", "site": "onprem", "outcome": "failed", "elapsedMs": 220 },
+      { "id": "try-2", "site": "onprem", "outcome": "failed", "elapsedMs": 480 },
+      { "id": "try-3", "site": "neocloud", "outcome": "succeeded", "engineFirstContentMs": 90 }
+    ]
+  }]
+}

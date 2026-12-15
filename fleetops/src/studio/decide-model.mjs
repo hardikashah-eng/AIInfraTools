@@ -1,7 +1,7 @@
 // Studio Decide: which chips for one workload, across vendors. For a model, a traffic shape and TTFT/TPOT targets it
 // sizes every candidate chip with the Inference Sizer's engine and ranks them by what they cost, how much latency
-// headroom they leave, how their figures were obtained (measured spec sheets or estimates), and what this stack can see
-// on them (gpu-health's checks, the chart's collector). It recommends the cheapest chip with measured figures and says
+// headroom they leave, how their figures were obtained (vendor specifications or estimated inputs), and what this stack can see
+// on them (gpu-health's checks, the chart's collector). It shortlists the cheapest spec-backed modeled fit and says
 // what the cheaper estimated chips would save. Everything is computed from the arguments: no imports, so
 // build-decide.mjs bundles it into the page and tests run it in node with the same engine.
 //
@@ -53,6 +53,7 @@ export function decide(request, { Model, Catalog, Registry, telemetry = {} }) {
   const ids = [...new Set((request.chips && request.chips.length ? request.chips : DEFAULT_CHIPS))];
   const inputs = {};
   for (const { k } of INPUTS) if (request.inputs && request.inputs[k] != null && request.inputs[k] !== '' && Number.isFinite(+request.inputs[k])) inputs[k] = +request.inputs[k];
+  if (inputs.avgIn != null && inputs.peakIn == null) inputs.peakIn = Math.max(m.peakIn ?? Model.SETTINGS.peakIn, inputs.avgIn);
   const rows = [];
   for (const id of ids) {
     const g = Catalog.GPUS.find(x => x.id === id);
@@ -61,15 +62,16 @@ export function decide(request, { Model, Catalog, Registry, telemetry = {} }) {
     const vendorKey = g.vendorKey || reg.vendorKey || Registry.vendorKeyOf(g);
     // owned: the registry's amortized on-prem $/chip-hour where it has one (cloud-only chips have none: rent applies)
     const own = basis === 'own' && reg.onprem != null;
-    const price = request.prices && Number.isFinite(+request.prices[id]) && request.prices[id] !== '' ? +request.prices[id] : own ? reg.onprem : g.price;
+    const override = request.prices?.[id];
+    const customPrice = override != null && override !== '' && Number.isFinite(+override) && +override >= 0;
+    const price = customPrice ? +override : own ? reg.onprem : g.price;
     const s = Object.assign({}, Model.SETTINGS, m, g, inputs, { price, model: m.id, gpu: id, gpuLabel: g.label });
-    if (inputs.avgIn != null && inputs.peakIn == null) s.peakIn = Math.max(s.peakIn, inputs.avgIn);
     const r = Model.plan(s, { noSens: true });
     const c = r.chosen;
     const est = c ? (c.mode === 'disagg' ? { ttftAvgS: r.dis.P.ttftAvg, ttftPeakS: r.dis.P.ttftPeak, tpotS: r.dis.D.tpotOp } : { ttftAvgS: r.agg.best.ttftAvg, ttftPeakS: r.agg.best.ttftPeak, tpotS: r.agg.best.tpotOp }) : {};
     const row = {
       id, label: g.label.replace(/ \(estimated\)$/, ''), vendor: g.vendor || (Registry.VENDORS[vendorKey] || {}).name || vendorKey, vendorKey,
-      estimated: g.estimated || null, priceBasis: request.prices && request.prices[id] != null && request.prices[id] !== '' ? 'yours' : own ? 'own' : 'rent', price,
+      estimated: g.estimated || null, priceBasis: customPrice ? 'yours' : own ? 'own' : 'rent', price,
       found: !!c, mode: c ? c.mode : null,
       layout: !c ? '' : c.mode === 'disagg' ? `prefill ${r.dis.P.N}×${r.dis.P.label}, decode ${r.dis.D.N}×${r.dis.D.label}` : `${r.agg.best.N}×${r.agg.best.label}`,
       chips: c ? c.provGPUs : null, nodes: c ? c.totalNodes : null, perNode: r.md.D,
@@ -78,7 +80,7 @@ export function decide(request, { Model, Catalog, Registry, telemetry = {} }) {
       floors: { tpotS: r.tpotFloor, ttftS: r.ttftFloor },
       targets: { ttftMs: s.ttft, tpotMs: s.tpot },
       headroom: c ? { ttft: s.ttft / 1000 / est.ttftPeakS, tpot: s.tpot / 1000 / est.tpotS } : null,
-      why: c ? r.reason : `No layout meets TTFT ${s.ttft} ms and TPOT ${s.tpot} ms (fastest: TPOT ${ms(r.tpotFloor)}, peak-prompt TTFT ${ms(r.ttftFloor)}).`,
+      why: c ? r.reason : `No modeled layout meets TTFT ${s.ttft} ms and TPOT ${s.tpot} ms (fastest: TPOT ${ms(r.tpotFloor)}, peak-prompt TTFT ${ms(r.ttftFloor)}).`,
       kw: c ? c.kw : null,
     };
     row.telemetry = telemetry[vendorKey] || null;
@@ -87,29 +89,30 @@ export function decide(request, { Model, Catalog, Registry, telemetry = {} }) {
   }
   rows.sort((a, b) => (b.found - a.found) || ((a.costPerHour ?? Infinity) - (b.costPerHour ?? Infinity)) || a.id.localeCompare(b.id));
   const found = rows.filter(r => r.found);
-  const cheapest = found[0] || null, measured = found.find(r => !r.estimated) || null;
+  const cheapest = found[0] || null, specBacked = found.find(r => !r.estimated) || null;
   const s0 = Object.assign({}, Model.SETTINGS, m, inputs);
   let pick = null, reason = '';
-  if (!found.length) reason = 'No candidate chip meets both targets. Relax TPOT or TTFT, or add larger parts (rack-scale domains).';
-  else if (measured) {
-    pick = measured;
-    reason = `${measured.label} is the cheapest chip with measured figures: ${num(measured.chips)} chips, $${num(measured.costPerHour)}/h, $${num(measured.perMOut, 2)} per million output tokens.`;
-    if (cheapest !== measured) reason += ` ${cheapest.label} would cost $${num(measured.costPerHour - cheapest.costPerHour)}/h less (${Math.round((1 - cheapest.costPerHour / measured.costPerHour) * 100)}%), but its figures are estimated: benchmark it before committing.`;
-  } else { pick = cheapest; reason = `Only chips with estimated figures meet the targets; ${cheapest.label} is the cheapest. Benchmark it before committing.`; }
+  if (!found.length) reason = 'No candidate layout is modeled to meet both targets. Relax TPOT or TTFT, or add larger parts (rack-scale domains).';
+  else if (specBacked) {
+    pick = specBacked;
+    reason = `${specBacked.label} is the cheapest modeled fit using vendor specifications: ${num(specBacked.chips)} chips, $${num(specBacked.costPerHour)}/h, $${num(specBacked.perMOut, 2)} per million output tokens.`;
+    if (cheapest !== specBacked) reason += ` ${cheapest.label} would cost $${num(specBacked.costPerHour - cheapest.costPerHour)}/h less (${Math.round((1 - cheapest.costPerHour / specBacked.costPerHour) * 100)}%), but it also relies on estimated specifications. Benchmark both before committing.`;
+  } else { pick = cheapest; reason = `Only chips with estimated specifications are modeled to meet the targets; ${cheapest.label} is the cheapest. Benchmark it before committing.`; }
   const vendors = [...new Set(found.map(r => r.vendor))];
   // the CLI line that sizes the same chips at the same inputs (at the catalog's rented prices: --compare takes one price list)
   const cli = `aiinfra sizer --model ${m.id} --compare ${ids.join(',')}${Object.entries(inputs).map(([k, v]) => ` --set ${k}=${v}`).join('')}`;
   return { model: { id: m.id, name: m.name }, basis, inputs: Object.fromEntries(INPUTS.map(({ k }) => [k, s0[k]])), rows, pick: pick && pick.id, cheapest: cheapest && cheapest.id, reason, vendorsThatFit: vendors, cli };
 }
 
+const CLI_SCOPE = 'Catalog-price-only sizing replay (excludes owned prices and custom overrides)';
 const BADGE = { rent: 'rented', own: 'owned', yours: 'your price' };
 export function view(res) {
   const pick = res.rows.find(r => r.id === res.pick);
-  const head = `<section class="${pick ? 'pick' : 'pick none'}" data-pick="${esc(res.pick || '')}"><h2>${pick ? `Pick: ${esc(pick.label)}` : 'No chip fits'}</h2><p>${esc(res.reason)}</p>
+  const head = `<section class="${pick ? 'pick' : 'pick none'}" data-pick="${esc(res.pick || '')}"><h2>${pick ? `Modeled shortlist: ${esc(pick.label)}` : 'No modeled fit'}</h2><p>${esc(res.reason)}</p>
 <p class="sum">${esc(res.model.name)} · ${num(res.inputs.conc)} concurrent sessions · ${num(res.inputs.avgIn)}-token prompts (peak ${num(res.inputs.peakIn)}) · ${num(res.inputs.avgOut)}-token answers · TTFT ${num(res.inputs.ttft)} ms, TPOT ${num(res.inputs.tpot)} ms · prices: ${res.basis === 'own' ? 'owned (amortized) where known' : 'rented'}</p></section>`;
   const rows = res.rows.map((r, i) => `<tr data-chip="${esc(r.id)}" class="${[r.found ? '' : 'nofit', r.id === res.pick ? 'picked' : ''].filter(Boolean).join(' ')}">
 <td class="rank">${r.found ? i + 1 : '–'}</td>
-<td><b>${esc(r.label)}</b><br><span class="v v-${esc(r.vendorKey)}">${esc(r.vendor)}</span> <span class="ev ${r.estimated ? 'est' : 'meas'}" title="${esc(r.estimated ? r.estimated.note : 'Figures from the vendor\'s spec sheet')}">${r.estimated ? 'estimated' : 'spec sheet'}</span></td>
+<td><b>${esc(r.label)}</b><br><span class="v v-${esc(r.vendorKey)}">${esc(r.vendor)}</span> <span class="ev ${r.estimated ? 'est' : 'meas'}" title="${esc(r.estimated ? r.estimated.note : 'Model inputs from the vendor\'s spec sheet')}">${r.estimated ? 'estimated' : 'spec sheet'}</span></td>
 <td>${r.found ? `${num(r.chips)} <small>(${num(r.nodes)}×${num(r.perNode)})</small><br><small>${esc(r.layout)}</small>` : `<small>${esc(r.why)}</small>`}</td>
 <td class="n">${r.found ? `$${num(r.costPerHour)}/h<br><small>$${num(r.price, 2)}/chip-h, ${BADGE[r.priceBasis]}</small>` : '–'}</td>
 <td class="n">${r.found ? `$${num(r.perMOut, 2)}` : '–'}</td>
@@ -118,16 +121,16 @@ export function view(res) {
 <td><ul class="risks">${r.risks.map(k => `<li class="${esc(k.level)}" data-risk="${esc(k.kind)}">${esc(k.text)}</li>`).join('')}</ul></td></tr>`).join('');
   return `${head}
 <table class="rank"><thead><tr><th>#</th><th>Chip</th><th>Chips (nodes) · layout</th><th>Cost</th><th>$ / M output</th><th>TTFT peak · TPOT <small>(headroom)</small></th><th>What this stack sees</th><th>Risks</th></tr></thead><tbody>${rows}</tbody></table>
-<p class="note">Reproduce: <code>${esc(res.cli)}</code>. Sizing is first-order (roofline and queueing, <a href="../../sizer/">Inference Sizer</a> method); calibrate with your own benchmarks. Prices are placeholders unless you set them.</p>`;
+<p class="note">${CLI_SCOPE}: <code>${esc(res.cli)}</code>. Results are modeled, not measured. Sizing is first-order (roofline and queueing, <a href="../../sizer/">Inference Sizer</a> method); calibrate with your own benchmarks. Prices are placeholders unless you set them.</p>`;
 }
 
 export function memo(res) {
   const pick = res.rows.find(r => r.id === res.pick);
-  const L = [`# Chip decision: ${res.model.name}`, '',
+  const L = [`# Modeled shortlist: ${res.model.name}`, '',
     `Workload: ${num(res.inputs.conc)} concurrent sessions, ${num(res.inputs.avgIn)}-token prompts (peak ${num(res.inputs.peakIn)}), ${num(res.inputs.avgOut)}-token answers. Targets: TTFT ${num(res.inputs.ttft)} ms, TPOT ${num(res.inputs.tpot)} ms. Prices: ${res.basis === 'own' ? 'owned, amortized where known' : 'rented'}.`, '',
-    `**${pick ? `Pick: ${pick.label}` : 'No chip fits'}.** ${res.reason}`, '',
-    '| # | Chip | Vendor | Figures | Chips | $/h | $/M out | TTFT peak | TPOT | Risks |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-    ...res.rows.map((r, i) => `| ${r.found ? i + 1 : '–'} | ${r.label} | ${r.vendor} | ${r.estimated ? 'estimated' : 'spec sheet'} | ${r.found ? num(r.chips) : '–'} | ${r.found ? num(r.costPerHour) : '–'} | ${r.found ? num(r.perMOut, 2) : '–'} | ${ms(r.ttftPeakS)} | ${ms(r.tpotS)} | ${r.found ? r.risks.map(k => k.kind).join(', ') || '–' : 'does not fit'} |`),
-    '', `Reproduce: \`${res.cli}\``, '', 'Sizing is first-order (AIInfraTools Inference Sizer); prices are placeholders unless set. Estimated chips need a benchmark before any purchase.', ''];
+    `**${pick ? `Shortlist: ${pick.label}` : 'No modeled fit'}.** ${res.reason}`, '',
+    '| # | Chip | Vendor | Specification source | $/chip-h (input) | Chips | $/h | $/M out | TTFT peak | TPOT | Risks |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...res.rows.map((r, i) => `| ${r.found ? i + 1 : '–'} | ${r.label} | ${r.vendor} | ${r.estimated ? 'estimated' : 'spec sheet'} | ${r.price} (${BADGE[r.priceBasis]}) | ${r.found ? num(r.chips) : '–'} | ${r.found ? num(r.costPerHour) : '–'} | ${r.found ? num(r.perMOut, 2) : '–'} | ${ms(r.ttftPeakS)} | ${ms(r.tpotS)} | ${r.found ? r.risks.map(k => k.kind).join(', ') || '–' : 'does not fit'} |`),
+    '', `${CLI_SCOPE}: \`${res.cli}\``, '', 'Results are modeled, not measured. Sizing is first-order (AIInfraTools Inference Sizer); prices are placeholders unless set. Estimated chips need a benchmark before any purchase.', ''];
   return L.join('\n');
 }
