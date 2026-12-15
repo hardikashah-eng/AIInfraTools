@@ -1,0 +1,94 @@
+==============NVSMI LOG==============
+
+Timestamp                                 : Mon Dec 14 09:12:03 2026
+Driver Version                            : 580.95.05
+CUDA Version                              : 13.0
+
+Attached GPUs                             : 4
+GPU 00000008:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000000
+    GPU UUID                              : GPU-c0f8d5b1-b9f7-28d3-0753-1b87a3e0990d
+    Minor Number                          : 0
+    PCI
+        Bus Id                            : 00000008:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 32766
+        ClusterUUID                       : 1f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a70
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
+
+GPU 00000009:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000001
+    GPU UUID                              : GPU-a930a3b0-c87e-9d67-38ea-0b1c41549050
+    Minor Number                          : 1
+    PCI
+        Bus Id                            : 00000009:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 32766
+        ClusterUUID                       : 1f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a70
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
+
+GPU 00000018:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000002
+    GPU UUID                              : GPU-cd855b01-75ef-ee5b-efb1-0b2c58b1c98c
+    Minor Number                          : 2
+    PCI
+        Bus Id                            : 00000018:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 32766
+        ClusterUUID                       : 1f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a70
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
+
+GPU 00000019:01:00.0
+    Product Name                          : NVIDIA GB200
+    Product Brand                         : NVIDIA
+    Product Architecture                  : Blackwell
+    Persistence Mode                      : Enabled
+    Serial Number                         : 1652024000003
+    GPU UUID                              : GPU-1fa4254e-6226-4c1a-3acc-271036a5b736
+    Minor Number                          : 3
+    PCI
+        Bus Id                            : 00000019:01:00.0
+    Fabric
+        State                             : Completed
+        Status                            : Success
+        CliqueId                          : 32766
+        ClusterUUID                       : 1f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a70
+        Health
+            Bandwidth                     : Full
+            Route Recovery in progress    : False
+            Route Unhealthy               : False
+            Access Timeout Recovery       : False
+    Processes                             : None
