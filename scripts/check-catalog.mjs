@@ -30,6 +30,11 @@ export const REVIEWED = {
   'ricursiveAI/Ripple-65B-Preview-DFlash2': "a 5-layer speculative-decoding draft for Ripple-65B Preview, not a model of its own",
   'thinkingmachines/TML-d24-varloop-research': "Inkling 2 Mini's variable-loop research counterpart (24 stored layers, the middle 12 run 1 to 5 times, chosen at inference): no field for layers that share weights, and its card says not for production",
   'google/medgemma-2-E4B-it': 'Gemma 4 E4B with medical training, for edge and mobile (4.5B effective, about 8B with per-layer embeddings): the sizer has no field for per-layer embeddings',
+  'thinkingmachines/Inkling-2-Mini-Base': "Inkling 2 Mini's base checkpoint: looped like Inkling 2 Mini (no field for layers that share weights)",
+  'deepseek-ai/DeepSeek-V4.1-Flash-1214': 'an update of DeepSeek V4.1 Flash (causal encoder-decoder with Engram memory and shared KV): not a shape the sizer models yet; see DeepSeek-V4.1-Flash-1017',
+  'Aleph-Alpha/Bienenelfe-Mini': 'Bienenelfe 1.1\'s small sibling (11.9B/0.65B, 20 query / 2 KV heads on a 1024 model width): head dim and the full-layer layout not published in a source read yet',
+  'Aleph-Alpha/Bienenelfe-Mini-Base': 'the base checkpoint of Bienenelfe-Mini (see that entry)',
+  'Aleph-Alpha/Bienenelfe-Mini-SFT': 'the SFT checkpoint of Bienenelfe-Mini (see that entry)',
 };
 // quantized, converted and adapter repos re-publish a model: not new models
 const DERIVED = /(gguf|awq|gptq|mlx|exl2|bnb|int4|int8|-fp8|-fp4|nvfp4|mxfp4|-4bit|-8bit|lora|adapter|onnx|eagle|-mtp|draft)/i;
