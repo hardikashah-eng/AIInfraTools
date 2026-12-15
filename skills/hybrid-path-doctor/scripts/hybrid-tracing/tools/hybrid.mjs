@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
+import { aiperfReceipt } from '../src/aiperf-receipt.mjs';
 import { diagnosePaths } from '../src/path-diagnose.mjs';
 import { importLiteLLM } from '../src/path-litellm.mjs';
 import { analyzeKv } from '../src/path-kv.mjs';
@@ -12,7 +13,41 @@ import { requestsFromRecords, requestsFromLiteLLM, readConfig, replayTtft, patch
 import { requestsFromRows, readLimitsConfig, replayLimits, patchLimitsYaml } from '../src/token-limits.mjs';
 import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
 
-const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
+const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
+
+function aiperfCmd(args) {
+  const { values } = parseArgs({ args, options: {
+    arrivals: { type: 'string' }, input: { type: 'string' }, 'slo-ms': { type: 'string' }, 'run-manifest': { type: 'string' },
+    json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+  } });
+  if (values.help) return process.stdout.write(usage);
+  if (!values.arrivals || !values.input) throw new Error('--arrivals and --input are required');
+  const r = aiperfReceipt(fs.readFileSync(values.arrivals), fs.readFileSync(values.input), Number(values['slo-ms']),
+    values['run-manifest'] === undefined ? undefined : fs.readFileSync(values['run-manifest']));
+  return process.stdout.write((values.json ? JSON.stringify(r, null, 2) : [
+    `AIPerf receipt | ${r.metric}`,
+    r.confirmedAttainment === null ? 'No confirmed attainment: the two files are an unverified pairing.'
+      : `${r.counts.qualifying}/${r.offered} offered turns met the ${r.sloMs} ms target (${(100 * r.confirmedAttainment).toFixed(1)}% confirmed).`,
+    `Evidence: ${r.coverage}; ${r.counts.error} errors, ${r.counts.absent} absent, ${r.counts.unknown} unknown, ${r.counts.ambiguous} ambiguous, ${r.unmatched} unmatched.`,
+    `Placement: withheld (${r.placement.reason}).`,
+  ].join('\n')) + '\n');
+}
+
+function retryExercise(args) {
+  const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(usage);
+  const fixture = JSON.parse(fs.readFileSync(new URL('../examples/retry-amplification.json', import.meta.url), 'utf8'));
+  const paths = diagnosePaths(fixture.requests, fixture.pathOptions);
+  const r = {
+    schemaVersion: 1, evidenceClass: 'synthetic', logicalOutcomes: paths.length,
+    attempts: paths.reduce((count, path) => count + path.attempts.length, 0), wanCause: 'unknown', paths,
+  };
+  return process.stdout.write((values.json ? JSON.stringify(r, null, 2) : [
+    'Retry amplification | synthetic exercise (not production evidence)',
+    `${r.logicalOutcomes} logical outcome; ${r.attempts} attempts. WAN cause: unknown.`,
+    ...paths.map(path => `${path.slo}; ${path.failedAttemptMs} ms in failed attempts; ${path.diagnosis}.`),
+  ].join('\n')) + '\n');
+}
 
 function demo(args) {
   const { values } = parseArgs({ args, options: {json: {type: 'boolean'}, help: {type: 'boolean', short: 'h'}} });
@@ -145,6 +180,8 @@ function tokenLimitsCmd(args) {
 function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help' || command === '-h') return process.stdout.write(usage);
+  if (command === 'aiperf-receipt') return aiperfCmd(args);
+  if (command === 'retry-amplification') return retryExercise(args);
   if (command === 'demo') return demo(args);
   if (command === 'lint') return lintCmd(args);
   if (command === 'ttft-timeout') return ttftCmd(args);
@@ -176,6 +213,6 @@ function main() {
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 try { main(); } catch (e) {
-  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout', 'token-limits'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
+  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout', 'token-limits', 'aiperf-receipt', 'retry-amplification'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
   process.exitCode = 1;
 }

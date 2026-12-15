@@ -115,3 +115,5 @@ Each file lists the environment variables it needs.
 - the clock check's exit codes and metrics.
 
 It also parses the chrony configs with `chronyd -p` and the PTP config with `ptp4l` when those are installed. CI additionally validates the collector configs with the official `otelcol-contrib` image.
+
+See [AIPerf receipt and synthetic retry exercise](docs/AIPERF-RECEIPT.md) for offered-load SLO evidence and retry accounting.
