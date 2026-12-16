@@ -10,11 +10,15 @@
 // (read with kubectl, never printed). --k8s without --url port-forwards to the fleetops Service for the check.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const COMPOSE = path.join(ROOT, 'fleetops', 'deploy', 'compose');
+// where the single-machine install keeps its tokens: the repository in a clone, ~/.aiinfratools/compose from npm
+const COMPOSE = process.env.AIINFRATOOLS_COMPOSE_DIR
+  || (fs.existsSync(path.join(ROOT, 'deploy', 'web', 'Dockerfile')) ? path.join(ROOT, 'fleetops', 'deploy', 'compose')
+    : path.join(process.env.AIINFRATOOLS_STATE || path.join(os.homedir(), '.aiinfratools'), 'compose'));
 const USAGE = `aiinfra doctor [--url URL] [--token T] [--k8s [--namespace NS]] [--json]
   checks that fleetops answers and that GPU metrics, GPU inventory, NIC counters, the kernel log and Kubernetes
   arrive from every GPU node; each problem comes with its fix. Exit 1 when something is broken.
@@ -99,7 +103,7 @@ export async function run(argv, { log = s => process.stdout.write(s) } = {}) {
     else {
       checks.push({ name: 'fleetops answers', status: 'ok', detail: url });
       r = await get('/api/summary');
-      if (r.status === 401) fail('token', token ? 'the token was refused' : 'fleetops wants a token', k8s ? 'the chart keeps them in Secret fleetops-tokens (key admin)' : '--token, FLEETOPS_TOKEN, or fleetops/deploy/compose/tokens.txt (admin=)');
+      if (r.status === 401) fail('token', token ? 'the token was refused' : 'fleetops wants a token', k8s ? 'the chart keeps them in Secret fleetops-tokens (key admin)' : `--token, FLEETOPS_TOKEN, or ${path.join(COMPOSE, 'tokens.txt')} (admin=)`);
       else if (r.status === 403) fail('token', 'this token may not read the summary', 'use the admin token (an unscoped or infra token)');
       else if (!r.ok) fail('summary', `/api/summary: HTTP ${r.status}`, 'the fleetops logs say why');
       else {

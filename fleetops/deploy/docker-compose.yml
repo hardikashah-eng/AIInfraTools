@@ -1,5 +1,6 @@
 # fleetops, Grafana and the pages on one machine:  ./fleetops/install/install-docker.sh   (or docker compose up -d after it once)
-# The installer writes deploy/compose/tokens.jsonl, deploy/compose/.env and the provisioned dashboard.
+# The installer writes tokens.jsonl, .env and the provisioned dashboard to COMPOSE_STATE (deploy/compose in a clone,
+# ~/.aiinfratools/compose from the npm package), and pulls the published images instead of building outside a clone.
 name: fleetops
 services:
   fleetops:
@@ -9,7 +10,7 @@ services:
     ports: ["${FLEETOPS_PORT:-9400}:9400"]
     volumes:
       - fleetops-data:/data
-      - ./compose/tokens.jsonl:/etc/fleetops/tokens.jsonl:ro
+      - ${COMPOSE_STATE:-./compose}/tokens.jsonl:/etc/fleetops/tokens.jsonl:ro
     read_only: true
     tmpfs: [/tmp]
     environment: { FLEETOPS_EGRESS_ALLOW: "${FLEETOPS_EGRESS_ALLOW:-}" }
@@ -26,8 +27,8 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run install-docker.sh first}
       FLEETOPS_READ_TOKEN: ${FLEETOPS_READ_TOKEN:?run install-docker.sh first}
     volumes:
-      - ./compose/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./compose/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ${COMPOSE_STATE:-./compose}/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ${COMPOSE_STATE:-./compose}/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     depends_on: { fleetops: { condition: service_healthy } }
     restart: unless-stopped

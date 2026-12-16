@@ -57,7 +57,7 @@ export const CATALOG = {
   // single-command tools
   preflight: RUN,
   sizer: 'size_inference', 'live-twin': RUN, 'convert-trace': RUN, 'fix-skew': 'fix_trace_skew', 'fleetscope-plan': RUN, report: 'infra_report',
-  demo: ex('the guided loop: it stops for a person\'s approval'), up: ex('installs the stack on a cluster or machine; a person runs it'), plan: RUN, doctor: RUN, scan: RUN, airgap: RUN, 'skew-corrector': SERVER, 'claude-code-hook': ex('a Claude Code hook, run by Claude Code'), 'claude-code-statusline': ex('a Claude Code status line, run by Claude Code'), mcp: ex('this server'),
+  demo: ex('the guided loop: it stops for a person\'s approval'), up: ex('installs the stack on a cluster or machine; a person runs it'), down: ex('removes the stack from a cluster or machine; a person runs it'), plan: RUN, doctor: RUN, scan: RUN, airgap: RUN, 'skew-corrector': SERVER, 'claude-code-hook': ex('a Claude Code hook, run by Claude Code'), 'claude-code-statusline': ex('a Claude Code status line, run by Claude Code'), mcp: ex('this server'),
   // inference: one typed tool per command (mcp/inference.mjs)
   inference: ex('each command has its own typed tool: inference_*'),
 };

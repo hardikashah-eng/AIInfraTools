@@ -32,6 +32,7 @@ TOOLS.report = { file: 'bin/report.mjs', what: 'plan → verify → account on o
 TOOLS.scan = { file: 'bin/scan.mjs', what: 'before installing: accelerators of every vendor, Kubernetes, Docker, clouds and local services; which install fits' };
 TOOLS.plan = { file: 'bin/plan.mjs', what: 'what aiinfra up would do here, before it does it: steps, workloads, permissions, egress, billing, undo' };
 TOOLS.up = { file: 'bin/up.mjs', what: 'the whole stack in one command: Kubernetes (Helm) when kubectl reaches a cluster, else Docker on this machine' };
+TOOLS.down = { file: 'bin/down.mjs', what: 'undo aiinfra up: stop what it started (vm, k8s, gcp, aws, azure); data volumes are kept' };
 TOOLS.airgap = { file: 'bin/airgap.mjs', what: 'the chart for an air-gapped cluster: image bundle, mirror script, private-registry values, security review sheet' };
 TOOLS.preflight = { file: 'bin/preflight.mjs', what: 'before aiinfra up k8s: can this cluster take the chart? permissions, storage, pod security, room, and per GPU vendor: node agent reach and metrics' };
 TOOLS.doctor = { file: 'bin/doctor.mjs', what: 'is every signal arriving? GPU metrics, inventory, kernel log, Kubernetes, per GPU node, with fixes' };

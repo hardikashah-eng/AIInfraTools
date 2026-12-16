@@ -117,7 +117,8 @@ if [ "$TARGET" = vm ]; then
   if [ -z "$HUB" ]; then
     # a GPU server usually runs dcgm-exporter on :9400, fleetops' default port: take the next free one, and say so.
     # Run again on a machine that already has the hub, it keeps the hub's port (its own fleetops holds it).
-    ENVF="$ROOT/fleetops/deploy/compose/.env"; HAD=$(sed -n 's/^FLEETOPS_PORT=//p' "$ENVF" 2>/dev/null || true)
+    COMPOSE=$(compose_dir); export AIINFRATOOLS_COMPOSE_DIR="$COMPOSE"
+    ENVF="$COMPOSE/.env"; HAD=$(sed -n 's/^FLEETOPS_PORT=//p' "$ENVF" 2>/dev/null || true)
     if [ -n "$PORT" ]; then
       [[ "$PORT" =~ ^[0-9]+$ ]] || die "--port is a port number"
       [ "$PORT" = "$HAD" ] || ! in_use "$PORT" || die "port $PORT is in use on this machine: pick another with --port"
@@ -128,11 +129,13 @@ if [ "$TARGET" = vm ]; then
       [ "$PORT" = 9400 ] || say "port 9400 is in use (dcgm-exporter's default): fleetops listens on $PORT"
     fi
     say "hub on this machine: fleetops, Grafana and the pages with Docker Compose, and a collector for this machine's GPUs"
-    run "$ROOT/fleetops/install/install-docker.sh" --port "$PORT"
-    TOK=$(sed -n 's/^collector=//p' "$ROOT/fleetops/deploy/compose/tokens.txt" 2>/dev/null || true)
-    if [ -n "$TOK" ] || [ "$DRY" = 1 ]; then start_collector "http://127.0.0.1:$PORT" "${TOK:-fo_dry_run}"; start_node_agent fleetops:local "http://127.0.0.1:$PORT" "${TOK:-fo_dry_run}"
-    else say "no collector started: fleetops/deploy/compose/tokens.txt has no collector token (deleted after copying?). Start one with --site $SITE --hub http://127.0.0.1:$PORT --hub-token <collector token>"; fi
-    say "check it: deploy/cloud/check.sh vm"
+    run "$ROOT/fleetops/install/install-docker.sh" --port "$PORT" ${TAG:+--image-tag "$TAG"}
+    TOK=$(sed -n 's/^collector=//p' "$COMPOSE/tokens.txt" 2>/dev/null || true)
+    IMG=$(sed -n 's/^FLEETOPS_IMAGE=//p' "$ENVF" 2>/dev/null || true)
+    if [ -n "$TOK" ] || [ "$DRY" = 1 ]; then start_collector "http://127.0.0.1:$PORT" "${TOK:-fo_dry_run}"; start_node_agent "${IMG:-fleetops:local}" "http://127.0.0.1:$PORT" "${TOK:-fo_dry_run}"
+    else say "no collector started: $COMPOSE/tokens.txt has no collector token (deleted after copying?). Start one with --site $SITE --hub http://127.0.0.1:$PORT --hub-token <collector token>"; fi
+    say "tokens and settings: $COMPOSE (tokens.txt: copy the tokens somewhere safe)"
+    say "check it: aiinfra doctor   (or deploy/cloud/check.sh vm)"
     exit 0
   fi
   start_collector "$HUB" "$HUB_TOKEN"
