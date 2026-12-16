@@ -82,13 +82,7 @@ export function main(argv, p = probe, run = (args) => spawnSync('bash', args, { 
     target = d.target;
   }
   if (onlyDetect) return 0;
-  // the single-machine hub builds its images from the repository (the pages need site/); a site sending to a hub,
-  // and every Kubernetes target, run from the npm package as they are
-  if (target === 'vm' && !args.includes('--hub') && !fs.existsSync(path.join(ROOT, 'site'))) {
-    process.stderr.write('aiinfra up vm builds the hub from the repository: git clone https://github.com/hardikashah-eng/AIInfraTools && cd AIInfraTools && ./deploy/cloud/up.sh vm\n' +
-      '(on a machine sending to an existing hub: aiinfra up vm --hub URL --hub-token T)\n');
-    return 2;
-  }
+  // every target runs from the npm package: the single-machine hub pulls the published images there (a clone builds them)
   const r = run([path.join(ROOT, 'deploy', 'cloud', 'up.sh'), target, ...args]);
   if (r.error) { process.stderr.write(`aiinfra up: ${r.error.message}\n`); return 1; }
   if (r.status === 0 && !args.includes('--dry-run') && !args.includes('--hub')) {

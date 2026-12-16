@@ -73,7 +73,7 @@ test('a k8s hub plan: the steps, the workloads and their requests, the volume, t
   assert.equal(p.storage.length, 1); assert.match(p.storage[0].size, /Gi$/); assert.ok(p.totals.storageGiB > 0);
   assert.ok(p.rbac.length > 0 && p.rbac.every(r => r.verbs.every(v => ['get', 'list', 'watch'].includes(v))), 'read-only permissions');
   assert.match(p.billing, /nothing new for the cluster/);
-  assert.match(p.undo, /^deploy\/cloud\/down\.sh k8s --namespace ai/);
+  assert.match(p.undo, /^aiinfra down k8s --namespace ai/);
   assert.match(p.fingerprint.chart, /^[0-9a-f]{64}$/);
   const text = Plan.render(p);
   for (const s of ['Steps', 'Runs', 'Kubernetes permissions', 'Egress', 'Billed:', 'Undo:', 'Command: deploy/cloud/up.sh k8s']) assert.ok(text.includes(s), s);

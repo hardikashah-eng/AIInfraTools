@@ -140,3 +140,14 @@ test('importers: the rarer shapes each harness writes', async () => {
   assert.equal(I.detect('{"usageDetails":{}}'), 'langfuse'); assert.equal(I.detect('{}', 'a/rollout-2026-x.jsonl'), 'codex'); assert.equal(I.detect('{"a":1}'), null);
   assert.throws(() => I.importText('{"a":1}', { file: 'f.json' }), /can't tell what f\.json is/);
 });
+
+test('a path that is not there says what to try instead of a bare ENOENT (a first run without Claude Code)', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-nohome-'));
+  const r = spawnSync(process.execPath, [CLI, 'assess', '~/.claude/projects'], { encoding: 'utf8', env: { ...process.env, HOME: home } });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /\.claude\/projects does not exist/); assert.match(r.stderr, /No Claude Code logs on this machine/);
+  assert.match(r.stderr, /aiinfra assess --demo/); assert.doesNotMatch(r.stderr, /ENOENT/);
+  const other = spawnSync(process.execPath, [CLI, 'suggest', path.join(home, 'nope.jsonl')], { encoding: 'utf8' });
+  assert.equal(other.status, 2); assert.match(other.stderr, /nope\.jsonl does not exist[\s\S]*aiinfra suggest --demo/);
+  assert.equal(spawnSync(process.execPath, [CLI, 'assess', '--demo'], { encoding: 'utf8' }).status, 0, '--demo needs no path');
+});

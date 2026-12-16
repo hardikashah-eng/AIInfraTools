@@ -150,8 +150,8 @@ export function profiles(scan) {
   const k = scan.kubernetes, d = scan.docker, acc = scan.accelerators.found, devices = acc.reduce((n, a) => n + a.count, 0);
   const vendors = [...new Set(acc.map(a => a.vendor))];
   const installed = scan.services.some(s => s.id === 'fleetops');
-  // the single-machine hub builds its images from a checkout (bin/up.mjs says the same); the npm package runs the rest
-  const vm = scan.fromRepo ? 'npx aiinfra-tools up vm' : 'git clone https://github.com/hardikashah-eng/AIInfraTools && cd AIInfraTools && ./deploy/cloud/up.sh vm';
+  // the single-machine hub runs from the npm package too: it pulls the published images there, and builds them in a clone
+  const vm = 'npx aiinfra-tools up vm';
   const out = [];
   out.push(k.reachable
     ? { id: 'cluster', fits: true, why: `kubectl reaches "${k.current}" (${k.server})`, command: 'npx aiinfra-tools up k8s', then: 'npx aiinfra-tools doctor --k8s' }

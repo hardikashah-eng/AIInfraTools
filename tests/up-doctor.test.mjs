@@ -108,3 +108,51 @@ test('doctor against a live fleetops: feeds, coverage, a refused token, and noth
   let text = ''; assert.equal(await Doctor.run(['--url', 'http://127.0.0.1:9'], { log: s => { text += s; } }), 1);
   assert.match(text, /✗ fleetops answers/); assert.match(text, /fix: aiinfra up/);
 });
+
+// install-docker.sh in a copy of the repository laid out as the npm package ships it (no deploy/web/Dockerfile) and
+// as a clone (with it), against a docker that only records what it was asked
+function dockerInstall({ clone, args = [] }) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-pkg-')), bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-bin-'));
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-state-')), log = path.join(bin, 'docker.log');
+  for (const f of ['package.json', 'fleetops/install', 'fleetops/deploy/docker-compose.yml', 'fleetops/deploy/grafana-dashboard.json', 'fleetops/deploy/compose/grafana/provisioning'])
+    fs.cpSync(path.join(ROOT, f), path.join(root, f), { recursive: true });
+  if (clone) { fs.mkdirSync(path.join(root, 'deploy/web'), { recursive: true }); fs.writeFileSync(path.join(root, 'deploy/web/Dockerfile'), 'FROM nginx\n'); }
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\necho "$*" >> '${log}'\nexit 0\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'curl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const r = spawnSync('bash', [path.join(root, 'fleetops/install/install-docker.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: state, AIINFRATOOLS_STATE: state, AIINFRATOOLS_COMPOSE_DIR: '' } });
+  return { r, root, state, calls: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '' };
+}
+
+test('from the npm package, the single-machine install pulls the published images and keeps its tokens out of npm\'s cache', () => {
+  const { r, root, state, calls } = dockerInstall({ clone: false });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  const env = fs.readFileSync(path.join(state, 'compose', '.env'), 'utf8');
+  assert.match(env, new RegExp(`^FLEETOPS_IMAGE=ghcr\\.io/hardikashah-eng/aiinfratools-fleetops:${version.replace(/\./g, '\\.')}$`, 'm'));
+  assert.match(env, new RegExp(`^WEB_IMAGE=ghcr\\.io/hardikashah-eng/aiinfratools-web:${version.replace(/\./g, '\\.')}$`, 'm'));
+  assert.match(env, new RegExp(`^COMPOSE_STATE=${path.join(state, 'compose').replace(/[.]/g, '\\.')}$`, 'm'));
+  assert.ok(fs.existsSync(path.join(state, 'compose', 'tokens.txt')), 'tokens in ~/.aiinfratools/compose');
+  assert.ok(fs.existsSync(path.join(state, 'compose', 'grafana/provisioning/datasources/fleetops.yaml')), 'Grafana provisioning copied next to them');
+  assert.ok(!fs.existsSync(path.join(root, 'fleetops/deploy/compose/tokens.txt')), 'nothing written inside the package');
+  assert.match(calls, / pull --quiet fleetops web grafana\n/); assert.match(calls, / up -d --no-build\n/); assert.doesNotMatch(calls, /--build\n/);
+});
+
+test('from a clone the single-machine install builds as before; --image-tag pulls; --build outside a clone is refused', () => {
+  const c = dockerInstall({ clone: true });
+  assert.equal(c.r.status, 0, c.r.stdout + c.r.stderr);
+  assert.match(c.calls, / up -d --build\n/); assert.doesNotMatch(c.calls, / pull /);
+  assert.match(fs.readFileSync(path.join(c.root, 'fleetops/deploy/compose/.env'), 'utf8'), /^FLEETOPS_IMAGE=fleetops:local$/m);
+  const t = dockerInstall({ clone: true, args: ['--image-tag', '0.7.0'] });
+  assert.match(t.calls, / up -d --no-build\n/);
+  assert.match(fs.readFileSync(path.join(t.root, 'fleetops/deploy/compose/.env'), 'utf8'), /aiinfratools-fleetops:0\.7\.0$/m);
+  const b = dockerInstall({ clone: false, args: ['--build'] });
+  assert.equal(b.r.status, 1); assert.match(b.r.stderr, /--build needs a clone/);
+});
+
+test('aiinfra down runs down.sh for the target, and refuses an unknown one', async () => {
+  const Down = await import('../bin/down.mjs');
+  let ran = null;
+  assert.equal(Down.main(['vm', '--dry-run'], a => { ran = a; return { status: 0 }; }), 0);
+  assert.match(ran[0], /deploy\/cloud\/down\.sh$/); assert.deepEqual(ran.slice(1), ['vm', '--dry-run']);
+  assert.equal(Down.main(['moon'], () => { throw new Error('must not run'); }), 2);
+});

@@ -28,7 +28,8 @@ if [ "$TARGET" = vm ]; then
   for c in aiinfratools-collector aiinfratools-node-agent; do
     if docker ps -a --format '{{.Names}}' | grep -qx "$c"; then run docker rm -f "$c"; fi
   done
-  if [ -f "$ROOT/fleetops/deploy/compose/.env" ]; then run "$ROOT/fleetops/install/install-docker.sh" --down; fi
+  COMPOSE=$(compose_dir)
+  if [ -f "$COMPOSE/.env" ]; then AIINFRATOOLS_COMPOSE_DIR="$COMPOSE" run "$ROOT/fleetops/install/install-docker.sh" --down; fi
   say "stopped. Data volumes are kept: docker volume ls | grep -E 'fleetops|aiinfratools'"; exit 0
 fi
 

@@ -12,6 +12,13 @@ run() { printf '  $ %s\n' "$*"; [ "$DRY" = 1 ] || "$@"; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 is required${2:+: $2}"; }
 dns_label() { [[ "$1" =~ ^[a-z0-9]([-a-z0-9]{0,38}[a-z0-9])?$ ]] || die "$2 must be lowercase letters, digits and - (up to 40)"; }
 site_name() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9._-' '-' | sed 's/^[^a-z0-9]*//' | cut -c1-63; }
+# where the single-machine stack keeps its tokens and .env (install-docker.sh decides the same way): the repository's
+# fleetops/deploy/compose in a clone, ~/.aiinfratools/compose from the npm package (npm's cache can be cleared)
+compose_dir() {
+  if [ -n "${AIINFRATOOLS_COMPOSE_DIR:-}" ]; then printf '%s' "$AIINFRATOOLS_COMPOSE_DIR"
+  elif [ -f "$ROOT/deploy/web/Dockerfile" ]; then printf '%s' "$ROOT/fleetops/deploy/compose"
+  else printf '%s' "$STATE_DIR/compose"; fi
+}
 state_file() { printf '%s/%s-%s' "$STATE_DIR" "$1" "$2"; }
 arch() { case "$(uname -m)" in x86_64|amd64) echo amd64;; aarch64|arm64) echo arm64;; *) die "unsupported CPU $(uname -m)";; esac; }
 

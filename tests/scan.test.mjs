@@ -106,7 +106,7 @@ test('which install fits: an existing cluster first, then one GPU server, else t
   assert.equal(server.recommended, 'gpu-server'); assert.match(server.profiles[1].why, /^9 accelerators \(amd, nvidia\) and Docker 27\.3\.1/);
   assert.equal(server.profiles[1].command, 'npx aiinfra-tools up vm');
   const fromNpm = Scan.profiles({ ...base, accelerators: gpus, docker: { docker: true, running: true, version: '27' }, fromRepo: false });
-  assert.match(fromNpm.profiles[1].command, /^git clone .* && \.\/deploy\/cloud\/up\.sh vm$/, 'the hub builds from a checkout, as aiinfra up vm says');
+  assert.equal(fromNpm.profiles[1].command, 'npx aiinfra-tools up vm', 'the npm package installs the hub too (it pulls the published images)');
   const noDocker = Scan.profiles({ ...base, accelerators: gpus });
   assert.equal(noDocker.recommended, 'gpu-server'); assert.match(noDocker.profiles[1].command, /fleetops\/install\/install\.sh$/);
   const laptop = Scan.profiles({ ...base, accelerators: { found: [], tried: [{ tool: 'nvidia-smi', error: 'driver not loaded' }] } });

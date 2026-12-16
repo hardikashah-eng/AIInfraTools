@@ -131,7 +131,7 @@ const DOWN = ['--cluster', '--namespace', '--project', '--region', '--location',
 function undo(target, o, kube) {
   const args = DOWN.filter(k => o[k] != null).flatMap(k => [k, o[k]]);
   const keep = !kube ? '' : target === 'k8s' ? ' (add --keep-data to keep the store\'s volume)' : ' (add --keep-data to keep the store\'s volume, --keep-cluster to keep the cluster)';
-  return `deploy/cloud/down.sh ${[target, ...args].join(' ')}${keep}`;
+  return `aiinfra down ${[target, ...args].join(' ')}${keep}`;
 }
 
 export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, version, now = new Date(), readFile = f => fs.readFileSync(f) } = {}) {
@@ -182,7 +182,9 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
   if (target === 'k8s' && !context) warnings.push('kubectl has no current context here: up.sh will stop until it has one (get the cluster\'s kubeconfig from your provider or admin)');
   if (autopilot && !o['--no-node-agent']) warnings.push('GKE Autopilot refuses the node agent (host network, CAP_SYSLOG): it is turned off; import the kernel log from Cloud Logging instead');
   if (expose === 'public') warnings.push('public: fleetops, Grafana and the pages get internet-facing addresses; put TLS in front, and keep the tokens and the Grafana password');
-  if (target === 'vm' && !siteMode) warnings.push('the single-machine hub builds its images from a clone of the repository (aiinfra up vm stops when run from the npm package)');
+  if (target === 'vm' && !siteMode) warnings.push(fs.existsSync(path.join(ROOT, 'deploy', 'web', 'Dockerfile'))
+    ? 'the single-machine hub builds its images from this clone (a few minutes); --image-tag TAG pulls the published ones instead'
+    : 'the single-machine hub pulls the published images from ghcr.io (this machine needs to reach ghcr.io and docker.io, or mirror them with aiinfra airgap); tokens and settings go to ~/.aiinfratools/compose');
   if (siteMode) warnings.push(`site mode: the hub token is never in a plan${p.hubToken ? ' (the one given was left out)' : ''}; set AIINFRATOOLS_HUB_TOKEN to the hub's collector token before aiinfra up --from-plan`);
 
   // ---- workloads, storage, permissions ----

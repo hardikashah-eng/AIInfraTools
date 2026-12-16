@@ -13,14 +13,18 @@
 #   data flowing  fleetops has device records from this site from the last 5 minutes (waits up to --wait); and when
 #                 vLLM (:8000) or LiteLLM (:4000) answers here, serving and gateway records too (a record covers at
 #                 least a minute of their counters)
-# Reads ports and tokens from fleetops/deploy/compose/.env, which install-docker.sh writes. Changes nothing.
+# Reads ports and tokens from the .env install-docker.sh writes (fleetops/deploy/compose, or ~/.aiinfratools/compose). Changes nothing.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TARGET="${1:-}"; [ $# -gt 0 ] && shift
 SITE=""; WAIT=180
 while [ $# -gt 0 ]; do case "$1" in --site) SITE="$2"; shift 2;; --wait) WAIT="$2"; shift 2;; -h|--help) sed -n '2,15p' "$0"; exit 0;; *) echo "unknown option $1" >&2; exit 2;; esac; done
 [ "$TARGET" = vm ] || { sed -n '2,15p' "$0"; exit 2; }
-ENVF="${AIINFRATOOLS_COMPOSE_ENV:-$ROOT/fleetops/deploy/compose/.env}"
+# the same place install-docker.sh writes: the repository in a clone, ~/.aiinfratools/compose from the npm package
+if [ -n "${AIINFRATOOLS_COMPOSE_DIR:-}" ]; then CDIR="$AIINFRATOOLS_COMPOSE_DIR"
+elif [ -f "$ROOT/deploy/web/Dockerfile" ]; then CDIR="$ROOT/fleetops/deploy/compose"
+else CDIR="${AIINFRATOOLS_STATE:-$HOME/.aiinfratools}/compose"; fi
+ENVF="${AIINFRATOOLS_COMPOSE_ENV:-$CDIR/.env}"
 [ -r "$ENVF" ] || { echo "no $ENVF: install first (deploy/cloud/up.sh vm)"; exit 1; }
 val() { sed -n "s/^$1=//p" "$ENVF"; }
 PORT=$(val FLEETOPS_PORT); GPORT=$(val GRAFANA_PORT); WPORT=$(val WEB_PORT); READ=$(val FLEETOPS_READ_TOKEN); GPW=$(val GRAFANA_ADMIN_PASSWORD)

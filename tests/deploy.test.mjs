@@ -91,7 +91,9 @@ test('up.sh vm: the hub on one machine serves the pages and starts its own colle
   const compose = read('fleetops/deploy/docker-compose.yml');
   assert.match(compose, /\n {2}web:[\s\S]*dockerfile: deploy\/web\/Dockerfile[\s\S]*WEB_PORT:-8080/, 'the pages, as the chart serves them');
   const up = read('deploy/cloud/up.sh');
-  assert.match(up, /install-docker\.sh" --port "\$PORT"\n\s+TOK=.*collector=[\s\S]*start_collector "http:\/\/127\.0\.0\.1:\$PORT"/, 'the hub sends its own GPUs to itself');
+  assert.match(up, /install-docker\.sh" --port "\$PORT"[^\n]*\n\s+TOK=.*collector=[\s\S]*start_collector "http:\/\/127\.0\.0\.1:\$PORT"/, 'the hub sends its own GPUs to itself');
+  assert.match(up, /install-docker\.sh" --port "\$PORT" \$\{TAG:\+--image-tag "\$TAG"\}/, '--image-tag reaches the installer');
+  assert.match(up, /start_node_agent "\$\{IMG:-fleetops:local\}"/, 'the node agent runs the image the stack runs (published or built)');
   assert.match(up, /fleetops is already on \$PORT here: keeping it/);
   const inst = read('fleetops/install/install-docker.sh');
   assert.match(inst, /die "the pages didn't come up/);
@@ -154,7 +156,9 @@ test('Grafana and its Infinity plugin are pinned together, at versions that work
     assert.ok(ok, `Infinity ${p[1]} does not support Grafana ${g[1]}`);
   }
   const inst = read('fleetops/install/install-docker.sh');
-  assert.match(inst, /api\/health" >\/dev\/null \|\| die "Grafana didn't come up/, 'the install fails when Grafana does, rather than saying it is up');
+  assert.match(inst, /if ! curl -fsS "http:\/\/127\.0\.0\.1:\$GPORT\/api\/health"[\s\S]*GRAFANA_OK=0[\s\S]*cannot reach grafana\.com/, 'a Grafana that fails says why (usually its plugin download) instead of claiming it is up');
+  assert.match(inst, /not running: see the warning above/, 'the summary does not list a Grafana that is down as running');
+  assert.match(inst, /die "fleetops didn't come up/, 'fleetops itself failing still fails the install');
   assert.match(inst, /CLI: +\$\{DC\[\*\]\} exec/, 'the printed CLI line carries --env-file, like every compose call');
   assert.equal(pins[0][0][1], pins[1][0][1], 'compose and chart run the same Grafana'); assert.equal(pins[0][1][1], pins[1][1][1], 'and the same plugin');
 });
