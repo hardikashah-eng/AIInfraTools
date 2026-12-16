@@ -913,7 +913,7 @@ button, select, input { font: inherit; color: inherit; }
     const layers = +first(c, ['num_hidden_layers', 'n_layer', 'num_layers']);
     const hidden = +first(c, ['hidden_size', 'n_embd', 'd_model']);
     const qHeads = +first(c, ['num_attention_heads', 'n_head', 'num_heads']);
-    let kvHeads = +first(c, ['num_key_value_heads', 'num_kv_heads', 'n_head_kv'], c.multi_query ? 1 : qHeads);
+    let kvHeads = +first(c, ['num_key_value_heads', 'num_kv_heads', 'n_head_kv', 'num_attention_groups'], c.multi_query ? 1 : qHeads);  // num_attention_groups: StepFun
     let headDim = +first(c, ['head_dim'], Math.round(hidden / qHeads));
     const V = +first(c, ['vocab_size', 'padded_vocab_size'], 32000);
     const inter = +first(c, ['intermediate_size', 'ffn_hidden_size', 'n_inner'], 4 * hidden);
@@ -988,9 +988,11 @@ button, select, input { font: inherit; color: inherit; }
     // sparse attention: an index picks the tokens each query attends (DeepSeek Sparse Attention and its descendants:
     // index_topk, nested as dsa_config.index_topk in Kimi K3.1, indexer_budget in Qwen4). MiniMax M3: block-sparse,
     // sparse_topk_blocks blocks of sparse_block_size tokens, at the top level or nested as sparse_attention_config.
-    const dsa = c.dsa_config || {}, msa = Object.assign({}, c, c.sparse_attention_config);
+    // StepFun Step 5: region-sparse, sparse_config.topk regions of region_block_size tokens (when sparse_config.enabled).
+    const dsa = c.dsa_config || {}, msa = Object.assign({}, c, c.sparse_attention_config), step = c.sparse_config || {};
     const sparseTopK = +(c.index_topk || dsa.index_topk || c.indexer_budget || 0)
-      || (msa.use_sparse_attention && msa.sparse_topk_blocks ? +msa.sparse_topk_blocks * +first(msa, ['sparse_block_size'], 128) : 0);
+      || (msa.use_sparse_attention && msa.sparse_topk_blocks ? +msa.sparse_topk_blocks * +first(msa, ['sparse_block_size'], 128) : 0)
+      || (step.enabled === true && step.topk ? +step.topk * +first(step, ['region_block_size'], 1) : 0);
     if (sparseTopK) notes.push(`Sparse attention: each query attends ${sparseTopK} selected tokens.`);
     // n-gram embedding tables (Qwen4): looked up, not multiplied, so not active, but held with the weights
     if (c.ngram_vocab_size_base) {

@@ -11,6 +11,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - **New: `aiinfra down TARGET`** undoes `aiinfra up` without a path into `node_modules`; `aiinfra plan` names it as the undo.
 - **`aiinfra assess ~/.claude/projects` on a machine without Claude Code** said only `ENOENT`; every harness-ledger command that reads paths now says which path is missing and what to try (`--demo`, or OpenTelemetry, OpenInference, Langfuse or LiteLLM exports).
 
+### Fixed: importing StepFun configs (#213)
+
+- **A StepFun `config.json` now imports with its real KV head count and sparse attention.** The importer reads `num_attention_groups` as the KV heads and `sparse_config` (`topk` regions of `region_block_size` tokens, when `enabled`) as the tokens each query attends. Step 5 Preview had read as 64 KV heads with no sparse top-k, which the weekly catalog check reported as drift; the catalog entry (4 KV heads, 4,096 tokens) was right.
+
 ### New: what each model's tokens cost, per provider (FOCUS 1.5)
 
 - **`gpu-ledger focus-tokens` reads FOCUS 1.5's AI model properties (`ModelId`, `ModelFamily`, `ModelDeveloper`, `TokenDirection`, `TokenCacheAction` in `SkuPriceDetails`) from every provider's FOCUS export and the gateway's (LiteLLM).** Per model and provider it reports input, output, cache-read and cache-write tokens and cost, the effective $ per million tokens of each, the cache-read share of input and what cache reads saved against the same provider's uncached rate; for a model at more than one provider, the spread and the cheapest ("$0.72/M output on AWS vs $1.20/M on Google Cloud"); top spenders `--by provider|principal|service`; and findings with counts: unattributed token spend (rows without the 1.5 properties), non-token units, unrecognized values, a combined input row next to split cache rows (the count-once rule), gateway rows a bill already has. `--cost billed|effective`, `--from/--to`, `--format text|md|json`. Never prints `RequesterDetails`. Read-only; MCP: `run_command` with `ledger focus-tokens`. See [gpu-ledger/docs/FOCUS-TOKENS.md](gpu-ledger/docs/FOCUS-TOKENS.md).
