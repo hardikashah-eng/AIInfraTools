@@ -322,6 +322,20 @@ export async function main(argv) {
   for (const k of ['requests', 'state', 'store', 'jsonl', 'out', 'outcomes', 'prices', 'engine', 'replicas', 'class-map', 'calibration', 'claude', 'codex', 'html', 'calls-out']) if (typeof o[k] === 'string') o[k] = expandHome(o[k]);
   if (!cmd || o.help || cmd === 'help') { process.stdout.write(HELP); return 0; }
   if (cmd === 'formats') { process.stdout.write(HELP.slice(HELP.indexOf('Inputs'), HELP.indexOf('Report options'))); return 0; }
+  // a path that is not there (most often ~/.claude/projects on a machine without Claude Code): say so and what to try,
+  // instead of the bare ENOENT a first run would otherwise end on
+  // only where the arguments are input paths: suggest list|accept|… and lint's own arguments are not
+  const takesPaths = ['assess', 'profile', 'doctor', 'advise', 'report', 'import', 'economics'].includes(cmd)
+    || (cmd === 'suggest' && !['list', 'accept', 'dismiss', 'snooze', 'reopen', 'watch'].includes(paths[0]));
+  const gone = o.demo || !takesPaths ? [] : paths.filter(p => !fs.existsSync(p));
+  if (gone.length) {
+    const agentLogs = gone.some(p => /\.(claude|codex)(\/|$)/.test(p));
+    process.stderr.write(`harness-ledger: ${gone.map(p => `${p} does not exist`).join('; ')}.\n` +
+      (agentLogs ? `  No ${gone.some(p => /\.codex/.test(p)) ? 'Codex' : 'Claude Code'} logs on this machine. Try it on sample data: aiinfra ${cmd} --demo\n` +
+        '  Or point it at other traces: an OpenTelemetry GenAI or OpenInference export, a Langfuse export, or LiteLLM spend logs (harness-ledger formats).\n'
+        : `  Give a file or folder that exists, or run aiinfra ${cmd} --demo for sample data.\n`));
+    return 2;
+  }
   if (cmd === 'demo') {
     const d = demoInputs(), calls = d.files.flatMap(f => importText(f.text, { file: f.name }));
     return report(calls, o, { engine: d.engine, replicas: d.replicas, outcomes: new Map(Object.entries(d.outcomes)) });
