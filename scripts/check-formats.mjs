@@ -46,7 +46,7 @@ function manifests(files, kind, latest) {
 const vendored = f => fs.existsSync(path.join(root, f)) ? gz(f) : null;
 const sameSchema = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // the upstream releases the vendored copies and the adapters were last checked against: bump with the fixture or adapter
-const PINNED = { lws: 'v1.1.0', nvsentinel: 'v1.35.0', 'agent-router': 'v1.3.0' };
+const PINNED = { lws: 'v1.1.0', nvsentinel: 'v1.36.0', 'agent-router': 'v1.3.0' };
 
 const CHECKS = {
   async 'vllm-metrics'() {
@@ -70,7 +70,7 @@ const CHECKS = {
     const at = crdSchema(await raw('argoproj/argo-rollouts', tag, 'manifests/crds/analysis-template-crd.yaml'), 'AnalysisTemplate'), ro = crdSchema(await raw('argoproj/argo-rollouts', tag, 'manifests/crds/rollout-crd.yaml'), 'Rollout');
     const errs = [...manifests(['fleetops/deploy/shadow-gate/argo-analysistemplate.yaml'], 'AnalysisTemplate', at), ...manifests(['fleetops/deploy/shadow-gate/argo-rollout-example.yaml'], 'Rollout', ro)];
     const moved = !sameSchema(at.schema, vendored('fleetops/tests/fixtures/real/rollouts/argo-rollouts-analysistemplate.crd-v1alpha1.schema.json.gz').openAPIV3Schema) || !sameSchema(ro.schema, vendored('fleetops/tests/fixtures/real/rollouts/argo-rollouts-rollout.crd-v1alpha1.schema.json.gz').openAPIV3Schema);
-    return errs.length ? { status: 'breaking', detail: `${tag}: ${errs.join('; ')}` } : moved ? { status: 'newer', detail: `${tag}: schemas changed since v1.10.2 (vendored); the manifests still pass` } : { status: 'ok', detail: `${tag}: same schemas as vendored` };
+    return errs.length ? { status: 'breaking', detail: `${tag}: ${errs.join('; ')}` } : moved ? { status: 'newer', detail: `${tag}: schemas changed since v1.11.0 (vendored); the manifests still pass` } : { status: 'ok', detail: `${tag}: same schemas as vendored` };
   },
   async flagger() {
     const tag = await latestTag('fluxcd/flagger'), c = crdSchema(await raw('fluxcd/flagger', tag, 'artifacts/flagger/crd.yaml'), 'Canary');
