@@ -137,3 +137,22 @@ test('sparse attention nested in dsa_config or sparse_attention_config, an index
   for (const f of ['layers', 'hidden', 'qHeads', 'kvHeads', 'globalKvHeads', 'globalHeadDim', 'kvShared', 'experts', 'topk', 'swaWindow']) assert.equal(gemma[f], g26[f], f);
   assert.equal(gemma.swaFrac, +g26.swaFrac.toFixed(3));
 });
+
+// #213: Step 5 Preview's config.json names its KV groups num_attention_groups and nests region-sparse attention under
+// sparse_config (topk regions of region_block_size tokens), so the weekly check read 64 KV heads and no sparse top-k.
+// Fields as in stepfun-ai/Step-5-Preview's config.json (text_config), with the ones the importer reads.
+test('StepFun config: num_attention_groups is the KV head count, and sparse_config gives the tokens each query attends', () => {
+  const layerTypes = Array.from({ length: 92 }, (_, i) => (i % 4 === 3 ? 'full_attention' : 'sliding_attention'));
+  const sparse = { enabled: true, attention_impl: 'sparse_gqa', topk: 512, region_block_size: 8, apply_to_layer_types: ['full_attention'] };
+  const step5 = cfg => C.fromHFConfig({ architectures: ['Step5ForConditionalGeneration'], model_type: 'step5_vl', text_config: Object.assign({ model_type: 'step5', num_hidden_layers: 92,
+    hidden_size: 4096, num_attention_heads: 64, num_attention_groups: 4, head_dim: 192, sliding_window: 512, layer_types: layerTypes, moe_num_experts: 352, num_experts_per_tok: 8, moe_top_k: 8,
+    max_position_embeddings: 1048576, vocab_size: 128896 }, cfg) }).model;
+  const m = step5({ sparse_config: sparse });
+  assert.deepEqual([m.kvHeads, m.sparseTopK], [4, 4096]);
+  const entry = C.MODELS.find(x => x.id === 'step-5-preview');
+  for (const f of ['layers', 'hidden', 'qHeads', 'kvHeads', 'sparseTopK', 'swaWindow', 'experts', 'topk', 'headDim', 'maxCtx']) assert.equal(m[f], entry[f], f);
+  assert.equal(m.swaFrac, +entry.swaFrac.toFixed(3));
+  assert.equal(step5({ sparse_config: Object.assign({}, sparse, { enabled: false }) }).sparseTopK, 0, 'turned off');
+  assert.equal(step5({ sparse_config: { enabled: true, topk: 512 } }).sparseTopK, 512, 'no region size: tokens');
+  assert.equal(step5({ num_key_value_heads: 8 }).kvHeads, 8, 'num_key_value_heads still wins when both are there');
+});
