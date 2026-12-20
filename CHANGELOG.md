@@ -5,6 +5,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### Added: Forge in shadow mode
+
+- **Pull requests are scored by [Forge](https://github.com/hardikashah-eng/Forge) in shadow mode** (`.github/workflows/forge-shadow.yml`, `.forge/policy.yaml`): a scorecard comment and an always-green status, nothing blocked. `.forge/risk-profile.proposed.yaml` is Forge's draft risk profile for review; it has no effect until saved as `.forge/risk-profile.yaml`. Forge doesn't score JavaScript yet, so most PRs here show as unscored.
+
 ### Fixed: trying it from npm
 
 - **`aiinfra up vm` now installs the single-machine hub from the npm package.** It used to stop and ask for a clone of the repository, since it built the images from source; from npm it now pulls the published images (`ghcr.io/hardikashah-eng/aiinfratools-{fleetops,web}:<version>`), and a clone still builds them (`--image-tag TAG` pulls in a clone too). Tokens and settings move out of npm's cache to `~/.aiinfratools/compose` (a clone keeps `fleetops/deploy/compose`); `up`, `down`, `check.sh` and `doctor` all read the same place. When the pull fails, images already on the machine are used (air-gapped hosts that loaded them), and the error names the hosts to allow (ghcr.io, pkg-containers.githubusercontent.com, docker.io). A Grafana that fails only because it can't download its plugin from grafana.com no longer fails the install: fleetops and the pages stay up, and the warning says how to fix it. `scan` no longer tells npm users to clone.
