@@ -1,0 +1,253 @@
+# Proposed by `forge propose-profile`. Nothing uses this file until a person reviews
+# it: check every rule (start with confidence: low), adjust scores, then save it as
+# .forge/risk-profile.yaml on the default branch. See docs/risk-profile.md.
+version: 1
+default: 0.2
+proposed_from: aec719a66f2a
+window_days: 365
+rules:
+- path: .github/scripts/**
+  score: 0.1
+  reason: 1 files; 0 bug-fix and 2 total commits in the window, 2 in the last 90 days; most-referenced
+    file used by 0 others; 1 of 1 files not named by any test
+  confidence: low
+  status: proposed
+- path: deploy/ci/**
+  score: 0.5
+  reason: 1 files; 0 bug-fix and 2 total commits in the window, 2 in the last 90 days; most-referenced
+    file used by 61 others; sensitive name; 1 of 1 files not named by any test
+  confidence: low
+  status: proposed
+- path: fleetops/tools/**
+  score: 0.1
+  reason: 3 files; 0 bug-fix and 3 total commits in the window, 3 in the last 90 days; most-referenced
+    file used by 0 others; 3 of 3 files not named by any test
+  confidence: low
+  status: proposed
+- path: fleetscope/src/**
+  score: 0.2
+  reason: 15 files; 2 bug-fix and 63 total commits in the window, 63 in the last 90 days; most-referenced
+    file used by 53 others; 14 of 15 files not named by any test
+  confidence: high
+  status: proposed
+- path: gpu-health/tools/**
+  score: 0.1
+  reason: 1 files; 0 bug-fix and 1 total commits in the window, 1 in the last 90 days; most-referenced
+    file used by 0 others; 1 of 1 files not named by any test
+  confidence: low
+  status: proposed
+- path: harness-ledger/integrations/**
+  score: 0.1
+  reason: 1 files; 0 bug-fix and 1 total commits in the window, 1 in the last 90 days; most-referenced
+    file used by 1 others
+  confidence: low
+  status: proposed
+- path: hybrid-tracing/web/**
+  score: 0.2
+  reason: 1 files; 0 bug-fix and 3 total commits in the window, 3 in the last 90 days; most-referenced
+    file used by 0 others; 1 of 1 files not named by any test
+  confidence: low
+  status: proposed
+- path: inference-sizer/src/**
+  score: 0.2
+  reason: 8 files; 3 bug-fix and 41 total commits in the window, 41 in the last 90 days; most-referenced
+    file used by 96 others; 7 of 8 files not named by any test
+  confidence: high
+  status: proposed
+- path: site/**
+  score: 0.2
+  reason: 1 files; 0 bug-fix and 5 total commits in the window, 5 in the last 90 days; most-referenced
+    file used by 0 others; 1 of 1 files not named by any test
+  confidence: medium
+  status: proposed
+- path: skills/fleet-query/**
+  score: 0.1
+  reason: 27 files; 0 bug-fix and 39 total commits in the window, 39 in the last 90 days; most-referenced
+    file used by 96 others; 25 of 27 files not named by any test
+  confidence: high
+  status: proposed
+- path: skills/fleetops/**
+  score: 0.2
+  reason: 27 files; 0 bug-fix and 82 total commits in the window, 82 in the last 90 days; most-referenced
+    file used by 96 others; 25 of 27 files not named by any test
+  confidence: high
+  status: proposed
+- path: skills/fleetscope/**
+  score: 0.2
+  reason: 18 files; 0 bug-fix and 63 total commits in the window, 63 in the last 90 days; most-referenced
+    file used by 96 others; 16 of 18 files not named by any test
+  confidence: high
+  status: proposed
+- path: skills/gpu-health/**
+  score: 0.1
+  reason: 1 files; 0 bug-fix and 1 total commits in the window, 1 in the last 90 days; most-referenced
+    file used by 0 others; 1 of 1 files not named by any test
+  confidence: low
+  status: proposed
+- path: skills/gpu-ledger/**
+  score: 0.2
+  reason: 8 files; 0 bug-fix and 37 total commits in the window, 37 in the last 90 days; most-referenced
+    file used by 96 others; 7 of 8 files not named by any test
+  confidence: high
+  status: proposed
+- path: skills/harness-ledger/**
+  score: 0.3
+  reason: 4 files; 0 bug-fix and 25 total commits in the window, 25 in the last 90 days; most-referenced
+    file used by 96 others; 3 of 4 files not named by any test
+  confidence: high
+  status: proposed
+- path: skills/inference-sizer/**
+  score: 0.2
+  reason: 8 files; 0 bug-fix and 38 total commits in the window, 38 in the last 90 days; most-referenced
+    file used by 96 others; 7 of 8 files not named by any test
+  confidence: high
+  status: proposed
+- path: validation/lambda/**
+  score: 0.2
+  reason: 1 files; 1 bug-fix and 2 total commits in the window, 2 in the last 90 days; most-referenced
+    file used by 0 others
+  confidence: low
+  status: proposed
+- path: validation/public/**
+  score: 0.1
+  reason: 4 files; 0 bug-fix and 5 total commits in the window, 5 in the last 90 days; most-referenced
+    file used by 0 others; 4 of 4 files not named by any test
+  confidence: medium
+  status: proposed
+- path: video/**
+  score: 0.1
+  reason: 1 files; 0 bug-fix and 1 total commits in the window, 1 in the last 90 days; most-referenced
+    file used by 0 others; 1 of 1 files not named by any test
+  confidence: low
+  status: proposed
+- path: video/scripts/**
+  score: 0.1
+  reason: 2 files; 0 bug-fix and 3 total commits in the window, 3 in the last 90 days; most-referenced
+    file used by 2 others; 2 of 2 files not named by any test
+  confidence: low
+  status: proposed
+- path: video/src/**
+  score: 0.2
+  reason: 8 files; 0 bug-fix and 26 total commits in the window, 26 in the last 90 days; most-referenced
+    file used by 12 others; 7 of 8 files not named by any test
+  confidence: high
+  status: proposed
+- path: skills/fleet-query/scripts/inference-sizer/src/catalog.js
+  score: 0.4
+  reason: 0 bug-fix and 4 total commits in the window, 4 in the last 90 days; used by 36 other files;
+    no test names it
+  confidence: low
+  status: proposed
+- path: fleetscope/src/engine.js
+  score: 0.5
+  reason: 1 bug-fix and 15 total commits in the window, 15 in the last 90 days; used by 52 other files;
+    no test names it
+  confidence: medium
+  status: proposed
+- path: inference-sizer/src/catalog.js
+  score: 0.5
+  reason: 1 bug-fix and 13 total commits in the window, 13 in the last 90 days; used by 36 other files;
+    no test names it
+  confidence: medium
+  status: proposed
+- path: inference-sizer/src/model.js
+  score: 0.5
+  reason: 1 bug-fix and 9 total commits in the window, 9 in the last 90 days; used by 96 other files
+  confidence: medium
+  status: proposed
+- path: skills/fleetops/scripts/inference-sizer/src/catalog.js
+  score: 0.5
+  reason: 0 bug-fix and 12 total commits in the window, 12 in the last 90 days; used by 36 other files;
+    no test names it
+  confidence: medium
+  status: proposed
+- path: skills/fleetscope/scripts/inference-sizer/src/catalog.js
+  score: 0.5
+  reason: 0 bug-fix and 10 total commits in the window, 10 in the last 90 days; used by 36 other files;
+    no test names it
+  confidence: medium
+  status: proposed
+- path: skills/gpu-ledger/scripts/inference-sizer/src/catalog.js
+  score: 0.5
+  reason: 0 bug-fix and 12 total commits in the window, 12 in the last 90 days; used by 36 other files;
+    no test names it
+  confidence: medium
+  status: proposed
+- path: skills/inference-sizer/scripts/inference-sizer/src/catalog.js
+  score: 0.5
+  reason: 0 bug-fix and 12 total commits in the window, 12 in the last 90 days; used by 36 other files;
+    no test names it
+  confidence: medium
+  status: proposed
+- path: skills/fleetops/scripts/fleetscope/src/engine.js
+  score: 0.4
+  reason: 0 bug-fix and 7 total commits in the window, 7 in the last 90 days; used by 52 other files;
+    no test names it
+  confidence: medium
+  status: proposed
+- path: skills/fleetops/scripts/inference-sizer/src/model.js
+  score: 0.4
+  reason: 0 bug-fix and 8 total commits in the window, 8 in the last 90 days; used by 96 other files
+  confidence: medium
+  status: proposed
+- path: skills/fleetscope/scripts/fleetscope/src/engine.js
+  score: 0.4
+  reason: 0 bug-fix and 7 total commits in the window, 7 in the last 90 days; used by 52 other files;
+    no test names it
+  confidence: medium
+  status: proposed
+- path: skills/fleetscope/scripts/inference-sizer/src/model.js
+  score: 0.4
+  reason: 0 bug-fix and 7 total commits in the window, 7 in the last 90 days; used by 96 other files
+  confidence: medium
+  status: proposed
+- path: skills/gpu-ledger/scripts/inference-sizer/src/model.js
+  score: 0.4
+  reason: 0 bug-fix and 8 total commits in the window, 8 in the last 90 days; used by 96 other files
+  confidence: medium
+  status: proposed
+- path: skills/harness-ledger/scripts/inference-sizer/src/catalog.js
+  score: 0.5
+  reason: 0 bug-fix and 10 total commits in the window, 10 in the last 90 days; used by 36 other files;
+    no test names it
+  confidence: medium
+  status: proposed
+- path: skills/inference-sizer/scripts/inference-sizer/src/model.js
+  score: 0.4
+  reason: 0 bug-fix and 8 total commits in the window, 8 in the last 90 days; used by 96 other files
+  confidence: medium
+  status: proposed
+- path: skills/fleet-query/scripts/fleetscope/src/cluster.js
+  score: 0.3
+  reason: 0 bug-fix and 1 total commits in the window, 1 in the last 90 days; used by 24 other files;
+    no test names it
+  confidence: low
+  status: proposed
+- path: skills/fleet-query/scripts/fleetscope/src/engine.js
+  score: 0.3
+  reason: 0 bug-fix and 2 total commits in the window, 2 in the last 90 days; used by 52 other files;
+    no test names it
+  confidence: low
+  status: proposed
+- path: skills/fleet-query/scripts/fleetscope/src/plan.js
+  score: 0.3
+  reason: 0 bug-fix and 2 total commits in the window, 2 in the last 90 days; used by 53 other files
+  confidence: low
+  status: proposed
+- path: skills/fleet-query/scripts/fleetscope/src/scenario.js
+  score: 0.3
+  reason: 0 bug-fix and 1 total commits in the window, 1 in the last 90 days; used by 24 other files;
+    no test names it
+  confidence: low
+  status: proposed
+- path: skills/fleet-query/scripts/fleetscope/src/training.js
+  score: 0.3
+  reason: 0 bug-fix and 1 total commits in the window, 1 in the last 90 days; used by 48 other files;
+    no test names it
+  confidence: low
+  status: proposed
+- path: skills/fleet-query/scripts/inference-sizer/src/model.js
+  score: 0.3
+  reason: 0 bug-fix and 2 total commits in the window, 2 in the last 90 days; used by 96 other files
+  confidence: low
+  status: proposed
