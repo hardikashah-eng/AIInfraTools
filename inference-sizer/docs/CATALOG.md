@@ -35,7 +35,7 @@ Rules:
 | Field | Use it for | How to fill it |
 | --- | --- | --- |
 | `swaFrac`, `swaWindow` | Sliding-window layers (gpt-oss, Gemma, Muse Spark, Inkling, Ripple) | Share of layers that use a window, and the window in tokens |
-| `linFrac`, `linStateMB` | Linear-attention layers (Kimi Delta Attention, Gated DeltaNet) | Share of such layers; state per layer per sequence = value heads × key dim × value dim × 4 bytes |
+| `linFrac`, `linStateMB` | Linear-attention layers (Kimi Delta Attention, Gated DeltaNet) and Mamba-2 layers (Nemotron-H) | Share of such layers; state per layer per sequence = value heads × key dim × value dim × 4 bytes (Mamba-2: heads × head dim × SSM state × 4 bytes) |
 | `kvKeep` | Compressed attention (DeepSeek V4's CSA/HCA); full-attention layers that reuse another layer's KV (Bienenelfe 1.1) | Average share of tokens whose KV is kept (V4: 1/4 and 1/128 on alternating layers ≈ 0.129); for shared KV, the share of full-attention layers that store their own (Bienenelfe 1.1: 4 of 10 = 0.4) |
 | `sparseTopK` | Sparse attention (DSA, GLM's IndexShare, MiniMax MSA, Qwen Sparse Attention, Mistral Large 4, Bienenelfe 1.1's indexed layers) | Tokens each query attends (the index top-k) |
 | `globalKvHeads`, `globalHeadDim`, `kvShared` | Full-attention layers with their own KV shape (Gemma 4, Inkling) | KV heads and head dim on those layers (`num_global_key_value_heads`, `global_head_dim`); `kvShared` 1 when keys and values are one tensor there (`attention_k_eq_v`). `kvHeads` and `headDim` then describe the sliding-window layers |
@@ -45,12 +45,18 @@ with context. When a model mixes kinds that one entry can't hold exactly, size i
 context and say what was approximated. Gemma 4 no longer needs that: its sliding-window layers (16 KV heads of 256) and
 its full-attention layers (4 shared K=V heads of 512) each get their own shape.
 
+Nemotron-H models (Nemotron 3 Nano, Cascade-3) have one mixer per block: Mamba-2, attention, MoE or a dense MLP.
+Their `layers` counts only the Mamba-2 and attention blocks, so `linFrac` is the Mamba-2 share of those and the
+attention blocks keep KV. The MoE blocks' weights count in `total`; tensor-parallel and expert traffic are then counted on
+fewer layers than the model has blocks.
+
 N-gram embedding tables (Qwen4 35B-A3B's 20B) count in `total` but not in `active`: they are held with the weights but
 looked up, not multiplied. The config doesn't give their size in a form the importer can trust, so an import says
 they're missing and the figure comes from the model card.
 
 `fromHFConfig` reads these from a config: `layer_types` with sliding or linear layers, `full_attention_interval`,
-`linear_num_value_heads` and the linear head dims, the sparse top-k (`index_topk`, also nested as
+`linear_num_value_heads` and the linear head dims (or GLM-5.3 Flash's `linear_attn_config` with `num_heads`, `head_dim` and
+`kda_layers`), Nemotron-H's `hybrid_override_pattern` with `mamba_num_heads`, `mamba_head_dim` and `ssm_state_size`, the sparse top-k (`index_topk`, also nested as
 `dsa_config.index_topk` in Kimi K3.1, Qwen4's `indexer_budget`, or MiniMax's `sparse_topk_blocks` × `sparse_block_size`,
 also nested as `sparse_attention_config`), Gemma 4's global KV fields and `top_k_experts`, Inkling's `local_layer_ids` with `swa_num_key_value_heads`,
 `swa_head_dim` and `sliding_window_size`, Amazon Ergo's `local_attention_window` with
@@ -80,12 +86,10 @@ A repo looked at and left out goes in `REVIEWED` in that script, with the reason
 
 | Item | Why it isn't in yet |
 | --- | --- |
-| AWS Trainium3 | Needs a Neuron vendor adapter: Kubernetes resource, exporter, vLLM image and a gpu-health profile |
 | Google TPU 8i / 8t | Per-chip HBM, bandwidth and FP4 are published (8i: 288 GB, 8.6 TB/s, 10.1 PF FP4; 8t is reported at 216 GB, 6.5 TB/s, 12.6 PF FP4); FP8, BF16, chips per host and the GKE accelerator name are not |
-| Intel GPU D-Series (Crescent Island) | Sampling only; 1.3 PF FP8 is a peak figure with no dense BF16 published; needs an Intel vendor adapter |
 | Microsoft Maia 200 | Azure-only, no dense BF16 figure, and needs a vendor adapter |
 | Axelera Titania | Not taped out yet (production planned for Q3 2027) |
-| AWS Trainium3SR | An SRAM decode chip paired with Trainium3 (limited preview since 2026-12-01): AWS publishes no per-chip memory, bandwidth or FLOPS (512 GB SRAM and 41 PB/s are reported, unclear whether per chip or per system), and it needs the same Neuron vendor adapter as Trainium3 |
+| AWS Trainium3SR | An SRAM decode chip paired with Trainium3 (limited preview since 2026-12-01): AWS publishes no per-chip memory, bandwidth or FLOPS (512 GB SRAM and 41 PB/s are reported, AWS's own quote puts them at the system level). Trainium3 is in the registry, marked estimated |
 | DeepSeek V4.1 Flash (and its 1017 and 1214 updates) | Active parameters are now published (8B per prompt token, 16B per output token), but it is a causal encoder-decoder with a separate 196B Engram memory, and only 4 layers compress their own KV (the rest share it): not a shape the sizer models |
 | LongCat-2.5 | Two attention sublayers per block with cross-layer index reuse, identity experts and 135B of n-gram tables; MLA head dims and the released precision not found in a citable source |
 | Inkling 2 Mini (and Inkling-2-Mini-Base) | Looped (24 stored layers run as 48): no field for layers that share weights, and the KV kept per loop pass is not published |
@@ -93,7 +97,7 @@ A repo looked at and left out goes in `REVIEWED` in that script, with the reason
 | MedGemma 2 E4B, Gemma 4 E2B/E4B | Per-layer embeddings (E4B: 4.5B effective, about 8B with them): no field for them. MedGemma 2 26B-A4B is in, as Gemma 4 26B-A4B's layout |
 | GLM-5.4 | No open weights yet (API since 2026-12-02; Z.ai gives no date), and it is looped (28 of GLM-5's layers run twice): no field for layers that share weights |
 | MiniMax M4 | No open weights yet (API since 2026-12-03, 2.74T total, 66B active): MiniMax has delayed the release and given no date |
-| Ling-3.2-flash | 560B/25B (weights 2026-12-07): 72 layers in groups of 7 Kimi Delta Attention + 1 gated MLA, hidden 4096, 64 heads, MLA 512/64/128/128, 8 of 512 experts + 1 shared, FP8 (model card and a tiny-random card restating the config). The KDA head count and head dims, which set the linear state, are not in a citable source yet |
+| Ling-3.2-flash | 560B/25B (weights 2026-12-07, MIT): 72 layers, 63 Kimi Delta Attention + 9 gated MLA (7 + 1 per group of 8), hidden 4096, 64 heads, MLA 512/64/128/128, 8 of 512 experts + 1 shared, FP8, 262,144 native context (model card, Vultr's copy of it, and a tiny-random card restating the config). The KDA head dims, which set the linear state, are not in a citable source yet |
 | CellGemma | Built on Gemma 4 E4B, which has per-layer embeddings: no field for them |
 | NVIDIA Rubin CPX | A prefill-only part: the sizer sizes one GPU type per deployment |
 | MiniMax H3 Image PE | An image model, not served as an LLM |
@@ -101,6 +105,12 @@ A repo looked at and left out goes in `REVIEWED` in that script, with the reason
 | Soket EKA-1 | 26.3B/3.6B (2026-12-01): Mamba-2, latent MoE and 6 MLA layers out of 52. Hidden size, Mamba-2 state shape and heads not found, and the MLA cache width is reported as both 256 and 320 |
 | Zyphra ZAYA1.5-8B-Diffusion | 8.8B/1.3B (2026-12-10), 40 layers of compressed convolutional attention (CCA), top-1 of 16 experts: CCA's KV shape and the hidden size are not published (technical report pending) |
 | Qualcomm AI200 | 768 GB LPDDR per card, but no memory bandwidth or FLOPS published, and no shipments reported as of November 2026 |
+| Mistral 5 Flash Preview, Mistral 5 Nano Preview (NemoChonk) | 422.1B/24.1B and 95.2B/6.7B (2026-12-17): 52 blocks (40 Gated DeltaProduct + 12 sparse MQA, 2048-position indexer) and 40 blocks (32 + 8); 10 of 512 experts + 1 shared, shortcut latent MoE, 1M context (model card, Raschka's architecture notes and gallery). Hidden size, head dim and the DeltaProduct state shape are only in `params.json`, which couldn't be read |
+| InfiX-V1 209B-A14B | 42 blocks (30 sliding-window + 12 full GQA, KV shapes differ between them), 13 of 288 experts + 1 shared (gallery fact sheet, 2026-12-01). Hidden size, query heads and the window size not found in a source read |
+| Nex N3-266B-Base | 265B/13.8B, native 1M context (2026-12-08): no architecture figures found |
+| Huawei Ascend 950 / 960 | No vendor-published per-chip figures: the 960DT/960PR numbers (288 GB, 9.6 TB/s, 2 PF FP8) come from a vLLM source leak, with no BF16 or power, and there is no Ascend vendor adapter |
+| OpenAI Jalapeño | OpenAI's in-house chip: InferenceX reports tokens per MW only, with no memory, bandwidth or FLOPS, and no source read says it can be bought or rented |
+| AMD MI430X | An HPC (FP64) part of the MI400 family, not available until 2027 |
 
 ### Weight-memory coverage
 
