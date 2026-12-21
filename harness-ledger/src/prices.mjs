@@ -7,7 +7,8 @@
 // The defaults are list prices from LiteLLM's model price list, kept current by a weekly job
 // (scripts/refresh-prices.mjs, .github/workflows/refresh.yml) and stored in prices.json. List prices aren't what
 // everyone pays; pass --prices with yours. Calls whose model isn't priced are reported as unpriced, and a cost the
-// harness recorded itself (Claude Code's costUSD, OpenInference llm.cost.total, Langfuse cost) wins.
+// harness recorded itself (Claude Code's costUSD, OpenInference llm.cost.total, Langfuse cost) wins, except in relative
+// units, which price every call from its tokens.
 import fs from 'node:fs';
 export const DEFAULT_PRICES = JSON.parse(fs.readFileSync(new URL('./prices.json', import.meta.url), 'utf8'));
 
@@ -53,9 +54,11 @@ export function priceCalls(calls, table, gpuPrices = new Map()) {
     const g = gpuPrices.get(c);
     const listed = table.find(c.model);
     let p = g || null;
-    if (!p && c.costUSD != null) { const lp = perToken(listed, table.source); const lc = costWith(c, lp); p = lp && lc > 0 ? scale(lp, c.costUSD / lc, 'harness-recorded cost') : fromRecordedCost(c); }
+    // a recorded cost is in dollars: relative units leave it out, or one call's dollars would add to the others' units
+    const recorded = table.relative ? null : c.costUSD;
+    if (!p && recorded != null) { const lp = perToken(listed, table.source); const lc = costWith(c, lp); p = lp && lc > 0 ? scale(lp, recorded / lc, 'harness-recorded cost') : fromRecordedCost(c); }
     if (!p) p = perToken(listed, table.source);
-    c.price = p; c.cost = p ? (g && g.total != null ? g.total : c.costUSD ?? costWith(c, p)) : null;
+    c.price = p; c.cost = p ? (g && g.total != null ? g.total : recorded ?? costWith(c, p)) : null;
     c.tier = listed && listed.tier; c.downshift = listed && listed.downshift;
     // the cheaper model's prices, for the model-tier check (not written out)
     if (c.downshift) Object.defineProperty(c, 'cheaper', { value: perToken(table.find(c.downshift), table.source), enumerable: false, configurable: true });
