@@ -88,7 +88,7 @@ test('vendor adapters: manifests take the resource, image and KV buffer from the
 
 test('registry: estimated chips say so in their label and name every figure no source gives', () => {
   const est = R.ACCELERATORS.filter(a => a.estimated);
-  assert.deepEqual(est.map(a => a.id), ['Gaudi3', 'Trainium2', 'Trainium3', 'SN50', 'CrescentIsland']);
+  assert.deepEqual(est.map(a => a.id), ['Gaudi3', 'Trainium2', 'Trainium3', 'SN50', 'CrescentIsland', 'Inferentia2', 'SN40L']);
   for (const a of R.ACCELERATORS) {
     assert.equal(/\(estimated\)$/.test(a.label), !!a.estimated, `${a.id}: the label ends in (estimated) exactly when it is`);
     if (!a.estimated) continue;
@@ -98,7 +98,7 @@ test('registry: estimated chips say so in their label and name every figure no s
   assert.deepEqual(R.byId('CrescentIsland').estimated.assumed.slice(0, 3), ['hbmTBs', 'tfBf16', 'tfFp8'], 'Intel publishes neither bandwidth nor throughput');
   // telemetry and instance names resolve to the new chips, and nothing older moves
   const cases = { 'HL-325L': 'Gaudi3', 'Intel Gaudi 3': 'Gaudi3', 'trn2.48xlarge': 'Trainium2', 'Trainium3': 'Trainium3', 'SambaNova SN50': 'SN50', 'Intel Crescent Island': 'CrescentIsland',
-    'HL-225': null, 'Trainium': null, 'SN40L': null, 'NVIDIA H100 80GB HBM3': 'H100', 'AMD Instinct MI355X': 'MI355X' };
+    'HL-205': null, 'Trainium': null, 'SN30': null, 'NVIDIA H100 80GB HBM3': 'H100', 'AMD Instinct MI355X': 'MI355X' };
   for (const [sku, id] of Object.entries(cases)) assert.equal((R.match(sku) || {}).id || null, id, sku);
   assert.deepEqual(R.instanceOf('trn2.48xlarge'), { cloud: 'aws', chip: 'Trainium2', gpus: 16 });
   // the sizer catalog keeps the mark; cloud-only chips stay out of FleetScope's power model, the rest join it
@@ -118,4 +118,27 @@ test('vendor adapters: Gaudi, Neuron and Intel nodes are counted by their device
   assert.throws(() => planDeployment({ model: 'llama33-70b', gpu: 'SN50', nodes: 6, name: 'chat' }), /SambaNova has no Kubernetes device plugin resource/);
   const g = planDeployment({ model: 'llama33-70b', gpu: 'Gaudi3', nodes: 1, name: 'chat', image: 'registry.example.internal/vllm-gaudi:1.23' });
   assert.match(g.yaml, /habana\.ai\/gaudi/); assert.doesNotMatch(g.yaml, /nvidia\.com/);
+});
+
+test('registry: the inference chips already in service (Gaudi 2, Inferentia2, SN40L) carry their sources\' figures', () => {
+  const pick = (id, ks) => ks.map(k => R.byId(id)[k]);
+  const KS = ['hbmGB', 'hbmTBs', 'tfBf16', 'tfFp8', 'tdpW', 'domain'];
+  // Intel's Gaudi 3 white paper, Tables 1 and 8; every figure published, so not estimated
+  assert.deepEqual(pick('Gaudi2', KS), [96, 2.46, 432, 865, 600, 8]);
+  assert.equal(R.byId('Gaudi2').estimated, undefined);
+  assert.equal(R.byId('Gaudi2').scaleUpGBs, 21 * 100 / 8, '21 × 100 Gb/s ports in the all-to-all, in GB/s per direction');
+  // AWS: 190 TFLOPS BF16 and cFP8, 32 GB at 820 GB/s per chip, 12 per inf2.48xlarge at $12.98/h
+  assert.deepEqual(pick('Inferentia2', KS), [32, 0.82, 190, 190, undefined, 12]);
+  assert.equal(R.byId('Inf2').price, +(12.98 / 12).toFixed(2));
+  // SambaNova SN40L paper: 638 BF16 TFLOPS, 64 GB HBM at 1.8 TB/s, 8 per node, no FP8
+  assert.deepEqual(pick('SN40L', KS), [64, 1.8, 638, 0, undefined, 8]);
+  const cases = { 'HL-225H': 'Gaudi2', 'Intel Gaudi 2': 'Gaudi2', 'Gaudi2': 'Gaudi2', 'Intel Gaudi 3': 'Gaudi3', 'AWS Inferentia2': 'Inferentia2', 'inf2.48xlarge': 'Inferentia2', 'SambaNova SN40L': 'SN40L', 'SN50': 'SN50' };
+  for (const [sku, id] of Object.entries(cases)) assert.equal((R.match(sku) || {}).id || null, id, sku);
+  assert.equal(tdpOf('HL-225H'), 600);
+  for (const [t, n] of [['inf2.xlarge', 1], ['inf2.8xlarge', 1], ['inf2.24xlarge', 6], ['inf2.48xlarge', 12]]) assert.deepEqual(R.instanceOf(t), { cloud: 'aws', chip: 'Inferentia2', gpus: n });
+  const nodes = k8sNodes({ items: [{ metadata: { name: 'i', labels: { 'node.kubernetes.io/instance-type': 'inf2.48xlarge' } }, status: { capacity: { 'aws.amazon.com/neuron': '12' } } }] }, { t: 1 });
+  assert.deepEqual(nodes.map(n => [n.vendor, n.sku, n.devices]), [['neuron', 'Inferentia2', 12]]);
+  // Gaudi 2 publishes board power, so FleetScope simulates it; the cloud-only and powerless ones stay out
+  assert.ok(E.GPUS.Gaudi2 && !E.GPUS.Inf2 && !E.GPUS.SN40L);
+  for (const id of ['Gaudi2', 'Inferentia2', 'SN40L']) assert.ok(C.GPUS.find(g => g.id === id), id);
 });

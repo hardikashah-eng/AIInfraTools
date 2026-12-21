@@ -129,7 +129,8 @@ test('chips: defaults, aliases, what FleetScope cannot simulate, and errors', ()
   g.nodes.find(n => n.id === 'on').cfg.gpu = 'MI300X';
   assert.deepEqual(V.defaultChips(g, ['on']), ['MI300X', 'B200', 'MI355X', 'Gaudi3']);
   const saved = V.REPRESENTATIVE.Intel;
-  try { delete V.REPRESENTATIVE.Intel; assert.equal(V.defaultChips(g, ['on']).at(-1), 'Gaudi3'); } finally { V.REPRESENTATIVE.Intel = saved; }
+  // with no representative the first Intel chip with spec-sheet figures stands in: Gaudi 2, not an estimated one
+  try { delete V.REPRESENTATIVE.Intel; assert.equal(V.defaultChips(g, ['on']).at(-1), 'Gaudi2'); } finally { V.REPRESENTATIVE.Intel = saved; }
   assert.equal(V.resolveChip('gb200-nvl72'), 'GB200'); assert.equal(V.resolveChip('crescentisland'), 'CRI');
   assert.throws(() => V.resolveChip('SN50'), /SambaNova SN50.*no board power/);
   assert.throws(() => V.resolveChip('Z9000'), /Unknown chip "Z9000"/);
@@ -156,7 +157,7 @@ test('CLI: text and JSON, -o for the pick, --hold gpus, a miss, prices, and usag
   assert.match(t.stdout, /^1 +MI355X +AMD +spec-sheet/m);
   assert.match(t.stdout, /Cheapest that meets 95%: MI355X \(AMD\)/);
   assert.match(t.stdout, /Gaudi3: estimated from Intel/);
-  assert.match(t.stdout, /Not simulated \(the accelerator registry gives no board power\): .*SN50 \(SambaNova\)/);
+  assert.match(t.stdout, /Not simulated \(the accelerator registry gives no board power\): .*SN50, SN40L \(SambaNova\)/);
   assert.match(t.stdout, /Uncalibrated/);
   assert.match(t.stdout, /Graph for MI355X \(AMD\) written to/);
   assert.equal(J(fs.readFileSync(out, 'utf8')).nodes.find(n => n.id === 'on').cfg.gpu, 'MI355X');

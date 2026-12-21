@@ -88,5 +88,5 @@ test('estimated chips: the text answer names the assumed figures, the JSON carri
   assert.match(c.stdout, /Estimated figures \(not measured, some assumed\): Gaudi3, SN50/);
   assert.doesNotMatch(run(['--model', 'llama33-70b', '--compare', 'H200,H100']).stdout, /Estimated figures/);
   const l = JSON.parse(run(['--list', '--json']).stdout);
-  assert.deepEqual(l.gpus.filter(g => g.estimated).map(g => g.id).sort(), ['CrescentIsland', 'Gaudi3', 'SN50', 'Trainium2', 'Trainium3']);
+  assert.deepEqual(l.gpus.filter(g => g.estimated).map(g => g.id).sort(), ['CrescentIsland', 'Gaudi3', 'Inferentia2', 'SN40L', 'SN50', 'Trainium2', 'Trainium3']);
 });

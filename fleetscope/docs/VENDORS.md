@@ -79,7 +79,7 @@ The **Figures** column says how far to trust a row:
   chip it was calibrated on. **partly calibrated**: some do.
 
 FleetScope simulates the registry's chips that have a board power (`tdpW`), because its power model needs it. The
-registry gives none for Google TPUs, AWS Trainium and the SambaNova SN50, so `vendors` lists them as not simulated and
+registry gives none for Google TPUs, AWS Trainium and Inferentia, and the SambaNova SN50 and SN40L, so `vendors` lists them as not simulated and
 refuses them in `--chips`. Decide and the Inference Sizer do cover them.
 
 **Default chips:** the chosen pools' own chips, then one chip per vendor: NVIDIA B200, AMD MI355X and Intel Gaudi 3,
