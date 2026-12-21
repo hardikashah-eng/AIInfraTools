@@ -230,6 +230,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New: AMD MI300X and MI355X throttling and compute partitions
 
 - **gpu-health on AMD Instinct MI300X, MI325X and MI355X: thermal throttling, socket power and compute partitions.** The share of each interval in a thermal violation (socket, HBM, voltage rail, processor hot) from AMD's device-metrics-exporter becomes `throttle`, so the throttling check, blind on AMD until now, runs on MI300-series and later; package-power (PPT) residency is left out. `gpu_package_power` is read as power. A GPU in DPX, QPX or CPX is one device per partition, with `partition` and `partitionMode` on each sample; the 0 W and missing violations the exporter reports on partitions other than 0 are dropped instead of read as measurements, and partitions sharing one `gpu_id` become `gpu.partition` instead of being merged. Fixtures for MI300X (SPX, CPX, DPX) and MI355X in the exporter's documented shape. The ingest mapping gains a `max` aggregation and a `partition` entry. See `gpu-health/docs/VENDORS.md`.
+### Fixed: a GPU commitment counts only the work in its own period
+
+- **gpu-ledger's `commitment` insight measures use inside the commitment's `from`–`to`.** Work before a commitment started or after it ended counted towards it, so a commitment that started after the work stopped read as fully used and was never reported (8 H100s idle for 15 days, 2,880 GPU-hours, showed nothing), and two commitments in turn on the same provider and GPU type each counted all the work. A commitment with no period is unchanged. See `docs/design/2026-12-21-commitment-period.md`.
 
 ### New: ClusterProof evidence bundles (`fleetops proof`)
 
