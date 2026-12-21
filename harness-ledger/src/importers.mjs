@@ -181,6 +181,11 @@ function langfuseUsage(o) {
   const input = inclusive != null ? inclusive : (g('input') || 0) + cacheRead + cacheWrite;
   return { input, cacheRead, cacheWrite, output: g('output', 'completion_tokens', 'completionTokens') || 0, reasoning: g('output_reasoning_tokens', 'output_reasoning', 'reasoning_tokens') };
 }
+// A tool call a GENERATION asked for, in the shapes Langfuse exports hold: OpenAI's ({id, function: {name, arguments}},
+// or flat {id, name, arguments}) and the Vercel AI SDK's ({toolCallId, toolName, args}; AI SDK 5 calls args input).
+// Without the AI SDK keys every such call had no name and hashed as null arguments, so any two read as a repeat.
+const langfuseToolCall = tc => ({ name: tc.name || (tc.function && tc.function.name) || tc.toolName, id: tc.id ?? tc.toolCallId,
+  argHash: hash(tc.arguments || (tc.function && tc.function.arguments) || tc.args || tc.input || null) });
 export function langfuse(input, { harness = 'langfuse' } = {}) {
   let docs = typeof input === 'string' ? (() => { try { return JSON.parse(input); } catch { return lines(input); } })() : input;
   if (docs && !Array.isArray(docs)) docs = docs.data || docs.observations || [docs];
@@ -188,7 +193,7 @@ export function langfuse(input, { harness = 'langfuse' } = {}) {
   for (const d of docs.flat()) { if (!d) continue; if (Array.isArray(d.observations)) for (const o of d.observations) obs.push({ ...o, sessionId: o.sessionId ?? d.sessionId, traceId: o.traceId ?? d.id }); else obs.push(d); }
   const calls = [], gens = obs.filter(o => o.type === 'GENERATION').map(o => {
     const u = langfuseUsage(o), t = toSec(o.startTime), end = toSec(o.endTime) ?? t;
-    const toolCalls = (((o.output && (o.output.tool_calls || o.output.toolCalls)) || [])).map(tc => ({ name: tc.name || (tc.function && tc.function.name), id: tc.id, argHash: hash(tc.arguments || (tc.function && tc.function.arguments) || null) }));
+    const toolCalls = (((o.output && (o.output.tool_calls || o.output.toolCalls)) || [])).filter(tc => tc && typeof tc === 'object').map(langfuseToolCall);
     const tools = (o.modelParameters && o.modelParameters.tools) || (o.input && o.input.tools);
     const c = call({ t, harness: (o.metadata && o.metadata.harness) || harness, session: o.sessionId || o.traceId, id: o.id, traceId: o.traceId, model: o.model || o.providedModelName,
       ...u, toolCalls, toolsOffered: Array.isArray(tools) ? tools.map(x => x.name || (x.function && x.function.name)).filter(Boolean) : null, toolDefTokens: Array.isArray(tools) ? estTokens(tools) : null,
