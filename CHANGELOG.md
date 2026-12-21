@@ -242,6 +242,13 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - **LiteLLM's input and output token limits, replayed before they are turned on (`aiinfra hybrid token-limits`).** LiteLLM v1.113 adds `itpm`/`otpm` per deployment, enforced by reservation: input against `itpm`, and against `otpm` the request's `max_tokens`, else the deployment's, else a quarter of `otpm` (up to the model's max output). This replays recorded requests or spend logs through that model and gives, per deployment, the 429s a value would cause, how many are reservations only (real usage would fit: callers with no or a large `max_tokens`), the reservation ratio, and the smallest `itpm`/`otpm` that keep rejections under `--max-reject`; with the proxy config it flags `tpm` set alongside (ignored) and a missing `enforce_model_rate_limits`, lists rows it cannot place, and `--patch-out` writes the values as a `model_list` fragment. MCP: `hybrid_token_limits` ([docs](hybrid-tracing/docs/TOKEN-LIMITS.md)).
 - **NVLink fabric health of rack-scale (NVL72) domains, per GPU and per domain (`gpu-health fabric`).** Reads `nvidia-smi -q` (each GPU's Fabric State, Status, CliqueId, ClusterUUID and Health) and dcgm-exporter 4.8.4's opt-in `DCGM_FI_DEV_FABRIC_HEALTH_MASK` (decoded per NVML's `healthMask`: degraded bandwidth, route recovery, route unhealthy, access timeout recovery; unknown high bits reported, the health summary and fabric manager status passed through raw) and gives each GPU a verdict (healthy, degraded, not registered, unknown, not applicable), each NVLink domain (ClusterUUID + CliqueId) its healthy count, flags hosts whose GPUs report different domains and clusters split into cliques, and with `--expect 72` domains short of GPUs, with the share of GPUs fully usable on the fabric. Suggests the link ladder's actions as text only; `--fail` exits 3 when a GPU is degraded or not registered. This is the NVLink fabric inside a rack, not fleetops' InfiniBand/RoCE fabric. MCP: `run_command` with `gpu-health fabric`. See `gpu-health/docs/FABRIC.md`.
 
+### Fixed: gpu-health's Markdown report keeps its tables whole
+
+- **A `|` or a line break in a job name, GPU key or diag detail no longer breaks the report's tables.** The Markdown
+  report (`report.md`, `gpu-health report --format md`) wrote those values into table cells as they came, so a diag
+  detail such as `Memory | Fail` shifted the row's columns and a multi-line one cut the row short. Every cell now
+  escapes `\` and `|` and folds line breaks into a space; the Actions reason, which turned `|` into `/`, keeps it.
+
 ## 0.7.0 (2026-12-08)
 
 The fleet's data joins up. The same GPU is a node and index in DCGM, a UUID in NVSentinel and Kubernetes DRA, a PCI
