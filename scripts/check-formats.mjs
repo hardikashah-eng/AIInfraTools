@@ -46,7 +46,7 @@ function manifests(files, kind, latest) {
 const vendored = f => fs.existsSync(path.join(root, f)) ? gz(f) : null;
 const sameSchema = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // the upstream releases the vendored copies and the adapters were last checked against: bump with the fixture or adapter
-const PINNED = { lws: 'v1.1.0', nvsentinel: 'v1.36.0', 'agent-router': 'v1.3.0' };
+const PINNED = { lws: 'v1.1.0', nvsentinel: 'v1.36.0', 'agent-router': 'v1.3.0', dynamo: 'v1.8.0' };
 
 const CHECKS = {
   async 'vllm-metrics'() {
@@ -131,6 +131,38 @@ const CHECKS = {
     // per-modality breakdowns (text/image/audio) are parts of input_tokens / output_tokens, which are read: not needed for cost
     const gone = need.filter(k => !keys.has(k)), unread = [...keys].filter(k => /^gen_ai\.usage\./.test(k) && !/\.(text|image|audio)\./.test(k) && !read.has(k));
     return gone.length ? { status: 'breaking', detail: `no longer in the GenAI registry: ${gone.join(', ')}` } : unread.length ? { status: 'newer', detail: `usage attributes in the registry that harness-ledger doesn't read yet: ${unread.join(', ')}` } : { status: 'ok', detail: `${need.length} standard attributes present` };
+  },
+  async 'otel-genai-metrics'() {
+    // the GenAI metric names fleetops reads as serving/gateway fields (fleetops/src/genai-metrics.mjs), and the names
+    // llm-d's opt-in Collector mapping exports (llm-d-router config/observability/otel-collector/genai-metrics.yaml)
+    const { METRICS } = await import(path.join(root, 'fleetops', 'src', 'genai-metrics.mjs'));
+    const docs = (await Promise.all(['client-inference.md', 'server-inference.md'].map(f => raw('open-telemetry/semantic-conventions-genai', 'main', `docs/gen-ai/${f}`)))).join('\n');
+    const listed = new Set((docs.match(/`gen_ai\.(server|client\.inference)\.[a-z_.]+`/g) || []).map(s => s.slice(1, -1)));
+    const need = METRICS.filter(m => !m.legacy).map(m => m.name);
+    // in the conventions but with no fleetops field (cache writes, reasoning tokens) or not a metric (events)
+    const known = new Set(['gen_ai.client.inference.usage.cache_write.input_tokens', 'gen_ai.client.inference.usage.reasoning.output_tokens', 'gen_ai.client.inference.exception', 'gen_ai.client.inference.operation.details']);
+    const llmd = await raw('llm-d/llm-d-router', 'main', 'config/observability/otel-collector/genai-metrics.yaml');
+    const emitted = [...new Set(llmd.match(/gen_ai\.client\.inference\.[a-z_.]*[a-z]/g) || [])];
+    const gone = need.filter(n => !listed.has(n)), unread = [...listed].filter(n => !need.includes(n) && !known.has(n)), llmdNew = emitted.filter(n => !need.includes(n));
+    return gone.length ? { status: 'breaking', detail: `GenAI metrics fleetops reads are no longer in the conventions: ${gone.join(', ')}` }
+      : unread.length || llmdNew.length ? { status: 'newer', detail: `not read by fleetops yet: ${[...unread, ...llmdNew.map(n => `${n} (llm-d)`)].join(', ')}` }
+      : { status: 'ok', detail: `${need.length} GenAI metrics present; llm-d's mapping exports ${emitted.length}, all read` };
+  },
+  async dynamo() {
+    // NVIDIA Dynamo: the request trace fields, span names and attributes, and metric families `hybrid dynamo` reads
+    const repo = 'ai-dynamo/dynamo', tag = await latestTag(repo);
+    const { FIELDS, METRICS } = await import(path.join(root, 'hybrid-tracing', 'src', 'dynamo.mjs'));
+    const types = await raw(repo, tag, 'lib/telemetry/src/request_trace/types.rs'), logging = await raw(repo, tag, 'lib/runtime/src/logging.rs');
+    const catalog = await raw(repo, tag, 'docs/fern/pages/reference/observability/metrics-catalog.mdx');
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), gone = [];
+    if (!types.includes('"dynamo.request.trace.v1"')) gone.push('schema dynamo.request.trace.v1');
+    for (const [, name, surface] of FIELDS) {
+      if (surface === 'request trace' && !['schema', 'event_type'].includes(name) && !new RegExp(`pub ${esc(name.split('.').at(-1))}:`).test(types)) gone.push(name);
+      if (surface === 'Dynamo OTLP span' && !new RegExp(`[\\s,(]"?${esc(name)}"? =`).test(logging)) gone.push(`span attribute ${name}`);
+      if (surface === 'Dynamo OTLP span name' && name !== 'prefill_routing' && !logging.includes(`"${name}"`)) gone.push(`span ${name}`);
+    }
+    for (const [name] of METRICS) if (/^(dynamo_|trtllm_)/.test(name) && !catalog.includes(`\`${name}\``)) gone.push(`metric ${name}`);
+    return gone.length ? { status: 'breaking', detail: `${tag}: no longer has ${gone.join(', ')}` } : tag !== PINNED.dynamo ? { status: 'newer', detail: `${tag} (read against ${PINNED.dynamo}): every field, span and metric hybrid dynamo reads is still there` } : { status: 'ok', detail: `${tag}: every field, span and metric hybrid dynamo reads is there` };
   },
   async openinference() {
     const py = await raw('Arize-ai/openinference', 'main', 'python/openinference-semantic-conventions/src/openinference/semconv/trace/__init__.py');

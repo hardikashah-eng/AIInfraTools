@@ -1,0 +1,31 @@
+# SYNTHETIC fixture for fleetops/tests/genai-metrics.test.mjs: made-up numbers, not from a real cluster.
+# The same numbers as vllm-*.prom under OpenTelemetry GenAI names, as the Collector's Prometheus exporter spells them
+# (dots to underscores, _seconds, _total), plus the two vLLM gauges the conventions name nothing for.
+gen_ai_client_inference_usage_input_tokens_total{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",gen_ai_token_modality="unknown"} 2000000
+gen_ai_client_inference_usage_cache_read_input_tokens_total{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",gen_ai_token_modality="unknown"} 1200000
+gen_ai_client_inference_usage_output_tokens_total{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",gen_ai_token_modality="unknown"} 200000
+vllm:num_requests_running{model_name="llama31-8b"} 9
+vllm:kv_cache_usage_perc{model_name="llama31-8b"} 0.42
+gen_ai_server_time_to_first_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="0.05"} 100
+gen_ai_server_time_to_first_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="0.1"} 500
+gen_ai_server_time_to_first_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="0.25"} 900
+gen_ai_server_time_to_first_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="0.5"} 970
+gen_ai_server_time_to_first_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="1"} 990
+gen_ai_server_time_to_first_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="2.5"} 1000
+gen_ai_server_time_to_first_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="+Inf"} 1000
+gen_ai_server_time_to_first_token_seconds_sum{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat"} 120
+gen_ai_server_time_to_first_token_seconds_count{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat"} 1000
+gen_ai_server_time_per_output_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="0.01"} 200
+gen_ai_server_time_per_output_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="0.025"} 800
+gen_ai_server_time_per_output_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="0.05"} 980
+gen_ai_server_time_per_output_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="0.1"} 1000
+gen_ai_server_time_per_output_token_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="+Inf"} 1000
+gen_ai_server_time_per_output_token_seconds_sum{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat"} 20
+gen_ai_server_time_per_output_token_seconds_count{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat"} 1000
+gen_ai_server_request_duration_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="2.5"} 300
+gen_ai_server_request_duration_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="5"} 800
+gen_ai_server_request_duration_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="10"} 990
+gen_ai_server_request_duration_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="30"} 1000
+gen_ai_server_request_duration_seconds_bucket{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat",le="+Inf"} 1000
+gen_ai_server_request_duration_seconds_sum{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat"} 4100
+gen_ai_server_request_duration_seconds_count{gen_ai_request_model="llama31-8b",gen_ai_provider_name="vllm",gen_ai_operation_name="chat"} 1000

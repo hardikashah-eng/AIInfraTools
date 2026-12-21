@@ -71,11 +71,29 @@ Slurm maps the cause from `State`: `NODE_FAIL` → infra, `OUT_OF_MEMORY` → ap
 
 `{ pool, model?, gpu?, windowS, rate, islMean, oslMean, ttftP50, ttftP99, tpotP50, tpotP99, kvUsage?, running?, queued?, preemptions? }`.
 
-Seconds throughout. There are two ways to get these records:
+Seconds throughout. There are three ways to get these records:
 - From vLLM `/metrics`: two snapshots, or one plus `--window`.
+- From OpenTelemetry GenAI metrics (`data import genai FILE [--before EARLIER]`): a Prometheus scrape or an OTLP/JSON
+  export from any stack that emits the GenAI names (llm-d's GenAI Collector mapping, an engine's `gen_ai.server.*`).
+  The records have the same shape as vLLM's; `source` is `genai-server:STACK` or `genai-client:STACK`. `--kind gateway`
+  writes `gateway` records instead. See [GENAI-METRICS.md](GENAI-METRICS.md).
 - From Prometheus `query_range`: one field per import, for example:
   - `--field ttftP99` with `histogram_quantile(0.99, sum by (le, model_name) (rate(vllm:time_to_first_token_seconds_bucket[5m])))`;
   - `--field kvUsage` with `vllm:gpu_cache_usage_perc`.
+
+Each field's OpenTelemetry GenAI name (semantic-conventions-genai v0.1.0; `fleetops query schema --dataset serving`
+prints them too):
+
+| Field | GenAI metric (server layer; client layer) |
+|---|---|
+| `rate` | count of `gen_ai.server.request.duration`; `gen_ai.client.inference.duration` |
+| `ttftP50`, `ttftP99` | `gen_ai.server.time_to_first_token`; `gen_ai.client.inference.time_to_first_chunk` |
+| `tpotP50`, `tpotP99` | `gen_ai.server.time_per_output_token`; `gen_ai.client.inference.time_per_output_chunk` (per chunk) |
+| `islMean`, `oslMean` | `gen_ai.client.inference.usage.{input,output}_tokens` ÷ requests, else `gen_ai.client.inference.operation.{input,output}_tokens` |
+| `cachedShare` | `gen_ai.client.inference.usage.cache_read.input_tokens` ÷ `gen_ai.client.inference.usage.input_tokens` |
+| `kvUsage`, `running`, `queued` | none in the conventions: the engine's own gauges when the scrape has them |
+
+For `gateway` records, `latencyP50`/`latencyP99` are the quantiles of the same duration histograms.
 
 ### `gateway`
 
@@ -96,6 +114,9 @@ One model behind a gateway or proxy over a window: `{ gateway, model, windowS, r
   `failedLatencyP50`), `unfinished` (no end time; not counted as failed), `islMean`/`oslMean` where the backend reported
   tokens (−1 means it didn't). `--gateway NAME` names the gateway (default `swissai`). From a Parquet copy:
   `duckdb -c "COPY (SELECT * FROM 'trace.parquet') TO 'trace.jsonl' (FORMAT JSON)"`.
+- `data import genai FILE --kind gateway [--gateway NAME]`: OpenTelemetry GenAI metrics as a gateway sees them (llm-d's
+  router through its GenAI Collector mapping): `rate`, `requests`, `latencyP50`/`latencyP99`, `ttftP50`/`ttftP99`,
+  `islMean`/`oslMean`, `cachedShare` per model ([GENAI-METRICS.md](GENAI-METRICS.md)).
 
 `rca detect` watches each gateway model for latency and failure-rate incidents ([RCA.md](RCA.md)); `fleetops availability`
 holds each model to an SLO from `requests` and `failed` (estimated from `rate` and `failRate` when a source has no counts).

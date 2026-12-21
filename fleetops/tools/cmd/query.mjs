@@ -11,6 +11,7 @@ import { uiServer } from '../../src/query/api.mjs';
 import { resultHtml, NAME } from '../../src/query/page.mjs';
 import { originsFrom } from '../../src/query/cors.mjs';
 import * as Sec from '../../src/security.mjs';
+import { fieldNames as genaiNames } from '../../src/genai-metrics.mjs';
 import fs from 'node:fs';
 import { J, OUT, say, fmt, read, time } from './common.mjs';
 
@@ -18,6 +19,9 @@ import { J, OUT, say, fmt, read, time } from './common.mjs';
 function schemaCmd(store, o) {
   const only = o.dataset && o.dataset !== true ? String(o.dataset) : undefined;
   const schema = Catalog.schemaOf(store, { dataset: only }), { datasets } = schema;
+  // serving and gateway fields carry the OpenTelemetry GenAI metric names that fill them (src/genai-metrics.mjs)
+  const gn = genaiNames();
+  for (const d of datasets) if (d.name === 'serving' || d.name === 'gateway') d.fields = Object.fromEntries(Object.entries(d.fields).map(([f, m]) => [f, gn[f] ? Object.assign({}, m, { genai: gn[f] }) : m]));
   if (J) { OUT.schema = schema; return; }
   for (const d of datasets) {
     const c = d.coverage;
@@ -28,7 +32,7 @@ function schemaCmd(store, o) {
     for (const f of [...fields].sort()) {
       const m = d.fields[f], fill = c && c.fields[f] ? `${Math.round(c.fields[f].fill * 100)}%` : c ? '–' : '';
       const flags = m ? [m.key && 'key', m.percentile && 'percentile', m.counter && 'counter'].filter(Boolean).join(',') : 'uncatalogued';
-      if (only || (c && c.fields[f])) say(`  ${f.padEnd(18)} ${(m ? m.type : '').padEnd(7)} ${(m && m.unit ? m.unit : '').padEnd(7)} ${fill.padStart(5)}  ${flags ? `[${flags}] ` : ''}${m ? m.desc : ''}`);
+      if (only || (c && c.fields[f])) say(`  ${f.padEnd(18)} ${(m ? m.type : '').padEnd(7)} ${(m && m.unit ? m.unit : '').padEnd(7)} ${fill.padStart(5)}  ${flags ? `[${flags}] ` : ''}${m ? m.desc : ''}${m && m.genai ? `  (OTel GenAI: ${m.genai.filter(n => !/legacy/.test(n)).join(', ')})` : ''}`);
     }
   }
   if (!only) say(`\nNot in this store (not answerable here): ${schema.absent.join(', ') || 'none'}`);

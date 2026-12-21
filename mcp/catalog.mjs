@@ -46,9 +46,9 @@ export const CATALOG = {
   'ledger import k8s': RUN, 'ledger import slurm': RUN, 'ledger import opencost': RUN, 'ledger import csv': RUN, 'ledger import aws-cur': RUN, 'ledger import gcp-billing': RUN, 'ledger import acme': RUN, 'ledger import maas': RUN, 'ledger import philly': RUN,
   'ledger report': 'ledger_report', 'ledger insights': 'ledger_insights', 'ledger showback': RUN, 'ledger focus': RUN, 'ledger focus-reconcile': RUN, 'ledger focus-tokens': RUN, 'ledger rates': RUN, 'ledger demo': RUN,
   // fleetscope and its tools
-  'fleetscope templates': 'fleetscope_templates', 'fleetscope template': RUN, 'fleetscope run': 'fleetscope_run', 'fleetscope ask': 'fleetscope_ask', 'fleetscope compare': RUN, 'fleetscope calibrate': RUN, 'fleetscope examples': RUN, 'fleetscope power': RUN,
+  'fleetscope templates': 'fleetscope_templates', 'fleetscope template': RUN, 'fleetscope run': 'fleetscope_run', 'fleetscope ask': 'fleetscope_ask', 'fleetscope compare': RUN, 'fleetscope calibrate': RUN, 'fleetscope examples': RUN, 'fleetscope power': RUN, 'fleetscope vendors': RUN,
   'agentic fit': RUN, 'agentic synth': RUN, 'agentic stats': RUN, 'agentic size': RUN, 'agentic validate': RUN,
-  'hybrid diagnose': 'hybrid_diagnose', 'hybrid doctor': 'hybrid_doctor', 'hybrid lint': 'hybrid_lint', 'hybrid ttft-timeout': 'hybrid_ttft_timeout', 'hybrid token-limits': 'hybrid_token_limits',
+  'hybrid diagnose': 'hybrid_diagnose', 'hybrid doctor': 'hybrid_doctor', 'hybrid lint': 'hybrid_lint', 'hybrid ttft-timeout': 'hybrid_ttft_timeout', 'hybrid token-limits': 'hybrid_token_limits', 'hybrid dynamo': RUN,
   'enterprise finops': RUN, 'enterprise maintenance': RUN,
   'hybrid aiperf-receipt': ex('local-only processing of benchmark exports and an offered-arrival ledger'),
   'hybrid retry-amplification': ex('synthetic onboarding exercise, not an operational diagnostic'),

@@ -15,6 +15,8 @@ export const COMMANDS = [
   { id: 'fleetscope.templates', usage: 'templates', tool: 'fleetscope', args: () => ['templates', '--json'] },
   { id: 'fleetscope.run', usage: 'run --template T', tool: 'fleetscope', args: () => ['run', '--template', 'burst', '--json'], more: [['run', '--template', 'xpd', '--json']] },
   { id: 'fleetscope.ask', usage: 'ask "QUESTION" --template T', tool: 'fleetscope', args: c => ['ask', 'What if the cloud link drops to 25 Gbps and traffic doubles?', '--template', 'xpd', '--json', '-o', path.join(c.dir, 'edited.json')] },
+  { id: 'fleetscope.vendors', usage: 'vendors --template T [--trace F] [--chips C1,C2,…] [--hold slo|gpus]', tool: 'fleetscope', args: () => ['vendors', '--template', 'burst', '--chips', 'B200,MI355X,Gaudi3', '--hold', 'gpus', '--json'],
+    more: [['vendors', '--template', 'burst', '--trace', path.join(ROOT, 'fleetscope/tests/fixtures/vendors-spike.csv'), '--chips', 'MI355X,CRI', '--pools', 'on', '--json']] },
   { id: 'gpu-health.analyze', usage: 'analyze --samples F --jobs F --state DIR', tool: 'gpu-health',
     setup: c => [['gpu-health', 'demo', '--out', path.join(c.dir, 'g')]],
     args: c => ['analyze', '--samples', path.join(c.dir, 'g/data/samples.jsonl'), '--jobs', path.join(c.dir, 'g/data/jobs.json'), '--state', path.join(c.dir, 'gs'), '--json'] },

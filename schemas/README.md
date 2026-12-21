@@ -7,7 +7,7 @@ and scripts rely on, so you can build on them and know when they change.
 | --- | --- |
 | `sizer.list` · `sizer.plan` · `sizer.compare` | `aiinfra sizer --list` · `--model M --gpu G` · `--model M --compare G1,G2,…` |
 | `sizer.mixed` | `aiinfra sizer --model M --pd-search G1,G2,…` or `--prefill-gpu G --decode-gpu G` |
-| `fleetscope.templates` · `fleetscope.run` · `fleetscope.ask` | `aiinfra fleetscope templates` · `run --template T` · `ask "QUESTION" --template T` |
+| `fleetscope.templates` · `fleetscope.run` · `fleetscope.ask` · `fleetscope.vendors` | `aiinfra fleetscope templates` · `run --template T` · `ask "QUESTION" --template T` · `vendors --template T [--trace F] [--chips C1,C2,…]` |
 | `gpu-health.analyze` · `gpu-health.flakiness` | `aiinfra gpu-health analyze …` · `flakiness --state DIR` |
 | `ledger.report` · `ledger.insights` | `aiinfra ledger report … --format json` · `insights …` |
 | `fleetops.rca.diagnose` | `aiinfra fleetops rca diagnose --symptom S --from T --to T` |

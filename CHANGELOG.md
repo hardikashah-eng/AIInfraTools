@@ -5,6 +5,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New: NVIDIA Dynamo 1.8 on the hybrid timeline
+
+- **`aiinfra hybrid dynamo` follows one request across an NVIDIA Dynamo site and a vLLM or llm-d site (AMD, Intel) on one clock.** It reads Dynamo's request trace files (`DYN_REQUEST_TRACE`, `dynamo.request.trace.v1`, `.jsonl.gz` segments too) and OTLP traces from every site, joins them on the caller's `x-request-id` (Dynamo's `x_request_id`; `http.request.header.x-request-id` elsewhere), corrects clock skew with the same estimate as `fix-skew`, and reports each request's queue, prefill, estimated KV transfer and decode by site, with where the time went adding up to wall time. `--metrics` adds Dynamo and vLLM aggregates (OTLP/JSON or Prometheus text). Tested on synthetic data only; not yet run on a real Dynamo deployment. See [hybrid-tracing/docs/DYNAMO.md](hybrid-tracing/docs/DYNAMO.md).
+
 ### Added: Forge in shadow mode
 
 - **Pull requests are scored by [Forge](https://github.com/hardikashah-eng/Forge) in shadow mode** (`.github/workflows/forge-shadow.yml`, `.forge/policy.yaml`): a scorecard comment and an always-green status, nothing blocked. `.forge/risk-profile.proposed.yaml` is Forge's draft risk profile for review; it has no effect until saved as `.forge/risk-profile.yaml`. Forge doesn't score JavaScript yet, so most PRs here show as unscored.
@@ -15,9 +19,17 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - **New: `aiinfra down TARGET`** undoes `aiinfra up` without a path into `node_modules`; `aiinfra plan` names it as the undo.
 - **`aiinfra assess ~/.claude/projects` on a machine without Claude Code** said only `ENOENT`; every harness-ledger command that reads paths now says which path is missing and what to try (`--demo`, or OpenTelemetry, OpenInference, Langfuse or LiteLLM exports).
 
+### New: one trace on every vendor's chip
+
+- **`fleetscope vendors` replays the same traffic with NVIDIA, AMD and Intel chips on a graph's pools and compares cost and latency side by side.** Each chip is sized to the same SLO target (default) or keeps the drawn GPU count (`--hold gpus`); it reports SLO attainment, TTFT and TPOT p50/p99, throughput, peak GPUs, $/hour and $ per million output tokens, the first bottleneck and where each chip's figures come from (spec-sheet, estimated, calibrated), and names the cheapest chip that meets the SLO. `--price CHIP=USD` replaces placeholder prices, `-o` writes the pick's graph. Tested on synthetic traces only; uncalibrated. See [fleetscope/docs/VENDORS.md](fleetscope/docs/VENDORS.md).
+
 ### Changed: upstream formats refreshed (#212)
 
 - **The vendored Argo Rollouts v1.11.0 and KServe LLMInferenceService (master at 56c0154) schemas replace the older copies**, and the NVSentinel adapter is now checked against v1.36.0, whose health-event proto and event exporter are unchanged from v1.35.0. The shipped manifests pass the new schemas, and the weekly format check is all `ok` again.
+
+### New: OpenTelemetry GenAI metric names as fleetops' serving schema
+
+- **`fleetops data import genai` reads OpenTelemetry GenAI metrics (semantic-conventions-genai v0.1.0: `gen_ai.server.*`, `gen_ai.client.inference.*`) from a Prometheus scrape or an OTLP/JSON export, as `serving` records of the same shape `data import vllm` writes (or `gateway` records with `--kind gateway`), so a stack that emits the names needs no adapter: llm-d v1.1.0's opt-in GenAI Collector mapping (router as a client layer), an engine's `gen_ai.server.*`, and Dynamo's `dynamo_frontend_*` names through aliases.** One table in `fleetops/src/genai-metrics.mjs` maps each name to its fields with a source; `source` names the layer and stack (`genai-server:vllm`, `genai-client:llm-d-router`); `fleetops query schema` shows each serving and gateway field's GenAI name; the remote-write stream and bundles accept GenAI names. Tested on synthetic data only (a vLLM scrape and the same numbers under GenAI names give equal records); not validated on a live llm-d or Dynamo. See [fleetops/docs/GENAI-METRICS.md](fleetops/docs/GENAI-METRICS.md).
 
 ### New: what each model's tokens cost, per provider (FOCUS 1.5)
 
