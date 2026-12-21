@@ -6,19 +6,22 @@
 //   node tools/size.mjs --model llama33-70b --compare B200,H200,MI300X [--json]   # same targets on several GPUs, cheapest first
 //   node tools/size.mjs --model llama33-70b --prefill-gpu Gaudi3 --decode-gpu MI355X [--json]  # prefill on one chip, decode on another
 //   node tools/size.mjs --model llama33-70b --pd-search B200,MI355X,Gaudi3 [--json]  # every chip alone and every prefill/decode pair
-//   node tools/size.mjs --list [--json]                                           # GPU and model ids (with specs in JSON)
+//   node tools/size.mjs --list [--json]                                           # GPU, model and host CPU ids (with specs in JSON)
+//   node tools/size.mjs --model llama31-8b --cpu-only Xeon-6980P [--json]         # serve on CPU sockets alone (no GPU)
 //
 // --input takes a JSON object of inputs ({ "model": "...", "gpu": "...", "conc": 800, "tpot": 25, ... }; "-" reads stdin).
 // --set takes any input name from the page (see docs/METHOD.md) and wins over --input. Percentages are whole numbers
 // except the engine efficiencies, which are fractions (effPrefill=0.4). --catalog adds or overrides GPUs and models
 // from a spec sheet or a Hugging Face config.json. --calibration applies measured engine efficiencies for the GPU and
 // model from a calibration profile (fleetops calibrate benchmarks); --input and --set still win over it.
+// Every plan also sizes the host CPUs (docs/HOST-CPU.md): --host-cpu ID picks the CPU (default: the chip's platform),
+// and --set takes the host coefficients too (tokPerCoreS, cpuOffloadGB, mmItemsPerReq, ...).
 // Exit code: 0 a plan was found (for --compare: on at least one GPU), 1 none meets the targets, 2 usage error.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const C = require('../src/catalog.js'), M = require('../src/model.js'), X = require('../src/fleetscope.js');
+const C = require('../src/catalog.js'), M = require('../src/model.js'), X = require('../src/fleetscope.js'), H = require('../src/hostcpu.js'), A = require('../src/accelerators.js');
 const args = process.argv.slice(2), opt = { set: [] };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -29,7 +32,8 @@ for (let i = 0; i < args.length; i++) {
 }
 const die = m => { if (opt.json) console.log(JSON.stringify({ error: m })); else console.error(m); process.exit(2); };
 if (opt.help || args.includes('-h')) { // the comment above is the help
-  console.log(readFileSync(new URL(import.meta.url), 'utf8').split('\n').slice(1, 16).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+  const lines = readFileSync(new URL(import.meta.url), 'utf8').split('\n');
+  console.log(lines.slice(1, lines.findIndex((l, i) => i > 0 && !l.startsWith('//'))).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
   process.exit(0);
 }
 
@@ -45,10 +49,11 @@ if (opt.catalog) {
 if (opt.list) {
   if (opt.json) {
     const strip = o => Object.fromEntries(Object.entries(o).filter(([k]) => !['builtin', 'custom'].includes(k)));
-    console.log(JSON.stringify({ gpus: gpus.map(strip), models: models.map(strip), inputs: Object.keys(M.SETTINGS) }, null, 1));
+    console.log(JSON.stringify({ gpus: gpus.map(strip), models: models.map(strip), hostCpus: A.HOST_CPUS, inputs: Object.keys(M.SETTINGS).concat(Object.keys(H.SETTINGS), Object.keys(H.CPU_SETTINGS)) }, null, 1));
   } else {
     console.log('GPUs:'); for (const g of gpus) console.log(`  ${g.id.padEnd(16)} ${g.label}`);
     console.log('Models:'); for (const m of models) console.log(`  ${m.id.padEnd(20)} ${m.name}`);
+    console.log('Host CPUs (--host-cpu, --cpu-only):'); for (const c of A.HOST_CPUS) console.log(`  ${c.id.padEnd(16)} ${c.label}`);
   }
   process.exit(0);
 }
@@ -74,12 +79,13 @@ function calibrationFor(g) {
 }
 
 function settingsFor(g) {
-  const s = Object.assign({}, M.SETTINGS, m, g, { model: m.id, gpu: g.id, modelLabel: m.name, gpuLabel: g.label });
+  const s = Object.assign({}, M.SETTINGS, H.SETTINGS, H.CPU_SETTINGS, m, g, { model: m.id, gpu: g.id, modelLabel: m.name, gpuLabel: g.label });
   const cal = calibrationFor(g);
   if (cal) Object.assign(s, cal.eff);
   const apply = (k, v) => { if (!(k in s)) die(`Unknown input "${k}". Inputs: ${Object.keys(s).filter(x => !META.includes(x)).join(', ')}`); s[k] = coerce(v); };
   for (const [k, v] of Object.entries(input)) if (!['model', 'gpu', 'compare'].includes(k)) apply(k, v);
   for (const kv of opt.set) { const i = kv.indexOf('='); apply(kv.slice(0, i), kv.slice(i + 1)); }
+  if (opt['host-cpu']) { if (!A.hostCpuOf(opt['host-cpu'])) die(`Unknown host CPU "${opt['host-cpu']}". Known: ${A.HOST_CPUS.map(x => x.id).join(', ')}`); s.hostCpu = A.hostCpuOf(opt['host-cpu']).id; }
   return s;
 }
 
@@ -99,6 +105,7 @@ function planFor(g) {
     costPerMOutputTokens: r.econ.perMOut, tpotSensitivity: r.sens,
     floors: { tpotS: r.tpotFloor, ttftS: r.ttftFloor },
     calibration: (() => { const c = calibrationFor(g); return c ? { profile: c.key, fitOn: c.fitOn, efficiencies: Object.fromEntries(EFF_KEYS.map(k => [k, s[k]])) } : null; })(),
+    hostCpu: H.hostPlan(r),
   };
   return { s, r, out };
 }
@@ -111,6 +118,15 @@ function showCoverage(c) {
   if (c.status === 'partial') console.log('  Partial weight-memory coverage: excludes ' + c.omissions.join(', ') + '. This is not a verified fit.');
 }
 const ms = t => (t * 1000).toFixed(t < 0.1 ? 1 : 0) + ' ms';
+// host CPUs next to the accelerators (src/hostcpu.js)
+function showHost(h) {
+  if (!h) return;
+  const host = h.host;
+  console.log(`  Host CPU: ${h.coresPerGpu.toFixed(1)} cores per GPU needed (${h.recommendedCoresPerGpu} recommended), ${h.coresPerSocketNeeded} per socket; ${h.hosts} hosts of ${host.gpusPerHost} GPUs, CPU:accelerator ${h.ratio.text}`
+    + (host.cpu ? `; ${host.system || 'host'} with ${host.sockets} × ${host.cpuLabel} has ${h.coresPerGpuAvailable} per GPU (${h.fit})` : ''));
+  console.log(`  Host memory: ~${Math.round(h.memPerHostGB)} GB per host${host.memGB ? ` of ${host.memGB} GB` : ''}${h.cpuOffloadGB ? ` (incl. ${h.cpuOffloadGB} GB CPU KV tier per instance)` : ''}`);
+  for (const w of h.warnings) console.log(`  ${h.cpuBound && h.bottlenecks.some(b => b.detail === w && b.kind !== 'tokenizer-latency') ? 'CPU-bound: ' : 'Host: '}${w}`);
+}
 
 // ---- prefill on one chip, decode on another: one pair, or every pair of a list against each chip alone -------------
 // options share one shape: kind single (the usual plan, aggregated or disaggregated) or mixed (planMixed)
@@ -129,6 +145,31 @@ function mixedOption(gP, gD) {
     estimates: r.feasible ? { ttftAvgS: r.prefill.ttftAvg, ttftPeakS: r.prefill.ttftPeak, tpotS: r.decode.tpotOp } : null,
     kvTransfer: r.feasible ? { nicGbps: r.xferGbps, avgS: r.prefill.xferAvg, peakS: r.prefill.xferPeak } : null,
     estimated: [gP, gD].filter(g => g.estimated).map(g => g.id) };
+}
+// ---- CPU sockets alone, no accelerator (src/hostcpu.js cpuOnlyPlan) -------------------------------------------------
+const cpuOnly = opt['cpu-only'] || input.cpuOnly;
+if (cpuOnly) {
+  if (cpuOnly === true) die(`--cpu-only takes a host CPU id: ${A.HOST_CPUS.map(x => x.id).join(', ')}`);
+  const g0 = gpus.find(x => x.id === (opt.gpu || input.gpu || 'B200')) || gpus[0];
+  const s = settingsFor(g0), o = H.cpuOnlyPlan(s, String(cpuOnly));
+  if (!o.ok) die(o.error);
+  const { r: _r, ...rest } = o;
+  const out = { model: m.name, modelId: m.id, weightCoverage: C.weightCoverage(m), targets: { ttftMs: s.ttft, tpotMs: s.tpot, concurrency: s.conc, contextTokens: s.ctx }, ...rest };
+  if (opt.json) console.log(JSON.stringify(out, null, 2));
+  else {
+    console.log(`${m.name} on ${o.cpuLabel} sockets alone (no accelerator)`);
+    showCoverage(out.weightCoverage);
+    if (o.assumed.length) console.log(`  Assumed: ${o.assumed.join(', ')}. ${o.note}`);
+    if (!o.found) console.log(`  ${o.why}`);
+    else {
+      console.log(`  ${o.pools.map(p => `${p.role}: ${p.instances} × ${p.layout}`).join('; ')}, ${o.precision.weights} weights${o.oneSocketWhy ? ` (one socket alone: ${o.oneSocketWhy})` : ''}`);
+      console.log(`  ${o.sockets} socket${o.sockets === 1 ? '' : 's'} serving → ${o.servers} × ${o.socketsPerServer}-socket server${o.servers === 1 ? '' : 's'} = ${o.provisionedSockets} sockets provisioned${o.kw ? `, ${o.kw.toFixed(1)} kW CPU TDP` : ''}`);
+      console.log(`  TTFT ${ms(o.estimates.ttftAvgS)} avg / ${ms(o.estimates.ttftPeakS)} peak prompt; TPOT ${ms(o.estimates.tpotS)} (targets ${s.ttft} / ${s.tpot} ms); decode is ${o.decodeBound}-bound`);
+      if (isFinite(o.costPerMOutputTokens)) console.log(`  $${o.costPerMOutputTokens.toFixed(2)} per 1M output tokens at a placeholder $${(o.costPerHour / o.provisionedSockets).toFixed(2)}/socket-hr`);
+    }
+    console.log('  Uncalibrated: one roofline with a decode bandwidth efficiency derived from one published CPU run; see docs/HOST-CPU.md.');
+  }
+  process.exit(o.found ? 0 : 1);
 }
 const pdSearch = opt['pd-search'] || input.pdSearch, preGpu = opt['prefill-gpu'] || input.prefillGpu, decGpu = opt['decode-gpu'] || input.decodeGpu;
 if (pdSearch || preGpu || decGpu) {
@@ -198,6 +239,7 @@ else {
   console.log(`  TTFT ${ms(out.estimates.ttftAvgS)} avg / ${ms(out.estimates.ttftPeakS)} peak prompt; TPOT ${ms(out.estimates.tpotS)} (targets ${s.ttft} / ${s.tpot} ms)`);
   if (isFinite(out.costPerMOutputTokens)) console.log(`  $${out.costPerMOutputTokens.toFixed(2)} per 1M output tokens at $${s.price}/GPU-hr`);
   console.log(`  ${r.reason}`);
+  showHost(out.hostCpu);
   if (out.calibration) console.log(`  calibrated efficiencies (${out.calibration.profile}, fit on ${out.calibration.fitOn || 'measurements'}): ${Object.entries(out.calibration.efficiencies).map(([k, v]) => `${k} ${v}`).join(', ')}`);
 }
 if (opt.fleetscope) {
