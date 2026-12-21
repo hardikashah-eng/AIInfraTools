@@ -71,7 +71,7 @@ export function mooncakeCalls(text, { harness = 'mooncake', model = null, cacheT
 // messages) and cut into blocks of `block` tokens (4 characters a token); each block's id hashes the previous id with
 // the block, salted, so equal prefixes give equal ids and nothing of the text can be read back.
 export function toMooncake(requests, { block = BLOCK, salt = 'aiinfra', outputs = null } = {}) {
-  const t0 = requests.length ? Math.min(...requests.map(r => r.t ?? 0)) : 0, ids = new Map(); let next = 0;
+  const t0 = requests.length ? requests.reduce((m, r) => Math.min(m, r.t ?? 0), Infinity) : 0, ids = new Map(); let next = 0; // no spread: it throws past ~125,000
   const idOf = h => { if (!ids.has(h)) ids.set(h, next++); return ids.get(h); };
   return [...requests].sort((a, b) => (a.t ?? 0) - (b.t ?? 0)).map((r, i) => {
     const q = r.req || r.request, sys = q.system != null ? [q.system] : [];

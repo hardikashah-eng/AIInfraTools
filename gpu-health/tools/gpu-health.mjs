@@ -163,11 +163,11 @@ async function main() {
   }
 
   if (cmd === 'analyze') {
-    const samples = [];
-    for (const f of list(o.samples)) samples.push(...readSamples(read(f)));
+    const samples = [], add = got => { for (const s of got) samples.push(s); }; // a spread throws past ~125,000 samples
+    for (const f of list(o.samples)) add(readSamples(read(f)));
     const cfgIn = config(o);
-    for (const f of list(o.prom)) samples.push(...samplesFromExporter(read(f), { t: o.now ? +o.now : undefined, vendor: o.vendor && o.vendor !== true ? o.vendor : undefined, vendors: cfgIn.vendors, mappings: cfgIn.ingest.mappings }));
-    for (const f of list(o['cloud-monitoring'])) samples.push(...samplesFromCloudMonitoring(read(f)));
+    for (const f of list(o.prom)) add(samplesFromExporter(read(f), { t: o.now ? +o.now : undefined, vendor: o.vendor && o.vendor !== true ? o.vendor : undefined, vendors: cfgIn.vendors, mappings: cfgIn.ingest.mappings }));
+    for (const f of list(o['cloud-monitoring'])) add(samplesFromCloudMonitoring(read(f)));
     if (!samples.length) throw new Error('give --samples (JSONL), --prom (exporter text) and/or --cloud-monitoring (Google Cloud Monitoring timeSeries JSON)');
     const input = { samples, jobs: o.jobs ? readJson(o.jobs) : [], steps: o.steps ? readJsonl(o.steps) : [], probes: o.probes ? readJsonl(o.probes) : [],
       results: o.results ? readJsonl(o.results) : [], cluster: o.cluster ? readJson(o.cluster) : null };

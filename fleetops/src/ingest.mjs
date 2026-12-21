@@ -157,7 +157,7 @@ export class Pipeline {
     this.m.duplicate += dup; this.m.late += late;
     this.m.received[kind] = (this.m.received[kind] || 0) + keep.length;
     if (!this.q.has(kind)) this.q.set(kind, []);
-    this.q.get(kind).push(...keep);
+    const q = this.q.get(kind); for (const r of keep) q.push(r); // a spread throws past ~125,000 records
     this.depth += keep.length;
     for (const b of this.seen.keys()) if (b < Math.floor(lo / 60)) this.seen.delete(b);
     if (this.depth >= this.batch) this.flush();

@@ -278,8 +278,9 @@ class MemStore {
     for (const [kind, arr] of Object.entries(this.data)) {
       if (!arr.length) continue;
       const sources = {};
-      for (const r of arr) sources[r.source || '–'] = (sources[r.source || '–'] || 0) + 1;
-      out[kind] = { records: arr.length, from: Math.min(...arr.map(r => r.t)), to: Math.max(...arr.map(r => r.t)), sources };
+      let from = Infinity, to = -Infinity; // a loop, not Math.min(...): a spread throws past ~125,000 records
+      for (const r of arr) { sources[r.source || '–'] = (sources[r.source || '–'] || 0) + 1; from = Math.min(from, r.t); to = Math.max(to, r.t); }
+      out[kind] = { records: arr.length, from, to, sources };
     }
     return out;
   }

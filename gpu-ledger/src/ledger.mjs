@@ -8,7 +8,7 @@ const DAY = 86400;
 export function ledger(records, opts = {}) {
   const prices = opts.prices || {}, card = rateCard(prices), policy = Object.assign({}, POLICY, opts.policy || {});
   let from = opts.from, to = opts.to;
-  if (from == null) from = Math.min(...records.map(r => r.start).filter(Number.isFinite).concat([Infinity]));
+  if (from == null) { let m = Infinity; for (const r of records) if (Number.isFinite(r.start)) m = Math.min(m, r.start); from = m; }
   if (to == null) { let m = -Infinity; for (const r of records) m = Math.max(m, r.end ?? opts.now ?? r.start); to = m; }
   const now = opts.now ?? to, rows = [];
   // a group (a job and its retries) that failed at least policy.neverSucceeded times and never succeeded produced
