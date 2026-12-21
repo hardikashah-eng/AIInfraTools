@@ -67,3 +67,22 @@ test('the CLI on the example: blend, carbon, a schedule file', () => {
   assert.equal(cli(['--slots', 'examples/shift-slots.csv', '--jobs', 'examples/shift-jobs.csv', '--objective', 'x']).status, 2);
   assert.equal(cli(['--slots', 'examples/shift-slots.csv']).status, 2);
 });
+
+test('a blank CSV cell in an optional column takes the default, as a left-out column does', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'shift-blank-'));
+  const slots = path.join(d, 'slots.csv'), jobs = path.join(d, 'jobs.csv');
+  fs.writeFileSync(slots, 'site,hour,free_gpus,price_per_gpu_hour,carbon_g_per_kwh,pue,speed\neast,0,8,2,400,1.3,\nwest,0,8,1.5,100,,1\n');
+  fs.writeFileSync(jobs, 'name,gpu_hours,release,deadline,max_gpus,sites\nany,4,0,1,,\nnarrow,4,0,1,2,west\n');
+  const r = cli(['--slots', slots, '--jobs', jobs, '--objective', 'cost', '--json']);
+  assert.equal(r.status, 0, r.stderr);
+  const p = JSON.parse(r.stdout), any = p.perJob.find(j => j.job === 'any');
+  assert.equal(any.shortfall, 0, 'no sites given means every site, and no max_gpus means no cap');
+  assert.equal(p.total.shortfall, 2, 'narrow: 2 GPUs for 1 hour of its 4 GPU-hours');
+  const s = normalizeSlots([slot('a', 0, 1, 1, 100, { pue: '', speed: ' ' })])[0];
+  assert.equal(s.pue, 1.2, 'a blank PUE is the default 1.2, not 0 (which would zero the emissions)');
+  assert.equal(s.speed, 1);
+  assert.deepEqual(normalizeJobs([{ name: 'j', gpu_hours: 1, release: '', deadline: 2, max_gpus: '', sites: '' }])[0],
+    { name: 'j', work: 1, release: 0, deadline: 2, maxGpus: Infinity, sites: ['*'] });
+  assert.throws(() => normalizeSlots([slot('a', '', 1, 1, 100)]), /bad slot row/, 'a blank hour is an error, not hour 0');
+  assert.throws(() => normalizeSlots([{ hour: 0, free_gpus: 1 }]), /bad slot row/, 'a row with no site is an error');
+});

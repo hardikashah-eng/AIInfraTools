@@ -81,6 +81,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New: residency on Agent Router (Envoy AI Gateway)
 
 - **`aiinfra inference residency` reads Agent Router (Envoy AI Gateway) routes, not only LiteLLM configs.** Give `--config` the `AIGatewayRoute`, `AIServiceBackend`, `BackendSecurityPolicy` and Envoy Gateway `Backend` resources (YAML documents or a `kubectl` List); they are recognised by the API group `aigateway.envoyproxy.io` and checked against the same policy, with the same output and exit codes. Each requested model (`x-ai-eg-model`) is a group, a rule with no model match is a catch-all, and a priority 1 `backendRef` is reported as a `priority 1 fallback`: on the example, an EU route whose priority 0 backends are in Frankfurt fails over to Bedrock in us-east-1. Rows show weight shares, `modelNameOverride` and where each region came from (credentials region, `Backend` host against the policy's host patterns, `regions.pools` for InferencePools). References that resolve to nothing are reported as missing, not crashes. LiteLLM output is unchanged; the CRD fields read are checked weekly in `check:formats`. MCP: `inference_residency` takes the same file. See `inference-ops/docs/residency.md`.
+### Fixed: blank cells in `aiinfra inference shift` CSVs
+
+- **A blank cell in an optional column of `inference shift`'s slots or jobs CSV now takes the default, as a left-out column does.** A blank `max_gpus` or `speed` stopped the run with "bad job" or "bad slot row"; a blank `sites` let the job run nowhere, so all its work was reported late ("Not enough free GPUs") with GPUs free; a blank `pue` counted as 0, so that site's emissions read as zero. A blank required cell (`hour`, `site`, `name`) is now an error instead of hour 0 or a site named `undefined`.
 
 ### New: vLLM 0.35 upgrade checks
 
