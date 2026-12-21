@@ -7,7 +7,7 @@ import { samplesFromExporter, detectVendor } from '../src/ingest.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { assessHealth } from '../src/health.mjs';
 import { plan } from '../src/executors.mjs';
-import { VENDORS, faultDef, ladderFor, supports, coverage, noun } from '../src/vendors.mjs';
+import { VENDORS, faultDef, ladderFor, supports, coverage, noun, peerPcieWidths } from '../src/vendors.mjs';
 
 const cfg = loadConfig();
 
@@ -149,4 +149,36 @@ test('vendor kit: every profile meets the contract, and the coverage table names
   assert.ok(cov.gaudi.checks.includes('utilization'));
   assert.equal(cov.neuron.kind, 'neuron');
   assert.ok(cov.neuron.blind.includes('temperature') && cov.neuron.blind.includes('power'));
+});
+
+// Intel's Gaudi exporter reports habanalabs_pci_link_width but no max width (docs.habana.ai, Prometheus Metric
+// Exporter, 1.24.3), so the PCIe check compares each device with the width its same-SKU peers train to.
+const gaudiScrapes = (widths, sm = 0.7, now = 100000) => widths.flatMap((w, gpu) => Array.from({ length: 24 }, (_, i) => samplesFromExporter(
+  `habanalabs_utilization{Hostname="g3-01",ModelName="HL-325L",device="${gpu}"} ${sm * 100}\nhabanalabs_pci_link_width{Hostname="g3-01",ModelName="HL-325L",device="${gpu}"} ${w}\n`,
+  { t: now - (23 - i) * 600 }))).flat();
+
+test('vendor kit: a Gaudi link trained down under load is caught against its same-SKU peers', () => {
+  const samples = gaudiScrapes([16, 16, 16, 8]);
+  assert.equal(samples[0].pcieWidthMax, undefined, 'the exporter gives no max width');
+  assert.deepEqual([...peerPcieWidths(samples)], [['gaudi|HL-325L', 16]]);
+  const h = assessHealth({ samples, cfg, now: 100000 });
+  const sig = h.gpus['g3-01/3'].signals.find(s => s.key === 'pcie');
+  assert.equal(h.gpus['g3-01/3'].state, 'suspect');
+  assert.match(sig.why, /x8 where same-SKU peers train to x16/);
+  for (const g of ['0', '1', '2']) assert.equal(h.gpus['g3-01/' + g].state, 'serving');
+  assert.ok(coverage(samples, cfg)[0].checks.includes('pcie'), 'with peers the PCIe check runs');
+});
+
+test('vendor kit: the peer width needs two devices, ignores idle links and leaves exporter max widths alone', () => {
+  const two = gaudiScrapes([16, 8]);
+  assert.equal(peerPcieWidths(two).get('gaudi|HL-325L'), 8, 'one wide device does not set the bar');
+  assert.equal(assessHealth({ samples: two, cfg, now: 100000 }).gpus['g3-01/1'].state, 'serving');
+  const lone = gaudiScrapes([8]);
+  assert.equal(peerPcieWidths(lone).size, 0);
+  assert.ok(coverage(lone, cfg)[0].blind.includes('pcie'), 'a lone device: blind, not healthy');
+  const idle = gaudiScrapes([16, 16, 8], 0.05);
+  assert.equal(peerPcieWidths(idle).size, 0, 'links seen only at idle set no width');
+  assert.equal(assessHealth({ samples: idle, cfg, now: 100000 }).gpus['g3-01/2'].state, 'serving');
+  const nv = [16, 16, 8].map((w, gpu) => ({ t: 1, node: 'n', gpu: String(gpu), vendor: 'nvidia', sku: 'H100', sm: 0.9, pcieWidth: w, pcieWidthMax: 8 }));
+  assert.equal(peerPcieWidths(nv).size, 0, 'an exporter max width is used as it is');
 });

@@ -96,9 +96,11 @@ test('vendors: mixed fleet demo quarantines each planted fault with vendor-appro
 });
 
 test('vendors: coverage on an NVIDIA-only fleet reports nothing blind for the fields it has', () => {
-  const s = [{ t: 1, node: 'n', gpu: '0', vendor: 'nvidia', tensor: 0.1, sm: 0.2, dram: 0.1, memUsedGB: 1, eccSbeTotal: 0, remapUsed: 0, tempC: 50, memTempC: 55, powerW: 300, throttle: 0, pcieWidth: 16, linkErrTotal: 0 }];
+  const s = [{ t: 1, node: 'n', gpu: '0', vendor: 'nvidia', tensor: 0.1, sm: 0.2, dram: 0.1, memUsedGB: 1, eccSbeTotal: 0, remapUsed: 0, tempC: 50, memTempC: 55, powerW: 300, throttle: 0, pcieWidth: 16, pcieWidthMax: 16, linkErrTotal: 0 }];
   const c = coverage(s, cfg);
   assert.equal(c.length, 1); assert.deepEqual(c[0].blind, []);
+  delete s[0].pcieWidthMax;
+  assert.deepEqual(coverage(s, cfg)[0].blind, ['pcie'], 'a width with nothing to compare it to is not a PCIe check');
 });
 
 const py = spawnSync('python3', ['--version']);
