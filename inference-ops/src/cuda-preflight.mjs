@@ -76,11 +76,13 @@ export function splitImage(image) {
   return colon > slash ? { repo: noDigest.slice(0, colon), tag: noDigest.slice(colon + 1) } : { repo: noDigest, tag: null };
 }
 
-// a CUDA version in an image tag: cu130, cu128, cu12.8, cuda13.0.2, cuda-13.2, -cuda13
+// a CUDA version in an image tag: cu130, cu128, cu12.8, cuda13.0.2, cuda-13.2, -cuda13, and the major alone as in
+// SGLang's dev-cu13. Two digits are a major from 10 on (cu12, cu13: there was never a CUDA 1.x image) and a
+// major.minor below it (PyTorch's cu92, cu80).
 export function cudaFromTag(tag) {
   const t = String(tag || '');
   let m = /(?:^|[^a-z])cu(\d)(\d)(\d?)(?![\d.])/i.exec(t);
-  if (m) return m[3] ? `${m[1]}${m[2]}.${m[3]}` : `${m[1]}.${m[2]}`;
+  if (m) return m[3] ? `${m[1]}${m[2]}.${m[3]}` : m[1] === '1' ? `${m[1]}${m[2]}` : `${m[1]}.${m[2]}`;
   m = /(?:^|[^a-z])cu(\d{2})\.(\d+)/i.exec(t);
   if (m) return `${m[1]}.${m[2]}`;
   m = /cuda[-_]?(\d{2}(?:\.\d+){0,2})/i.exec(t);

@@ -59,7 +59,11 @@ In order, the first that answers:
 1. `--cuda IMAGE=VERSION`: the exact image reference, then its repository (so `my/engine=13.0.2` covers every tag).
    `=rocm` marks an AMD image.
 2. The container's `CUDA_VERSION`, then `NVIDIA_REQUIRE_CUDA` (`cuda>=12.9 …`), which NVIDIA's CUDA base images set.
-3. The tag: `cu130`, `cu128`, `cu12.8`, `cuda13.0.2`, `cuda-13.2`, `-cuda13`. An image with `rocm` in its name is AMD.
+3. The tag: `cu130`, `cu128`, `cu12.8`, `cuda13.0.2`, `cuda-13.2`, `-cuda13`, and the major alone, as in
+   `lmsysorg/sglang:dev-cu13` ([SGLang install guide](https://sgl-project.github.io/_sources/get_started/install.md):
+   "On B300/GB300 (SM103) or CUDA 13 environment, we recommend using the nightly image at
+   `lmsysorg/sglang:dev-cu13`"). Two digits from `cu10` up are a major; below it they stay major.minor (`cu92` is 9.2).
+   An image with `rocm` in its name is AMD.
 4. A short table of images whose tag does not say, each from the project's own notes:
 
 | image | CUDA | source |
