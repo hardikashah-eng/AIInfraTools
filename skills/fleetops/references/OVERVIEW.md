@@ -10,6 +10,7 @@ Plain JSON lines, no database, no dependencies beyond Node 22+.
 cd fleetops
 node tools/fleetops.mjs data import exporter dcgm-scrape.prom --store /var/lib/fleet-data      # DCGM / AMD / SambaNova exporters
 node tools/fleetops.mjs data import vllm metrics.prom --before metrics-1h-ago.prom --pool chat-h200
+node tools/fleetops.mjs data import genai genai-metrics.jsonl                                  # OpenTelemetry GenAI metrics (llm-d, any stack): docs/GENAI-METRICS.md
 node tools/fleetops.mjs data import k8s-nodes nodes.json; node tools/fleetops.mjs data import k8s-pods pods.json
 node tools/fleetops.mjs data import nvsentinel events.jsonl                                      # NVSentinel health events (gpu-health defers to it)
 node tools/fleetops.mjs data import sacct sacct.txt                                              # Slurm job outcomes
@@ -26,7 +27,7 @@ The store is a directory with one folder per record kind and one file per UTC da
 | `inventory` | a node and the accelerators it holds | Kubernetes, Slurm, Philly |
 | `placement` | a job on devices | Kubernetes pods, Philly |
 | `job` | how a job ended, and why (`device`, `app`, `infra`, `unknown`) | Slurm `sacct`, gpu-health results, Philly, AcmeTrace |
-| `serving` | a serving pool over a window: rate, token sizes, TTFT and TPOT quantiles, KV usage | vLLM `/metrics` (imported, or streamed by the collector), Prometheus range queries |
+| `serving` | a serving pool over a window: rate, token sizes, TTFT and TPOT quantiles, KV usage | vLLM `/metrics` (imported, or streamed by the collector), OpenTelemetry GenAI metrics (llm-d's GenAI mapping, any stack that emits the names; [docs/GENAI-METRICS.md](GENAI-METRICS.md)), Prometheus range queries |
 | `gateway` | an LLM gateway's model over a window: rate, failures, token sizes, cached share, spend, TTFT, latency, prefix breaks | LiteLLM's `/metrics`, streamed by the collector |
 | `request` | one inference request (arrival, input and output tokens) | Azure LLM traces |
 | `change` | something that changed: deploy, driver, firmware, config, scale, model, policy | change-feed JSON, `git log` |

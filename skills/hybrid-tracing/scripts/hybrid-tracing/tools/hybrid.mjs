@@ -11,9 +11,11 @@ import { analyzeFallback } from '../src/path-fallback.mjs';
 import { lintText } from '../src/lint.mjs';
 import { requestsFromRecords, requestsFromLiteLLM, readConfig, replayTtft, patchYaml } from '../src/ttft-timeout.mjs';
 import { requestsFromRows, readLimitsConfig, replayLimits, patchLimitsYaml } from '../src/token-limits.mjs';
+import { readRequestTrace, joinDynamo, readMetrics } from '../src/dynamo.mjs';
+import { readRequests } from '../src/skew.mjs';
 import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
 
-const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
+const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid dynamo --dynamo REQUEST_TRACE_JSONL[.gz] [--otlp OTLP_JSON ...] [--metrics [SITE=]FILE ...] [--known OFFSETS_JSON]\n      [--site-key K] [--ref-site S] [--dynamo-site S] [--one-way-bounds] [--no-skew] [--request KEY] [--limit N] [--segments] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
 
 function aiperfCmd(args) {
   const { values } = parseArgs({ args, options: {
@@ -177,6 +179,47 @@ function tokenLimitsCmd(args) {
   if (values.fail && r.counts.error) process.exitCode = 3;
 }
 
+function dynamoCmd(args) {
+  const { values } = parseArgs({ args, options: { dynamo: { type: 'string', multiple: true }, otlp: { type: 'string', multiple: true }, metrics: { type: 'string', multiple: true },
+    known: { type: 'string' }, 'site-key': { type: 'string' }, 'ref-site': { type: 'string' }, 'dynamo-site': { type: 'string' }, 'one-way-bounds': { type: 'boolean' },
+    'no-skew': { type: 'boolean' }, request: { type: 'string' }, limit: { type: 'string' }, segments: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(usage + '\ndynamo: follow requests across an NVIDIA Dynamo site and other sites on one clock. Reads Dynamo request trace files\n(DYN_REQUEST_TRACE, dynamo.request.trace.v1 JSON lines, .gz segments too) and OTLP/JSON traces from every site, joins them on\nthe x-request-id, corrects clock skew, and reports each request\'s queue, prefill, KV transfer and decode by site. --metrics adds\nDynamo and vLLM aggregates (OTLP/JSON or Prometheus text). See docs/DYNAMO.md.\n');
+  if (!values.dynamo && !values.otlp) throw new Error('--dynamo or --otlp is required');
+  const siteKey = values['site-key'] || 'site', limit = values.limit === undefined ? 10 : Number(values.limit);
+  if (!Number.isInteger(limit) || limit < 0) throw new Error(`--limit takes a whole number (got ${values.limit})`);
+  const files = (values.dynamo || []).map(f => ({ file: f, ...readRequestTrace(fs.readFileSync(f)) }));
+  const metricFiles = (values.metrics || []).map(m => { const x = m.match(/^([^=/\\]+)=(.+)$/); return readMetrics(fs.readFileSync(x ? x[2] : m, 'utf8'), { siteKey, site: x ? x[1] : 'unlabelled' }); });
+  const metrics = metricFiles.length ? { families: metricFiles.flatMap(m => m.families), otherDynamoFamilies: metricFiles.reduce((n, m) => n + m.otherDynamoFamilies, 0) } : null;
+  const r = joinDynamo({ rows: files.flatMap(f => f.rows), requests: (values.otlp || []).flatMap(f => readRequests(fs.readFileSync(f, 'utf8'))), metrics }, {
+    siteKey, refSite: values['ref-site'], dynamoSite: values['dynamo-site'], oneWayBounds: values['one-way-bounds'], noSkew: values['no-skew'],
+    known: values.known ? JSON.parse(fs.readFileSync(values.known, 'utf8')) : undefined });
+  r.input = files.map(({ file, counts }) => ({ file, ...counts }));
+  if (values.request !== undefined) { r.requests = r.requests.filter(q => q.key === values.request); if (!r.requests.length) throw new Error(`no request with key ${values.request}`); }
+  if (values.json) return process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  const ms = v => (v === null || v === undefined ? '–' : `${Math.round(v * 10) / 10} ms`);
+  const skipped = r.input.reduce((n, f) => n + Object.values(f.otherEvents).reduce((a, b) => a + b, 0) + f.badLines + f.otherSchema, 0);
+  const c = r.checks, sk = r.skew, shown = r.requests.slice(0, values.request !== undefined ? 1 : limit);
+  process.stdout.write([
+    `Dynamo on the hybrid timeline${r.evidenceClass === 'synthetic' ? ' | synthetic example (not field evidence)' : ''}`,
+    `${c.rows} request_end rows${skipped ? ` (${skipped} other ${skipped === 1 ? 'row' : 'rows'} skipped)` : ''}, ${c.spans} spans in ${c.traces} traces -> ${c.requests} requests: ${c.crossSite} cross-site, ${c.dynamoAndOtherEngine} on Dynamo and another engine`,
+    sk ? `Clocks: ${sk.before.startBeforeParent + sk.before.endAfterParent} -> ${sk.after.startBeforeParent + sk.after.endAfterParent} ordering violations${sk.corrected ? '' : ' (not corrected: --no-skew)'}; ` +
+      sk.domains.map(d => `${d.domain} ${d.offsetNs === null ? `as recorded (${d.leftAsRecorded || d.method})` : `${d.method} ${ms(d.offsetNs / 1e6)}`}`).join(', ') : 'Clocks: no OTLP traces, so nothing to correct',
+    ...shown.flatMap(q => {
+      const d = q.dynamo;
+      return ['', `${q.key}  ${q.model ?? ''}  ${ms(q.totalMs)}  ${q.sites.map(x => `${x.site}/${x.stack}`).join(' + ')}`,
+        `  where the time went: ${q.byPhase.map(p => `${p.phase} ${ms(p.ms)} (${p.pct}%)`).join(' · ')}`,
+        `  by site: ${q.bySite.map(x => `${x.site} ${ms(x.ms)}`).join(' · ')}${q.crossSiteHandoffMs ? `; cross-site handoff ${ms(q.crossSiteHandoffMs)}` : ''}`,
+        ...(d ? [`  Dynamo: TTFT ${ms(d.ttftMs)}, queue ${ms(d.queueMs)}, prefill ${ms(d.prefillMs)}, KV transfer ${ms(d.kvTransferMs)} (estimate), queue depth ${d.queueDepth ?? '–'}, KV hit ${d.kvHitRate ?? '–'}${d.outcome ? `, outcome ${d.outcome}` : ''}; ${d.clock.join('; ')}`] : []),
+        ...(values.segments || values.request !== undefined ? q.segments.map(x => `    ${String(x.start).padStart(9)} ${String(x.end).padStart(9)}  ${x.site.padEnd(12)} ${x.stack.padEnd(9)} ${x.phase.padEnd(12)} ${x.name}${x.estimated ? ` (${x.estimated})` : ''}${x.derived ? ' (derived)' : ''}`) : [])];
+    }),
+    ...(r.requests.length > shown.length ? ['', `… ${r.requests.length - shown.length} more (--limit, --request KEY or --json)`] : []),
+    ...(r.metrics ? ['', 'Metrics (since each process started; aggregates, not per request):',
+      ...r.metrics.families.map(m => `  ${m.site.padEnd(12)} ${m.name}${m.labels ? `{${m.labels}}` : ''}  ${m.kind === 'histogram' ? `mean ${ms(m.meanMs)} over ${m.count}` : `= ${m.value}`}`),
+      ...(r.metrics.otherDynamoFamilies ? [`  ${r.metrics.otherDynamoFamilies} other dynamo_* families present, not read here`] : [])] : []),
+    ...(r.next.length ? ['', ...r.next.map(n => `Next: ${n}`)] : []),
+  ].join('\n') + '\n');
+}
+
 function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help' || command === '-h') return process.stdout.write(usage);
@@ -186,6 +229,7 @@ function main() {
   if (command === 'lint') return lintCmd(args);
   if (command === 'ttft-timeout') return ttftCmd(args);
   if (command === 'token-limits') return tokenLimitsCmd(args);
+  if (command === 'dynamo') return dynamoCmd(args);
   if (command !== 'diagnose' && command !== 'doctor') throw new Error(`unknown command: ${command}`);
   const { values } = parseArgs({ args, options: {
     input: { type: 'string' }, preset: { type: 'string' }, sites: { type: 'string' }, service: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
@@ -213,6 +257,6 @@ function main() {
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 try { main(); } catch (e) {
-  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout', 'token-limits', 'aiperf-receipt', 'retry-amplification'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
+  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout', 'token-limits', 'dynamo', 'aiperf-receipt', 'retry-amplification'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
   process.exitCode = 1;
 }
