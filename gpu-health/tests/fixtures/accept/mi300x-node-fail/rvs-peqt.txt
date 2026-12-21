@@ -1,0 +1,35 @@
+[RESULT] [604720.413392] Action name :pcie_act_1
+Module name :peqt
+[INFO  ] [604812.112000] [pcie_act_1] peqt link_cap_max_speed 32 GT/s
+[INFO  ] [604813.843000] [pcie_act_1] peqt link_cap_max_speed 32 GT/s
+[INFO  ] [604815.574000] [pcie_act_1] peqt link_cap_max_speed 32 GT/s
+[INFO  ] [604817.305000] [pcie_act_1] peqt link_cap_max_speed 32 GT/s
+[INFO  ] [604819.036000] [pcie_act_1] peqt link_cap_max_speed 32 GT/s
+[INFO  ] [604820.767000] [pcie_act_1] peqt link_cap_max_speed 32 GT/s
+[INFO  ] [604822.498000] [pcie_act_1] peqt link_cap_max_speed 32 GT/s
+[INFO  ] [604824.229000] [pcie_act_1] peqt link_cap_max_speed 32 GT/s
+[INFO  ] [604813.843000] [pcie_act_1] peqt link_cap_max_width x16
+[INFO  ] [604815.574000] [pcie_act_1] peqt link_cap_max_width x16
+[INFO  ] [604817.305000] [pcie_act_1] peqt link_cap_max_width x16
+[INFO  ] [604819.036000] [pcie_act_1] peqt link_cap_max_width x16
+[INFO  ] [604820.767000] [pcie_act_1] peqt link_cap_max_width x16
+[INFO  ] [604822.498000] [pcie_act_1] peqt link_cap_max_width x16
+[INFO  ] [604824.229000] [pcie_act_1] peqt link_cap_max_width x16
+[INFO  ] [604825.960000] [pcie_act_1] peqt link_cap_max_width x16
+[INFO  ] [604815.574000] [pcie_act_1] peqt link_stat_cur_speed 32 GT/s
+[INFO  ] [604817.305000] [pcie_act_1] peqt link_stat_cur_speed 32 GT/s
+[INFO  ] [604819.036000] [pcie_act_1] peqt link_stat_cur_speed 32 GT/s
+[INFO  ] [604820.767000] [pcie_act_1] peqt link_stat_cur_speed 32 GT/s
+[INFO  ] [604822.498000] [pcie_act_1] peqt link_stat_cur_speed 32 GT/s
+[INFO  ] [604824.229000] [pcie_act_1] peqt link_stat_cur_speed 32 GT/s
+[INFO  ] [604825.960000] [pcie_act_1] peqt link_stat_cur_speed 32 GT/s
+[INFO  ] [604827.691000] [pcie_act_1] peqt link_stat_cur_speed 32 GT/s
+[INFO  ] [604817.305000] [pcie_act_1] peqt link_stat_neg_width x16
+[INFO  ] [604819.036000] [pcie_act_1] peqt link_stat_neg_width x16
+[INFO  ] [604820.767000] [pcie_act_1] peqt link_stat_neg_width x16
+[INFO  ] [604822.498000] [pcie_act_1] peqt link_stat_neg_width x16
+[INFO  ] [604824.229000] [pcie_act_1] peqt link_stat_neg_width x16
+[INFO  ] [604825.960000] [pcie_act_1] peqt link_stat_neg_width x16
+[INFO  ] [604827.691000] [pcie_act_1] peqt link_stat_neg_width x16
+[INFO  ] [604829.422000] [pcie_act_1] peqt link_stat_neg_width x16
+[RESULT] [604721.917202] [pcie_act_1] peqt true

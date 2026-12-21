@@ -1,0 +1,109 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/gpu-health.accept.plan.schema.json",
+ "title": "aiinfra gpu-health accept plan --sku S --json",
+ "type": "object",
+ "properties": {
+  "catalogId": {
+   "type": "string"
+  },
+  "dryRun": {
+   "type": "boolean"
+  },
+  "estimatedMinutes": {
+   "type": [
+    "null",
+    "number"
+   ]
+  },
+  "estimatedMinutesNote": {
+   "type": "string"
+  },
+  "gpusExpected": {
+   "type": "number"
+  },
+  "gpusExpectedFrom": {
+   "type": "string"
+  },
+  "kind": {
+   "type": "string"
+  },
+  "next": {
+   "type": "string"
+  },
+  "node": {
+   "type": "null"
+  },
+  "runs": {
+   "type": "string"
+  },
+  "schemaVersion": {
+   "type": "number"
+  },
+  "script": {
+   "type": "string"
+  },
+  "sku": {
+   "type": "string"
+  },
+  "steps": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "check": {
+      "type": "string"
+     },
+     "cmd": {
+      "type": "string"
+     },
+     "file": {
+      "type": "string"
+     },
+     "minutes": {
+      "type": "number"
+     },
+     "minutesSource": {
+      "type": "string"
+     },
+     "optional": {
+      "type": "boolean"
+     },
+     "source": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "check",
+     "cmd",
+     "file",
+     "source",
+     "why"
+    ]
+   }
+  },
+  "vendor": {
+   "type": "string"
+  }
+ },
+ "required": [
+  "catalogId",
+  "dryRun",
+  "estimatedMinutes",
+  "estimatedMinutesNote",
+  "gpusExpected",
+  "gpusExpectedFrom",
+  "kind",
+  "next",
+  "node",
+  "runs",
+  "schemaVersion",
+  "script",
+  "sku",
+  "steps",
+  "vendor"
+ ]
+}

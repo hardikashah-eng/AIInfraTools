@@ -128,7 +128,18 @@ export const DEFAULTS = {
     'notify-owner': 'webhook', 'rma': 'webhook', 'reseat': 'webhook', 'facilities-check': 'webhook', 'exporter-check': 'webhook',
     'resize': 'webhook', 'repartition': 'webhook', 'firmware-align': 'webhook', 'fabric-restart': 'webhook',
   },
-  ingest: { mappings: {} },   // per vendor, merged over vendors.<v>.mapping: { nvidia: { fields: { METRIC: [field, scale] }, node: [labels], ... } }
+  ingest: { mappings: {} },
+  // gpu-health accept (docs/ACCEPTANCE.md). Vendor-published acceptance numbers are built in, with their sources; these
+  // add or override them by catalog id (H100, MI300X…). Where no public number exists there is no default here: the
+  // check stays `unchecked` (the node `incomplete`) until you set one.
+  accept: {
+    require: null,          // check ids that must pass; null = the vendor's list (docs/ACCEPTANCE.md)
+    gpusPerNode: {},        // { H100: 8 } when the catalog's scale-up domain is not one node
+    busbwGBs: {},           // all-reduce peak bus bandwidth floor, GB/s: { H100: … } (no public NVIDIA number)
+    pcie: {},               // { H100: { speedGTs: 32, width: 16 } }
+    hostMemoryTiB: {}, bootArgs: {},
+    ib: { devices: null, rateGbps: null, maxErrors: null }, // devices: ["mlx5_0", "/^mlx5_[0-7]/"]; rate in Gb/s
+  },   // per vendor, merged over vendors.<v>.mapping: { nvidia: { fields: { METRIC: [field, scale] }, node: [labels], ... } }
   // Flakiness dashboard (gpu-health flakiness): see src/flakiness.mjs.
   flakiness: {
     windowDays: 60,           // history to look back over

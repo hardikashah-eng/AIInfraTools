@@ -1,0 +1,342 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/gpu-health.accept.check.schema.json",
+ "title": "aiinfra gpu-health accept check DIR --json",
+ "type": "object",
+ "properties": {
+  "kind": {
+   "type": "string"
+  },
+  "nodes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "catalogId": {
+      "type": "string"
+     },
+     "checks": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "evidence": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "id": {
+         "type": "string"
+        },
+        "measured": {
+         "type": [
+          "null",
+          "object"
+         ],
+         "properties": {
+          "args": {
+           "type": "array"
+          },
+          "avgBusbwGBs": {
+           "type": "number"
+          },
+          "busbwAtLargestGBs": {
+           "type": "number"
+          },
+          "bySource": {
+           "type": "array"
+          },
+          "ceiling": {
+           "type": "object"
+          },
+          "checked": {
+           "type": "boolean"
+          },
+          "degraded": {
+           "type": "number"
+          },
+          "errorLines": {
+           "type": "number"
+          },
+          "gpu": {
+           "type": "string"
+          },
+          "gpup": {
+           "type": "object"
+          },
+          "gpus": {
+           "type": [
+            "array",
+            "number"
+           ]
+          },
+          "gst": {
+           "type": "object"
+          },
+          "healthy": {
+           "type": "number"
+          },
+          "iet": {
+           "type": "object"
+          },
+          "largestBytes": {
+           "type": "number"
+          },
+          "mem": {
+           "type": "object"
+          },
+          "mode": {
+           "type": "string"
+          },
+          "notApplicable": {
+           "type": "number"
+          },
+          "notRegistered": {
+           "type": "number"
+          },
+          "pbqt": {
+           "type": "object"
+          },
+          "peakAtBytes": {
+           "type": "number"
+          },
+          "peakBusbwGBs": {
+           "type": "number"
+          },
+          "peakIn": {
+           "type": "string"
+          },
+          "peqt": {
+           "type": "object"
+          },
+          "ports": {
+           "type": "array"
+          },
+          "ranks": {
+           "type": "number"
+          },
+          "shareOfCeiling": {
+           "type": "number"
+          },
+          "tests": {
+           "type": "array"
+          },
+          "tib": {
+           "type": "number"
+          },
+          "unknown": {
+           "type": "number"
+          },
+          "wrong": {
+           "type": "number"
+          },
+          "xids": {
+           "type": "array"
+          }
+         }
+        },
+        "reasons": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "required": {
+         "type": "boolean"
+        },
+        "status": {
+         "type": "string"
+        },
+        "threshold": {
+         "type": [
+          "null",
+          "object"
+         ],
+         "properties": {
+          "source": {
+           "type": "string"
+          },
+          "unit": {
+           "type": "string"
+          },
+          "value": {
+           "type": [
+            "array",
+            "number",
+            "object",
+            "string"
+           ]
+          }
+         },
+         "required": [
+          "source",
+          "value"
+         ]
+        },
+        "title": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "evidence",
+        "id",
+        "measured",
+        "reasons",
+        "required",
+        "status",
+        "threshold",
+        "title"
+       ]
+      }
+     },
+     "counts": {
+      "type": "object",
+      "properties": {
+       "fail": {
+        "type": "number"
+       },
+       "missing": {
+        "type": "number"
+       },
+       "pass": {
+        "type": "number"
+       },
+       "unchecked": {
+        "type": "number"
+       },
+       "warn": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "fail",
+       "missing",
+       "pass",
+       "unchecked",
+       "warn"
+      ]
+     },
+     "failed": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "gpusExpected": {
+      "type": "number"
+     },
+     "gpusExpectedFrom": {
+      "type": "string"
+     },
+     "incomplete": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "inputs": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "bytes": {
+         "type": "number"
+        },
+        "file": {
+         "type": "string"
+        },
+        "kind": {
+         "type": "string"
+        },
+        "sha256": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "bytes",
+        "file",
+        "kind",
+        "sha256"
+       ]
+      }
+     },
+     "node": {
+      "type": "string"
+     },
+     "skipped": {
+      "type": "array"
+     },
+     "sku": {
+      "type": "string"
+     },
+     "unrecognized": {
+      "type": "array"
+     },
+     "vendor": {
+      "type": "string"
+     },
+     "verdict": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "catalogId",
+     "checks",
+     "counts",
+     "failed",
+     "gpusExpected",
+     "gpusExpectedFrom",
+     "incomplete",
+     "inputs",
+     "node",
+     "skipped",
+     "sku",
+     "unrecognized",
+     "vendor",
+     "verdict"
+    ]
+   }
+  },
+  "schemaVersion": {
+   "type": "number"
+  },
+  "summary": {
+   "type": "object",
+   "properties": {
+    "fail": {
+     "type": "number"
+    },
+    "incomplete": {
+     "type": "number"
+    },
+    "nodes": {
+     "type": "number"
+    },
+    "ok": {
+     "type": "boolean"
+    },
+    "pass": {
+     "type": "number"
+    },
+    "warn": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "fail",
+    "incomplete",
+    "nodes",
+    "ok",
+    "pass",
+    "warn"
+   ]
+  }
+ },
+ "required": [
+  "kind",
+  "nodes",
+  "schemaVersion",
+  "summary"
+ ]
+}

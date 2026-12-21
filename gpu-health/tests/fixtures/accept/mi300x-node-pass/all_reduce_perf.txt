@@ -1,0 +1,49 @@
+# nThread 1 nGpus 8 minBytes 8 maxBytes 8589934592 step: 2(factor) warmup iters: 5 iters: 20 agg iters: 1 validation: 1 graph: 0
+#
+# Using devices
+#  Rank  0 Group  0 Pid  41273 on mi300x-node-pass device  0 [0000:05:00.0] AMD Instinct MI300X
+#  Rank  1 Group  0 Pid  41273 on mi300x-node-pass device  1 [0000:26:00.0] AMD Instinct MI300X
+#  Rank  2 Group  0 Pid  41273 on mi300x-node-pass device  2 [0000:46:00.0] AMD Instinct MI300X
+#  Rank  3 Group  0 Pid  41273 on mi300x-node-pass device  3 [0000:65:00.0] AMD Instinct MI300X
+#  Rank  4 Group  0 Pid  41273 on mi300x-node-pass device  4 [0000:85:00.0] AMD Instinct MI300X
+#  Rank  5 Group  0 Pid  41273 on mi300x-node-pass device  5 [0000:a6:00.0] AMD Instinct MI300X
+#  Rank  6 Group  0 Pid  41273 on mi300x-node-pass device  6 [0000:c6:00.0] AMD Instinct MI300X
+#  Rank  7 Group  0 Pid  41273 on mi300x-node-pass device  7 [0000:e5:00.0] AMD Instinct MI300X
+#
+#                                                              out-of-place                       in-place          
+#       size         count      type   redop    root     time   algbw   busbw #wrong     time   algbw   busbw #wrong
+#        (B)    (elements)                               (us)  (GB/s)  (GB/s)            (us)  (GB/s)  (GB/s)       
+           8             2     float     sum      -1    26.46     0.00     0.00       0    26.54     0.00     0.00       0
+          16             4     float     sum      -1    26.88     0.00     0.00       0    26.96     0.00     0.00       0
+          32             8     float     sum      -1    27.30     0.00     0.00       0    27.38     0.00     0.00       0
+          64            16     float     sum      -1    27.72     0.00     0.00       0    27.80     0.00     0.00       0
+         128            32     float     sum      -1    28.14     0.00     0.01       0    28.23     0.00     0.01       0
+         256            64     float     sum      -1    28.56     0.01     0.02       0    28.65     0.01     0.02       0
+         512           128     float     sum      -1    28.98     0.02     0.03       0    29.07     0.02     0.03       0
+        1024           256     float     sum      -1    29.41     0.03     0.06       0    29.49     0.03     0.06       0
+        2048           512     float     sum      -1    29.83     0.07     0.12       0    29.92     0.07     0.12       0
+        4096          1024     float     sum      -1    30.26     0.14     0.24       0    30.35     0.13     0.24       0
+        8192          2048     float     sum      -1    30.70     0.27     0.47       0    30.79     0.27     0.47       0
+       16384          4096     float     sum      -1    31.16     0.53     0.92       0    31.26     0.52     0.92       0
+       32768          8192     float     sum      -1    31.67     1.03     1.81       0    31.76     1.03     1.81       0
+       65536         16384     float     sum      -1    32.26     2.03     3.56       0    32.36     2.03     3.54       0
+      131072         32768     float     sum      -1    33.02     3.97     6.95       0    33.12     3.96     6.93       0
+      262144         65536     float     sum      -1    34.12     7.68    13.45       0    34.22     7.66    13.41       0
+      524288        131072     float     sum      -1    35.89    14.61    25.56       0    36.00    14.56    25.48       0
+     1048576        262144     float     sum      -1    39.03    26.87    47.02       0    39.15    26.79    46.88       0
+     2097152        524288     float     sum      -1    44.88    46.73    81.78       0    45.01    46.59    81.53       0
+     4194304       1048576     float     sum      -1    56.16    74.69   130.71       0    56.32    74.47   130.32       0
+     8388608       2097152     float     sum      -1    78.29   107.14   187.50       0    78.53   106.82   186.94       0
+    16777216       4194304     float     sum      -1   122.14   137.36   240.37       0   122.51   136.94   239.65       0
+    33554432       8388608     float     sum      -1   209.43   160.22   280.38       0   210.06   159.74   279.54       0
+    67108864      16777216     float     sum      -1   383.58   174.96   306.17       0   384.73   174.43   305.26       0
+   134217728      33554432     float     sum      -1   731.45   183.49   321.12       0   733.65   182.95   320.15       0
+   268435456      67108864     float     sum      -1     1427   188.14   329.24       0     1431   187.58   328.26       0
+   536870912     134217728     float     sum      -1     2817   190.58   333.51       0     2825   190.01   332.52       0
+  1073741824     268435456     float     sum      -1     5597   191.84   335.72       0     5614   191.26   334.71       0
+  2147483648     536870912     float     sum      -1    11157   192.48   336.84       0    11190   191.91   335.83       0
+  4294967296    1073741824     float     sum      -1    22276   192.81   337.41       0    22343   192.23   336.40       0
+  8589934592    2147483648     float     sum      -1    44514   192.97   337.70       0    44647   192.40   336.69       0
+# Out of bounds values : 0 OK
+# Avg bus bandwidth    : 117.8452 
+#

@@ -1,0 +1,1 @@
+BOOT_IMAGE=/vmlinuz-6.8.0-60-generic root=UUID=0c0ffee0-0000-4000-8000-000000000001 ro pci=realloc=off amd_iommu=on iommu=pt modprobe.blacklist=amdgpu-dkms-old
