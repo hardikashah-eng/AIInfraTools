@@ -163,6 +163,14 @@ Real labels from a real fleet:
   fleetops gameday PLAN.json --allow FILE [--live] [--cooldown 900] [--prom URL --loki URL]
         run injections one after another on a TEST cluster (dry run unless --live), then score detection and diagnosis
 
+Store format and upgrades (fleetops-store.json records the format; docs/UPGRADES.md):
+  fleetops data migrate --plan [--json]   a dry run: the migrations from this store's format to this fleetops' format,
+        and per kind how many day files and records each would change (keep/ and rollup-N/ too); writes nothing
+  fleetops data migrate --apply [--backup DIR | --no-backup]   make the change: only day files that change are
+        rewritten, each beside the old one and renamed over it; originals go to <store>/.migrate-backup/format-N first;
+        a stopped run is finished by running it again (other commands refuse the store until then). Stop writers first.
+        A store written by a newer fleetops is refused by every command.
+
 Query (one typed catalog over the store; read-only; see docs/QUERY.md):
   fleetops query schema [--dataset X]   the datasets (one per record kind), each field's type, unit and whether it is
                                         a percentile or a cumulative counter, FOLLOW relations, and what THIS store
