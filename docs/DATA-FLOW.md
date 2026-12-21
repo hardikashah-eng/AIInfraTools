@@ -86,6 +86,7 @@ and Hybrid Path Doctor pages make none either.
 | `bin/down.mjs` | subprocess ×1 | `aiinfra down` | this machine: the uninstall script | nothing | you run it |
 | `bin/preflight.mjs` | subprocess ×1 | `aiinfra preflight` | your cluster's API server, through kubectl | read requests | read-only |
 | `bin/report.mjs` | subprocess ×1 | `aiinfra report` | this machine: runs the tools' CLIs | nothing | none needed |
+| `bin/review.mjs` | subprocess ×1 | `aiinfra review` | this machine: runs the tools' CLIs with Node | nothing | none needed |
 | `bin/scan.mjs` | fetch ×1, subprocess ×1 | `aiinfra scan` | services on this machine, or the `--host` you name | GET requests to health and metrics paths | read-only |
 | `bin/up.mjs` | subprocess ×3 | `aiinfra up` | this machine: the install scripts; docker or helm then pull images from your registry | nothing of yours | you run it; `aiinfra plan` shows it first |
 | `deploy/cloud/check.sh` | download ×7 | cloud test deploy check | services on 127.0.0.1 | GET requests, the read token | read-only |
@@ -102,6 +103,7 @@ and Hybrid Path Doctor pages make none either.
 | `fleetops/src/inject.mjs` | subprocess ×1 | `fleetops inject --live` (fault injection) | nodes you allowlisted, over ssh | the injection command | allowlist file and `--live` |
 | `fleetops/src/k8s-watch.mjs` | http-client ×1 | fleetops in a pod with the watch on | the Kubernetes API server the pod was given | the service-account token, watch requests | in-cluster only |
 | `fleetops/src/live.mjs` | fetch ×1 | the `/live` dashboard in a browser | the fleetops that served it | the user's token | same origin |
+| `fleetops/src/oidc.mjs` | fetch ×1 | `fleetops serve` or Studio with OIDC sign-in configured | the identity provider you configure (`issuer`): discovery, JWKS and token endpoints | the authorization code, client ID and secret; no fleet data | only when OIDC is configured; the discovery document must name the configured issuer |
 | `fleetops/src/optimize.mjs` | fetch ×1 | a staged change's Prometheus guard | your Prometheus | a PromQL query | `checkEgress` |
 | `fleetops/src/pull.mjs` | fetch ×1 | `fleetops pull --prom` | your Prometheus | PromQL queries, optional auth header | `checkEgress` |
 | `fleetops/src/query/api.mjs` | listen ×1 | `fleetops query ui` | accepts query requests | (inbound) | tokens and tenant scopes |
@@ -120,7 +122,6 @@ and Hybrid Path Doctor pages make none either.
 | `fleetops/tools/loop-demo.mjs` | subprocess ×1 | the loop demo | this machine: the fleetops CLI | nothing | local only |
 | `fleetops/tools/node-agent.sh` | download ×3 | the node agent sends a snapshot | the hub URL you configure | the node's bundle, the hub token | you name the hub |
 | `fleetscope/dist/index.html` | fetch ×1 | FleetScope live mode in a browser | the Prometheus URL you type | PromQL range queries | you type the URL |
-| `fleetscope/src/index.src.html` | fetch ×1 | FleetScope live mode (source of the built page) | the Prometheus URL you type | PromQL range queries | you type the URL |
 | `fleetscope/tools/fleetscope-plan.mjs` | subprocess ×3 | FleetScope plan in CI | git on this machine; GitHub through `gh` only with `--comment` | the plan text as a PR comment | `--comment` |
 | `fleetscope/tools/live-twin.mjs` | fetch ×2 | `live-twin --prom` and `--webhook` | your Prometheus; the webhook you give | PromQL queries; predicted breaches | you name both |
 | `fleetscope/tools/tracelab-data.mjs` | fetch ×1 | TraceLab replay without a local file | `https://github.com` (TraceLab v0.0.2 release) | nothing of yours | SHA-256 pinned; `TRACELAB_FILE` skips it |
