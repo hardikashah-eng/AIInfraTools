@@ -56,7 +56,8 @@ examples/ttft-sites.json`.
 `model_list` entry whose `model_info.id`, `api_base` site (through `--sites`) or `model_name` equals it. Read from it:
 `litellm_params.stream_ttft_timeout`, the request timeout (`stream_timeout`, then `timeout`, then
 `router_settings.timeout`, then `litellm_settings.request_timeout`), `fallbacks` and `default_fallbacks`, and
-`num_retries`. A value of zero, a negative or non-finite number turns the deadline off; an `os.environ/` reference is
+`num_retries`. A `fallbacks` entry keyed `"*"` is LiteLLM's generic fallback: like `default_fallbacks` (which LiteLLM
+adds as one more `"*"` entry, so it wins when both are set), it applies to a group with no entry of its own. A value of zero, a negative or non-finite number turns the deadline off; an `os.environ/` reference is
 reported and not replayed (give it with `--timeout`).
 
 **Options:** `--timeout S` (one value) or `--sweep S,S,…` (default 1, 2, 4, 8, 15, 30, 60 seconds), `--max-cut PCT`
@@ -76,7 +77,7 @@ For each value T and each recorded attempt:
 
 Per request, the attempts are replayed in order. After a cut the request goes to its next recorded attempt, keeping
 that attempt's recorded timing. When the cut attempt was the last one, the gateway would have sent the request on: to
-the group's fallbacks in order (or `default_fallbacks`), each costing that group's median first content, or its
+the group's fallbacks in order (or, for a group with no entry of its own, `default_fallbacks` or the `"*"` entry), each costing that group's median first content, or its
 deadline when that median is past it; to a retry in the same group when `num_retries` is above zero; nowhere when the
 config has neither (the stream ends in an error). Without a config, or when the target has no timing, the request is
 counted as unknown.

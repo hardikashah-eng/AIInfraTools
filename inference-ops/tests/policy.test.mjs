@@ -52,6 +52,32 @@ test('gateway: approved models, wildcards, limits, default fallbacks, required f
   assert.match(checkGateway({ model_list: [{ model_name: 'n', litellm_params: {} }] }, { gateway: { models: ['a'] } })[0].message, /\(no model\)/);
 });
 
+test('gateway: a fallbacks "*" entry is LiteLLM\'s generic fallback, and a group\'s own entry overrides it', () => {
+  // LiteLLM v1.60.0 get_fallback_model_group: the group's own key first (the first entry wins, even an empty one), then
+  // "*"; the Router appends default_fallbacks as one more "*" entry
+  const star = '*';
+  const text = ['model_list:', '  - model_name: a', '  - model_name: b', 'router_settings:', '  fallbacks:', '    - b: []', `    - "${star}": [b]`].join('\n');
+  const cfg = { model_list: [{ model_name: 'a', litellm_params: { model: 'x/a' } }, { model_name: 'b', litellm_params: { model: 'x/b' } }],
+    router_settings: { fallbacks: [{ b: [] }, { [star]: ['b'] }] } };
+  // a is covered by "*" only: it has a fallback; b's empty entry overrides "*": it has none
+  const req = checkGateway(cfg, { gateway: { require_fallback: ['a', 'b'] } }, { file: 'g.yaml', text });
+  assert.deepEqual(req.map(x => `${x.rule}:${x.object}`), ['gateway/no-fallback:b']);
+  assert.match(req[0].message, /empty fallbacks entry, which overrides/);
+  assert.equal(req[0].line, 3);
+  // forbid_default_fallbacks catches the "*" entry, at its line
+  const forbid = checkGateway(cfg, { gateway: { forbid_default_fallbacks: true } }, { file: 'g.yaml', text });
+  assert.deepEqual(forbid.map(x => `${x.rule}:${x.object}`), ['gateway/default-fallbacks:fallbacks "*"']);
+  assert.equal(forbid[0].line, 7);
+  // in litellm_settings too, and an empty own entry also overrides default_fallbacks
+  const ls = { model_list: cfg.model_list, litellm_settings: { fallbacks: [{ [star]: ['b'] }] } };
+  assert.deepEqual(checkGateway(ls, { gateway: { forbid_default_fallbacks: true } }).map(x => x.rule), ['gateway/default-fallbacks']);
+  const dflt = { model_list: cfg.model_list, router_settings: { default_fallbacks: ['b'], fallbacks: [{ a: [] }] } };
+  assert.deepEqual(checkGateway(dflt, { gateway: { require_fallback: ['a', 'b'] } }).map(x => x.object), ['a']);
+  // an empty "*" entry routes nowhere: nothing to forbid, and no fallback
+  const empty = { model_list: cfg.model_list, router_settings: { fallbacks: [{ [star]: [] }] } };
+  assert.deepEqual(checkGateway(empty, { gateway: { forbid_default_fallbacks: true, require_fallback: ['a'] } }).map(x => x.rule), ['gateway/no-fallback']);
+});
+
 test('gateway residency: leaks point at the fallback, unknown regions and missing groups are reported once', () => {
   const text = fs.readFileSync(ex('residency-litellm.yaml'), 'utf8');
   const cfg = JSON.parse(spawnSync(process.execPath, ['-e', `import('${path.join(ROOT, 'src', 'cli.mjs').replace(/\\/g, '/')}').then(m => console.log(JSON.stringify(m.parseYaml(require('fs').readFileSync(process.argv[1], 'utf8')))))`, ex('residency-litellm.yaml')], { encoding: 'utf8' }).stdout);
