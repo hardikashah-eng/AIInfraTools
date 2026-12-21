@@ -68,6 +68,27 @@ test('flakiness: repairs hold or not, and recent ones are left out of the rate',
   assert.ok(Math.abs(f.totals.repairHoldRate - 2 / 3) < 1e-9);
 });
 
+test('flakiness: a repair whose re-test diag fails did not hold, even when the next ladder step fixes the GPU', () => {
+  // ecc ladder: gpu-reset, diag fails (remediate, next step node-reboot), node-reboot, diag passes, back in service for 48 days
+  const events = [E('a/0', 50, 'serving', 'quarantined', '', 'ecc'), E('a/0', 49.5, 'quarantined', 'remediate'), E('a/0', 49, 'remediate', 'burnin'), E('a/0', 48.8, 'burnin', 'ready'), E('a/0', 48.5, 'ready', 'serving')];
+  const audit = [{ t: NOW - 49.9 * D, kind: 'gpu-reset', target: 'a/0', event: 'executed' }, { t: NOW - 49.4 * D, kind: 'node-reboot', target: 'a/0', event: 'executed' }];
+  const f = flakiness({ events, audit, fleet: [], cfg, now: NOW, days: 60 });
+  const by = Object.fromEntries(f.repairs.map(r => [r.kind, r]));
+  assert.deepEqual(by['gpu-reset'].hold, { 7: false, 30: false });
+  assert.equal(by['gpu-reset'].failedAfterDays, 0.4);
+  assert.deepEqual(by['node-reboot'].hold, { 7: true, 30: true });
+  assert.equal(f.totals.repairHoldRate, 0.5);
+});
+
+test('flakiness: a second failed diag in remediate (next ladder step, same state) is recorded', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gh-flaky-'));
+  const g = (state, since) => ({ key: 'a/0', node: 'a', gpu: '0', state, since, why: 'diag failed; next step reseat' });
+  assert.equal(recordTransitions(dir, { gpus: { 'a/0': g('remediate', 10) } }, { now: 20, gpus: { 'a/0': g('remediate', 20) } }), 1);
+  assert.equal(recordTransitions(dir, { gpus: { 'a/0': g('remediate', 20) } }, { now: 30, gpus: { 'a/0': g('remediate', 20) } }), 0, 'still waiting on the diag: no event');
+  const ev = JSON.parse(fs.readFileSync(path.join(dir, 'events.jsonl'), 'utf8'));
+  assert.deepEqual([ev.from, ev.to, ev.t], ['remediate', 'remediate', 20]);
+});
+
 test('flakiness: a cohort is flagged only when several of its GPUs fail at twice the fleet rate', () => {
   const events = [];
   for (const g of ['0', '1', '2']) events.push(E('n0/' + g, 10, 'serving', 'suspect'), E('n0/' + g, 9, 'suspect', 'serving'));
