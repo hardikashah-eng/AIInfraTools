@@ -1,5 +1,6 @@
 // The --json commands that agents and scripts depend on, each with the demo data it runs on. scripts/schemas.mjs
-// runs them to write or check schemas/<id>.schema.json. A command's setup returns what its args need.
+// runs them to write or check schemas/<id>.schema.json. A command's setup returns what its args need; exitCodes lists the
+// exit codes that still print the JSON (default: 0 only).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -42,6 +43,14 @@ export const COMMANDS = [
       ['query', 'run', '--query', 'FROM span | SINCE 1h', '--store', 'q', '--json']] },
   { id: 'fleetops.serving.fit', usage: 'serving fit --gpu G --nodes N …', tool: 'fleetops', args: () => ['serving', 'fit', '--gpu', 'H100', '--nodes', '2', '--isl', '2000', '--osl', '400', '--ttft', '2', '--tpot', '0.05', '--json'] },
   { id: 'fleetops.serving.capacity', usage: 'serving capacity --model M --gpu G --nodes N …', tool: 'fleetops', args: () => ['serving', 'capacity', '--model', 'llama33-70b', '--gpu', 'H100', '--nodes', '2', '--isl', '2000', '--osl', '400', '--ttft', '2', '--tpot', '0.05', '--json'] },
+  // ClusterProof contracts: the two example contracts (docs/examples/clusterproof), one with an error of each
+  // kind and a file that is not JSON: validate prints the same JSON for them and exits 1; no store
+  { id: 'fleetops.contract.validate', usage: 'contract validate FILE...', tool: 'fleetops', exitCodes: [0, 1],
+    args: () => ['contract', 'validate', path.join(ROOT, 'docs/examples/clusterproof/h100-neocloud.yaml'), path.join(ROOT, 'docs/examples/clusterproof/mi300x-neocloud.yaml'), '--json'],
+    more: [['contract', 'validate', path.join(ROOT, 'fleetops/tests/fixtures/clusterproof/invalid.yaml'), path.join(ROOT, 'docs/examples/clusterproof/h100-neocloud.yaml'), '--json'],
+      ['contract', 'validate', path.join(ROOT, 'fleetops/tests/fixtures/clusterproof/not-a-contract.json'), '--json']] },
+  { id: 'fleetops.contract.explain', usage: 'contract explain FILE', tool: 'fleetops', args: () => ['contract', 'explain', path.join(ROOT, 'docs/examples/clusterproof/h100-neocloud.yaml'), '--json'],
+    more: [['contract', 'explain', path.join(ROOT, 'docs/examples/clusterproof/mi300x-neocloud.yaml'), '--json']] },
   { id: 'fleetops.power.report', usage: 'power report --budgets F --from T --to T', tool: 'fleetops', setup: c => [['fleetops', 'power', 'demo', '--store', path.join(c.dir, 'p'), '--json']],
     args: (c, s) => ['power', 'report', '--budgets', s[0].demo.budgets, '--from', String(s[0].demo.from), '--to', String(s[0].demo.to), '--store', path.join(c.dir, 'p'), '--json'] },
   { id: 'fleetops.power.plan', usage: 'power plan --budgets F --from T --to T', tool: 'fleetops', setup: c => [['fleetops', 'power', 'demo', '--store', path.join(c.dir, 'p'), '--json']],

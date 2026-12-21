@@ -1,0 +1,107 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/fleetops.contract.validate.schema.json",
+ "title": "aiinfra fleetops contract validate FILE... --json",
+ "type": "object",
+ "properties": {
+  "contracts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "apiVersion": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "errors": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "code": {
+         "type": "string"
+        },
+        "line": {
+         "type": [
+          "null",
+          "number"
+         ]
+        },
+        "message": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "code",
+        "line",
+        "message",
+        "path"
+       ]
+      }
+     },
+     "file": {
+      "type": "string"
+     },
+     "name": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "terms": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "valid": {
+      "type": "boolean"
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "code": {
+         "type": "string"
+        },
+        "line": {
+         "type": "number"
+        },
+        "message": {
+         "type": "string"
+        },
+        "path": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "code",
+        "line",
+        "message",
+        "path"
+       ]
+      }
+     }
+    },
+    "required": [
+     "apiVersion",
+     "errors",
+     "file",
+     "name",
+     "terms",
+     "valid",
+     "warnings"
+    ]
+   }
+  }
+ },
+ "required": [
+  "contracts"
+ ]
+}

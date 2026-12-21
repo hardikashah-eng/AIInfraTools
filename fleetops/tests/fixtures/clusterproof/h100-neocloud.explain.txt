@@ -1,0 +1,49 @@
+example-h100-neocloud (clusterproof.aiinfratools/v0): an EXAMPLE contract, not a real offer
+Example Neocloud Inc. (example) promises Example AI Lab (example) 64 nodes × 8 H100 (512 GPUs) on InfiniBand NDR, 400 Gb/s per GPU at example-dc-1, from 2027-02-01 to 2028-01-31 (365 days, UTC).
+Terms are measured every calendar month (UTC) unless a term says otherwise. 7 term(s): node-uptime (availability), cluster-capacity (availability), gemm-throughput (throughput), nvlink-allreduce (bandwidth), fabric-allreduce (bandwidth), storage-read (bandwidth), stragglers (straggler).
+
+node-uptime (availability)
+  Each node is up at least 99.5% of the time, every calendar month (UTC): each node may be down at most 3 h 22 min to 3 h 43 min per calendar month (28 to 31 days).
+  Measured by the provider's health check every 60 s; down once it has failed for 3 min. Down means: the node fails the provider's health check (GPU count, XID-free kernel log, NVLink and IB ports up) or cannot be scheduled.
+  Not counted as down: scheduled maintenance inside the maintenance windows, with the notice given; failures the tenant's own workload or configuration caused; drains, reboots and reimages the tenant asked for; force majeure as the agreement defines it.
+  Credits: below 99.5% → 10% of the affected nodes' fee for that window; below 99% → 25% of the affected nodes' fee for that window.
+
+cluster-capacity (availability)
+  At least 62 of the 64 nodes (96.9%) are healthy at the same time for 99.9% of the time, every calendar month (UTC): the cluster may run short of that for at most 40 min to 45 min per calendar month (28 to 31 days).
+  Measured by the scheduler's node state every 60 s. Down means: fewer than minHealthyNodes nodes are schedulable and healthy at once.
+  Not counted as down: scheduled maintenance inside the maintenance windows, with the notice given; failures the tenant's own workload or configuration caused; drains, reboots and reimages the tenant asked for; force majeure as the agreement defines it.
+  Credits: below 99.9% → 10% of the affected nodes' fee for that window.
+
+gemm-throughput (throughput)
+  Each GPU sustains at least 600 TFLOPS of dense BF16 compute for 30 min on BF16 GEMM, 8192 x 8192 x 8192, judged by the 10th percentile across GPUs.
+  Workload: torch.matmul on every GPU of a node at once, timed with CUDA events after a 60 s warm-up (the provider's acceptance runbook, example).
+  The H100's catalog peak is 989 TFLOPS dense BF16 per GPU (https://www.nvidia.com/en-us/data-center/h100/), so this promises 61% of peak.
+  Credits: any breach → 5% of the affected nodes' fee for that window.
+
+nvlink-allreduce (bandwidth)
+  All-reduce bus bandwidth across the 8 GPUs of each node is at least 350 GB/s at 8 GiB messages, judged by the median, every calendar month (UTC).
+  Test: nccl-tests all_reduce_perf -b 8 -e 8G -f 2 -g 8, bus bandwidth at the largest size.
+  Credits: any breach → 5% of the affected nodes' fee for that window.
+
+fabric-allreduce (bandwidth)
+  All-reduce bus bandwidth across 512 GPUs of the cluster is at least 40 GB/s at 8 GiB messages, judged by the median, every calendar month (UTC).
+  Test: nccl-tests all_reduce_perf -b 8 -e 8G -f 2 -g 1, one rank per GPU over all 64 nodes.
+  Credits: any breach → 5% of the affected nodes' fee for that window.
+
+storage-read (bandwidth)
+  Storage read throughput across all 512 GPUs of the cluster is at least 100 GB/s, judged by the median, every calendar month (UTC).
+  Test: fio sequential read, 1 MiB blocks, 64 clients, from the shared file system.
+  Credits: any breach → 5% of the affected nodes' fee for that window.
+
+stragglers (straggler)
+  At most 1 of the 64 nodes (1.6%) may run more than 10% slower than the median node on training step time for longer than 1 h, every calendar month (UTC).
+  Slowdown is 1 − node/median throughput (for step time, 1 − median/node time). A straggler beyond that is replaced within 4 h.
+  Credits: any breach → 5% of the affected nodes' fee for that window.
+
+Maintenance
+  weekly patching: every Sunday at 06:00 UTC, for 4 h.
+  Notice: at least 72 h before each window.
+  At most 8 h of maintenance per calendar month.
+
+Credits
+  Credits are a share of the affected nodes' fee for the window, at most 50% in total per window; the tenant claims them within 30 d.

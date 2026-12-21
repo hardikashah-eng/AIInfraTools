@@ -33,6 +33,7 @@ import { pullK8sCmd } from './cmd/k8s.mjs';
 import { disaggCmd } from './cmd/disagg.mjs';
 import { logsCmd } from './cmd/logs.mjs';
 import { queryCmd } from './cmd/query.mjs';
+import { contractCmd } from './cmd/contract.mjs';
 
 async function main() {
   const o = args(process.argv.slice(2));
@@ -46,6 +47,7 @@ async function main() {
   if (area === 'dra') return draCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'disagg') return disaggCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'nvsentinel-coverage') return nvsentinelCoverageCmd([cmd, ...rest].filter(Boolean), o);
+  if (area === 'contract') return contractCmd(cmd, rest, o);   // ClusterProof contract files: no store
   if (area === 'dra-health') {
     // the store is optional: with it, the fleet's evidence is compared with what Kubernetes says
     if (!o.store || o.store === true) return draHealthCmd(null, [cmd, ...rest].filter(Boolean), o);
