@@ -48,6 +48,9 @@ Develop: `npm test`, then `npm run build` to rebuild `dist/index.html` from `src
   - context-parallel prefill for long prompts.
 - **Serving architectures:** aggregated (chunked prefill) or disaggregated prefill/decode with KV transfer; auto picks the cheaper.
 - **Fleet:** instances packed into nodes or racks, with room for one spare instance (N+1).
+- **Host CPUs:** cores per GPU, hosts per pool, the CPU:accelerator ratio and host memory (with a CPU KV tier), from
+  vLLM's process model; warns when the tokenizer, the API server or the scheduler, not the accelerator, limits the plan.
+  `--cpu-only XEON` estimates serving a small model on Xeon (AMX) or EPYC sockets alone. See [docs/HOST-CPU.md](docs/HOST-CPU.md).
 
 ## Screenshots
 
@@ -103,6 +106,7 @@ In FleetScope, **Load graph JSON** runs it. The same recommendation replays at 9
 | --- | --- |
 | `src/catalog.js` | Built-in GPUs and models, field schemas, spec-sheet and `config.json` import |
 | `src/model.js` | The sizing model (`plan(s)`) |
+| `src/hostcpu.js` | Host CPUs for a plan, and CPU-only serving ([docs/HOST-CPU.md](docs/HOST-CPU.md)) |
 | `src/fleetscope.js` | Export to a FleetScope graph |
 | `src/fit.js` | Fit and capacity: which models fit given hardware, and how much load each carries (shared with `fleetops serving`) |
 | `src/ui.js`, `src/fit-ui.js`, `src/index.src.html` | The page: the sizing view and the "What fits" view |

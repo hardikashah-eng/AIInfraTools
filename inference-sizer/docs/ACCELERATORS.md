@@ -56,6 +56,14 @@ neuron-ls, the instance type names the chip), `sambanova` (no public device plug
 `intel` (`gpu.intel.com/xe`, xpu-smi, oneCCL). None has a validated vLLM image here, so fleetops' serving manifests ask
 for `--image` rather than guess one, and refuse a vendor with no Kubernetes resource.
 
+## Host CPUs
+
+`HOST_CPUS` lists CPU sockets: cores, memory channels and bandwidth, TDP and matrix TFLOPS, each from the vendor's
+spec page, with any derived figure named in `assumed`. `HOST_PLATFORMS` names the host a chip ships in where the
+vendor's system spec does (DGX B200: 2 × Xeon Platinum 8570, 2 TB; GB200 NVL72: 1 Grace per 2 GPUs). The Sizer's host
+CPU sizing and CPU-only estimate read them; see [HOST-CPU.md](HOST-CPU.md). Add a CPU with a `source`, and a platform
+only when a vendor system spec names its CPU.
+
 ## Cloud TPUs
 
 TPU v6e (Trillium), v5p and TPU7x (Ironwood) are in the registry with `kind: 'tpu'`, from Google's TPU pages. Their

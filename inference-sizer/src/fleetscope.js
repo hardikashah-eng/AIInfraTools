@@ -58,7 +58,7 @@
         name, site: opts.site || 'On-prem DC', siteKind: 'onprem', role, gpu, tp: g, instances: row.N, autoscale: false, min: 0, max: Math.max(8, row.N),
         coldStart: 90, upWait: 1, downUtil: 30, maxBatch: Math.max(8, Math.round(role === 'prefill' ? 256 : (row.Binst || row.Bop || 256))),
         fabricGbps: s.nicGbps * Math.min(g, D), zone: 'auto', owner: '', oncall: '', calibPrefill: 1, calibDecode: 1, clusterWorkload: '', clusterAtH: 0,
-        offloadGB: 0, offloadGBs: 50, loraAdapters: 0, loraSlots: 8,
+        offloadGB: +s.cpuOffloadGB > 0 ? +s.cpuOffloadGB : 0, offloadGBs: 50, loraAdapters: 0, loraSlots: 8,
       });
     };
     if (r.chosen.mode === 'disagg') {
@@ -69,6 +69,7 @@
       pool('agg', `Serving ${r.agg.best.N} × ${r.agg.best.label}`, 'agg', r.agg.best, 620);
       edges.push({ id: 'e:rt>agg', from: 'rt', to: 'agg' });
     }
+    if (+s.cpuOffloadGB > 0) notes.push(`Each pool carries a ${+s.cpuOffloadGB} GB CPU KV tier per instance (the host-CPU sizing's cpuOffloadGB); FleetScope reloads offloaded prefixes at 50 GB/s.`);
     if (r.chosen.spareNodes) notes.push('The N+1 spare is not exported: FleetScope pools hold serving instances only. Use its Reliability lens to test losing an instance.');
     return { ok: true, graph: { nodes, edges }, notes, users };
   }

@@ -64,6 +64,8 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
    VENDORS       per vendor: Kubernetes resource and labels, telemetry tools, collective library, serving images
                  (k8sResource null where the vendor publishes no device plugin resource; images without vllm where no
                  validated vLLM image is known: serving manifests then ask for --image)
+   HOST_CPUS     host CPU sockets (cores, memory channels and bandwidth, TDP, matrix TFLOPS) for host-CPU and CPU-only sizing
+   HOST_PLATFORMS  the host a chip ships in where the vendor's system spec names it (CPU, sockets, GPUs per host, memory)
    INSTANCES     cloud instance types → { cloud, chip (registry id or SKU), gpus }, for bills and node labels
 
    Order matters for match: more specific names first (GB200 before B200, H100 PCIe before H100). */
@@ -215,6 +217,39 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
     { id: 'TPU-v5e', vendorKey: 'tpu', kind: 'tpu', match: 'v5e|v5-?lite' },
   ];
 
+  // ---------- host CPUs ----------
+  // Per socket, from the spec page (source): cores, baseGHz, memChannels, memMTs, memBWGBs (vendor's, else channels ×
+  // MT/s × 8 B), tdpW, sockets per server. tfBf16/tfInt8: matrix TFLOPS at base clock; AMX does 1,024 BF16 and 2,048
+  // INT8 ops/cycle/core (amxSource). assumed: fields no source gives (see note). price: placeholder $/socket-hour.
+  const AMX_SOURCE = 'https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2022-12/accelerate-ai-with-amx-sb.pdf';
+  const amx = (cores, ghz) => ({ tfBf16: +(cores * ghz * 1024 / 1000).toFixed(1), tfInt8: +(cores * ghz * 2048 / 1000).toFixed(1) });
+  const HOST_CPUS = [
+    Object.assign({ id: 'Xeon-8480+', label: 'Intel Xeon Platinum 8480+ (Sapphire Rapids)', vendor: 'Intel', cores: 56, baseGHz: 2.0, memChannels: 8, memMTs: 4800, memBWGBs: 307.2, tdpW: 350, amx: true, sockets: 2, price: 0.6,
+      assumed: ['tfBf16 clock'], note: 'AMX TFLOPS at the 2.0 GHz base clock; AMX may run below it under load.', amxSource: AMX_SOURCE,
+      source: 'https://www.intel.com/content/www/us/en/products/sku/231746/intel-xeon-platinum-8480-processor-105m-cache-2-00-ghz/specifications.html' }, amx(56, 2.0)),
+    Object.assign({ id: 'Xeon-8570', label: 'Intel Xeon Platinum 8570 (Emerald Rapids)', vendor: 'Intel', cores: 56, baseGHz: 2.1, memChannels: 8, memMTs: 5600, memBWGBs: 358.4, tdpW: 350, amx: true, sockets: 2, price: 0.6,
+      assumed: ['tfBf16 clock'], note: 'AMX TFLOPS at the 2.1 GHz base clock; AMX may run below it under load.', amxSource: AMX_SOURCE,
+      source: 'https://www.intel.com/content/www/us/en/products/sku/237264/intel-xeon-platinum-8570-processor-300m-cache-2-10-ghz/specifications.html' }, amx(56, 2.1)),
+    Object.assign({ id: 'Xeon-6980P', label: 'Intel Xeon 6980P (Granite Rapids, Xeon 6)', vendor: 'Intel', cores: 128, baseGHz: 2.0, memChannels: 12, memMTs: 6400, memBWGBs: 614.4, tdpW: 500, amx: true, sockets: 2, price: 1.2,
+      assumed: ['tfBf16 clock'], note: 'Bandwidth at DDR5-6400; MRDIMM-8800 (also on the spec page) gives 844.8 GB/s. AMX TFLOPS at the 2.0 GHz base clock.', amxSource: AMX_SOURCE,
+      source: 'https://www.intel.com/content/www/us/en/products/sku/240777/intel-xeon-6980p-processor-504m-cache-2-00-ghz/specifications.html' }, amx(128, 2.0)),
+    { id: 'EPYC-9655', label: 'AMD EPYC 9655 (Turin, Zen 5)', vendor: 'AMD', cores: 96, baseGHz: 2.6, memChannels: 12, memMTs: 6400, memBWGBs: 614, tdpW: 400, amx: false, sockets: 2, price: 1.0,
+      tfBf16: 31.9, tfInt8: 63.9, assumed: ['tfBf16', 'tfInt8'],
+      note: 'AMD publishes no per-cycle matrix rate: assumed two 512-bit FMA pipes with AVX-512 BF16 dot products (128 BF16 FLOPs per cycle per core) and VNNI at twice that for INT8, at the 2.6 GHz base clock.',
+      source: 'https://www.amd.com/en/products/processors/server/epyc/9005-series/amd-epyc-9655.html' },
+    // per GB200 superchip: 1 Grace (72 cores, up to 480 GB LPDDR5X at up to 512 GB/s), 2 GPUs
+    { id: 'Grace', label: 'NVIDIA Grace (GB200 superchip, 72 Arm cores)', vendor: 'NVIDIA', cores: 72, baseGHz: null, memChannels: null, memMTs: null, memBWGBs: 512, memGB: 480, tdpW: null, amx: false, sockets: 1, price: 0,
+      tfBf16: 0, tfInt8: 0, assumed: ['tdpW', 'tfBf16'], note: 'Paired with Blackwell GPUs, not sold to serve on its own: no CPU-only estimate (no matrix rate given here). NVIDIA gives no Grace-only power in GB200.',
+      source: 'https://www.nvidia.com/en-us/data-center/gb200-nvl72/' },
+  ];
+  // the host a chip ships in where the vendor's system spec names it; others get a generic host with no CPU named
+  const HOST_PLATFORMS = {
+    B200: { system: 'NVIDIA DGX B200', cpu: 'Xeon-8570', sockets: 2, gpusPerHost: 8, memGB: 2048, source: 'https://www.nvidia.com/en-us/data-center/dgx-b200/' },
+    'GB200-NVL72': { system: 'GB200 NVL72 compute tray (2 GB200 superchips)', cpu: 'Grace', sockets: 2, gpusPerHost: 4, memGB: 960, assumed: ['gpusPerHost'], source: 'https://www.nvidia.com/en-us/data-center/gb200-nvl72/' },
+  };
+  const hostCpuOf = id => HOST_CPUS.find(x => x.id === id || x.id.toLowerCase() === String(id || '').toLowerCase()) || null;
+  const hostPlatformOf = id => { const a = ACCELERATORS.find(x => x.id === id || x.short === id); return HOST_PLATFORMS[a ? a.id : id] || null; };
+
   // ---------- cloud instance types ----------
   // AWS: docs.aws.amazon.com/AWSEC2/latest/UserGuide/accelerated-computing-instances.html and aws.amazon.com/ec2/instance-types/p6/
   const INSTANCES = {};
@@ -294,7 +329,7 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
     return Object.assign({ key: k }, VENDORS[k]);
   }
 
-  const api = { VENDORS, ACCELERATORS, OTHER_SKUS, INSTANCES, instanceOf, tpuTopology, match, byId, tdpOf, vendorKeyOf, vendor };
+  const api = { VENDORS, ACCELERATORS, OTHER_SKUS, HOST_CPUS, HOST_PLATFORMS, hostCpuOf, hostPlatformOf, INSTANCES, instanceOf, tpuTopology, match, byId, tdpOf, vendorKeyOf, vendor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.AIInfraAccelerators = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
