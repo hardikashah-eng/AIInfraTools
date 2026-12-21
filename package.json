@@ -70,6 +70,7 @@
     "!**/docs/img/**",
     "!**/*.png",
     "!**/*.gif",
+    "!**/index.src.html",
     "fleetops/tests/fixtures/real/philly-job-log-2017-11-07-15.json.gz",
     "fleetops/tests/fixtures/real/philly-machine-list.csv",
     "fleetops/tests/fixtures/real/README.md"

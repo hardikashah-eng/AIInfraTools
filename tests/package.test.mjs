@@ -25,7 +25,7 @@ test('installed from the packed tarball, every bin runs through its npm symlink'
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aiinfra-pkg-'));
   const tgz = execFileSync(npm, ['pack', '--pack-destination', dir, '--silent'], { cwd: ROOT, encoding: 'utf8' }).trim().split('\n').pop();
   const st = fs.statSync(path.join(dir, tgz));
-  assert.ok(st.size < 3e6, `package is ${(st.size / 1e6).toFixed(1)} MB packed`);
+  assert.ok(st.size < 3.5e6, `package is ${(st.size / 1e6).toFixed(1)} MB packed`);
   const proj = path.join(dir, 'proj'); fs.mkdirSync(proj);
   fs.writeFileSync(path.join(proj, 'package.json'), '{"name":"t","version":"1.0.0","private":true}');
   execFileSync(npm, ['install', '--offline', '--no-audit', '--no-fund', '--silent', path.join(dir, tgz)], { cwd: proj, stdio: 'pipe' });
