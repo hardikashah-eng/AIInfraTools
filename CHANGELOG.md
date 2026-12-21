@@ -53,6 +53,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### Changed: upstream formats refreshed (#212)
 
 - **The vendored Argo Rollouts v1.11.0 and KServe LLMInferenceService (master at 56c0154) schemas replace the older copies**, and the NVSentinel adapter is now checked against v1.36.0, whose health-event proto and event exporter are unchanged from v1.35.0. The shipped manifests pass the new schemas, and the weekly format check is all `ok` again.
+### Fixed: repairs that failed their re-test in `gpu-health flakiness`
+
+- **A repair whose re-test diag failed now counts as not holding in "Do repairs hold?"**, even when the next ladder step fixes the GPU. Before, a GPU-reset that failed its diag and needed a node reboot was reported as held, so the "rarely holds: go straight to the next step" verdict missed the very repairs it is for. A second failed diag in `remediate` is now recorded in the history too.
 
 ### Fixed: residency audits miss LiteLLM's generic `"*"` fallbacks
 
