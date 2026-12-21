@@ -77,6 +77,25 @@ test('job traces only (no steps): attempts count whole, an upper bound; open all
   assert.match(goodputMarkdown(g), /upper bound/);
 });
 
+test('per day: an attempt that runs across midnight counts on every day it covers, not all on its first', () => {
+  const s = new MemStore(), dv = n => Array.from({ length: n }, (_, i) => ({ node: 'n', gpu: String(i) }));
+  // 8 GPUs from noon on day 0 to noon on day 2 (UTC): 96, 192 and 96 GPU-hours
+  s.append('placement', [{ t: T0 + 12 * H, job: 'long#1', class: 'training', start: T0 + 12 * H, end: T0 + 60 * H, devices: dv(8) }]);
+  s.append('job', [{ t: T0 + 60 * H, job: 'long#1', status: 'ok' }]);
+  const g = goodput(s, { from: T0, to: T0 + 3 * 86400, serving: false });
+  assert.deepEqual(g.days.map(d => [d.t, Math.round(sum(d.gpuHours))]), [[T0, 96], [T0 + 86400, 192], [T0 + 2 * 86400, 96]]);
+  // a window that starts mid-attempt only counts its days inside the window
+  const w = goodput(s, { from: T0 + 36 * H, to: T0 + 3 * 86400, serving: false });
+  assert.deepEqual(w.days.map(d => [d.t, Math.round(sum(d.gpuHours))]), [[T0 + 86400, 96], [T0 + 2 * 86400, 96]]);
+  // the demo week: the days add up to the total, and no day holds more GPU-hours than its 352 GPUs had
+  const m = new MemStore(), r = synthTraining({ t0: T0 });
+  for (const [k, v] of Object.entries(r)) if (v.length) m.append(k, v);
+  const d = goodput(m, { from: T0, to: T0 + 7 * 86400, serving: false });
+  assert.equal(d.days.length, 7);
+  assert.ok(Math.abs(d.days.reduce((t, x) => t + sum(x.gpuHours), 0) - d.fleet.totalGpuHours) < 0.01);
+  for (const x of d.days) assert.ok(sum(x.gpuHours) <= 352 * 24 + 1e-6, `${sum(x.gpuHours)} GPU-hours on one day`);
+});
+
 test('Young/Daly advice and the interruption rate', () => {
   const a = adviseCheckpoint({ deltaS: 120, intervalS: 3 * H, mtbiS: 6 * H, restartS: 900, gpus: 256 });
   assert.ok(Math.abs(a.bestIntervalS - Math.sqrt(2 * 120 * 6 * H)) < 1);
