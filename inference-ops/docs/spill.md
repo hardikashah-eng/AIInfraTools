@@ -38,7 +38,8 @@ Per interval, overflow = max(0, demand − on-prem capacity × (1 − headroom))
 - *R* reserved replicas serve up to *R* × their capacity and bill every hour at the reserved price.
 - On-demand replicas: the count that minimises replica-hours plus the API cost of what they leave. A replica is
   started when its load would cost more at the API than a replica-hour; a started replica serves nothing during
-  `startup_min` (the API covers it) and bills for at least `min_hours`.
+  `startup_min` (the API covers it) and bills for at least `min_hours`. Once past `min_hours` it keeps running while
+  it is still needed, and stops the first interval it is not; starting again costs another startup.
 - The API serves the rest at its token prices (the cheapest API for the request shape is used).
 
 Every reserved count from 0 to the peak need is tried, per GPU option, and the strategies are ranked by yearly cost.
