@@ -170,8 +170,8 @@ async function load(paths, o) {
     if (!kind) { skipped.push(f); continue; }
     try {
       const r = importAll(txt, { kind, file: f, harness: o.harness, model: o.model || undefined, cacheTokens: o['cache-tokens'] ? Number(o['cache-tokens']) : undefined, stepGapS: o['step-gap'] ? Number(o['step-gap']) : undefined });
-      calls.push(...r.calls); requests.push(...r.requests);
-      if (kind === 'mooncake') mooncake.push(...mooncakeRows(txt));
+      for (const c of r.calls) calls.push(c); for (const q of r.requests) requests.push(q); // a spread throws past ~125,000
+      if (kind === 'mooncake') for (const m of mooncakeRows(txt)) mooncake.push(m);
     } catch (e) { skipped.push(`${f} (${e.message})`); }
   }
   const from = since(o.since);

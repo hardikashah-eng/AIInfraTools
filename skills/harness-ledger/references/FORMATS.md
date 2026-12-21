@@ -80,7 +80,9 @@ Observation exports: a JSON array, `{"data": […]}` from the public API, JSON l
 - GENERATION: `usageDetails` (or `usage`). Canonical keys exclude cache: `input` + `input_cached_tokens` (or
   `cache_read_input_tokens`) + `input_cache_creation`. OpenAI-style `prompt_tokens` includes cache. `model`,
   `calculatedTotalCost` / `costDetails.total`, `level: ERROR`, tools from `modelParameters.tools`, tool calls from
-  `output.tool_calls` (names and argument hashes only).
+  `output.tool_calls` or `output.toolCalls` (names, ids and argument hashes only), in OpenAI's shape (`id`,
+  `function.name`, `function.arguments`) or the Vercel AI SDK's (`toolCallId`, `toolName`, `args`, or `input` in AI
+  SDK 5).
 - TOOL observations: tool calls, assigned to the latest generation in the trace that ended before them, with output
   size and `level: ERROR`.
 - Session: `sessionId` (from the observation or its trace), else the trace.
@@ -99,7 +101,8 @@ model call per line, streamed (650 MB inflated):
 
 `--outcomes` file: `{ "<session>": "success" | "failure" }`, SWE-bench `per_instance_details.json` (`resolved`), a JSON array of `{ session, outcome }`, or CSV
 `session,outcome`. `pass`, `resolved`, `true` and `1` read as success; `fail`, `error`, `abandoned`, `false` and `0`
-as failure. A subagent session takes its parent's outcome.
+as failure. A subagent session takes its parent's outcome and is part of its parent's task: successes, failures, cost
+per successful task and step caps count tasks (a top-level session with its subagents and forks), not sessions.
 
 ## Engine spans and replicas
 

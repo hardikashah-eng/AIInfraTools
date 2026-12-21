@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { csvRows } from './tracelens.mjs';
+import { maxOf, minOf } from '../stats.mjs';
 
 const num = v => { if (v == null || v === '') return NaN; const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? n : NaN; };
 // seconds from epoch seconds, milliseconds or microseconds
@@ -115,13 +116,14 @@ export function readCase(dir, { step = 1, logStep = 60 } = {}) {
   const f = n => path.join(dir, n), has = n => fs.existsSync(f(n));
   const metricsFile = ['metrics.csv', 'data.csv', 'simple_metrics.csv'].find(has);
   if (!metricsFile && !has('logs.csv') && !has('traces.csv')) throw new Error(`${dir}: no metrics.csv, logs.csv or traces.csv (export the Parquet files to CSV first)`);
-  const records = [];
-  if (metricsFile) records.push(...metricsWide(fs.readFileSync(f(metricsFile), 'utf8'), { step }));
-  if (has('logs.csv')) records.push(...logsToMetrics(fs.readFileSync(f('logs.csv'), 'utf8'), { step: logStep }));
-  if (has('traces.csv')) records.push(...tracesToMetrics(fs.readFileSync(f('traces.csv'), 'utf8'), { step: logStep }));
+  // concat, not push(...): a case's metrics alone can pass the ~125,000 arguments a spread can carry
+  let records = [];
+  if (metricsFile) records = records.concat(metricsWide(fs.readFileSync(f(metricsFile), 'utf8'), { step }));
+  if (has('logs.csv')) records = records.concat(logsToMetrics(fs.readFileSync(f('logs.csv'), 'utf8'), { step: logStep }));
+  if (has('traces.csv')) records = records.concat(tracesToMetrics(fs.readFileSync(f('traces.csv'), 'utf8'), { step: logStep }));
   const name = path.basename(path.resolve(dir)), meta = parseCaseName(name);
   const inject = has('inject_time.txt') ? secs(fs.readFileSync(f('inject_time.txt'), 'utf8').trim()) : NaN;
-  const ts = records.map(r => r.t), end = ts.length ? Math.max(...ts) : NaN, start = ts.length ? Math.min(...ts) : NaN;
+  const ts = records.map(r => r.t), end = ts.length ? maxOf(ts) : NaN, start = ts.length ? minOf(ts) : NaN;
   const label = meta && Number.isFinite(inject) ? { incident: { id: name, symptom: 'service', from: inject, to: end, start }, cause: 'component', component: meta.service, fault: meta.fault } : null;
   return { case: name, meta, inject: Number.isFinite(inject) ? inject : null, start, end, records, label };
 }

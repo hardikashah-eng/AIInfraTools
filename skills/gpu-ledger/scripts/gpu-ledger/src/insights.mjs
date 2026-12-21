@@ -135,10 +135,13 @@ export function insights(L, { opts = {}, sizer = null, models = {} } = {}) {
         evidence: `${fmt(reqAll)} requests, ${outPerReq.toFixed(1)} output tokens each; $${fmt(s(rows, x => x.cost))} in the window`, action: 'Evaluate a smaller model on this traffic (classification, extraction and routing often hold up); route the requests it handles',
         savings: { gpuH: 0, usd: null }, basis: 'investigate', confidence: 'low', caveat: 'Says nothing about quality: needs an evaluation on real requests.' });
   }
-  // 7. commitments: reserved GPUs used less than paid for
+  // 7. commitments: reserved GPUs used less than paid for. Only the GPU-seconds inside the commitment's own period
+  // count: work before it starts or after it ends ran outside the commitment (a row's span in the window is from
+  // max(start, from) for alloc / gpus seconds)
+  const inPeriod = (x, s0, e0) => { const a = Math.max(x.r.start, L.from); return x.r.gpus * Math.max(0, Math.min(a + x.alloc / x.r.gpus, e0) - Math.max(a, s0)); };
   for (const c of L.prices.commitments || []) {
     const t = gpuKey(c.gpuType), s0 = Math.max(L.from, c.from ?? L.from), e0 = Math.min(L.to, c.to ?? L.to); if (!(e0 > s0)) continue;
-    const committed = c.gpus * (e0 - s0), used = Math.min(committed, s(L.rows.filter(x => x.r.gpuType === t && (x.r.provider || 'onprem') === c.provider), x => x.alloc));
+    const committed = c.gpus * (e0 - s0), used = Math.min(committed, s(L.rows.filter(x => x.r.gpuType === t && (x.r.provider || 'onprem') === c.provider), x => inPeriod(x, s0, e0)));
     if (used < committed * o.commitmentSlack) add({ id: `commitment:${c.provider}:${t}`, kind: 'commitment', owner: { org: '(fleet)' }, title: `${c.provider} ${t} commitment ${Math.round(100 * used / committed)}% used`,
       evidence: `${c.gpus} GPUs committed at $${c.rate}/GPU-h; ${fmt(used / H)} of ${fmt(committed / H)} GPU-h used`, action: 'Move on-demand or on-prem overflow onto the commitment, or shrink it at renewal',
       savings: { gpuH: (committed - used) / H, usd: (committed - used) / H * c.rate }, basis: 'measured', confidence: 'high' });

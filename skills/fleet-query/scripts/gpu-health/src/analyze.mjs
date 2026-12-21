@@ -10,7 +10,7 @@ import { coverage } from './vendors.mjs';
 
 export function analyze({ samples, jobs = [], steps = [], probes = [], results = [], cluster = null, prev = { gpus: {} }, cfg, now, windowDays = 7 }) {
   if (!samples.length) throw new Error('no samples');
-  now = now ?? Math.max(...samples.map(s => s.t));
+  now = now ?? samples.reduce((m, s) => Math.max(m, s.t), -Infinity); // not Math.max(...): it throws past ~125,000 samples
   const window = { from: now - windowDays * 86400, to: now };
   const health = assessHealth({ samples, probes, results, jobs, prev, cfg, now });
   const jobStats = analyzeJobs(samples, jobs, cfg, window);

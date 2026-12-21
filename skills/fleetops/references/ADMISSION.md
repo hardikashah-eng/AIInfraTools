@@ -35,7 +35,7 @@ fleetops admit apply gpu-a17            # admit-node waits for approval; reject-
 
 | Check | Passes when | Compared with |
 |---|---|---|
-| burn-in | `burnInS` (6 h) at ≥ 50% load with no hard fault, no new uncorrectable ECC error, no pending row remap, GPU ≤ 87 °C, HBM ≤ 95 °C | DCGM samples from the store (preferred), or the script's burn-in record |
+| burn-in | `burnInS` (6 h) at ≥ 50% load with no hard fault, no new uncorrectable ECC error (a rise in any GPU's own counter; errors from before the window don't count), no pending row remap, GPU ≤ 87 °C, HBM ≤ 95 °C | DCGM samples from the store (preferred), or the script's burn-in record |
 | diag | the vendor's diagnostic passed (`dcgm-diag` or `rvs-diag`; a policy that lists `dcgm-diag` means this check) | — |
 | sdc-canary | every GPU ran the canary and agreed with its peers or the golden values | — |
 | nccl | all-reduce bus bandwidth ≥ 90% of the reference | the median of the same SKU's admitted nodes (at least 3), or `ncclRef` in the policy |

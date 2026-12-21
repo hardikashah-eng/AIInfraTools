@@ -95,7 +95,7 @@ capex / (years × 8760) + watts / 1000 × PUE × $/kWh + opexYear / 8760
 
 `watts` should include the GPU's share of the server, network and storage power. Cloud and neocloud take a list
 price per GPU-hour. Commitments `{ provider, gpuType, gpus, rate, from, to }` are compared with use on that provider
-and GPU type.
+and GPU type inside the commitment's own `from`–`to` (work before it starts or after it ends doesn't fill it).
 
 For unallocated on-prem capacity, the insight counts only power as avoidable: the hardware is paid for, and the
 alternatives are powering nodes down, lending them out, or moving cloud work onto them.

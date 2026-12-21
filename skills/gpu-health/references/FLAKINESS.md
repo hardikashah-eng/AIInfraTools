@@ -42,7 +42,7 @@ Per GPU:
 
 Fleet-wide:
 
-- **Do repairs hold?** For each repair kind and fault class, the share of repairs after which the GPU stayed in service for 7 and 30 days (`holdDays`). Repairs too recent to judge are left out of the rate. With at least `minRepairs` (3) to judge from, a repair that holds less than half the time is marked "rarely holds": for that fault class, go straight to the next step on the ladder.
+- **Do repairs hold?** For each repair kind and fault class, the share of repairs after which the GPU stayed in service for 7 and 30 days (`holdDays`). A repair whose re-test diag failed, moving the GPU to the next step on the ladder, did not hold. Repairs too recent to judge are left out of the rate. With at least `minRepairs` (3) to judge from, a repair that holds less than half the time is marked "rarely holds": for that fault class, go straight to the next step on the ladder.
 - **Where failures cluster.** The exit rate of each SKU, site, node, slot, vendor and firmware, against the fleet's. A group is flagged at `cohortRatio` (2) × the fleet rate when at least `cohortMinDevices` (3) of its GPUs failed. One bad GPU is not a cohort. A flagged node or rack usually means cooling or power; a flagged firmware or SKU batch, a shared defect.
 - **Early warning.** The share of hard failures that were suspect within `warnHours` (72) before failing. This shows how often the early-warning signals caught a failure in time.
 - **Cost.** GPU-hours and dollars lost to device-caused job failures, by job.

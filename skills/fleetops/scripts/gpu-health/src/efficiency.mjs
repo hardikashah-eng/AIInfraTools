@@ -36,7 +36,7 @@ export function gpuStats(arr, from, to, cfg) {
     idleFrac: w.length ? w.filter(isIdle).length / w.length : 0, idleHours: w.filter(isIdle).length * dt / 3600, idleTailMin: tail * dt / 60,
     throttleBusy: (() => { const b = w.filter(s => (num(s.sm) ?? 0) > 0.2); return b.length ? b.reduce((t, s) => t + (num(s.throttle) ?? 0), 0) / b.length : 0; })(),
     cpuWait: (() => { const c = w.map(s => num(s.cpuWait)).filter(v => v != null); return c.length ? c.reduce((a, b) => a + b, 0) / c.length : null; })(),
-    memPeakGB: fw.length ? Math.max(...fw) : used.length ? pct(used, 0.99) : null,
+    memPeakGB: fw.length ? fw.reduce((m, v) => Math.max(m, v), -Infinity) : used.length ? pct(used, 0.99) : null,
     memSource: fw.length ? 'framework' : used.length ? 'driver (upper bound: frameworks reserve memory)' : 'none',
     memTotalGB: memTotal,
   };
