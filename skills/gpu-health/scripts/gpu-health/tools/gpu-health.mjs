@@ -17,6 +17,7 @@ import { flakinessFromState, flakinessHtml, flakinessMarkdown, flakinessDigest, 
 import { metricsLint, metricsLintText, UsageError } from '../src/metrics-lint.mjs';
 import { collectors, collectorsText } from '../src/collectors.mjs';
 import { fabric, fabricText, readInputs } from '../src/fabric.mjs';
+import { plan as acceptPlan, planText as acceptPlanText, checkDir as acceptCheck, checkText as acceptCheckText } from '../src/accept.mjs';
 
 const HELP = `gpu-health — GPU health, efficiency and savings, with an approval queue for fixes
 
@@ -51,6 +52,14 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
                                                    registration, degraded bandwidth, unhealthy routes, split cliques, short
                                                    domains (FILE: nvidia-smi -q text or dcgm-exporter /metrics text; --fail
                                                    exits 3 when a GPU is degraded or not registered; see docs/FABRIC.md)
+  gpu-health accept plan --sku S [--vendor nvidia|amd] [--node N] [--gpus N] [--diag-level 3] [--burn-in-level 4] [--format sh]
+                                                   node acceptance: the commands to run on one drained node (DCGM or ROCm
+                                                   diag, burn-in, NCCL/RCCL all-reduce, ibstat and port counters, kernel log);
+                                                   prints them, never runs them (see docs/ACCEPTANCE.md)
+  gpu-health accept check DIR [--sku S] [--vendor V] [--node N] [--gpus N] [--fail]
+                                                   per-node pass, warn, fail, missing or unchecked per check from the outputs
+                                                   (DIR: one node's files, or one subdirectory per node); --fail exits 3
+                                                   unless every node passes
 
   Common: --state DIR (default ./gpu-health-state), --config F (JSON, merged over the defaults; see docs/CONFIG.md),
           --json (one JSON object on stdout, for scripts and LLM agents)`;
@@ -323,6 +332,27 @@ async function main() {
     if (J) Object.assign(OUT, r); else process.stdout.write(fabricText(r));
     if (o.fail && !r.summary.ok) process.exitCode = 3;
     return;
+  }
+
+  if (cmd === 'accept') {
+    const sub = o._[1];
+    const val = (k, what) => { if (o[k] === true) throw new UsageError(`--${k} takes ${what}`); return o[k] != null ? String(o[k]) : null; };
+    if (sub === 'plan') {
+      const p = acceptPlan({ sku: val('sku', 'a SKU such as H100 or MI300X'), vendor: val('vendor', 'nvidia or amd'), node: val('node', 'a node name'), gpus: val('gpus', 'a number of GPUs'),
+        diagLevel: val('diag-level', 'a DCGM run level, 1-4') ?? 3, burnInLevel: val('burn-in-level', 'a DCGM run level, 1-4') ?? 4, cfg: config(o) });
+      if (J) Object.assign(OUT, p); else process.stdout.write(o.format === 'sh' ? p.script : acceptPlanText(p));
+      return;
+    }
+    if (sub === 'check') {
+      // a DIR right after --fail or --json is still the DIR
+      const dirs = o._.slice(2).concat(['fail', 'json'].filter(k => typeof o[k] === 'string').map(k => o[k]));
+      if (dirs.length !== 1) throw new UsageError('give one directory: the outputs of one node, or one subdirectory per node\n\n  gpu-health accept check DIR [--sku S] [--vendor V] [--node N] [--gpus N] [--fail] [--json]');
+      const r = acceptCheck(dirs[0], { sku: val('sku', 'a SKU such as H100 or MI300X'), vendor: val('vendor', 'nvidia or amd'), node: val('node', 'a node name'), gpus: val('gpus', 'a number of GPUs'), cfg: config(o) });
+      if (J) Object.assign(OUT, r); else process.stdout.write(acceptCheckText(r));
+      if (o.fail && !r.summary.ok) process.exitCode = 3;
+      return;
+    }
+    throw new UsageError('accept plan --sku S, or accept check DIR (see --help)');
   }
 
   throw new Error(`unknown command ${cmd}\n\n${HELP}`);

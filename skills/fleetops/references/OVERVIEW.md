@@ -78,6 +78,10 @@ Root-cause analysis uses them to point at a GPU seen failing only in dmesg, a ba
 
 `fleetops availability --slo 99.5` holds every model behind a gateway to an SLO: requests, failures, the error budget spent and the days (or hours, `--by hour`) that spent it. Models whose every request failed (a misspelled name, nothing deployed) and models below `--min-requests` are listed apart, not averaged in. On the SwissAI serving trace's month (2.6 million requests, 110 model names), 9 of 25 judged models met 99.5%; the busiest, Qwen3-32B, ran at 91.6% with one day at 27%, and 27 model names never served a request. See [docs/AVAILABILITY.md](AVAILABILITY.md).
 
+## ClusterProof contracts
+
+`fleetops contract validate contract.yaml` reads what a GPU cluster provider promised a tenant, as a versioned file: uptime per node and per cluster, delivered throughput, interconnect and storage bandwidth, stragglers, maintenance windows, exclusions and credits, every quantity with its unit. Each error comes with its line and what to write instead. `fleetops contract explain` says each term in plain English, such as the downtime a target allows per month and the share of the chip's peak a throughput promise is. Checking the terms against the fleet's evidence comes next (not built yet). See [docs/CLUSTERPROOF.md](CLUSTERPROOF.md).
+
 ## Measured root-cause accuracy
 
 `fleetops rca bench` scores root-cause analysis on labeled incidents: synthetic scenarios with distractors, faults injected on a test cluster (`fleetops inject`, dry-run unless `--live`, targets limited to an allowlist), and postmortems. It reports top-1/top-3 per cause and whether the right component was named, fits rule weights on real labels (`--fit`), and gates CI. Detection now uses seasonal baselines and CUSUM change-point detection, with grouping. The benchmark's first run found and fixed eight weaknesses in the rules (73% → 99% top-1 on scenarios not used for tuning). See [docs/BENCHMARK.md](BENCHMARK.md), including three ways to test against production traces.
@@ -111,7 +115,7 @@ Findings are ranked by the time they explain: queueing on a saturated pool, thro
 
 ## Service and security
 
-`fleetops serve` also answers a read API (`/api/query`, `/api/series` for Grafana, `/api/incidents`, `/api/diagnose`). Tokens have roles (ingest, read, admin) and tenant scopes (namespaces, pools, clusters, infra); only their hashes are stored. Every read is audited. Prompts, completions and secrets are redacted at ingest. `--on-prem` refuses outbound calls to unlisted hosts. Optimizer guards can query Prometheus at check time. Exporter formats are pinned by contract tests. A Dockerfile, a Kubernetes manifest and a Grafana dashboard are in `Dockerfile` and `deploy/`. See [docs/SERVICE.md](SERVICE.md).
+`fleetops serve` also answers a read API (`/api/query`, `/api/series` for Grafana, `/api/incidents`, `/api/diagnose`). Tokens have roles (ingest, read, admin) and tenant scopes (namespaces, pools, clusters, infra); only their hashes are stored. People can instead sign in with Okta, Google, Entra ID or Keycloak (OIDC), with their groups mapped to the same roles and scopes ([docs/OIDC.md](OIDC.md)). Every read is audited. Prompts, completions and secrets are redacted at ingest. `--on-prem` refuses outbound calls to unlisted hosts. Optimizer guards can query Prometheus at check time. Exporter formats are pinned by contract tests. A Dockerfile, a Kubernetes manifest and a Grafana dashboard are in `Dockerfile` and `deploy/`. See [docs/SERVICE.md](SERVICE.md).
 
 ## Send your traces, get tuning advice, check it worked
 
@@ -290,6 +294,7 @@ src/adapters/time.mjs    timestamps with zones and US Pacific daylight saving
 src/adapters/disagg.mjs  DisaggregatedSet (LeaderWorkerSet P/D) → per-role health, stranded GPUs, pairing checks
 src/dra-health.mjs       DRA device taints, DeviceTaintRules and pod-reported health against the store's fault evidence
 src/nvsentinel-coverage.mjs  which GPU nodes NVSentinel's GPU health monitor watches (labels, monitor pods, DCGM)
+src/clusterproof/        ClusterProof contracts: load, validate with line numbers (locate.mjs), normalize, explain
 src/export.mjs           store → gpu-health inputs, FleetScope trace CSV
 src/calibrate.mjs        FleetScope pool and Inference Sizer fits, held-out checks, drift, profiles
 src/rca.mjs              incident detection, causal rules, ranked hypotheses with evidence, evaluation
@@ -314,6 +319,7 @@ src/migrate.mjs          schema versions and migrations
 src/pull.mjs             pull windows from Prometheus (query_range) and Loki for backtests and game days
 src/api.mjs              read API (query, series, incidents, diagnose), tenant-scoped
 src/security.mjs         tokens, roles, tenant scopes, redaction, egress allowlist, audit
+src/oidc.mjs             sign-in with an OpenID Connect provider: PKCE, ID token checks, sessions, group mapping
 src/incidents.mjs        lifecycle, paging, timeline page, postmortem draft, labels from confirmed causes
 src/traces.mjs           spans → requests with stages; Kineto traces and step logs → per-rank steps
 tools/bench-scale.mjs    ingest and 24 h root-cause benchmark

@@ -15,6 +15,8 @@
 - Every record has `t` (epoch seconds, UTC) and `source`.
 - A record is filed under the UTC day of its `t`.
 - `fleetops data query KIND --from T --to T` returns records with `from < t <= to`.
+- `fleetops-store.json` records the store's format version and backend; [UPGRADES.md](UPGRADES.md) says how a store
+  from an older release is migrated.
 
 Imports pass `dedupe`: a line identical to one already in that day's file is not written again.
 
@@ -199,6 +201,9 @@ count.
 | `metric` | the series as its source names it: a KPI name, `cpu`, `latency-90`, `span.p95Ms`, `log.errorLines`, `app.successRate`, … |
 | `family` | optional: the fault a change shows, when the importer knows it: `cpu`, `memory`, `disk-io`, `disk-space`, `jvm-heap`, `jvm-cpu`, `network`, `latency` and `errors` rank in `component-fault` ([RCA.md](RCA.md)); `traffic` and `other` are context |
 | `value` | in the series' own unit |
+
+Stores written by d603f6f's OpenRCA importer (format 2) have `name` instead of `metric`; `fleetops data migrate`
+renames it ([UPGRADES.md](UPGRADES.md)).
 
 Sources:
 - `data import openrca`: OpenRCA's raw telemetry or its per-minute rollups, with families.

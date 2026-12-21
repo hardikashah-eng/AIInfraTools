@@ -1,7 +1,7 @@
-/* Inference Sizer page: inputs, catalog management, results. Uses window.SizerCatalog, SizerModel, SizerSuggest, SizerFleetScope. */
+/* Inference Sizer page: inputs, catalog management, results. Uses window.SizerCatalog, SizerModel, SizerSuggest, SizerFleetScope, SizerHostCpu. */
 (function () {
 'use strict';
-const C = window.SizerCatalog, M = window.SizerModel, X = window.SizerFleetScope, SG = window.SizerSuggest;
+const C = window.SizerCatalog, M = window.SizerModel, X = window.SizerFleetScope, SG = window.SizerSuggest, HC = window.SizerHostCpu, REG = window.AIInfraAccelerators;
 const STORE = 'inference-sizer:state:v1', CAT = 'inference-sizer:catalog:v1';
 const EDITED = '__edited';
 const $ = (sel, el) => (el || document).querySelector(sel);
@@ -31,7 +31,7 @@ function modelValues(m) { const o = {}; MODEL_KEYS.forEach(k => o[k] = m[k] != n
 function gpuValues(g) { const o = {}; GPU_KEYS.forEach(k => o[k] = g[k] != null ? g[k] : (C.GPU_DEFAULTS[k] || 0)); o.price = g.price || 0; o.gpuLabel = g.label; return o; }
 function defaults() {
   const m = models.find(x => x.id === 'llama33-70b') || models[0], g = gpus.find(x => x.id === 'B200') || gpus[0];
-  return Object.assign({}, M.SETTINGS, modelValues(m), gpuValues(g), { model: m.id, gpu: g.id });
+  return Object.assign({}, M.SETTINGS, HC ? HC.SETTINGS : {}, modelValues(m), gpuValues(g), { model: m.id, gpu: g.id });
 }
 let state = defaults();
 (() => {
@@ -89,6 +89,20 @@ const GROUPS = [
     { k: 'effDecodeComp', label: 'Decode MFU', unit: '%', step: 5, min: 5, max: 90 },
     { k: 'stepMs', label: 'Per-step overhead', unit: 'ms', step: 0.5, min: 0 },
     { k: 'maxSeqPerGPU', label: 'Max sequences / GPU', step: 16, min: 1, wide: true },
+  ] } },
+  { title: 'Host CPU', id: 'host', fields: [
+    { k: 'hostCpu', label: 'Host CPU', type: 'sel', wide: true, opts: () => [['', 'The GPU platform\'s CPU (none named: how many cores to buy)']].concat(REG ? REG.HOST_CPUS.filter(c => c.cores).map(c => [c.id, c.label]) : []) },
+    { k: 'cpuOffloadGB', label: 'CPU KV tier / instance', unit: 'GB', step: 64, min: 0 },
+    { k: 'mmItemsPerReq', label: 'Images per request', step: 1, min: 0 },
+  ], sub: { title: 'Host CPU assumptions (docs/HOST-CPU.md)', fields: [
+    { k: 'tokPerCoreS', label: 'Tokenizer tokens/s per core', step: 10000, min: 1000 },
+    { k: 'reqCpuMs', label: 'CPU per request', unit: 'ms', step: 0.5, min: 0 },
+    { k: 'streamCpuUs', label: 'CPU per output token', unit: 'µs', step: 5, min: 0 },
+    { k: 'mmItemsPerCoreS', label: 'Images/s per core', step: 5, min: 1 },
+    { k: 'sysCoresPerHost', label: 'System cores / host', step: 1, min: 0 },
+    { k: 'floorCoresPerGpu', label: 'Floor cores / GPU', step: 1, min: 0 },
+    { k: 'gpusPerHost', label: 'GPUs per host (0: platform)', step: 1, min: 0 },
+    { k: 'hostSockets', label: 'Sockets per host (0: platform)', step: 1, min: 0 },
   ] } },
 ];
 const FIELDS = {};
@@ -288,6 +302,8 @@ function sanitized() {
   s.kvMaxUtil = Math.min(1, Math.max(0.3, +s.kvMaxUtil || 0.9));
   s.active = Math.min(s.active, s.total);
   ['layers', 'qHeads', 'kvHeads', 'headDim', 'hidden', 'experts', 'topk', 'ctx', 'maxSeqPerGPU', 'domain', 'mlaLatent', 'mlaV'].forEach(k => s[k] = Math.max(1, Math.round(+s[k] || 1)));
+  ['cpuOffloadGB', 'mmItemsPerReq', 'reqCpuMs', 'streamCpuUs', 'sysCoresPerHost', 'floorCoresPerGpu', 'gpusPerHost', 'hostSockets'].forEach(k => { s[k] = Math.max(+s[k] || 0, 0); });
+  s.tokPerCoreS = Math.max(+s.tokPerCoreS || 0, 1); s.mmItemsPerCoreS = Math.max(+s.mmItemsPerCoreS || 0, 0.1);
   if (!(+state.experts > 0)) s.experts = 0;
   if (!(+state.topk > 0)) s.topk = 0;
   return s;
@@ -308,6 +324,8 @@ function warnings(s, r) {
   if (s.kvPolicy === 'reserve') w.push(['warn', `Every session reserves KV for the full ${fCtx(s.ctx)} window (${fGB(M.kvBytes(r.md, s.ctx))} each). Paged allocation (vLLM, SGLang, TRT-LLM default) usually needs far less memory.`]);
   if (s.experts > 0 && s.topk === 0) w.push(['warn', 'Experts is set but experts per token is 0, so the model is treated as dense.']);
   if (s.conc === 0 && s.dau === 0) w.push(['warn', 'Both concurrent sessions and DAU are 0, so there is no load to size for.']);
+  const h = r.chosen && HC ? HC.hostPlan(r) : null;
+  if (h) for (const b of h.bottlenecks) w.push([b.kind === 'host-cores' || b.kind === 'host-memory' ? 'bad' : 'warn', 'Host CPU: ' + b.detail + '.']);
   if (!r.chosen) {
     const m = 1 - s.sloMargin / 100;
     if (r.tpotFloor > s.tpot / 1000 * m) w.push(['bad', `TPOT ${s.tpot} ms (less the ${s.sloMargin}% safety margin) is below what this model can do on ${s.gpuLabel} even at batch 1 (best layout: ${fMs(r.tpotFloor)}). Relax TPOT, use lower-precision weights, a faster GPU, or add speculative decoding (not modelled).`]);
@@ -498,6 +516,22 @@ function loadHTML(r) {
     <dt>Daily average vs sized peak</dt><dd>${s.dau > 0 ? pct(r.econ.avgVsPeak) : '–'}</dd>
   </dl></section>`;
 }
+// host CPUs next to the accelerators (hostcpu.js)
+function hostHTML(r) {
+  const h = HC && HC.hostPlan(r); if (!h) return '';
+  const host = h.host, rows = h.pools.map(p => { const x = p.perInstance; return `<tr><td>${esc(p.role)}</td><td>${p.instances} × ${esc(p.layout)}</td><td class="n">${x.apiServers} + ${x.engineCores + x.coordinator} + ${x.gpuWorkers}${x.mediaCores ? ' + ' + x.mediaCores : ''}</td><td class="n">${fInt(x.cores)}</td><td class="n">${f1(p.coresPerGpu)}</td><td class="n">${fInt(p.hosts)}</td></tr>`; }).join('');
+  return `<section class="card" id="hostcpu"><h2>Host CPUs</h2><p class="sub">${host.cpu ? `${esc(host.system || 'Host')}: ${host.sockets} × ${esc(host.cpuLabel)}, ${host.gpusPerHost} GPUs per host.` : `No CPU named for this GPU: a ${host.sockets}-socket host with ${host.gpusPerHost} GPUs is assumed; the cores below are what to buy.`} Processes per instance: API servers + engine cores + one per GPU${h.pools.some(p => p.perInstance.mediaCores) ? ' + media loading' : ''}, as vLLM runs them.</p>
+  <div class="tablewrap"><table><thead><tr><th>Pool</th><th>Instances</th><th class="n">Processes</th><th class="n">Cores / instance</th><th class="n">Cores / GPU</th><th class="n">Hosts</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <dl class="kv" style="margin-top:14px">
+    <dt>CPU sockets : accelerators</dt><dd>${esc(h.ratio.text)}</dd>
+    <dt>Cores per GPU: needed / recommended${h.coresPerGpuAvailable ? ' / on the host' : ''}</dt><dd>${f1(h.coresPerGpu)} / ${h.recommendedCoresPerGpu}${h.coresPerGpuAvailable ? ' / ' + f1(h.coresPerGpuAvailable) : ''}</dd>
+    <dt>Cores per socket (${f1(h.gpusPerSocket)} GPUs each)</dt><dd>${fInt(h.coresPerSocketNeeded)}${host.cpu ? ` of ${host.coresPerHost / host.sockets} (${h.fit})` : ''}</dd>
+    <dt>Hosts (incl. spare)</dt><dd>${fInt(h.hosts)}${h.spareHosts ? ` (${h.spareHosts} spare)` : ''}</dd>
+    <dt>Host memory per host</dt><dd>${fGB(h.memPerHostGB * 1e9)}${host.memGB ? ` of ${fGB(host.memGB * 1e9)}` : ''}</dd>
+    <dt>Tokenizing the peak prompt (one core)</dt><dd>${fMs(h.peakPromptTokenizeS)}</dd>
+    <dt>Fixed host overhead in a decode step</dt><dd>${pct(h.decodeStepHostShare)}</dd>
+  </dl>${h.cpuBound ? '<p class="warnline">The host CPU, not the accelerator, limits this plan: see the warnings above.</p>' : ''}</section>`;
+}
 function candidatesHTML(r) {
   const c = r.chosen;
   const rows = r.cfgs.map((cfg, i) => {
@@ -544,6 +578,8 @@ function summaryText(r) {
   if (c.mode === 'disagg') lines.push(`Recommendation: disaggregated. Prefill ${r.dis.P.N} × ${r.dis.P.label} (${r.dis.P.gpus} GPUs), decode ${r.dis.D.N} × ${r.dis.D.label} (${r.dis.D.gpus} GPUs)`, `Estimates: TTFT ${fMs(r.dis.P.ttftAvg)} avg / ${fMs(r.dis.P.ttftPeak)} peak prompt; TPOT ${fMs(r.dis.D.tpotOp)}`);
   else lines.push(`Recommendation: aggregated with chunked prefill. ${r.agg.best.N} × ${r.agg.best.label} (${r.agg.best.gpus} GPUs)`, `Estimates: TTFT ${fMs(r.agg.best.ttftAvg)} avg / ${fMs(r.agg.best.ttftPeak)} peak prompt; TPOT ${fMs(r.agg.best.tpotOp)} typical`);
   lines.push(`Fleet: ${c.gpus} GPUs serving → ${c.totalNodes} × ${c.nodeGPUs}-GPU ${unitName(c.nodeGPUs)}s = ${c.provGPUs} GPUs${c.kw ? `, ~${f1(c.kw)} kW max` : ''}`);
+  const h = HC && HC.hostPlan(r);
+  if (h) lines.push(`Host CPU: ${f1(h.coresPerGpu)} cores per GPU needed (${h.recommendedCoresPerGpu} recommended), ${h.hosts} hosts, CPU:accelerator ${h.ratio.text}${h.host.cpu ? ` on ${h.host.cpuLabel} (${h.fit})` : ''}${h.cpuBound ? '; CPU-bound' : ''}`);
   if (s.dau > 0 && s.price > 0) lines.push(`Cost: ${fUSD(r.econ.costDay)}/day, ${fUSD(r.econ.perMOut)} per 1M output tokens at $${(+s.price).toFixed(2)}/GPU-hr`);
   return lines.join('\n');
 }
@@ -575,7 +611,7 @@ function update() {
     + sloHTML(r)
     + `<div class="two"><section class="card"><h2>Decode step time vs batch</h2><p class="sub">One ${esc(lbl)} instance. Where the curve crosses the target sets streams per instance.</p>${stepChart(r)}</section>
        <section class="card"><h2>GPUs vs TPOT target</h2><p class="sub">Provisioned GPUs as the TPOT target moves; your current target is highlighted.</p>${sensChart(r)}</section></div>`
-    + `<div class="two">${memoryHTML(r)}${loadHTML(r)}</div>` + candidatesHTML(r) + methodHTML();
+    + `<div class="two">${memoryHTML(r)}${loadHTML(r)}</div>` + hostHTML(r) + candidatesHTML(r) + methodHTML();
 }
 $('#results').addEventListener('click', async e => {
   const b = e.target.closest('[data-r]'); if (!b) return;

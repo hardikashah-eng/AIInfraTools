@@ -15,6 +15,8 @@ And one about the monitoring itself: **which dashboards and alerts did an export
 
 And one for rack-scale NVLink: **can every GPU in the NVL72 domain use the fabric?** [`fabric`](FABRIC.md) reads `nvidia-smi -q` and dcgm-exporter's fabric health mask and gives each GPU a verdict (healthy, degraded, not registered, unknown, not applicable), each NVLink domain its healthy count, and flags split cliques and, with `--expect 72`, short domains. This is the NVLink fabric inside a rack, not the InfiniBand/RoCE/EFA fabric fleetops diagnoses.
 
+And one before a node goes to a tenant: **does this node pass acceptance?** [`accept`](ACCEPTANCE.md) prints the commands that accept one NVIDIA or AMD node (DCGM or ROCm Validation Suite diagnostics and burn-in, the NCCL or RCCL all-reduce sweep, `ibstat` and port error counters, the kernel log; never run by this tool), then reads their outputs and gives each check pass, warn, fail, missing or unchecked with its threshold and that threshold's source, and each node a verdict. Where no public pass number exists, the check stays unchecked until you set one.
+
 Every finding becomes an **action** in a queue. Your policy decides whether an action runs automatically, waits for a person to approve it, or is shown only as a suggestion. Approved actions run as fixed commands (no shell). They are dry-run by default, and every step is written to an audit log.
 
 No dependencies: Node 22+.
@@ -188,6 +190,10 @@ node tools/gpu-health.mjs collectors exporters.yaml --scrape dcgm.prom --fail
 # NVLink fabric health of NVL72 domains, per GPU and per domain; --fail exits 3 when a GPU is degraded or not registered (see docs/FABRIC.md)
 node tools/gpu-health.mjs fabric nvidia-smi-q/ dcgm.prom --expect 72 --fail
 
+# node acceptance: the commands for one node (a dry run), then the verdict from their outputs (see docs/ACCEPTANCE.md)
+node tools/gpu-health.mjs accept plan --sku MI300X --format sh > accept.sh
+node tools/gpu-health.mjs accept check accept-out/ --sku MI300X --fail
+
 # weekly report (cron), and receipts for owners
 node tools/gpu-health.mjs report --format html --out weekly.html --state /var/lib/gpu-health
 node tools/gpu-health.mjs receipt embed-svc --state /var/lib/gpu-health
@@ -230,6 +236,7 @@ src/metrics-lint.mjs   metrics-lint: dashboards and rules vs upstream renames an
 src/metric-renames.mjs the curated rename map, one source link per entry
 src/collectors.mjs     collectors: dcgm-exporter collector lists vs the fields gpu-health's checks read
 src/fabric.mjs         fabric: NVLink fabric registration and health per GPU and per NVLink domain; the health-mask decoder
+src/accept.mjs         accept: node acceptance plan (commands per vendor) and check (DCGM, RVS, nccl/rccl-tests, ibstat, counters)
 src/promql.mjs         metric and label names a PromQL expression reads; comparisons against literals
 src/yaml.mjs           YAML subset for rule files and PrometheusRule objects
 src/server.mjs         approval page and API
