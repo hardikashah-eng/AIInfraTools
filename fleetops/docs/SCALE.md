@@ -83,12 +83,14 @@ remote_write:
 
 ## Schema versions
 
-- `fleetops-store.json` records the layout version. A store from before versioning is version 1; a new store starts
-  at the current version (2).
-- A store at an older version gets a note on every command. `fleetops data migrate` shows what would change and
-  `--apply` rewrites day by day, so an interrupted run can be repeated.
+- `fleetops-store.json` records the store's format. A store from before versioning is format 1; a new store starts
+  at the current format (3).
+- A store at an older format gets a note on every command naming the pending migrations. `fleetops data migrate
+  --plan` shows what would change; `--apply` backs up and rewrites only the day files that change, and a stopped run
+  resumes where it was (other commands refuse the store until it is finished).
 - A store written by a newer fleetops is refused.
-- Migration 1 → 2 makes GPU indexes strings everywhere: some adapters wrote numbers, so "0" and 0 were two GPUs.
+- 1 → 2 makes GPU indexes strings everywhere; 2 → 3 renames the `metric` records' series field from `name` to
+  `metric`. See [UPGRADES.md](UPGRADES.md).
 
 ## Measured (`tools/bench-scale.mjs`)
 

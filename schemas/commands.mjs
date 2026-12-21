@@ -31,6 +31,9 @@ export const COMMANDS = [
     args: c => ['insights', '--usage', path.join(c.dir, 'l/usage.jsonl'), '--config', path.join(c.dir, 'l/ledger.json'), '--json'] },
   { id: 'fleetops.rca.diagnose', usage: 'rca diagnose --symptom S --from T --to T', tool: 'fleetops', setup: c => [['fleetops', 'demo', '--store', path.join(c.dir, 'f'), '--json']],
     args: (c, s) => { const i = s[0].demo.incident; return ['rca', 'diagnose', '--symptom', i.symptom, '--from', String(i.from), '--to', String(i.to), '--store', path.join(c.dir, 'f'), '--json']; } },
+  // the plan on the committed format 2 store (a dry run: nothing is written to the fixture), then on a current demo store
+  { id: 'fleetops.data.migrate', usage: 'data migrate --plan --store DIR', tool: 'fleetops', setup: c => [['fleetops', 'demo', '--store', path.join(c.dir, 'f'), '--json']],
+    args: () => ['data', 'migrate', '--plan', '--store', path.join(ROOT, 'fleetops/tests/fixtures/store-format-2'), '--json'], more: [['data', 'migrate', '--plan', '--store', 'f', '--json']] },
   { id: 'fleetops.query.schema', usage: 'query schema --store DIR', tool: 'fleetops', setup: c => [['fleetops', 'query', 'demo', '--store', path.join(c.dir, 'q'), '--json']],
     args: c => ['query', 'schema', '--store', path.join(c.dir, 'q'), '--json'] },
   { id: 'fleetops.query.ask', usage: 'query ask "QUESTION" --store DIR', tool: 'fleetops', setup: c => [['fleetops', 'query', 'demo', '--store', path.join(c.dir, 'q'), '--json']],

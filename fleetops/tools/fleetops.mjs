@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore, SCHEMA } from '../src/store.mjs';
 import * as Retention from '../src/retention.mjs';
+import { storeStatus, statusNote } from '../src/migrate.mjs';
 import { args, J, OUT, setJson } from './cmd/common.mjs';
 import { HELP } from './cmd/help.mjs';
 import { sendCmd, demo, procureCmd, dataCmd } from './cmd/data.mjs';
@@ -53,10 +54,12 @@ async function main() {
     return draHealthCmd(await openStore(o.store, { backend: o.backend && o.backend !== true ? o.backend : undefined }), [cmd, ...rest].filter(Boolean), o);
   }
   if (area === 'logs' && o.files) return logsCmd(null, [cmd, ...rest].filter(Boolean), o);   // raw files: no store
-  const store = await openStore(o.store && o.store !== true ? o.store : 'fleet-data', { backend: o.backend && o.backend !== true ? o.backend : undefined });
+  // data migrate opens a store in any format this code knows, even one a stopped migration left half done
+  const migrating = area === 'data' && cmd === 'migrate';
+  const store = await openStore(o.store && o.store !== true ? o.store : 'fleet-data', { backend: o.backend && o.backend !== true ? o.backend : undefined, allowMigrating: migrating });
   // the hourly rollup answers long lookbacks (root-cause "day before") when it exists
-  if (fs.existsSync(path.join(store.dir, 'rollup-3600', 'device'))) store.coarse = await Retention.rollupStore(store, 3600);
-  if (store.meta && store.meta.schema < SCHEMA && !(area === 'data' && cmd === 'migrate')) console.error(`note: store ${store.dir} is schema ${store.meta.schema}; run \`fleetops data migrate --apply\` to bring it to ${SCHEMA}`);
+  if (!migrating && fs.existsSync(path.join(store.dir, 'rollup-3600', 'device'))) store.coarse = await Retention.rollupStore(store, 3600);
+  if (store.meta && store.meta.schema < SCHEMA && !migrating) console.error(`note: ${statusNote(storeStatus(store.dir))}`);
   if (area === 'serve') return serve(store, o);
   if (area === 'query') return queryCmd(store, cmd, rest, o);
   if (area === 'logs') return logsCmd(store, [cmd, ...rest].filter(Boolean), o);

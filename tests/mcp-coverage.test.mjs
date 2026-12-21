@@ -56,6 +56,8 @@ test('run_command reaches only read-only commands, and refuses flags that record
   assert.deepEqual(runArgv('  live-twin   ', ['--sample']), ['live-twin', '--sample']);
   assert.throws(() => runArgv('fleetops serving deploy'), /not a command/);
   assert.throws(() => runArgv('fleetops admit check', ['n', '--record']), /refused/);
+  assert.deepEqual(runArgv('fleetops data migrate', ['--plan', '--json']), ['fleetops', 'data', 'migrate', '--plan', '--json']);
+  assert.throws(() => runArgv('fleetops data migrate', ['--apply']), /refused/, 'an agent can see the upgrade plan, never rewrite the store');
   assert.throws(() => runArgv('harness-ledger lint', ['--slack=https://hooks']), /refused/);
   assert.equal(runArgv('ledger showback', ['--by', 'org', '--to', '2026-01-01']).length, 6, '--by and --to are ordinary options');
 });
