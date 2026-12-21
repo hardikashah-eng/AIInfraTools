@@ -65,7 +65,7 @@ export function focusRows(L, { account = 'gpu-ledger', accountName, provider = '
   for (const [ds, de] of periods(L.from, L.to, 'day')) {
     const groups = new Map();
     for (const x of L.rows) {
-      const c = classify(x.r, { from: ds, to: de, now: L.to, policy: L.policy, card: L.card, prices: L.prices }); if (!c) continue;
+      const c = classify(x.r, { from: ds, to: de, until: L.to, now: L.now ?? L.to, policy: L.policy, card: L.card, prices: L.prices }); if (!c) continue;
       const r = x.r, k = [r.cluster, r.gpuType, r.provider, r.org, r.team, r.user, r.project, r.useCase].join('\u0001');
       if (!groups.has(k)) groups.set(k, { r, alloc: 0, useful: 0, idle: 0, lost: 0, cost: 0, wasted: 0, smW: 0, smB: 0, tok: 0, rate: c.rate, basis: c.rateBasis });
       const g = groups.get(k); g.alloc += c.alloc; g.useful += c.useful; g.idle += c.idle; g.lost += c.lost; g.cost += c.cost || 0; g.wasted += c.wasted || 0; g.tok += c.tokensOut;
