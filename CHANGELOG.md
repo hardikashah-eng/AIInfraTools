@@ -9,6 +9,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 - **`aiinfra hybrid dynamo` follows one request across an NVIDIA Dynamo site and a vLLM or llm-d site (AMD, Intel) on one clock.** It reads Dynamo's request trace files (`DYN_REQUEST_TRACE`, `dynamo.request.trace.v1`, `.jsonl.gz` segments too) and OTLP traces from every site, joins them on the caller's `x-request-id` (Dynamo's `x_request_id`; `http.request.header.x-request-id` elsewhere), corrects clock skew with the same estimate as `fix-skew`, and reports each request's queue, prefill, estimated KV transfer and decode by site, with where the time went adding up to wall time. `--metrics` adds Dynamo and vLLM aggregates (OTLP/JSON or Prometheus text). Tested on synthetic data only; not yet run on a real Dynamo deployment. See [hybrid-tracing/docs/DYNAMO.md](hybrid-tracing/docs/DYNAMO.md).
 
+### Fixed: an extra GPU when headroom lands on a whole batch (Inference Sizer)
+
+- **Peak load plus headroom no longer rounds up to one more instance when it lands exactly on what the instances hold.** 1,600 sessions with 12% headroom is 1,792 streams, seven B200s at 256 sequences each; the sizer computed `1600 × 1.12` = 1792.0000000000002 and sized eight GPUs, two nodes with the N+1 spare. Headroom is now applied as `× (100 + headroom) / 100`, exact for whole numbers.
+
 ### Added: Forge in shadow mode
 
 - **Pull requests are scored by [Forge](https://github.com/hardikashah-eng/Forge) in shadow mode** (`.github/workflows/forge-shadow.yml`, `.forge/policy.yaml`): a scorecard comment and an always-green status, nothing blocked. `.forge/risk-profile.proposed.yaml` is Forge's draft risk profile for review; it has no effect until saved as `.forge/risk-profile.yaml`. Forge doesn't score JavaScript yet, so most PRs here show as unscored.
