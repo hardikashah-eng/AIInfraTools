@@ -66,6 +66,17 @@ test('CUDA in a tag: cu130, cu128, cu12.8, cuda13.0.2, cuda-13.2, -cuda13; none 
   for (const [t, v] of Object.entries(cases)) assert.equal(cudaFromTag(t), v, t);
 });
 
+test('CUDA major alone in a tag: SGLang\'s dev-cu13 is CUDA 13, not 1.3; PyTorch\'s cu92 is still 9.2', () => {
+  // lmsysorg/sglang:dev-cu13 is SGLang's nightly for CUDA 13 environments (https://sgl-project.github.io/_sources/get_started/install.md)
+  const cases = { 'dev-cu13': '13', 'latest-cu12': '12', 'cu11': '11', 'cu10': '10', 'cu92': '9.2', 'cu80': '8.0', 'latest-cu130-runtime': '13.0' };
+  for (const [t, v] of Object.entries(cases)) assert.equal(cudaFromTag(t), v, t);
+  // on a 570 driver it is the CUDA 13 floor's blocker, not "CUDA 1 is not in the compatibility tables"
+  const i = imageCuda('lmsysorg/sglang:dev-cu13');
+  assert.deepEqual([i.vendor, i.cuda, i.from], ['nvidia', '13', 'tag']);
+  assert.deepEqual(sev(i, nv({ driver: '570.124.06' })), ['driver-below-floor:blocker']);
+  assert.deepEqual(sev(i, nv({ cc: 7.0, product: 'Tesla-V100-SXM2-32GB' })), ['arch-removed:blocker']);
+});
+
 test('image CUDA: --cuda (exact, then repository) > env > tag > known-image table; ROCm images are AMD; unknown is null', () => {
   const ov = parseOverrides(['vllm/vllm-openai:v0.35.0=13.2.0', 'vllm/vllm-openai=13.1', 'my/engine=rocm']);
   assert.deepEqual(imageCuda('vllm/vllm-openai:v0.35.0', { CUDA_VERSION: '12.8' }, ov), { vendor: 'nvidia', cuda: '13.2.0', from: 'override' });
