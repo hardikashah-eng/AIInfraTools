@@ -72,10 +72,13 @@ as null; missing evidence should not be treated as a pass. The CLI exits nonzero
 - **Network:** supply `network.curl` (objects from `curl -w '%{json}'`, each with `from` and `to` site names),
   `network.blackbox` (`{from, to, t?, metrics}` where `metrics` is a blackbox_exporter `/probe` response), or
   `network.samples` already split into `dnsMs`, `connectMs`, `tlsMs`, `serverMs` and `transferMs` (with optional
-  `ok`, `error`, `reused`). Each site pair gets phase percentiles, failure classes (curl exit codes 6, 7, 28 and
-  the TLS family; HTTP 5xx; blackbox failures) and a lead: `failing` (more than 1% failed), `dns` (p95 over 50 ms),
-  `handshake` (connect + TLS over 150 ms at p95 with fewer than half the connections reused: keep-alive and pooling
-  at the gateway remove it), `distance` (a median TCP connect over 60 ms: about one round trip), `server` (the
+  `ok`, `error`, `reused`). Each site pair gets phase percentiles (DNS, connect and TLS over the probes that opened a
+  new connection, counted in `newConnections`: a reused connection skips them, so its near-zero times would hide a
+  slow handshake or a far site; null, and said in the lead, when every probe reused one), failure classes (curl exit
+  codes 6, 7, 28 and the TLS family; HTTP 5xx; blackbox failures) and a lead: `failing` (more than 1% failed), `dns`
+  (p95 over 50 ms), `handshake` (connect + TLS over 150 ms at p95 with fewer than half the connections reused:
+  keep-alive and pooling at the gateway remove it), `distance` (a median TCP connect over 60 ms: about one round
+  trip), `server` (the
   destination's time to first byte dominates; never attributed to the network), `ok`, or `insufficient` (fewer
   than 20 samples). Thresholds are `network.options`. Probes measure the path a probe took, which may differ from
   production traffic.
