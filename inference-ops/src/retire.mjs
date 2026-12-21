@@ -13,6 +13,7 @@
 // Read-only: reads config files, prints a report.
 import path from 'node:path';
 import { UsageError } from './cli.mjs';
+import { cell } from './cells.mjs';
 import { matches, resolve, reach, fallbackEdges } from './residency.mjs';
 
 export const SOURCES = {
@@ -66,9 +67,9 @@ export function readUsage(rows, file = 'usage') {
   const out = [];
   rows.forEach((r, i) => {
     if (!record(r)) return;
-    const group = r.model_group ?? r.model_name ?? r.model;
-    if (group === undefined || group === null || group === '') throw new UsageError(`${file} row ${i + 1}: needs model_group (or model_name, model)`);
-    const req = Number(r.requests ?? r.count ?? r.request_count ?? 0), spend = r.spend === undefined || r.spend === '' ? null : Number(r.spend);
+    const group = cell(r, ['model_group', 'model_name', 'model']);
+    if (group === undefined) throw new UsageError(`${file} row ${i + 1}: needs model_group (or model_name, model)`);
+    const req = Number(cell(r, ['requests', 'count', 'request_count'], 0)), spend = r.spend === undefined || r.spend === '' ? null : Number(r.spend);
     if (!Number.isFinite(req)) throw new UsageError(`${file} row ${i + 1}: requests must be a number`);
     out.push({ group: String(group), site: r.site ? String(r.site) : null, requests: req, spend: Number.isFinite(spend) ? spend : null });
   });
