@@ -27,6 +27,10 @@ fleetops:
   # Seconds between reads of this cluster's nodes, pods, events and DRA objects (list-only RBAC). 0: off.
   watchKubernetes: 120
   retention: { enabled: true, schedule: "17 3 * * *", rawDays: 7 }
+  # Sign-in with your identity provider (OIDC: Okta, Google, Entra ID, Keycloak), off by default; bearer tokens keep
+  # working. existingSecret: your Secret with keys oidc.json (issuer, clientId, redirectUrl, groups: fleetops/docs/OIDC.md),
+  # client-secret and session-key. The redirect URL must be https, so put fleetops behind an ingress with TLS.
+  oidc: { enabled: false, existingSecret: "" }
   nodeSelector: {}
   tolerations: []
 

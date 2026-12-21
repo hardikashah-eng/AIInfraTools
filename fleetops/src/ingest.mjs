@@ -197,7 +197,15 @@ export class Pipeline {
 // streamWindowS: the shortest window a serving or gateway record covers (counters are read as differences over it)
 // corsOrigins: origins allowed to call the query routes from a browser, e.g. the hosted Infrascry page (query/cors.mjs)
 // llm: the model fallback for the query page's Ask (query/llm.mjs), or null
-export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = null, store = pipe.store, extra = null, page = null, streamWindowS = 60, corsOrigins = [], llm = null } = {}) {
+// oidc: createOidc() from oidc.mjs, or null (off): /auth/login, the callback and /auth/logout, and a session cookie as
+//   a second way in beside bearer tokens. A request that carries a bearer token is decided by the token alone, as
+//   before; with OIDC on and no tokens file there are no bearer tokens (never open mode). GET /auth/me says who the
+//   caller is. A cookie-authenticated request other than GET/HEAD must come from this server's own origin.
+// pages: { '/studio/': html, … } static pages that hold no data (Studio and Infrascry), served without auth
+// the built pages carry their own Content-Security-Policy in a <meta> tag
+const STATIC_PAGE_HEADERS = { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' };
+export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = null, store = pipe.store, extra = null, page = null, streamWindowS = 60, corsOrigins = [], llm = null, oidc = null, pages = null } = {}) {
+  if (oidc && !tokens) tokens = [];
   const streams = { vllm: new Map(), gateway: new Map() }; // the last snapshot per stream, to difference against
   const read = req => new Promise((res, rej) => { const parts = []; let n = 0; req.on('data', d => { n += d.length; if (n > maxBody) { rej(Object.assign(new Error('body too large'), { code: 413 })); req.destroy(); } else parts.push(d); }); req.on('end', () => res(Buffer.concat(parts))); req.on('error', rej); });
   const query = queryRoutes(store, { audit, llm }), cors = corsOf(corsOrigins);
@@ -211,8 +219,15 @@ export function server(pipe, { site, maxBody = 32 << 20, tokens = null, audit = 
       if (cors.preflight(req, res)) return;
       cors.headers(req, res);
       if (page && req.method === 'GET' && (req.url === '/live' || req.url === '/')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY' }); return res.end(page); }
-      const who = authenticate(tokens, req.headers.authorization);
-      if (!who) return send(res, 401, 'a valid bearer token is required\n');
+      if (pages && req.method === 'GET') { const html = pages[req.url.split('?')[0]]; if (html) { res.writeHead(200, STATIC_PAGE_HEADERS); return res.end(html); } }
+      if (oidc && await oidc.routes(req, res)) return;
+      let who = authenticate(tokens, req.headers.authorization);
+      if (!who && oidc && !/^Bearer\s+\S/i.test(String(req.headers.authorization || ''))) {
+        who = oidc.session(req);
+        if (who && !['GET', 'HEAD'].includes(req.method) && !oidc.sameOrigin(req)) { if (audit) audit({ who: who.name, method: req.method, path: req.url, status: 403, reason: 'cross-origin request with a session cookie' }); return send(res, 403, 'a signed-in request must come from this server\'s own pages\n'); }
+      }
+      if (!who) return send(res, 401, oidc ? 'sign in at /auth/login, or send a valid bearer token\n' : 'a valid bearer token is required\n');
+      if (req.method === 'GET' && req.url === '/auth/me') return send(res, 200, JSON.stringify({ name: who.name, roles: who.roles, tenant: who.tenant, via: who.via || (who.open ? 'open' : 'token'), ...(who.exp ? { expires: new Date(who.exp * 1000).toISOString() } : {}) }), 'application/json');
       if (await query(req, res, who, send)) return;
       if (extra && await extra(req, res, who, send)) return;
       if (req.method === 'GET' && req.url === '/metrics') return can(who, 'read') ? send(res, 200, pipe.metrics(), 'text/plain; version=0.0.4') : send(res, 403, 'needs the read role\n');

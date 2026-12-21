@@ -16,13 +16,16 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
   fleetops data compact [--raw-days 7] [--apply]                 drop old raw device/request/span days after rolling up,
                                                                  keeping incident windows at full resolution (keep/)
   fleetops data migrate [--apply]                                bring the store to the current schema version
-  fleetops serve [--port 9400] [--host 127.0.0.1] [--tokens FILE] [--on-prem [HOSTS]] [--site S] [--max-queue 200000]
+  fleetops serve [--port 9400] [--host 127.0.0.1] [--tokens FILE] [--oidc FILE] [--on-prem [HOSTS]] [--site S] [--max-queue 200000]
         ingest (remote_write, OTLP over HTTP: protobuf or JSON) and serve the read API (/api/…); tokens scope reads to a tenant; every API read
         is audited in <store>/audit/api.jsonl; request content is redacted at ingest; --on-prem refuses outbound calls
         to hosts not listed (also FLEETOPS_EGRESS_ALLOW); --watch-k8s [SECONDS]: inside a cluster, also read its nodes,
         pods, events and DRA objects every SECONDS (default 120; list-only RBAC, as the Helm chart sets up);
         --cors-origin ORIGIN (repeatable; also FLEETOPS_CORS_ORIGINS): a browser page at ORIGIN, such as the hosted
         Infrascry, may call the query routes (/api/fleet-query…) with a token; off by default, never *
+        --oidc FILE (also FLEETOPS_OIDC_CONFIG, FLEETOPS_OIDC_ISSUER …): people sign in with your identity provider at
+        /auth/login (Okta, Google, Entra ID, Keycloak; OIDC with PKCE), their groups mapped to roles and tenant scopes;
+        bearer tokens keep working; Studio and Infrascry are served at /studio/ and /infrascry/ (docs/OIDC.md)
   fleetops token create --tokens FILE --name N [--roles read,ingest,admin] [--namespaces a,b] [--pools p] [--clusters c] [--infra]
   fleetops token list --tokens FILE
   fleetops data export gpu-health --out DIR [--from T] [--to T]   samples.jsonl, jobs.json, results.jsonl for gpu-health
