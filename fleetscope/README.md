@@ -19,7 +19,10 @@ node tools/fleetscope.mjs run --scenario scenarios/hybrid-chat --trace requests.
 node tools/fleetscope.mjs calibrate --graph fleet.json --trace requests.csv -o calibrated.json   # fit a pool to the latency it recorded
 node tools/fleetscope.mjs ask "What if the cloud link drops to 25 Gbps?" --template xpd -o edited.json
 node tools/fleetscope.mjs compare --base scenarios/prod --head scenarios/proposed
+node tools/fleetscope.mjs vendors --scenario scenarios/hybrid-chat --trace requests.jsonl   # same traffic on NVIDIA, AMD, Intel chips: cost and latency side by side
 ```
+
+`vendors` replays one trace on each vendor's chip, sizes each to the same SLO (or keeps GPU counts with `--hold gpus`), and names the cheapest chip that meets it, with where each chip's figures come from. See [docs/VENDORS.md](docs/VENDORS.md).
 
 ## Starting from Inference Sizer
 
@@ -240,6 +243,7 @@ npm run build     # inline src/ into dist/index.html
 | `src/plan.js`, `tools/fleetscope-plan.mjs`, `scenarios/`, `docs/CI.md` | Plans base vs head scenarios for CI and the Report button |
 | `src/scenario.js`, `docs/SCENARIO.md` | Shared clock, change set across views, and fleet pools linked to cluster workloads |
 | `src/forecast.js`, `tools/live-twin.mjs`, `docs/LIVE.md` | Forecasts, projections, predicted-breach alerts and the scheduled CLI |
+| `src/vendors.js`, `docs/VENDORS.md` | One trace replayed on each vendor's chip: the swap, sizing to the SLO or holding GPU counts, ranking by $ per million output tokens |
 | `src/calibrate.js`, `docs/CALIBRATION.md` | Fitting pools to vLLM metrics, benchmarks and recorded traces; training step timings |
 | `docs/TRAINING.md` | The training model, the four sub-views, and fault-log import |
 | `src/inference-ui.js`, `docs/INFERENCE.md` | The Inference view and its start-up model |

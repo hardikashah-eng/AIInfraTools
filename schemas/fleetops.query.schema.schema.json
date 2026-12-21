@@ -120,6 +120,9 @@
           "desc": {
            "type": "string"
           },
+          "genai": {
+           "type": "array"
+          },
           "key": {
            "type": "boolean"
           },
