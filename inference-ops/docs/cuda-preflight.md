@@ -79,8 +79,15 @@ Anything else, including vLLM before 0.35 and an image pinned by digest only, is
 ## Which nodes an engine can be scheduled to
 
 The GPU nodes that match the pod's `nodeSelector` and any one of its required `nodeSelectorTerms` (the expressions of
-a term all hold). `In`, `NotIn`, `Exists` and `DoesNotExist` are evaluated. A term with another operator (`Gt`, `Lt`)
-or `matchFields` cannot be: every GPU node is then counted, and the engine says so. A container that requests
+a term all hold). `In`, `NotIn`, `Exists`, `DoesNotExist`, `Gt` and `Lt` are evaluated. `Gt` and `Lt` compare as the
+scheduler does: the node's label value and the one requirement value are each parsed as a base-10 64-bit integer
+(`strconv.ParseInt(s, 10, 64)` in `k8s.io/apimachinery`'s `labels.Requirement.Matches`), and a missing label, a value
+that does not parse (`580.95`) or other than one requirement value is no match ([Kubernetes API reference,
+NodeSelectorRequirement](https://kubernetes.io/docs/reference/kubernetes-api/common-definitions/node-selector-requirement/):
+"If the operator is Gt or Lt, the values array must have a single element, which will be interpreted as an
+integer"). So the `driver-below-floor` advice, `nvidia.com/cuda.driver.major Gt 579`, takes the old-driver nodes out of
+the count once it is applied. Affinity with `matchFields` cannot be evaluated: every GPU node is then counted, and the
+engine says so. A container that requests
 `nvidia.com/gpu` or `amd.com/gpu` is limited to nodes of that vendor. Taints, tolerations and preferred affinity are
 not read.
 

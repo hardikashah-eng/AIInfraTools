@@ -294,18 +294,29 @@ export function readEngines(text, file) {
 
 // ---- scheduling ----------------------------------------------------------------------------------------------------
 // Which nodes may a pod with this nodeSelector and these required terms land on? Terms are ORed, the expressions of a
-// term ANDed. In, NotIn, Exists and DoesNotExist are evaluated; any other operator makes the term unevaluable. A node
-// with no known labels (from DRA or a CSV without labels) matches, and the engine says so.
+// term ANDed. In, NotIn, Exists, DoesNotExist, Gt and Lt are evaluated; any other operator, or matchFields, makes the
+// affinity unevaluable. A node with no known labels (from DRA or a CSV without labels) matches, and the engine says so.
+// Gt and Lt as the scheduler matches them (k8s.io/apimachinery labels.Requirement.Matches): the node's label value and
+// the one requirement value are each parsed with strconv.ParseInt(s, 10, 64); a missing label, a value that does not
+// parse as a base-10 int64 (580.95, 0x244, out of range) or other than one requirement value is no match.
+const INT64_MIN = -(2n ** 63n), INT64_MAX = 2n ** 63n - 1n;
+const int64 = s => { if (!/^[+-]?\d+$/.test(s)) return null; const b = BigInt(s); return b < INT64_MIN || b > INT64_MAX ? null : b; };
+const compare = (v, vals, gt) => {
+  if (v === undefined || vals.length !== 1) return false;
+  const a = int64(String(v)), b = int64(vals[0]);
+  return a !== null && b !== null && (gt ? a > b : a < b);
+};
 const EVAL = {
   In: (v, vals) => v !== undefined && vals.includes(v), NotIn: (v, vals) => v === undefined || !vals.includes(v),
   Exists: v => v !== undefined, DoesNotExist: v => v === undefined,
+  Gt: (v, vals) => compare(v, vals, true), Lt: (v, vals) => compare(v, vals, false),
 };
 export function schedulable(engine, nodes) {
   const notes = [];
   let terms = engine.terms || [], unevaluable = false;
   for (const t of terms) for (const e of [].concat((t || {}).matchExpressions || [])) if (!EVAL[e.operator]) unevaluable = true;
   if (terms.some(t => t && t.matchFields && t.matchFields.length)) unevaluable = true;
-  if (unevaluable) { notes.push('its required node affinity uses an operator or field this check cannot evaluate (only In, NotIn, Exists and DoesNotExist): every GPU node is counted'); terms = []; }
+  if (unevaluable) { notes.push('its required node affinity uses an operator or field this check cannot evaluate (only In, NotIn, Exists, DoesNotExist, Gt and Lt): every GPU node is counted'); terms = []; }
   const match = n => {
     if (n.labels == null) return true;
     for (const [k, v] of Object.entries(engine.nodeSelector || {})) if (n.labels[k] !== v) return false;
