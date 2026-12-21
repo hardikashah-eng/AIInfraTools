@@ -50,6 +50,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New: availability per gateway model (SwissAI serving trace)
 
 - **Availability per gateway model, and incident detection that holds up on bursty real traffic (`fleetops availability`, `data import swissai`).** On a month of the SwissAI serving trace (2.6 million requests, 110 model names), `fleetops availability --slo 99.5` reports each model's availability, error budget spent and worst days, and lists never-served names (27, e.g. a misspelled `Qwen/Qwen3-32Bb`) and low-volume models apart. Gateway error detection now takes the median window failure rate over a week as its baseline (so an outage's retry storm doesn't become normal), needs the rate up 5 points, and ends incidents at their last bad window, splitting across quiet gaps: against an independent reference, recall 0.88 → 0.98 and precision 0.70 → 0.74, the longest error incident 121 h → 12 h and latency 201 h → 9 h. MCP: `run_command` with `fleetops availability`.
+### Fixed: `rca detect --method threshold` splitting one latency regression into many
+
+- **A serving pool whose TTFT and TPOT p99 regress together is now one incident per metric, not one per window per metric.** The fixed-threshold detector merged a window into the last incident it had opened, which alternated between the two metrics, so neither run ever merged: an hour of both above target on 5-minute windows became 24 incidents (and 24 diagnoses with `--diagnose`) instead of 2. Each metric now keeps its own open incident. The default CUSUM detector was not affected.
 
 ### New: Intelligence Studio (first step)
 

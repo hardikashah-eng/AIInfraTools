@@ -57,16 +57,17 @@ export function detectServingRegressions(store, { from, to, targets = {}, factor
   const recs = store.query('serving', { from: from != null ? from - 86400 : undefined, to });
   const pools = [...new Set(recs.map(r => r.pool))], out = [];
   for (const pool of pools) {
-    const rs = recs.filter(r => r.pool === pool);
+    // the open incident of each metric: TTFT and TPOT can regress together, and each run still merges into one incident
+    const rs = recs.filter(r => r.pool === pool), open = new Map();
     for (const r of rs) {
       if (from != null && r.t <= from) continue;
       const trail = rs.filter(x => x.t < r.t && x.t >= r.t - 86400);
       for (const m of ['ttftP99', 'tpotP99']) {
         const lim = (targets[pool] || {})[m] ?? factor * median(trail.map(x => x[m]));
         if (Number.isFinite(lim) && r[m] > lim) {
-          const last = out[out.length - 1];
-          if (last && last.pool === pool && last.metric === m && r.t - last.to <= 2 * (r.windowS || 300)) { last.to = r.t; last.peak = Math.max(last.peak, r[m]); }
-          else out.push({ symptom: 'latency', pool, metric: m, from: r.t - (r.windowS || 300), to: r.t, peak: r[m], limit: lim });
+          const last = open.get(m);
+          if (last && r.t - last.to <= 2 * (r.windowS || 300)) { last.to = r.t; last.peak = Math.max(last.peak, r[m]); }
+          else { const i = { symptom: 'latency', pool, metric: m, from: r.t - (r.windowS || 300), to: r.t, peak: r[m], limit: lim }; open.set(m, i); out.push(i); }
         }
       }
     }
