@@ -267,6 +267,27 @@ release (`0.7.0`, `latest`). The chart installs the images of its own release un
 - **Air-gapped or sovereign.** `aiinfra airgap` does this for you (below).
 - **Private registry.** Set `imagePullSecrets`.
 
+### Verify an image
+
+Every image the workflow pushes (from the first release after 0.7.0, and every `main` build from this change on) is
+signed by digest with [cosign](https://docs.sigstore.dev/cosign/verifying/verify/), without a key: the images
+workflow gets a short-lived Sigstore certificate for its GitHub Actions identity, and the signature is recorded in
+Sigstore's public transparency log. The workflow verifies each image before its run passes. To check one yourself
+with cosign 3 or later ([install](https://docs.sigstore.dev/cosign/system_config/installation/)):
+
+```bash
+TAG=v0.8.0   # a release
+cosign verify "ghcr.io/hardikashah-eng/aiinfratools-fleetops:${TAG#v}" \
+  --certificate-identity "https://github.com/hardikashah-eng/AIInfraTools/.github/workflows/images.yml@refs/tags/$TAG" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Use `aiinfratools-web` for the pages image. For a `main` or `sha-…` image, the identity ends in `@refs/heads/main`. A
+tag can be moved, so for a deployment pin the digest that `cosign verify` checked (`…-fleetops@sha256:…`); the
+signature is on the multi-platform index, which names both architectures' manifests by digest (verify the tag or the
+index digest, not one platform's manifest). To enforce signatures in the cluster, a policy controller (Sigstore's
+policy-controller, Kyverno) can require the same identity and issuer. The binaries are signed the same way: [BINARIES.md](BINARIES.md#verify-a-download).
+
 ### Air-gapped and sovereign clusters: `aiinfra airgap`
 
 ```bash

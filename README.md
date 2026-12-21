@@ -96,8 +96,9 @@ Every command takes `--json`; the output of the ones agents rely on is described
 `fleetscope`, `fix-skew`). Or clone the repository and run any tool from its folder.
 
 **Single-file binaries** (no Node.js needed) for Linux x64 and Arm64, macOS on Apple silicon, and Windows x64 are
-attached to each release after 0.7.0. Download one, check it against `SHA256SUMS`, then `chmod +x` it and run it.
-They are unsigned: on macOS run `xattr -d com.apple.quarantine` on the file first; on Windows choose **More info → Run
+attached to each release after 0.7.0. Download one, check it against `SHA256SUMS` (signed with cosign: see
+[Verify a download](docs/BINARIES.md#verify-a-download)), then `chmod +x` it and run it. They are not signed for the
+operating system: on macOS run `xattr -d com.apple.quarantine` on the file first; on Windows choose **More info → Run
 anyway** in SmartScreen. On first run each extracts about 7 MB to a cache folder. See [docs/BINARIES.md](docs/BINARIES.md).
 
 ## Deploy the services
