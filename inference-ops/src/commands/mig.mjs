@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { readRecords, toYaml, emit, fmt, table, num, need, modelFacts, UsageError } from '../cli.mjs';
 import { plan, migParted } from '../mig.mjs';
+import { cell } from '../cells.mjs';
 
 export const meta = {
   name: 'mig',
@@ -19,15 +20,15 @@ aiinfra inference mig --workloads workloads.csv --gpu H100 [--price 2.49] [--mig
 
 export function workloads(rows) {
   return rows.map(r => {
-    const name = String(r.name ?? '');
+    const name = String(cell(r, ['name'], ''));
     if (!name) throw new UsageError('every workload needs a name');
-    let memGB = Number(r.memory_gb ?? r.memGB);
+    let memGB = Number(cell(r, ['memory_gb', 'memGB']));
     if (!(memGB > 0) && r.model) {
       const f = modelFacts(String(r.model), { kvprec: r.kv_prec || 'bf16', ctx: Number(r.ctx) || 4096 });
       memGB = (f.weightBytes + f.kvBytesPerToken * (Number(r.ctx) || 4096) * (Number(r.concurrency) || 8)) / 1e9 + 2;
     }
     if (!(memGB > 0)) throw new UsageError(`${name}: give memory_gb, or a model`);
-    const gpuShare = Number(r.gpu_share ?? r.gpuShare ?? 0.1), replicas = Number(r.replicas ?? 1);
+    const gpuShare = Number(cell(r, ['gpu_share', 'gpuShare'], 0.1)), replicas = Number(cell(r, ['replicas'], 1));
     if (!(gpuShare > 0) || !(replicas >= 1) || !Number.isInteger(replicas)) throw new UsageError(`${name}: gpu_share must be positive and replicas a whole number`);
     return { name, memGB, gpuShare, replicas };
   });

@@ -15,6 +15,7 @@
 //   affinity  each adapter on as few replicas as its load needs (adapter-aware routing, as llm-d's scheduler and
 //             LoRA-aware gateways do), packed by load: the hottest adapters get several replicas, the cold ones share.
 import { require } from './cli.mjs';
+import { cell } from './cells.mjs';
 
 const VOCAB = 128256; // for the FFN width estimate when the catalog has no intermediate size
 
@@ -35,10 +36,11 @@ export function loraBytes(md, r, { modules = 'all', bytes = 2 } = {}) {
 }
 
 export function normalizeAdapters(rows) {
-  const out = rows.map(r => ({
-    name: String(r.name ?? r.adapter ?? r.id ?? ''), rank: Number(r.rank ?? r.r ?? 16),
-    rps: r.rps != null ? Number(r.rps) : r.requests_per_day != null ? Number(r.requests_per_day) / 86400 : r.requests_per_hour != null ? Number(r.requests_per_hour) / 3600 : 0,
-  })).filter(a => a.name && a.rank > 0 && a.rps >= 0);
+  const out = rows.map(r => {
+    const rps = cell(r, ['rps']), day = cell(r, ['requests_per_day']), hour = cell(r, ['requests_per_hour']);
+    return { name: String(cell(r, ['name', 'adapter', 'id'], '')), rank: Number(cell(r, ['rank', 'r'], 16)),
+      rps: rps !== undefined ? Number(rps) : day !== undefined ? Number(day) / 86400 : hour !== undefined ? Number(hour) / 3600 : 0 };
+  }).filter(a => a.name && a.rank > 0 && a.rps >= 0);
   if (!out.length) throw new Error('no adapters (rows need name, rank, and rps, requests_per_hour or requests_per_day)');
   const dup = out.find((a, i) => out.findIndex(b => b.name === a.name) !== i);
   if (dup) throw new Error(`adapter ${dup.name} is listed twice`);
