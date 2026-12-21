@@ -20,7 +20,7 @@ import { Store } from '../../gpu-health/src/actions.mjs';
 import { run as runAction, fill, SAFE } from '../../gpu-health/src/executors.mjs';
 import { toGpuHealth } from './export.mjs';
 import { checkEgress } from './security.mjs';
-import { medianUpper as median } from './stats.mjs';
+import { medianUpper as median, maxOf, minOf } from './stats.mjs';
 
 const require = createRequire(import.meta.url);
 const E = require('../../fleetscope/src/engine.js'), FO = require('../../fleetscope/src/optimize.js');
@@ -32,7 +32,7 @@ const RISK_W = { low: 1, medium: 0.8, high: 0.5 };
 export function fromGpuHealth(store, { from, to, cfg = ghLoad(), protect = ['training'] } = {}) {
   const x = toGpuHealth(store, { from, to });
   if (!x.samples.length) return [];
-  const a = analyze({ samples: x.samples, jobs: x.jobs, results: x.results, cfg, windowDays: Math.max(1, Math.round(((to ?? Math.max(...x.samples.map(s => s.t))) - (from ?? Math.min(...x.samples.map(s => s.t)))) / 86400)) });
+  const a = analyze({ samples: x.samples, jobs: x.jobs, results: x.results, cfg, windowDays: Math.max(1, Math.round(((to ?? maxOf(x.samples.map(s => s.t))) - (from ?? minOf(x.samples.map(s => s.t)))) / 86400)) });
   return a.recommendations.filter(r => r.weekly > 0).map(r => {
     const job = a.jobs.find(j => j.id === r.job) || {}, cls = r.class || job.class;
     const risk = r.action === 'reclaim-idle' && cls === 'interactive' ? 'low' : r.action === 'notify-owner' ? 'low' : cls === 'training' ? 'high' : 'medium';
@@ -65,7 +65,7 @@ export function fromRetryStorms(store, { from, to, price = 4, maxAttempts = 2 } 
   return [...byTenant.values()].map(b => {
     const mine = jobs.filter(j => { const p = meta.get(j.job.split('#')[0]) || {}; return (b.dim === 'owner' ? p.owner : p.namespace) === b.tenant; });
     // the window is this tenant's own failing jobs (other clusters' jobs in the same store don't stretch it)
-    const ts = mine.map(j => j.t), days = Math.max(1, ((to ?? Math.max(...ts)) - (from ?? Math.min(...ts))) / 86400);
+    const ts = mine.map(j => j.t), days = Math.max(1, ((to ?? maxOf(ts)) - (from ?? minOf(ts))) / 86400);
     const gh = j => (j.start != null ? Math.max(0, (j.end ?? j.t) - j.start) / 3600 * (j.gpus || (j.devices || []).length || 1) : 0);
     const byJob = new Map(); for (const j of mine) { const k = j.job.split('#')[0]; if (!byJob.has(k)) byJob.set(k, []); byJob.get(k).push(j); }
     let gpuHours = 0, avoidable = 0, beyond = 0;
