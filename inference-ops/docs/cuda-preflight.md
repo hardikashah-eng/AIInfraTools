@@ -86,8 +86,12 @@ that does not parse (`580.95`) or other than one requirement value is no match (
 NodeSelectorRequirement](https://kubernetes.io/docs/reference/kubernetes-api/common-definitions/node-selector-requirement/):
 "If the operator is Gt or Lt, the values array must have a single element, which will be interpreted as an
 integer"). So the `driver-below-floor` advice, `nvidia.com/cuda.driver.major Gt 579`, takes the old-driver nodes out of
-the count once it is applied. Affinity with `matchFields` cannot be evaluated: every GPU node is then counted, and the
-engine says so. A container that requests
+the count once it is applied. A term's `matchFields` are evaluated too, as the scheduler reads them: the node's name
+(`metadata.name`) with `In` or `NotIn` and one value; anything else there matches nothing. A term with neither
+`matchExpressions` nor `matchFields` matches no node ([Kubernetes API reference,
+NodeSelectorTerm](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#NodeAffinity): "A null or empty node
+selector term matches no objects"), so an engine whose only terms are empty is scheduled nowhere, and it says so. Any
+other expression operator cannot be evaluated: every GPU node is then counted, and the engine says so. A container that requests
 `nvidia.com/gpu` or `amd.com/gpu` is limited to nodes of that vendor. Taints, tolerations and preferred affinity are
 not read.
 

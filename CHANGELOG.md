@@ -5,6 +5,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### Fixed: `aiinfra inference cuda-preflight` reads empty node affinity terms and `matchFields` as the scheduler does
+- **An engine whose required node affinity has only empty terms is no longer checked against every GPU node, and one pinned by `matchFields` is checked only on the nodes it names.** A `nodeSelectorTerm` with no `matchExpressions` and no `matchFields` was read as matching every node, but the [Kubernetes API reference](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#NodeAffinity) says "A null or empty node selector term matches no objects", so such an engine (on the example fleet: `blocker`, 6 nodes) is now scheduled nowhere (`unknown`, 0 nodes) with a note saying why. A term's `matchFields` (`metadata.name` `In` or `NotIn`, one value, as `k8s.io/component-helpers` `scheduling/corev1/nodeaffinity` reads them) made the whole affinity unevaluable, so every GPU node was counted and an engine pinned to the H100 nodes by name was reported blocked by the V100 and A100 it never runs on; they are now evaluated. Regression tests in `inference-ops/tests/cuda-preflight-node-terms.test.mjs`.
+
 ## 0.8.0 (2026-12-21)
 
 Ready for a security review and a pilot. fleetops and Studio sign in through your identity provider (OIDC); images and
