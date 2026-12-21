@@ -22,6 +22,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New: one trace on every vendor's chip
 
 - **`fleetscope vendors` replays the same traffic with NVIDIA, AMD and Intel chips on a graph's pools and compares cost and latency side by side.** Each chip is sized to the same SLO target (default) or keeps the drawn GPU count (`--hold gpus`); it reports SLO attainment, TTFT and TPOT p50/p99, throughput, peak GPUs, $/hour and $ per million output tokens, the first bottleneck and where each chip's figures come from (spec-sheet, estimated, calibrated), and names the cheapest chip that meets the SLO. `--price CHIP=USD` replaces placeholder prices, `-o` writes the pick's graph. Tested on synthetic traces only; uncalibrated. See [fleetscope/docs/VENDORS.md](fleetscope/docs/VENDORS.md).
+### Fixed: Langfuse tool calls from the Vercel AI SDK
+
+- **harness-ledger now reads Langfuse tool calls in the Vercel AI SDK shape (`toolCallId`, `toolName`, `args`, or `input` in AI SDK 5).** It read only OpenAI's `id`, `name` and `arguments`, so every such call had no name and hashed as empty arguments: any two calls in a session were reported as a `repeated-tool-call` with a made-up cost, and TOOL observations never attached to the call that asked for them.
 
 ### Changed: upstream formats refreshed (#212)
 
