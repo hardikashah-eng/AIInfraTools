@@ -46,7 +46,7 @@ function manifests(files, kind, latest) {
 const vendored = f => fs.existsSync(path.join(root, f)) ? gz(f) : null;
 const sameSchema = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // the upstream releases the vendored copies and the adapters were last checked against: bump with the fixture or adapter
-const PINNED = { lws: 'v1.1.0', nvsentinel: 'v1.36.0', 'agent-router': 'v1.3.0', dynamo: 'v1.8.0' };
+const PINNED = { lws: 'v1.1.0', nvsentinel: 'v1.37.0', 'agent-router': 'v1.3.0', dynamo: 'v1.8.0' };
 
 const CHECKS = {
   async 'vllm-metrics'() {

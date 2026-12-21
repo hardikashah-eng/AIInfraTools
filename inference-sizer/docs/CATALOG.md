@@ -94,7 +94,7 @@ A repo looked at and left out goes in `REVIEWED` in that script, with the reason
 | LongCat-2.5 | Two attention sublayers per block with cross-layer index reuse, identity experts and 135B of n-gram tables; MLA head dims and the released precision not found in a citable source |
 | Inkling 2 Mini (and Inkling-2-Mini-Base) | Looped (24 stored layers run as 48): no field for layers that share weights, and the KV kept per loop pass is not published |
 | TML d24 varloop (research) | Inkling 2 Mini's variable-loop counterpart (the middle 12 of 24 layers run 1 to 5 times): no field for shared-weight layers, and a research model by its card |
-| MedGemma 2 E4B, Gemma 4 E2B/E4B | Per-layer embeddings (E4B: 4.5B effective, about 8B with them): no field for them. MedGemma 2 26B-A4B is in, as Gemma 4 26B-A4B's layout |
+| MedGemma 2 E4B, Gemma 4 E2B/E4B, NVIDIA Nemotron 3.5 Bolt E2B (Gemma 4 E2B post-trained) | Per-layer embeddings (E4B: 4.5B effective, about 8B with them): no field for them. MedGemma 2 26B-A4B is in, as Gemma 4 26B-A4B's layout |
 | GLM-5.4 | No open weights yet (API since 2026-12-02; Z.ai gives no date), and it is looped (28 of GLM-5's layers run twice): no field for layers that share weights |
 | MiniMax M4 | No open weights yet (API since 2026-12-03, 2.74T total, 66B active): MiniMax has delayed the release and given no date |
 | Ling-3.2-flash | 560B/25B (weights 2026-12-07, MIT): 72 layers, 63 Kimi Delta Attention + 9 gated MLA (7 + 1 per group of 8), hidden 4096, 64 heads, MLA 512/64/128/128, 8 of 512 experts + 1 shared, FP8, 262,144 native context (model card, Vultr's copy of it, and a tiny-random card restating the config). The KDA head dims, which set the linear state, are not in a citable source yet |

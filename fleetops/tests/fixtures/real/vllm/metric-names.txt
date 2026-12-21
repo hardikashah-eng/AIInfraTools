@@ -1,7 +1,11 @@
 # vLLM Prometheus metric names (v1 engine), with the suffixes prometheus_client adds: counters _total, histograms _bucket/_sum/_count.
-# From vllm/v1/metrics/loggers.py at vllm-project/vllm 43108ffccd6dfd1c1847fe30dad203374ef6582f (Apache-2.0). finished_reason values: stop length abort error repetition (vllm/v1/engine/__init__.py).
+# From vllm/v1/metrics/loggers.py at vllm-project/vllm 245d1fca46b48c21264c9f2b2ac09cf236fc61da (Apache-2.0). finished_reason values: stop length abort error repetition (vllm/v1/engine/__init__.py).
 vllm:admission_rejections_total
 vllm:corrupted_requests_total
+vllm:cudagraph_padding_tokens_total
+vllm:cudagraph_step_tokens_bucket
+vllm:cudagraph_step_tokens_count
+vllm:cudagraph_step_tokens_sum
 vllm:e2e_request_latency_seconds_bucket
 vllm:e2e_request_latency_seconds_count
 vllm:e2e_request_latency_seconds_sum
