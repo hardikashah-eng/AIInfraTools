@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { MemStore } from '../src/memstore.mjs';
+import { DataStore } from '../src/store.mjs';
 import * as SW from '../src/adapters/swissai.mjs';
 import * as Detect from '../src/detect.mjs';
 import { availability } from '../src/availability.mjs';
@@ -151,6 +152,35 @@ test('availability: exact counts, SLO as % or ratio, never-served and low-volume
   assert.equal(availability(recs, { by: null }).models[0].periods.length, 0);
   assert.equal(availability(recs, { by: 'hour' }).models.find(m => m.model === 'a').periods.length, 48);
   for (const slo of [0, 100, 150, -1]) assert.throws(() => availability(recs, { slo }), /SLO/);
+});
+
+test('availability: an idle period (zero requests) is never a worst period, and an idle model is not judged', () => {
+  const H = 3600, t0 = Math.floor(T0 / 86400) * 86400 + 86400;
+  // 12 busy hours then 12 idle ones, as a rate-only source (rate 0, failRate 0) and as counts (requests 0)
+  const day = (model, idle) => Array.from({ length: 24 }, (_, h) => h < 12
+    ? { t: t0 + (h + 1) * H, gateway: 'gw', model, windowS: H, requests: 1000, failed: h === 3 ? 20 : 0 }
+    : { t: t0 + (h + 1) * H, gateway: 'gw', model, windowS: H, ...idle });
+  const recs = [...day('rate', { rate: 0, failRate: 0 }), ...day('count', { requests: 0, failed: 0 }),
+    { t: t0 + H, gateway: 'gw', model: 'asleep', windowS: H, requests: 0, failed: 0 }];
+  for (const model of ['rate', 'count']) {
+    const m = availability(recs, { by: 'hour' }).models.find(x => x.model === model);
+    assert.deepEqual(m.worst.map(w => w.t), [t0 + 3 * H], `${model}: only the hour that failed requests`);
+    assert.equal(m.periods.length, 24);
+    const idle = m.periods.filter(p => p.idle);
+    assert.equal(idle.length, 12);
+    for (const p of idle) assert.deepEqual([p.requests, p.availability, p.burnRate, p.budgetSpent], [0, null, null, 0]);
+    assert.equal(m.periods.filter(p => !p.idle).every(p => Number.isFinite(p.availability) && Number.isFinite(p.burnRate)), true);
+  }
+  const all = availability(recs, { minRequests: 0 });
+  assert.equal(all.models.some(x => x.model === 'asleep'), false, 'no requests at all: not judged, even with --min-requests 0');
+  assert.deepEqual(all.lowVolume.map(x => x.model), ['asleep']);
+  // the CLI's worst-hour lines name only the hour that failed requests, never "0 of 0 failed (burn null×)"
+  const store = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'avail-idle-')), 'store');
+  new DataStore(store).append('gateway', day('rate', { rate: 0, failRate: 0 }));
+  const txt = spawnSync(process.execPath, [cli, 'availability', '--by', 'hour', '--store', store], { encoding: 'utf8' });
+  assert.equal(txt.status, 0, txt.stderr);
+  assert.match(txt.stdout, /met +99\.83% .*gw\/rate\n +\S+T\d\d:00 +98\.00% +20 of 1000 failed \(burn 4×\)\n*$/);
+  assert.doesNotMatch(txt.stdout, /null|0 of 0/);
 });
 
 test('CLI: data import swissai (JSON lines and CSV), availability text and JSON, usage errors', () => {

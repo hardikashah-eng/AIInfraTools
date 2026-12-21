@@ -11,6 +11,10 @@
 //     client or configuration problem, not an outage of something that worked, so it is listed, not averaged in;
 //   - low volume: fewer than `minRequests` requests in the range; too few to hold to an SLO;
 //   - the rest are judged against the SLO.
+//
+// A period (day or hour) whose records counted no requests (an idle hour written as rate 0 or requests 0) spent no
+// budget and has no availability: it stays in `periods` with `idle: true` and null availability and burn rate, and is
+// never one of the `worst`. A model with no requests at all is low volume, whatever `minRequests` says.
 
 const round = (v, d = 4) => (Number.isFinite(v) ? Math.round(v * 10 ** d) / 10 ** d : null);
 const DAY = 86400;
@@ -53,13 +57,14 @@ export function availability(records, { slo = 0.995, minRequests = 200, by = 'da
   for (const p of pools.values()) {
     const base = { pool: p.pool, gateway: p.gateway, model: p.model, requests: round(p.n, 1), failed: round(p.f, 1), exact: p.exact, from: p.from, to: p.to };
     if (p.n > 0 && p.f >= p.n - 1e-9) { neverServed.push(base); continue; }
-    if (p.n < minRequests) { lowVolume.push(Object.assign(base, { availability: round(1 - p.f / p.n) })); continue; }
+    if (p.n < minRequests || !(p.n > 0)) { lowVolume.push(Object.assign(base, { availability: round(1 - p.f / p.n) })); continue; }
     const avail = 1 - p.f / p.n, allowed = (1 - target) * p.n;
-    const periods = [...p.buckets.entries()].sort((a, b) => a[0] - b[0]).map(([t, x]) => ({ t, requests: round(x.n, 1), failed: round(x.f, 1),
-      availability: round(1 - x.f / x.n), budgetSpent: round(x.f / allowed), burnRate: round((x.f / x.n) / (1 - target), 2) }));
+    const periods = [...p.buckets.entries()].sort((a, b) => a[0] - b[0]).map(([t, x]) => x.n > 0
+      ? { t, requests: round(x.n, 1), failed: round(x.f, 1), availability: round(1 - x.f / x.n), budgetSpent: round(x.f / allowed), burnRate: round((x.f / x.n) / (1 - target), 2) }
+      : { t, requests: 0, failed: round(x.f, 1), availability: null, budgetSpent: 0, burnRate: null, idle: true });
     judged.push(Object.assign(base, { availability: round(avail), slo: target, met: avail >= target, errorBudget: round(allowed, 1),
       budgetSpent: round(p.f / allowed, 3), periods,
-      worst: periods.filter(x => x.availability < target).sort((a, b) => b.failed - a.failed).slice(0, 5) }));
+      worst: periods.filter(x => !x.idle && x.availability < target).sort((a, b) => b.failed - a.failed).slice(0, 5) }));
   }
   judged.sort((a, b) => b.requests - a.requests);
   neverServed.sort((a, b) => b.requests - a.requests);
