@@ -26,7 +26,13 @@ import { cors as corsOf } from './query/cors.mjs';
 import { seriesToServing, seriesToGateway, VLLM_RE, GATEWAY_RE } from './stream-serving.mjs';
 
 const VENDOR_RE = Object.entries(VENDORS).filter(([, p]) => p.detect).map(([k, p]) => [k, new RegExp(p.detect)]);
-const vendorOf = name => (VENDOR_RE.find(([, re]) => re.test(name)) || [])[0];
+// Every metric a vendor profile maps (field keys without their {label=value} selector, and the fault metric) → that
+// vendor. A series is routed by its own name first: a vendor's detect pattern names only a few of its metrics (AMD's
+// names four), and remote_write and OTLP send each series on its own, so an MI300X's socket power, thermal violations
+// and ECC counts were dropped as unmapped. The detect pattern still recognizes the rest.
+export const VENDOR_METRICS = new Map(Object.entries(VENDORS).flatMap(([k, p]) => [...Object.keys((p.mapping || {}).fields || {}), (p.mapping || {}).fault]
+  .filter(Boolean).map(n => [n.replace(/\{.*$/, ''), k])));
+const vendorOf = name => VENDOR_METRICS.get(name) || (VENDOR_RE.find(([, re]) => re.test(name)) || [])[0];
 export const SITE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const esc = v => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
 
