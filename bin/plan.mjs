@@ -274,7 +274,10 @@ const version = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json')
 export function main(argv, { probe, log = s => process.stdout.write(s), err = s => process.stderr.write(s), write = (f, s) => fs.writeFileSync(f, s, { mode: 0o644 }) } = {}) {
   if (argv.includes('-h') || argv.includes('--help')) { log(USAGE); return 0; }
   const a = argv.slice(), take = k => { const i = a.indexOf(k); if (i < 0) return undefined; const v = a[i + 1]; a.splice(i, v !== undefined && !v.startsWith('--') ? 2 : 1); return v !== undefined && !v.startsWith('--') ? v : ''; };
-  const json = take('--json') !== undefined, out = take('--out');
+  // --json takes no value: take() would swallow what follows it (`plan --json k8s` lost its target and auto-detected one)
+  const json = a.includes('--json');
+  for (let i; (i = a.indexOf('--json')) >= 0;) a.splice(i, 1);
+  const out = take('--out');
   if (out === '') { err('aiinfra plan: --out needs a file name\n'); return 2; }
   let p;
   try { p = makePlan(a, { probe, version: version() }); } catch (e) { err(`aiinfra plan: ${e.message}\n`); return e.code || 2; }
