@@ -42,6 +42,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New: LMCache upgrade checks
 
 - **LMCache v0.5.7.post1 and v0.5.9 across a fleet (`aiinfra inference lmcache-preflight`).** Reads the LMCache servers, coordinators and engines a fleet already runs (workloads, Services, ServiceMonitors, PodMonitors, operator resources, command lines) and reports what each hits: the server's default transport moving from ZMQ to gRPC and the engines that can then no longer reach it (`tcp://` URLs, 0.5.7 and 0.5.8 clients), server URLs without a scheme, the removed `--rocm-host-event-wait`, engines of one model and world size on one server whose chunk sizes no longer agree, the coordinator's `/metrics` behind the API key (probes and scrapes without credentials get 401), the deprecated operator, fp8 KV caches and L2, and caches mounted under `/root` now that the images run as UID 1000. Each finding cites its release post; `--fail` gates CI. MCP: `inference_lmcache_preflight`.
+### Fixed: reading the same calls twice (harness-ledger)
+
+- **Calls read twice no longer change.** When `harness-ledger` reads the same call more than once (a file named twice, a folder and a file in it, an `import` export beside its source), a call without a timestamp keeps none instead of becoming 1970 (which `--since` then dropped), and tool calls without an id are no longer appended again on every read (they doubled each time); they are matched by tool name and argument hash.
 
 ### New: Studio Decide, which chips for one workload across vendors
 
