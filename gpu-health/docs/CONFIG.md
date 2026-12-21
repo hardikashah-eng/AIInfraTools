@@ -143,6 +143,17 @@ Executors can use `{instance}`, `{zone}` and `{project}`. A platform's executors
 
 What each one means is in [FLAKINESS.md](FLAKINESS.md#what-it-measures).
 
+## Node acceptance
+
+```json
+{ "accept": { "busbwGBs": { "H100": 360 }, "pcie": { "H100": { "speedGTs": 32, "width": 16 } }, "gpusPerNode": {},
+              "ib": { "devices": ["/^mlx5_[0-7]$/"], "rateGbps": 400, "maxErrors": null }, "require": null } }
+```
+
+Thresholds for `gpu-health accept check` where no vendor publishes one, by catalog id. Nothing here has a default: an
+unset threshold leaves its check `unchecked`, never passed. The values above are examples, not vendor numbers. What each
+key does and which numbers are built in, with their sources: [ACCEPTANCE.md](ACCEPTANCE.md#thresholds-and-their-sources).
+
 ## Metric names
 
 `ingest.mappings.<vendor>` overrides the exporter names in the vendor profiles (`src/vendors.mjs`). `fields` entries merge with the defaults; each value is `[sampleField, scale, agg?]`. Pass `--vendor` to force the vendor when detection from metric names isn't enough. To change a whole profile, or add a vendor, see [VENDORS.md](VENDORS.md).

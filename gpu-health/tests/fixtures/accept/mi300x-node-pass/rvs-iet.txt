@@ -1,0 +1,10 @@
+[RESULT] [604900.020112] Action name :iet-wait-750W-28K-rand-dgemm
+Module name :iet
+[RESULT] [604812.112000] [iet-wait-750W-28K-rand-dgemm] [GPU:: 28851] Power(W) 749.200 Target Power(W): 750.000 met: TRUE
+[RESULT] [604813.843000] [iet-wait-750W-28K-rand-dgemm] [GPU:: 53090] Power(W) 748.800 Target Power(W): 750.000 met: TRUE
+[RESULT] [604815.574000] [iet-wait-750W-28K-rand-dgemm] [GPU:: 1314] Power(W) 748.400 Target Power(W): 750.000 met: TRUE
+[RESULT] [604817.305000] [iet-wait-750W-28K-rand-dgemm] [GPU:: 33295] Power(W) 748.000 Target Power(W): 750.000 met: TRUE
+[RESULT] [604819.036000] [iet-wait-750W-28K-rand-dgemm] [GPU:: 26386] Power(W) 747.600 Target Power(W): 750.000 met: TRUE
+[RESULT] [604820.767000] [iet-wait-750W-28K-rand-dgemm] [GPU:: 41234] Power(W) 747.200 Target Power(W): 750.000 met: TRUE
+[RESULT] [604822.498000] [iet-wait-750W-28K-rand-dgemm] [GPU:: 5694] Power(W) 746.800 Target Power(W): 750.000 met: TRUE
+[RESULT] [604824.229000] [iet-wait-750W-28K-rand-dgemm] [GPU:: 64386] Power(W) 746.400 Target Power(W): 750.000 met: TRUE
