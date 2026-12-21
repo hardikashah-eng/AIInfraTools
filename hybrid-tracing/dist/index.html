@@ -1141,6 +1141,10 @@ const finite = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
 const present = s => typeof s === 'string' && s.trim().length > 0;
 const list = v => (Array.isArray(v) ? v : []);
 const PHASES = ['dnsMs', 'connectMs', 'tlsMs', 'serverMs', 'transferMs'];
+// A probe that reuses an open connection does no DNS lookup, TCP connect or TLS handshake (curl counts it as
+// num_connects 0: "number of new connects made in the recent transfer", curl's -w documentation), so its near-zero
+// values say nothing about those phases. Their percentiles count only probes that opened a new connection.
+const NEW_CONNECTION_PHASES = new Set(['dnsMs', 'connectMs', 'tlsMs']);
 
 function pct(xs, p) {
   const v = xs.filter(finite).sort((a, b) => a - b);
@@ -1203,11 +1207,13 @@ function analyzeNetwork(input = {}, { minSamples = 20, dnsMs = 50, handshakeMs =
   const by = new Map();
   for (const s of samples) { const k = `${s.from}\u0000${s.to}`; if (!by.has(k)) by.set(k, []); by.get(k).push(s); }
   const legs = [...by.values()].map(ss => {
-    const okS = ss.filter(s => s.ok), errors = {};
+    const okS = ss.filter(s => s.ok), newS = okS.filter(s => !s.reused), errors = {};
     for (const s of ss) if (!s.ok) errors[s.error] = (errors[s.error] || 0) + 1;
-    const p50 = Object.fromEntries(PHASES.map(p => [p, round(pct(okS.map(s => s[p]), 50))])), p95 = Object.fromEntries(PHASES.map(p => [p, round(pct(okS.map(s => s[p]), 95))]));
-    const out = { from: ss[0].from, to: ss[0].to, samples: ss.length, failed: ss.length - okS.length, errors, p50, p95, reusedShare: okS.length ? round(okS.filter(s => s.reused).length / okS.length) : null };
+    const at = q => Object.fromEntries(PHASES.map(p => [p, round(pct((NEW_CONNECTION_PHASES.has(p) ? newS : okS).map(s => s[p]), q))]));
+    const out = { from: ss[0].from, to: ss[0].to, samples: ss.length, failed: ss.length - okS.length, errors, p50: at(50), p95: at(95),
+      reusedShare: okS.length ? round((okS.length - newS.length) / okS.length) : null, newConnections: newS.length };
     Object.assign(out, lead(out, { minSamples, dnsMs, handshakeMs, rttMs, errorRate }));
+    if (okS.length && !newS.length && out.lead !== 'insufficient' && out.lead !== 'failing') out.why += '; DNS, connect and TLS not measured: every probe reused a connection';
     return out;
   }).sort((a, b) => RANK[b.lead] - RANK[a.lead] || a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
   return { coverage: samples.length ? 'observed' : 'missing', legs, excluded,
@@ -1224,7 +1230,7 @@ function lead(l, { minSamples, dnsMs, handshakeMs, rttMs, errorRate }) {
   const { dnsMs: d, connectMs: c, tlsMs: t, serverMs: s } = l.p95;
   if (d != null && d > dnsMs && d >= (c ?? 0)) return { lead: 'dns', why: `DNS takes ${d} ms at p95`, next: 'cache resolution at the gateway (or raise the TTL); a resolver in the source site' };
   if ((c ?? 0) + (t ?? 0) > handshakeMs && (l.reusedShare ?? 0) < 0.5) return { lead: 'handshake', why: `connect + TLS take ${round((c ?? 0) + (t ?? 0))} ms at p95 on ${Math.round(100 * (1 - (l.reusedShare ?? 0)))}% new connections`, next: 'keep connections alive and pooled at the gateway to this site; each request pays the handshake today' };
-  if (l.p50.connectMs != null && l.p50.connectMs > rttMs) return { lead: 'distance', why: `a TCP connect takes ${l.p50.connectMs} ms at p50: about one round trip`, next: 'the sites are far apart: route latency-sensitive traffic to a nearer site, or keep a warm replica closer' };
+  if (l.p50.connectMs != null && l.p50.connectMs > rttMs) return { lead: 'distance', why: `a TCP connect takes ${l.p50.connectMs} ms at p50 over ${l.newConnections} new connection${l.newConnections === 1 ? '' : 's'}: about one round trip`, next: 'the sites are far apart: route latency-sensitive traffic to a nearer site, or keep a warm replica closer' };
   if (s != null && s > 2 * ((d ?? 0) + (c ?? 0) + (t ?? 0) + (l.p95.transferMs ?? 0))) return { lead: 'server', why: `the destination takes ${s} ms to first byte at p95; the network phases are small`, next: 'look at the destination (queueing, load, cold replicas), not the network' };
   return { lead: 'ok', why: 'every phase within its threshold' };
 }

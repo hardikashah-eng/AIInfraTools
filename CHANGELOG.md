@@ -96,6 +96,8 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New: Studio Decide, which chips for one workload across vendors
 
 - **Studio Decide (`studio/decide/`): one page that sizes a workload on NVIDIA, AMD, Intel, AWS, Google and SambaNova chips and picks one.** For a model, traffic and TTFT/TPOT targets it ranks each chip by cost ($/h, $/M output tokens, rented or owned), latency headroom, whether its figures are spec-sheet or estimated, and what this stack can see on that vendor (gpu-health checks; whether the chart's collector keeps its metrics: today it drops Gaudi and Neuron). It recommends the cheapest measured chip, names what cheaper estimated chips would save, and copies a decision memo; the inputs live in the link. Built from the Inference Sizer's engine with no fetches; CI checks the page is current. See [fleetops/docs/DECIDE.md](fleetops/docs/DECIDE.md).
+### Fixed: Path Doctor no longer hides a far site behind reused connections
+- **`aiinfra hybrid diagnose` network legs: DNS, connect and TLS percentiles count only probes that opened a new connection.** A probe that reuses a connection (curl `num_connects` 0) skips the lookup, connect and handshake, so when most probes reused one, their near-zero times set the median connect and an 80 ms cross-site connect read as `ok` instead of `distance`. Each leg now reports `newConnections`, the `distance` lead says how many new connections its median comes from, and a leg where every probe reused a connection says those phases were not measured (null) instead of reporting ~0 ms. Server and transfer still count every probe.
 
 ### New: pilot requests and SUPPORT.md
 
