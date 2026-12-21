@@ -437,6 +437,25 @@
      "tpot"
     ]
    }
+  },
+  "weightCoverage": {
+   "type": "object",
+   "properties": {
+    "omissions": {
+     "type": "array"
+    },
+    "status": {
+     "type": "string"
+    },
+    "verifiedFit": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "omissions",
+    "status",
+    "verifiedFit"
+   ]
   }
  },
  "required": [
@@ -460,6 +479,7 @@
   "provisionedGpus",
   "reason",
   "targets",
-  "tpotSensitivity"
+  "tpotSensitivity",
+  "weightCoverage"
  ]
 }

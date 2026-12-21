@@ -11,10 +11,10 @@ Built on top of the tools you already run, not a replacement.
 
 [![What's new in 0.7: a 73-second video](docs/img/video-0.7.0.jpg)](https://github.com/hardikashah-eng/AIInfraTools/releases/download/v0.7.0/aiinfratools-0.7.0.mp4)
 
-**New in 0.7:** the fleet's data joins up. fleetops reads Kubernetes DRA and llm-d flow control, and
-`fleetops impact` follows one GPU, node, pod or pool across DCGM, NVSentinel, Kubernetes and llm-d to the tenants it
-touches and the safe move. Also new: upgrade preflights for vLLM and SGLang, a lint for dashboards that exporter
-renames broke, and governance for hybrid inference ([changes](CHANGELOG.md)).
+**New in 0.8:** ready for a security review and a pilot. Sign in with your identity provider (OIDC), signed images and
+binaries, every network call listed and checked against the code, and an installer that scans, plans and preflights
+first. ClusterProof contracts and evidence for GPU clusters, node acceptance, one query layer for agents, the Hybrid
+Inference Review, and more chips to size ([changes](CHANGELOG.md)).
 
 **Try it in a minute.** You need Node.js 22 or later, and nothing else:
 
