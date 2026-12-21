@@ -77,6 +77,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New: `aiinfra plan`, the installer's review step
 
 - **`aiinfra plan` and `aiinfra up --plan FILE` say what the install would do before it does it; `aiinfra up --from-plan FILE` runs exactly that.** The plan lists each step (changes or only reads), the workloads with their images and requests, the volume, the cluster-wide read-only permissions, the node agent's privileges, egress, what the cloud bills, the undo command and what to read first, plus a fingerprint of the chart and values files. `--from-plan` refuses when the chart, a values file, kubectl's context or the version changed, or the plan is over seven days old. A hub token is never stored in a plan. Read-only, so it is also on the MCP server.
+### Fixed: `aiinfra plan --json` before the target
+
+- **`aiinfra plan --json vm` planned for whatever target auto-detect picked, not `vm`.** `--json` took the next word as its value and dropped it, so a target written right after `--json` was lost without a word (with a reachable kubectl, `plan --json vm` printed a plan for `k8s`, and `--out` saved it for `aiinfra up --from-plan`). `--json` now takes no value; `plan vm --json` was never affected.
 
 ### New: residency on Agent Router (Envoy AI Gateway)
 
