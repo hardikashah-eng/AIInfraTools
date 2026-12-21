@@ -27,6 +27,8 @@ or a tenant's data through the read API, or run code from imported data.
 - **No secrets handled.** Tokens (Hugging Face, PagerDuty and others) are read from Kubernetes Secrets or environment
   variables you create; the tools never print or store them.
 - **No dependencies at run time.** Each tool runs on Node.js alone, so there is no package supply chain to trust.
+- **What leaves the machine.** Every network call the package can make, with when it runs, where it goes and what it
+  sends, is in [docs/DATA-FLOW.md](docs/DATA-FLOW.md), and CI checks that list against the code.
 
 ## Supported versions
 

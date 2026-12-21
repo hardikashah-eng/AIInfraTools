@@ -83,7 +83,7 @@ export function redact(kind, recs) {
 export function egressAllowed(url, allow = process.env.FLEETOPS_EGRESS_ALLOW) {
   if (allow == null) return true;
   const host = new URL(url).hostname;
-  if (['localhost', '127.0.0.1', '::1'].includes(host)) return true;
+  if (['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)) return true; // URL keeps IPv6 brackets: [::1]
   return String(allow).split(',').map(s => s.trim()).filter(Boolean).some(p => (p.startsWith('*.') ? host.endsWith(p.slice(1)) : host === p));
 }
 export function checkEgress(url) { if (!egressAllowed(url)) throw new Error(`egress to ${new URL(url).hostname} is not allowed (FLEETOPS_EGRESS_ALLOW / --on-prem)`); }
