@@ -293,9 +293,13 @@ export function readEngines(text, file) {
 }
 
 // ---- scheduling ----------------------------------------------------------------------------------------------------
-// Which nodes may a pod with this nodeSelector and these required terms land on? Terms are ORed, the expressions of a
-// term ANDed. In, NotIn, Exists, DoesNotExist, Gt and Lt are evaluated; any other operator, or matchFields, makes the
-// affinity unevaluable. A node with no known labels (from DRA or a CSV without labels) matches, and the engine says so.
+// Which nodes may a pod with this nodeSelector and these required terms land on? Terms are ORed; within a term its
+// matchExpressions and matchFields are ANDed. In, NotIn, Exists, DoesNotExist, Gt and Lt are evaluated; any other
+// expression operator makes the affinity unevaluable. As the scheduler reads a term (k8s.io/component-helpers
+// scheduling/corev1/nodeaffinity): a null or empty term (neither list) matches no node (Kubernetes API reference,
+// NodeSelectorTerm: "A null or empty node selector term matches no objects"); matchFields are compared with the node's
+// one field, metadata.name, operator In or NotIn with exactly one value, and anything else in them matches nothing.
+// A node with no known labels (from DRA or a CSV without labels) matches a term's matchExpressions, and the engine says so.
 // Gt and Lt as the scheduler matches them (k8s.io/apimachinery labels.Requirement.Matches): the node's label value and
 // the one requirement value are each parsed with strconv.ParseInt(s, 10, 64); a missing label, a value that does not
 // parse as a base-10 int64 (580.95, 0x244, out of range) or other than one requirement value is no match.
@@ -311,17 +315,26 @@ const EVAL = {
   Exists: v => v !== undefined, DoesNotExist: v => v === undefined,
   Gt: (v, vals) => compare(v, vals, true), Lt: (v, vals) => compare(v, vals, false),
 };
+const exprsOf = t => [].concat((t || {}).matchExpressions || []), fieldsOf = t => [].concat((t || {}).matchFields || []);
+const fieldOk = (name, f) => {
+  if (!f || f.key !== 'metadata.name' || !Array.isArray(f.values) || f.values.length !== 1) return false;
+  return f.operator === 'In' ? name === String(f.values[0]) : f.operator === 'NotIn' ? name !== String(f.values[0]) : false;
+};
+const termOk = (n, t) => {
+  const ex = exprsOf(t), fx = fieldsOf(t);
+  if (!ex.length && !fx.length) return false;
+  if (!fx.every(f => fieldOk(n.node, f))) return false;
+  return n.labels == null || ex.every(e => EVAL[e.operator](n.labels[e.key], [].concat(e.values || []).map(String)));
+};
 export function schedulable(engine, nodes) {
   const notes = [];
   let terms = engine.terms || [], unevaluable = false;
-  for (const t of terms) for (const e of [].concat((t || {}).matchExpressions || [])) if (!EVAL[e.operator]) unevaluable = true;
-  if (terms.some(t => t && t.matchFields && t.matchFields.length)) unevaluable = true;
-  if (unevaluable) { notes.push('its required node affinity uses an operator or field this check cannot evaluate (only In, NotIn, Exists, DoesNotExist, Gt and Lt): every GPU node is counted'); terms = []; }
+  for (const t of terms) for (const e of exprsOf(t)) if (!EVAL[e.operator]) unevaluable = true;
+  if (unevaluable) { notes.push('its required node affinity uses an operator this check cannot evaluate (only In, NotIn, Exists, DoesNotExist, Gt and Lt): every GPU node is counted'); terms = []; }
+  else if (terms.length && terms.every(t => !exprsOf(t).length && !fieldsOf(t).length)) notes.push('its required node affinity has only empty terms (no matchExpressions or matchFields): Kubernetes schedules it on no node');
   const match = n => {
-    if (n.labels == null) return true;
-    for (const [k, v] of Object.entries(engine.nodeSelector || {})) if (n.labels[k] !== v) return false;
-    if (!terms.length) return true;
-    return terms.some(t => [].concat((t || {}).matchExpressions || []).every(e => EVAL[e.operator](n.labels[e.key], [].concat(e.values || []).map(String))));
+    if (n.labels != null) for (const [k, v] of Object.entries(engine.nodeSelector || {})) if (n.labels[k] !== v) return false;
+    return !terms.length || terms.some(t => termOk(n, t));
   };
   let out = nodes.filter(n => n.vendor && match(n));
   if (engine.wants) out = out.filter(n => n.vendor === engine.wants);

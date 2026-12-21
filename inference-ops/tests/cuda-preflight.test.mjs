@@ -274,7 +274,7 @@ test('scheduling: nodeSelector, In/NotIn/Exists/DoesNotExist/Gt, OR of terms, GP
   assert.deepEqual(names(e({ terms: [{ matchExpressions: [{ key: 'nvidia.com/gpu.product', operator: 'DoesNotExist' }] }] })), ['mi300x-e1']);
   const gt = schedulable(e({ terms: [{ matchExpressions: [{ key: 'nvidia.com/cuda.driver-version.major', operator: 'Gt', values: ['579'] }] }] }), ns);
   assert.deepEqual(gt.nodes.map(n => n.node).sort(), ['h100-a1', 'h100-a2', 'h100-b1', 'h100-b2', 'v100-d1']); assert.deepEqual(gt.notes, []);
-  assert.match(schedulable(e({ terms: [{ matchFields: [{ key: 'metadata.name', operator: 'In', values: ['x'] }] }] }), ns).notes[0], /cannot evaluate/);
+  assert.match(schedulable(e({ terms: [{ matchExpressions: [{ key: 'x', operator: 'Ge', values: ['1'] }] }] }), ns).notes[0], /cannot evaluate/);
   // nodes known only from DRA have no labels: they match, and the engine says so
   const unl = [{ node: 'd1', vendor: 'nvidia', labels: null }, { node: 'd2', vendor: 'nvidia', labels: { pool: 'b' } }];
   const s = schedulable(e({ nodeSelector: { pool: 'a' } }), unl);
