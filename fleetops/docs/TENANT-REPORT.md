@@ -38,7 +38,8 @@ not as a recommendation. Its prices and bill are placeholders: put in your own.
   `cause` names: `device` and `infra` are the provider's, `app` the tenant's, anything else (Philly, AcmeTrace) unknown.
 - **Availability** is 1 − provider-lost / allocated GPU-hours. Unknown causes are not counted against the provider, so
   the page also gives availability with them counted, and says how many there were. Choose how the agreement treats
-  them; the credit uses the provider's known losses only.
+  them; the credit uses the provider's known losses only. The report gives availability to six decimals (0.0001 %);
+  the target and the credit tiers are compared with the unrounded value, so 99.9451 % misses a 99.95 % target.
 - **Incidents** are the fleet's `incident` records (from `rca detect --diagnose` or `incidents open`) that overlap one
   of the tenant's failed attempts. Only the id, symptom, severity, times and the cause category are shown: a diagnosis
   title names the namespace or nodes behind it, which may be another tenant's.

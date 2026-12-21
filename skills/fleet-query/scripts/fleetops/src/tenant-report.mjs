@@ -15,6 +15,10 @@ import { severityOf } from './incidents.mjs';
 const KEYS = ['namespaces', 'owners', 'pools', 'clusters'];
 const PROVIDER = new Set(['device', 'infra']), TENANT = new Set(['app']);
 const r4 = v => (Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : null), r1 = v => Math.round(v * 10) / 10;
+// Availability is reported to 6 decimals (0.0001 %), finer than any SLA target's two decimals of a percent, and the
+// target and credit tiers are compared with the unrounded value: rounded to 4 decimals first, 99.9451 % read as
+// 99.95 % and met a 99.95 % target, so the credit owed was 0.
+const r6 = v => (Number.isFinite(v) ? Math.round(v * 1e6) / 1e6 : null);
 const whose = c => (PROVIDER.has(c) ? 'provider' : TENANT.has(c) ? 'tenant' : 'unknown');
 
 // A tenants file (JSON array or JSON lines): { name, scope | tenant, sla?, pricePerGpuHour?, bill?, currency? }.
@@ -72,7 +76,8 @@ function one(store, t, { from, to, now, incidents }) {
     if (jl > 0) jobs.push({ job: j.job, gpus: j.gpus, attempts: j.attempts, failures: j.failures, lostGpuHours: r1(jl) });
   }
   const alloc = g.fleet.totalGpuHours;
-  const availability = alloc ? r4(1 - lost.provider / alloc) : null, floor = alloc ? r4(1 - (lost.provider + lost.unknown) / alloc) : null;
+  const exact = alloc ? 1 - lost.provider / alloc : null;
+  const availability = r6(exact), floor = alloc ? r6(1 - (lost.provider + lost.unknown) / alloc) : null;
   const hit = incidents.map(d => ({ d, n: fails.filter(e => e >= d.incident.from && e <= d.incident.to).length })).filter(x => x.n)
     .map(({ d, n }) => ({ id: d.id, symptom: d.incident.symptom, severity: severityOf(d), from: d.incident.from, to: d.incident.to, cause: (d.hypotheses && d.hypotheses[0] && d.hypotheses[0].cause) || 'unknown', failedAttempts: n }));
   const caveats = [];
@@ -83,10 +88,11 @@ function one(store, t, { from, to, now, incidents }) {
     gpuHours: { allocated: r1(alloc), productive: r1(g.fleet.gpuHours.productive), lost: { provider: r1(lost.provider), tenant: r1(lost.tenant), unknown: r1(lost.unknown) } },
     goodput: r4(g.fleet.goodput), biggestLoss: g.fleet.biggest[0] && g.fleet.biggest[0].gpuHours > 0 ? { category: g.fleet.biggest[0].category, gpuHours: r1(g.fleet.biggest[0].gpuHours) } : null,
     jobs: g.jobs.length, attempts: g.jobs.reduce((s, j) => s + j.attempts, 0), failedAttempts: failed,
-    availability, availabilityIfUnknownIsProvider: floor, sla: sla(t, availability, alloc),
+    availability, availabilityIfUnknownIsProvider: floor, sla: sla(t, exact, alloc),
     incidents: hit, topLosses: jobs.sort((a, b) => b.lostGpuHours - a.lostGpuHours).slice(0, 5), caveats };
 }
 
+// availability: unrounded, so a value just under a target or a credit tier is not rounded up over it
 function sla(t, availability, alloc) {
   if (!t.sla) return null;
   const s = { target: t.sla.target, met: availability == null ? null : availability * 100 >= t.sla.target - 1e-9, creditPercent: 0, bill: null, credit: null, currency: t.currency, basis: null };

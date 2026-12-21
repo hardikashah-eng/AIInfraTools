@@ -178,6 +178,8 @@ format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as f
 ### New: a per-tenant SLA and goodput report (`fleetops tenant-report`)
 
 - **`fleetops tenant-report` writes one page per tenant that a GPU cluster operator can send as is: GPU-hours, goodput, the GPU-hours lost to failures on the provider's side, the tenant's or of unknown cause, availability against the SLA target, the credit owed, and the fleet incidents that hit the tenant's attempts.** Each page is built from the store seen through the tenant's scope (the read API's filter for a scoped token), and incidents show only their cause category, never a title that names another tenant. Tenants, credit tiers and prices come from a tenants file (a `--tokens` file also reads); with none, one tenant per namespace. On the Philly week (8–15 Nov 2017) it gives one page per virtual cluster, checked against a golden file ([fleetops/docs/TENANT-REPORT.md](fleetops/docs/TENANT-REPORT.md)).
+### Fixed: a tenant just under its SLA target read as meeting it (`fleetops tenant-report`)
+- **The SLA target and the credit tiers are now compared with the unrounded availability.** Availability was rounded to four decimals before the comparison, so 99.9451% read as 99.95%, met a 99.95% target and owed no credit (on a 1,000 bill with a 10% tier, 100 was left off the page); a tier such as 99.9% was crossed the same way. Availability is now reported to six decimals (0.0001%), so the page shows 99.945% and says missed. Regression tests in `fleetops/tests/tenant-sla-unrounded.test.mjs`.
 
 ### New: `aiinfra scan`, the installer's first screen
 
