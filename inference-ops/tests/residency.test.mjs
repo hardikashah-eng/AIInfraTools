@@ -39,12 +39,13 @@ test('fallbacks of every kind, from router_settings and litellm_settings; aliase
   assert.match(resolve(cfg, 'openai/gpt-4o').via, /wildcard openai\/\*/);
   assert.equal(resolve(cfg, 'nope').deployments.length, 0);
   const r = reach(cfg, 'a');
-  assert.deepEqual(r.map(x => x.group), ['a', 'b', 'c', 'd', 'e']);
-  assert.ok(r.find(x => x.group === 'd').path.at(-1).startsWith('default_fallbacks'));
+  assert.deepEqual(r.map(x => x.group).sort(), ['a', 'b', 'c', 'd', 'e']);
+  // a has fallbacks of its own, so default_fallbacks is not a's; b has none, so d is reached through b
+  assert.deepEqual(r.find(x => x.group === 'd').path, ['a', 'fallback → b', 'default_fallbacks → d']);
   assert.ok(r.filter(x => x.group !== 'a').every(x => x.missing));
 });
 
-test('the audit: a leaking fallback, a leaking default fallback, a wildcard, an unknown region, a cycle', () => {
+test('the audit: a leaking fallback, an overridden default fallback, a wildcard, a cycle', () => {
   const cfg = {
     model_list: [dep('eu', { model: 'bedrock/m', aws_region_name: 'eu-west-1' }), dep('us', { model: 'bedrock/m', aws_region_name: 'us-east-1' }), dep('anywhere', { model: 'h/m', api_base: 'http://x/v1' }), dep('openai/*', { model: 'openai/*' })],
     router_settings: { fallbacks: [{ eu: ['us'] }, { us: ['eu'] }], default_fallbacks: ['anywhere'] },
@@ -52,11 +53,40 @@ test('the audit: a leaking fallback, a leaking default fallback, a wildcard, an 
   const pol = { classes: { pii: { allowed: ['eu-*'], groups: ['eu', 'openai/gpt-4o'] } }, regions: { providers: { openai: 'us' } } };
   const a = audit(cfg, pol);
   const v = a.rows.map(x => `${x.group}:${x.reachedGroup}:${x.verdict}`);
-  assert.ok(v.includes('eu:eu:ok') && v.includes('eu:us:violation') && v.includes('eu:anywhere:unknown'));
+  assert.ok(v.includes('eu:eu:ok') && v.includes('eu:us:violation'));
+  assert.ok(!v.includes('eu:anywhere:unknown'), 'eu and us have fallbacks of their own, which override default_fallbacks');
   assert.ok(v.includes('openai/gpt-4o:openai/gpt-4o:violation'), 'a wildcard deployment serves the group, in the US');
+  assert.ok(v.includes('openai/gpt-4o:anywhere:unknown'), 'a group with no fallbacks of its own takes default_fallbacks');
   assert.deepEqual(a.uncovered, ['us', 'anywhere']);
   assert.throws(() => audit({}, pol), /no model_list/);
   assert.throws(() => audit(cfg, {}), /no classes/);
+});
+
+test('generic fallbacks: a "*" key reaches every group without fallbacks of its own (LiteLLM get_fallback_model_group)', () => {
+  const pol = { classes: { pii: { allowed: ['eu-*'], groups: ['eu', 'eu-pinned'] } } };
+  const cfg = {
+    model_list: [dep('eu', { model: 'bedrock/m', aws_region_name: 'eu-west-1' }), dep('eu-pinned', { model: 'bedrock/m', aws_region_name: 'eu-central-1' }),
+      dep('eu-backup', { model: 'bedrock/m', aws_region_name: 'eu-north-1' }), dep('global', { model: 'bedrock/m', aws_region_name: 'us-east-1' })],
+    router_settings: { fallbacks: [{ 'eu-pinned': ['eu-backup'] }, { '*': ['global'] }] },
+  };
+  const a = audit(cfg, pol);
+  const v = a.rows.map(x => `${x.group}:${x.reachedGroup}:${x.verdict}`);
+  assert.ok(v.includes('eu:global:violation'), 'eu has no entry of its own, so the "*" entry sends it to us-east-1');
+  assert.deepEqual(a.rows.find(x => x.group === 'eu' && x.reachedGroup === 'global').path, ['eu', '"*" fallback → global']);
+  assert.ok(v.includes('eu-pinned:eu-backup:ok'));
+  // eu-backup has no entry of its own either, so a failed fallback to it goes on to the "*" targets
+  assert.ok(v.includes('eu-pinned:global:violation'));
+  assert.equal(a.counts.violation, 2);
+  // an empty entry of its own still overrides the generic ones, as an exact match does in LiteLLM
+  cfg.router_settings.fallbacks.push({ eu: [] }, { 'eu-backup': [] });
+  assert.equal(audit(cfg, pol).counts.violation, 0);
+  // default_fallbacks is one more "*" entry, overridden the same way
+  const cfg2 = { model_list: cfg.model_list, litellm_settings: { default_fallbacks: ['global'] }, router_settings: { fallbacks: [{ 'eu-pinned': ['eu-backup'] }, { 'eu-backup': [] }] } };
+  const v2 = audit(cfg2, pol).rows.map(x => `${x.group}:${x.reachedGroup}:${x.verdict}`);
+  assert.ok(v2.includes('eu:global:violation') && !v2.includes('eu-pinned:global:violation'));
+  // a "*" key in context_window_fallbacks applies to context-window errors of groups with no such entry of their own
+  const cfg3 = { model_list: cfg.model_list, router_settings: { context_window_fallbacks: [{ '*': ['global'] }] } };
+  assert.deepEqual(reach(cfg3, 'eu').find(x => x.group === 'global').path, ['eu', '"*" context_window fallback → global']);
 });
 
 test('the CLI on the example, as a CI gate', () => {
