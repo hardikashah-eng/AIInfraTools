@@ -522,19 +522,29 @@ function checkIbErrors(ctx) {
   const per = [];
   for (const [port, c] of Object.entries(cur).sort()) {
     if (!wanted(ib, port)) continue;
-    const errs = {};
-    for (const k of ERROR_COUNTERS) if (c[k] != null) { const v = delta && before[port] && before[port][k] != null ? c[k] - before[port][k] : c[k]; if (v) errs[k] = v; }
-    per.push({ port, errors: errs, total: Object.values(errs).reduce((a, b) => a + b, 0) });
+    const errs = {}, reset = [];
+    for (const k of ERROR_COUNTERS) {
+      if (c[k] == null) continue;
+      const b = delta && before[port] ? before[port][k] : null;
+      // A counter only goes down when it was cleared between the snapshots (perfquery -R, a driver reload, a reboot):
+      // what it holds now is what it counted since then, so count that, never a negative delta.
+      if (b != null && c[k] < b) reset.push(k);
+      const v = b != null && c[k] >= b ? c[k] - b : c[k];
+      if (v) errs[k] = v;
+    }
+    per.push({ port, errors: errs, total: Object.values(errs).reduce((a, b) => a + b, 0), ...(reset.length ? { reset } : {}) });
   }
   const measured = { mode: delta ? 'delta (after - before)' : 'cumulative since the counters were last cleared', ports: per };
   if (!per.length) return { status: 'missing', reasons: ['no port error counters in the file'], measured, threshold: thr };
+  const cleared = per.filter(p => p.reset);
+  const resetNote = cleared.length ? [`counters went down between the snapshots, so they were cleared during the runs: ${cleared.map(p => `${p.port} ${p.reset.join(', ')}`).join('; ')}. Counted their after values; errors before the clear are not in them, so these counts are a lower bound`] : [];
   const bad = per.filter(p => p.total > 0);
   const what = p => `${p.port}: ${Object.entries(p.errors).map(([k, v]) => `${k} ${v}`).join(', ')}`;
-  if (!bad.length) return { status: 'pass', reasons: [`${per.length} ports, no error counts${delta ? ' during the runs' : ''}`], measured, threshold: thr };
-  if (max == null) return { status: 'warn', reasons: [...bad.map(what), `no threshold: there is no public number for acceptable error counts; set accept.ib.maxErrors to make this gate${delta ? '' : '. These are cumulative: give ib-counters-before.txt to count only the runs'}`], measured, threshold: null };
+  if (!bad.length) return { status: cleared.length ? 'warn' : 'pass', reasons: [`${per.length} ports, no error counts${delta ? ' during the runs' : ''}${cleared.length ? ' since the counters were cleared' : ''}`, ...resetNote], measured, threshold: thr };
+  if (max == null) return { status: 'warn', reasons: [...bad.map(what), `no threshold: there is no public number for acceptable error counts; set accept.ib.maxErrors to make this gate${delta ? '' : '. These are cumulative: give ib-counters-before.txt to count only the runs'}`, ...resetNote], measured, threshold: null };
   const over = bad.filter(p => p.total > max);
-  if (over.length) return { status: 'fail', reasons: over.map(p => `${what(p)} (more than ${max})`), measured, threshold: thr };
-  return { status: 'warn', reasons: bad.map(p => `${what(p)} (within ${max})`), measured, threshold: thr };
+  if (over.length) return { status: 'fail', reasons: [...over.map(p => `${what(p)} (more than ${max})`), ...resetNote], measured, threshold: thr };
+  return { status: 'warn', reasons: [...bad.map(p => `${what(p)} (within ${max})`), ...resetNote], measured, threshold: thr };
 }
 
 function checkKernelLog(ctx) {
