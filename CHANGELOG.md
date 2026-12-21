@@ -12,6 +12,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New: NVIDIA Dynamo 1.8 on the hybrid timeline
 
 - **`aiinfra hybrid dynamo` follows one request across an NVIDIA Dynamo site and a vLLM or llm-d site (AMD, Intel) on one clock.** It reads Dynamo's request trace files (`DYN_REQUEST_TRACE`, `dynamo.request.trace.v1`, `.jsonl.gz` segments too) and OTLP traces from every site, joins them on the caller's `x-request-id` (Dynamo's `x_request_id`; `http.request.header.x-request-id` elsewhere), corrects clock skew with the same estimate as `fix-skew`, and reports each request's queue, prefill, estimated KV transfer and decode by site, with where the time went adding up to wall time. `--metrics` adds Dynamo and vLLM aggregates (OTLP/JSON or Prometheus text). Tested on synthetic data only; not yet run on a real Dynamo deployment. See [hybrid-tracing/docs/DYNAMO.md](hybrid-tracing/docs/DYNAMO.md).
+### Fixed: `aiinfra preflight` reads Gt and Lt node affinity as the scheduler does
+
+- **`aiinfra preflight` no longer says the node agent reaches a node that Kubernetes would not schedule it on.** A `Gt` or `Lt` term in the node agent's required node affinity was compared with JavaScript `Number()`, so a label value such as `580.95`, `0x244`, `1e3` or an empty string counted as a number. It now parses the label and the one requirement value as base-10 64-bit integers, as Kubernetes does (`labels.Requirement.Matches` in k8s.io/apimachinery); a missing label, a value that does not parse, or other than one requirement value is no match. Regression tests in `tests/preflight-affinity-int.test.mjs`.
 
 ### Fixed: an extra GPU when headroom lands on a whole batch (Inference Sizer)
 
