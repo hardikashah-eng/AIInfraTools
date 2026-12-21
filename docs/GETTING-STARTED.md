@@ -128,7 +128,7 @@ Pick the places your team already looks:
       runs-on: ubuntu-latest
       steps:
         - uses: actions/checkout@v5
-        - uses: hardikashah-eng/AIInfraTools@v0.8.0
+        - uses: hardikashah-eng/AIInfraTools@v0.8.1
           with: { command: prompt-lint, args: prompts/ --fail, comment: 'true' }
   ```
 - **A weekly digest:**
