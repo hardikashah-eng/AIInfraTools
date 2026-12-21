@@ -344,6 +344,16 @@ Disaggregated prefill/decode serving on LeaderWorkerSet (no store):
         roles at different revisions mid-rollout, a stalled rollout or unsettled canary, and roles that cannot pair
         (model, --block-size, KV connector, kv_role, image)
 
+ClusterProof evidence bundles (no store; format v0, docs/CLUSTERPROOF-EVIDENCE.md in the repository):
+  fleetops proof add DIR --type burn-in|diag|collective|storage|throughput|inventory|availability|note --cluster C
+        [--node N | --nodes N1,N2,…] [--device D] [--vendor nvidia|amd|gaudi|sambanova|neuron|tpu|other] [--sku S]
+        --tool NAME [--tool-version V] [--command TEXT] --verdict pass|fail|info [--t T] [--measure k=v:unit,…]
+        [--raw FILE,…] [--by NAME] [--from RECORD.json]
+        append one hash-chained record to DIR/evidence.jsonl; raw tool output is kept in DIR/raw/ by its SHA-256
+  fleetops proof verify DIR [--head HASH] [--json]
+        check the bundle alone: every field, the chain (an edited, removed, inserted or reordered record), each raw
+        file's digest, and with --head that nothing was cut from the end; prints the records and the head. Exit 1 on a problem
+
 Silent data corruption (GPUs that compute wrong answers without an error):
   fleetops sdc [--from T] [--to T | --days 7] [--format md]
         replicas that disagree, failed canaries and replays, the first rank to go non-finite, gradient outliers →

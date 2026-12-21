@@ -36,6 +36,8 @@ export const CATALOG = {
   'fleetops serving models': RUN, 'fleetops serving gpus': RUN, 'fleetops serving fit': 'what_fits', 'fleetops serving capacity': 'model_capacity', 'fleetops serving deploy': ACTS, 'fleetops serving delete': ACTS,
   'fleetops sdc': RUN, 'fleetops kernels': RUN, 'fleetops agent': SERVER, 'fleetops agent status': RUN, 'fleetops agent log': RUN, 'fleetops agent pause': DECIDES, 'fleetops agent resume': DECIDES, 'fleetops agent approve': DECIDES, 'fleetops agent reject': DECIDES,
   'fleetops inject list': RUN, 'fleetops inject': ex('injects faults'),
+  'fleetops proof verify': RUN, // ClusterProof evidence bundle: reads it, writes nothing
+  'fleetops proof add': ex('appends a record to an evidence bundle that others rely on; a person or a pipeline runs it'),
   // gpu-health
   'gpu-health demo': RUN, 'gpu-health analyze': 'gpu_health_analyze', 'gpu-health actions list': RUN, 'gpu-health actions approve': DECIDES, 'gpu-health actions reject': DECIDES, 'gpu-health actions execute': ACTS,
   'gpu-health audit': RUN, 'gpu-health report': RUN, 'gpu-health receipt': RUN, 'gpu-health flakiness': RUN, 'gpu-health metrics-lint': RUN, 'gpu-health collectors': RUN, 'gpu-health fabric': RUN, 'gpu-health serve': SERVER, 'gpu-health watch': SERVER,

@@ -1,0 +1,4 @@
+Synthetic sample for tests, not a real run: rvs -c gst_single.conf on one MI300X node.
+[RESULT] [gst] [GPU:0] pass: TRUE
+[RESULT] [gst] [GPU:1] pass: TRUE
+[RESULT] [gst] [GPU:2] pass: FALSE (target GFLOPS not met)

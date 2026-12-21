@@ -33,6 +33,7 @@ import { pullK8sCmd } from './cmd/k8s.mjs';
 import { disaggCmd } from './cmd/disagg.mjs';
 import { logsCmd } from './cmd/logs.mjs';
 import { queryCmd } from './cmd/query.mjs';
+import { proofCmd } from './cmd/proof.mjs';
 
 async function main() {
   const o = args(process.argv.slice(2));
@@ -41,6 +42,7 @@ async function main() {
   if (!area || o.help || area === 'help') return console.log(HELP);
   if (o['on-prem'] && process.env.FLEETOPS_EGRESS_ALLOW == null) process.env.FLEETOPS_EGRESS_ALLOW = typeof o['on-prem'] === 'string' ? o['on-prem'] : '';
   if (area === 'token') return tokenCmd(cmd, o);
+  if (area === 'proof') return proofCmd(cmd, rest, o);   // ClusterProof evidence bundles: no store
   if (area === 'procure') return procureCmd(cmd, o);
   if (area === 'send') return sendCmd(o);
   if (area === 'dra') return draCmd([cmd, ...rest].filter(Boolean), o);
