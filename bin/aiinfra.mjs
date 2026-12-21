@@ -37,6 +37,7 @@ TOOLS.airgap = { file: 'bin/airgap.mjs', what: 'the chart for an air-gapped clus
 TOOLS.preflight = { file: 'bin/preflight.mjs', what: 'before aiinfra up k8s: can this cluster take the chart? permissions, storage, pod security, room, and per GPU vendor: node agent reach and metrics' };
 TOOLS.doctor = { file: 'bin/doctor.mjs', what: 'is every signal arriving? GPU metrics, inventory, kernel log, Kubernetes, per GPU node, with fixes' };
 TOOLS.demo = { file: 'fleetops/tools/loop-demo.mjs', what: 'the whole loop on a real week of a GPU cluster: observe → diagnose → simulate → approve → optimize → verify' };
+TOOLS.review = { file: 'bin/review.mjs', what: 'Hybrid Inference Review: what runs where (on-prem, neocloud, API), cost per token per site, residency findings; text, Markdown or HTML' };
 // commands that are one tool's subcommand, promoted to the top level: `aiinfra assess …` is `aiinfra harness-ledger assess …`
 export const SHORTCUTS = {
   assess: { tool: 'harness-ledger', args: ['assess'], what: 'one report: workload classes and token ratios, prefix-cache doctor, the optimizer per goal' },
