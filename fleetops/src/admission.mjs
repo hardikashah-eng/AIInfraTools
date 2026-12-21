@@ -31,6 +31,17 @@ function latestInventory(store, to) {
   }
   return inv;
 }
+// New uncorrectable ECC errors in the window: each GPU's counter in time order, adding only its rises. The counter is a
+// running total per GPU, so one GPU's old errors are not new errors (comparing across GPUs rejected a node for a count
+// it had before the window), a sample without the field is not a zero, and a counter reset (a reboot zeroes DCGM's
+// volatile counters) is not a rise.
+export function newDbe(dev) {
+  const by = new Map();
+  for (const d of dev) if (Number.isFinite(d.eccDbeTotal)) { const k = String(d.gpu); if (!by.has(k)) by.set(k, []); by.get(k).push(d); }
+  let n = 0;
+  for (const a of by.values()) { a.sort((x, y) => x.t - y.t); for (let i = 1; i < a.length; i++) n += Math.max(0, a[i].eccDbeTotal - a[i - 1].eccDbeTotal); }
+  return n;
+}
 function lastAdmissions(store, to) { const m = new Map(); for (const a of store.query('admission', { to })) m.set(a.node, a); return m; }
 
 // Nodes that need the gate: new to the inventory, back from quarantine or repair, or changed by hand since admitted.
@@ -67,7 +78,7 @@ export function evaluate(store, node, { now = Math.floor(Date.now() / 1000), pol
   if (loaded.length) {
     const ts = [...new Set(loaded.map(d => d.t))].sort((a, b) => a - b), step = ts.length > 1 ? median(ts.slice(1).map((t, i) => t - ts[i])) : 60, hours = ts.length * step;
     const hot = Math.max(...loaded.map(d => d.tempC ?? -Infinity)), memHot = Math.max(...loaded.map(d => d.memTempC ?? -Infinity));
-    const dbe = Math.max(...dev.map(d => d.eccDbeTotal ?? 0)) - Math.min(...dev.map(d => d.eccDbeTotal ?? 0)), remap = dev.some(d => d.remapPending);
+    const dbe = newDbe(dev), remap = dev.some(d => d.remapPending);
     const faults = [...new Set(dev.flatMap(d => d.faults || []).concat(logs.map(l => l.code)))];
     const problems = [hot > P.maxTempC && `GPU at ${hot}°C (limit ${P.maxTempC})`, memHot > P.maxMemTempC && `HBM at ${memHot}°C (limit ${P.maxMemTempC})`, dbe > 0 && `${dbe} new uncorrectable ECC error(s)`, remap && 'row remap pending', faults.length && `faults: ${faults.join(', ')}`].filter(Boolean);
     if (problems.length) add('burn-in', 'fail', problems.join('; '));
