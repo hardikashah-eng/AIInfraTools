@@ -111,7 +111,7 @@ Findings are ranked by the time they explain: queueing on a saturated pool, thro
 
 ## Service and security
 
-`fleetops serve` also answers a read API (`/api/query`, `/api/series` for Grafana, `/api/incidents`, `/api/diagnose`). Tokens have roles (ingest, read, admin) and tenant scopes (namespaces, pools, clusters, infra); only their hashes are stored. Every read is audited. Prompts, completions and secrets are redacted at ingest. `--on-prem` refuses outbound calls to unlisted hosts. Optimizer guards can query Prometheus at check time. Exporter formats are pinned by contract tests. A Dockerfile, a Kubernetes manifest and a Grafana dashboard are in `Dockerfile` and `deploy/`. See [docs/SERVICE.md](docs/SERVICE.md).
+`fleetops serve` also answers a read API (`/api/query`, `/api/series` for Grafana, `/api/incidents`, `/api/diagnose`). Tokens have roles (ingest, read, admin) and tenant scopes (namespaces, pools, clusters, infra); only their hashes are stored. People can instead sign in with Okta, Google, Entra ID or Keycloak (OIDC), with their groups mapped to the same roles and scopes ([docs/OIDC.md](docs/OIDC.md)). Every read is audited. Prompts, completions and secrets are redacted at ingest. `--on-prem` refuses outbound calls to unlisted hosts. Optimizer guards can query Prometheus at check time. Exporter formats are pinned by contract tests. A Dockerfile, a Kubernetes manifest and a Grafana dashboard are in `Dockerfile` and `deploy/`. See [docs/SERVICE.md](docs/SERVICE.md).
 
 ## Send your traces, get tuning advice, check it worked
 
@@ -314,6 +314,7 @@ src/migrate.mjs          schema versions and migrations
 src/pull.mjs             pull windows from Prometheus (query_range) and Loki for backtests and game days
 src/api.mjs              read API (query, series, incidents, diagnose), tenant-scoped
 src/security.mjs         tokens, roles, tenant scopes, redaction, egress allowlist, audit
+src/oidc.mjs             sign-in with an OpenID Connect provider: PKCE, ID token checks, sessions, group mapping
 src/incidents.mjs        lifecycle, paging, timeline page, postmortem draft, labels from confirmed causes
 src/traces.mjs           spans → requests with stages; Kineto traces and step logs → per-rank steps
 tools/bench-scale.mjs    ingest and 24 h root-cause benchmark
