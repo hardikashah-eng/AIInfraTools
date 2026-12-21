@@ -23,6 +23,7 @@ import { evidenceCmd } from './cmd/evidence.mjs';
 import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
 import { kernelsCmd } from './cmd/kernels.mjs';
+import { proofCmd } from './cmd/proof.mjs';
 import { servingCmd } from './cmd/serving.mjs';
 import { qualifyCmd } from './cmd/qualify.mjs';
 import { tokenCmd, agentCmd, serve } from './cmd/server.mjs';
@@ -33,7 +34,6 @@ import { pullK8sCmd } from './cmd/k8s.mjs';
 import { disaggCmd } from './cmd/disagg.mjs';
 import { logsCmd } from './cmd/logs.mjs';
 import { queryCmd } from './cmd/query.mjs';
-import { proofCmd } from './cmd/proof.mjs';
 
 async function main() {
   const o = args(process.argv.slice(2));
