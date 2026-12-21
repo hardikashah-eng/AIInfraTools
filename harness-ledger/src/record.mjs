@@ -37,16 +37,29 @@ export function call(o) {
 }
 
 // One record per id; later lines of the same response replace earlier ones (Claude Code writes a line per content
-// block, each repeating the response's usage).
+// block, each repeating the response's usage). The same record read twice (a file named twice, or an export read
+// beside its source) merges into one: a missing time stays missing instead of becoming 0 (1970, which --since then
+// drops), and a tool call without an id is matched by name and arguments, so it isn't added again on every read.
+const earliest = (a, b) => (a == null ? (b ?? null) : b == null ? a : Math.min(a, b));
+const toolKey = tc => `${tc.name}|${tc.argHash ?? ''}`;
+function mergeTools(prev, next) {
+  const tools = [...prev], unmatched = new Map();
+  for (const x of prev) if (!x.id) unmatched.set(toolKey(x), (unmatched.get(toolKey(x)) || 0) + 1);
+  for (const tc of next) {
+    if (tc.id) { if (!tools.some(x => x.id === tc.id)) tools.push(tc); continue; }
+    const k = toolKey(tc), n = unmatched.get(k) || 0;
+    if (n > 0) unmatched.set(k, n - 1); else tools.push(tc);  // the same call seen again, or one more of the same kind
+  }
+  return tools;
+}
 export function dedupe(calls) {
   const by = new Map();
   for (const c of calls) {
     const k = `${c.harness}|${c.session}|${c.id}`, prev = by.get(k);
     if (!prev) { by.set(k, c); continue; }
-    const tools = [...prev.toolCalls]; for (const tc of c.toolCalls) if (!tools.some(x => x.id && x.id === tc.id)) tools.push(tc);
-    by.set(k, { ...prev, ...c, t: Math.min(prev.t, c.t), output: Math.max(prev.output, c.output), toolCalls: tools });
+    by.set(k, { ...prev, ...c, t: earliest(prev.t, c.t), output: Math.max(prev.output, c.output), toolCalls: mergeTools(prev.toolCalls, c.toolCalls) });
   }
-  return [...by.values()].sort((a, b) => a.t - b.t);
+  return [...by.values()].sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
 }
 
 export const sessionsOf = calls => { const m = new Map(); for (const c of calls) { const k = `${c.harness}|${c.session}`; if (!m.has(k)) m.set(k, []); m.get(k).push(c); } for (const v of m.values()) v.sort((a, b) => a.t - b.t); return m; };
