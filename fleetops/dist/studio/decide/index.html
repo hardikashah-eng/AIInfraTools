@@ -27,7 +27,7 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
 <nav class="views"><a href="../#home">Home</a><a href="../#fleet">Fleet map</a><a href="../#investigate">Investigate</a><a href="./" aria-current="page">Decide</a></nav>
 <main>
 <form id="req" autocomplete="off">
-<label>Model<select name="model"><option value="llama31-8b">Llama 3.1 8B</option><option value="qwen3-32b">Qwen3 32B</option><option value="llama33-70b" selected>Llama 3.3 70B</option><option value="qwen25-72b">Qwen2.5 72B</option><option value="llama31-405b">Llama 3.1 405B</option><option value="gpt-oss-120b">gpt-oss-120b (MoE)</option><option value="mixtral-8x22b">Mixtral 8x22B (MoE)</option><option value="qwen3-235b">Qwen3 235B-A22B (MoE)</option><option value="llama4-maverick">Llama 4 Maverick 400B (MoE)</option><option value="qwen3-coder-480b">Qwen3-Coder 480B-A35B (MoE)</option><option value="deepseek-v3">DeepSeek-V3 / R1 671B (MoE, MLA)</option><option value="kimi-k2">Kimi K2 1T (MoE, MLA)</option><option value="kimi-k3">Kimi K3 2.8T-A104B (MoE, KDA + MLA)</option><option value="kimi-k31-pro">Kimi K3.1 Pro 2.8T-A104B (MoE, KDA + MLA, sparse)</option><option value="kimi-k26">Kimi K2.6 1T-A32B (MoE, MLA, INT4)</option><option value="deepseek-v4-pro">DeepSeek-V4-Pro 1.6T-A49B (MoE, compressed sparse attention)</option><option value="deepseek-v4-flash">DeepSeek-V4-Flash 284B-A13B (MoE, compressed sparse attention)</option><option value="glm-5.1">GLM-5.1 744B-A40B (MoE, MLA, sparse)</option><option value="glm-5.3">GLM-5.3 753B (MoE, MLA, sparse, 1M)</option><option value="mistral-large-4">Mistral Large 4 1.05T-A52B (MoE, MLA, sparse)</option><option value="qwen35-397b">Qwen3.5 397B-A17B (MoE, Gated DeltaNet hybrid)</option><option value="qwen38-27b">Qwen3.8 27B (Gated DeltaNet hybrid)</option><option value="qwen35-35b-a3b">Qwen3.5 35B-A3B (MoE, Gated DeltaNet hybrid)</option><option value="qwen4-35b-a3b">Qwen4 35B-A3B (MoE, Gated DeltaNet hybrid, sparse)</option><option value="qwen38-2.4t">Qwen3.8 2.4T-A95B (MoE, Gated DeltaNet hybrid)</option><option value="minimax-m3">MiniMax M3 428B-A23B (MoE, sparse)</option><option value="minimax-m27">MiniMax M2.7 229B-A10B (MoE)</option><option value="muse-spark-open">Muse Spark Open 816B-A42B (MoE)</option><option value="gemma4-31b">Gemma 4 31B</option><option value="gemma4-26b-a4b">Gemma 4 26B-A4B (MoE)</option><option value="hy4">Tencent Hy4 770B-A49B (MoE, MLA, sparse)</option><option value="hy3">Tencent Hy3 295B-A21B (MoE)</option><option value="inkling">Inkling 975B-A41B (MoE)</option><option value="inkling2-small">Inkling 2 Small 594B-A17B (MoE)</option><option value="ripple-65b-preview">Ripple-65B Preview</option><option value="ergo">Amazon Ergo 1.1T-A55B (MoE)</option><option value="step-5-preview">Step 5 Preview 600B-A27B (MoE, sparse)</option><option value="reflection-beam">Reflection Beam 1.0 501B-A23B (MoE)</option><option value="inkling-small">Inkling-Small 276B-A12B (MoE)</option><option value="minicpm5-15b-a2.5b">MiniCPM5 15B-A2.5B (MoE)</option><option value="bienenelfe-1.1">Aleph Alpha Bienenelfe 1.1 75B-A3.4B (MoE, sparse)</option></select></label>
+<label>Model<select name="model"><option value="llama31-8b">Llama 3.1 8B</option><option value="qwen3-32b">Qwen3 32B</option><option value="llama33-70b" selected>Llama 3.3 70B</option><option value="qwen25-72b">Qwen2.5 72B</option><option value="llama31-405b">Llama 3.1 405B</option><option value="gpt-oss-120b">gpt-oss-120b (MoE)</option><option value="mixtral-8x22b">Mixtral 8x22B (MoE)</option><option value="qwen3-235b">Qwen3 235B-A22B (MoE)</option><option value="llama4-maverick">Llama 4 Maverick 400B (MoE)</option><option value="qwen3-coder-480b">Qwen3-Coder 480B-A35B (MoE)</option><option value="deepseek-v3">DeepSeek-V3 / R1 671B (MoE, MLA)</option><option value="kimi-k2">Kimi K2 1T (MoE, MLA)</option><option value="kimi-k3">Kimi K3 2.8T-A104B (MoE, KDA + MLA)</option><option value="kimi-k31-pro">Kimi K3.1 Pro 2.8T-A104B (MoE, KDA + MLA, sparse)</option><option value="kimi-k26">Kimi K2.6 1T-A32B (MoE, MLA, INT4)</option><option value="deepseek-v4-pro">DeepSeek-V4-Pro 1.6T-A49B (MoE, compressed sparse attention)</option><option value="deepseek-v4-flash">DeepSeek-V4-Flash 284B-A13B (MoE, compressed sparse attention)</option><option value="glm-5.1">GLM-5.1 744B-A40B (MoE, MLA, sparse)</option><option value="glm-5.3">GLM-5.3 753B (MoE, MLA, sparse, 1M)</option><option value="mistral-large-4">Mistral Large 4 1.05T-A52B (MoE, MLA, sparse)</option><option value="qwen35-397b">Qwen3.5 397B-A17B (MoE, Gated DeltaNet hybrid)</option><option value="qwen38-27b">Qwen3.8 27B (Gated DeltaNet hybrid)</option><option value="qwen35-35b-a3b">Qwen3.5 35B-A3B (MoE, Gated DeltaNet hybrid)</option><option value="qwen4-35b-a3b">Qwen4 35B-A3B (MoE, Gated DeltaNet hybrid, sparse)</option><option value="qwen38-2.4t">Qwen3.8 2.4T-A95B (MoE, Gated DeltaNet hybrid)</option><option value="minimax-m3">MiniMax M3 428B-A23B (MoE, sparse)</option><option value="minimax-m27">MiniMax M2.7 229B-A10B (MoE)</option><option value="muse-spark-open">Muse Spark Open 816B-A42B (MoE)</option><option value="gemma4-31b">Gemma 4 31B</option><option value="gemma4-26b-a4b">Gemma 4 26B-A4B (MoE)</option><option value="hy4">Tencent Hy4 770B-A49B (MoE, MLA, sparse)</option><option value="hy3">Tencent Hy3 295B-A21B (MoE)</option><option value="inkling">Inkling 975B-A41B (MoE)</option><option value="inkling2-small">Inkling 2 Small 594B-A17B (MoE)</option><option value="ripple-65b-preview">Ripple-65B Preview</option><option value="ergo">Amazon Ergo 1.1T-A55B (MoE)</option><option value="step-5-preview">Step 5 Preview 600B-A27B (MoE, sparse)</option><option value="reflection-beam">Reflection Beam 1.0 501B-A23B (MoE)</option><option value="inkling-small">Inkling-Small 276B-A12B (MoE)</option><option value="minicpm5-15b-a2.5b">MiniCPM5 15B-A2.5B (MoE)</option><option value="bienenelfe-1.1">Aleph Alpha Bienenelfe 1.1 75B-A3.4B (MoE, sparse)</option><option value="glm-5.3-flash">GLM-5.3 Flash 320B-A18B (MoE, KDA + MLA, sparse)</option><option value="qwen38-flash-next">Qwen3.8-Flash-Next 125B-A6B (MoE, Gated DeltaNet hybrid, sparse)</option><option value="nemotron-cascade-3-30b-a3b">NVIDIA Nemotron-Labs Cascade-3 30B-A3B (MoE, Mamba-2 hybrid)</option><option value="muse-glimmer-1.5-30b">Meta Muse Glimmer 1.5 30B</option></select></label>
 <label>Concurrent sessions<input name="conc" type="number" min="0" step="any" value="500"></label>
 <label>Average prompt (tokens)<input name="avgIn" type="number" min="0" step="any" value="2000"></label>
 <label>Peak prompt (tokens)<input name="peakIn" type="number" min="0" step="any" value="16000"></label>
@@ -473,6 +473,37 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
     // experts + 1 shared, layers 0-1 dense. 75.1B/3.44B from the model card. Released in FP8 (128×128 blocks).
     // 262,144 native context (1M by extrapolation per the card).
     Object.assign({}, G, { id: 'bienenelfe-1.1', name: 'Aleph Alpha Bienenelfe 1.1 75B-A3.4B (MoE, sparse)', total: 75.1, active: 3.44, layers: 50, hidden: 2560, qHeads: 48, kvHeads: 4, headDim: 128, swaFrac: 40 / 50, swaWindow: 513, kvKeep: 0.4, sparseTopK: 2048, experts: 384, topk: 6, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1' }),
+    // GLM-5.3 Flash (config.json, text_config): 34 Kimi Delta Attention layers (linear_attn_config: 64 heads × 128, so a
+    // 64 × 128 × 128 fp32 state) and 11 MLA layers with DeepSeek Sparse Attention (every fourth; kv_lora_rank 512, no RoPE
+    // part: qk_rope_head_dim 0, nope 256, v 256; index_topk 2048). 8 of 288 routed experts + 1 shared, layers 0-2 dense.
+    // The indexer's pooled keys (about 0.7 KiB a token in BF16) are not counted. 320B/18B is from codersera's launch guide
+    // and the LLM Architecture Gallery (the card was not read; Hugging Face lists 321B); whether that includes the vision
+    // encoder and MTP layer isn't said. Released 2026-08-26 in FP8 (e4m3), with a BF16 repo. Perplexity's Hydra 1 Flash is
+    // post-trained from it (llm-releases.com).
+    Object.assign({}, G, MLA, { id: 'glm-5.3-flash', name: 'GLM-5.3 Flash 320B-A18B (MoE, KDA + MLA, sparse)', total: 320, active: 18, layers: 45, hidden: 4096, qHeads: 64, mlaRope: 0, mlaNope: 256, mlaV: 256, linFrac: 34 / 45, linStateMB: 4.194, sparseTopK: 2048, experts: 288, topk: 8, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/zai-org/GLM-5.3-Flash', alsoRepos: ['zai-org/GLM-5.3-Flash-BF16', 'perplexity-ai/hydra-1-flash'] }),
+    // Qwen3.8-Flash-Next (model card's overview): 12 × (3 Gated DeltaNet + 1 Qwen Sparse Attention) layers; DeltaNet 48 value
+    // heads × 128 (a 48 × 128 × 128 fp32 state); QSA 24 query / 2 KV heads of 256 with an indexer budget of 2048 tokens;
+    // 10 routed of 512 experts + 1 shared. Like Qwen4 35B-A3B, total includes the 51B n-gram embedding table (card: "125B
+    // with 6B activated, plus 51B n-gram embedding and 4B MTP") and leaves the MTP layer out. 262,144 native context (1M
+    // extended). Released 2026-08 with an FP8 repo. Nex AGI's Nex-IC-Flash is built on it (llm-releases.com).
+    Object.assign({}, G, { id: 'qwen38-flash-next', weightOmissions: ['multi-token prediction weights'], name: 'Qwen3.8-Flash-Next 125B-A6B (MoE, Gated DeltaNet hybrid, sparse)', total: 176, active: 6, layers: 48, hidden: 2560, qHeads: 24, kvHeads: 2, headDim: 256, linFrac: 0.75, linStateMB: 3.146, sparseTopK: 2048, experts: 512, topk: 10, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.8-Flash-Next', alsoRepos: ['nex-agi/Nex-IC-Flash'] }),
+    // NVIDIA Nemotron-Labs Cascade-3 30B-A3B: post-trained from Nemotron 3 Nano 30B-A3B Base, whose shape it keeps. 52 blocks
+    // of one mixer each: 23 Mamba-2, 23 MoE and 6 GQA attention (32 query / 2 KV heads of 128, NoPE). Only the 29 Mamba-2
+    // and attention blocks are counted as layers here, so the 6 attention layers keep KV (6 KiB a token in BF16) and the
+    // 23 Mamba-2 layers a fixed state: 64 heads × 64 head dim × 128 state × 4 bytes (fp32, as vLLM's example runs it); the
+    // conv state (about 0.04 MB a layer) is left out. The MoE blocks' weights count in total; tensor-parallel and expert
+    // all-to-all traffic are counted on 29 layers rather than 52 blocks and 23 MoE blocks. 6 of 128 routed experts + 1
+    // shared. Hidden size, heads, experts and 31.58B total from the model card; Mamba-2 dims and head dim from the Nemotron
+    // 3 Nano technical report (arXiv 2512.20848, Table 1); 3.2B active (3.6B with embeddings) is NVIDIA's figure for the
+    // base. Released 2026-12-18 in BF16 (SSM parameters in F32).
+    Object.assign({}, G, { id: 'nemotron-cascade-3-30b-a3b', name: 'NVIDIA Nemotron-Labs Cascade-3 30B-A3B (MoE, Mamba-2 hybrid)', total: 31.58, active: 3.2, layers: 29, hidden: 2688, qHeads: 32, kvHeads: 2, headDim: 128, linFrac: 23 / 29, linStateMB: 2.097, experts: 128, topk: 6, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B' }),
+    // Meta Muse Glimmer 1.5 30B: dense, 52 layers of gated GQA (32 query / 2 KV heads of 128), three 2048-token
+    // sliding-window layers to each global NoPE layer (39 + 13). Layers, heads, window and the 1M context from vLLM's recipe
+    // and the LLM Architecture Gallery (52 KiB of KV a token in BF16 with full windows, 13 KiB per added token after);
+    // head dim 128 from Unsloth's guide; hidden size 6656 from a dev.to reading of config.json (no other source gives it).
+    // 29.6B includes the ~1.8B ViT-G/14 perception encoder, and is used for active too, so per-token compute is about 6%
+    // high. Released 2026-12-18 in BF16, with INT4 and NVFP4 repos trained by quantization-aware distillation.
+    Object.assign({}, G, { id: 'muse-glimmer-1.5-30b', name: 'Meta Muse Glimmer 1.5 30B', total: 29.6, active: 29.6, layers: 52, hidden: 6656, qHeads: 32, kvHeads: 2, headDim: 128, swaFrac: 39 / 52, swaWindow: 2048, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B' }),
   ];
   const MODEL_DEFAULTS = { attn: 'gqa', globalKvHeads: 0, globalHeadDim: 0, kvShared: 0, experts: 0, topk: 0, swaFrac: 0, swaWindow: 0, linFrac: 0, linStateMB: 0, kvKeep: 1, sparseTopK: 0, mlaLatent: 512, mlaRope: 64, mlaNope: 128, mlaV: 128, wprec: 'fp8' };
   const GPU_DEFAULTS = { tfFp8: 0, tfFp4: 0, nodeKW: 0, price: 0, vendor: '' };
@@ -569,7 +600,7 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
     const hidden = +first(c, ['hidden_size', 'n_embd', 'd_model']);
     const qHeads = +first(c, ['num_attention_heads', 'n_head', 'num_heads']);
     let kvHeads = +first(c, ['num_key_value_heads', 'num_kv_heads', 'n_head_kv', 'num_attention_groups'], c.multi_query ? 1 : qHeads);  // num_attention_groups: StepFun
-    let headDim = +first(c, ['head_dim'], Math.round(hidden / qHeads));
+    let headDim = +first(c, ['head_dim'], 0) || Math.round(hidden / qHeads);  // GLM-5.3 Flash (MLA) sets head_dim 0
     const V = +first(c, ['vocab_size', 'padded_vocab_size'], 32000);
     const inter = +first(c, ['intermediate_size', 'ffn_hidden_size', 'n_inner'], 4 * hidden);
     const experts = +first(c, ['num_local_experts', 'n_routed_experts', 'num_experts', 'moe_num_experts'], 0) || 0;
@@ -630,15 +661,28 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
       notes.push('Chunked-attention layers modelled as sliding-window layers.');
     }
     if (c.sliding_window && !swaFrac && !csa) notes.push('sliding_window is set but not enabled for these layers; KV is sized for full attention.');
-    // linear-attention layers (Qwen3-Next / Qwen3.5 Gated DeltaNet: layer_types "linear_attention" or full_attention_interval)
+    // NVIDIA Nemotron-H (Nemotron 3 Nano, Cascade-3): hybrid_override_pattern gives each block's one mixer: M Mamba-2,
+    // * attention, E MoE, - dense MLP. The sizer's layers are the M and * blocks; MoE and MLP blocks hold weights only.
+    const hyb = typeof c.hybrid_override_pattern === 'string' && /^[ME*-]+$/.test(c.hybrid_override_pattern) ? c.hybrid_override_pattern : '';
+    const hn = ch => hyb.split('').filter(x => x === ch).length;
+    const hM = hn('M'), hA = hn('*'), hE = hn('E'), hD = hn('-');
+    const sizeLayers = hyb ? hM + hA : layers;
+    if (hyb) notes.push(`Hybrid blocks (hybrid_override_pattern): ${hM} Mamba-2, ${hA} attention, ${hE} MoE, ${hD} MLP; the ${hM + hA} Mamba-2 and attention blocks are counted as layers.`);
+    // linear-attention layers (Qwen3-Next / Qwen3.5 Gated DeltaNet: layer_types "linear_attention" or full_attention_interval;
+    // Kimi Delta Attention in GLM-5.3 Flash: linear_attn_config with kda_layers, num_heads and head_dim)
     let linFrac = 0, linStateMB = 0;
-    const linN = Array.isArray(c.layer_types) ? c.layer_types.filter(t => /linear/i.test(String(t))).length
+    const lac = c.linear_attn_config || {};
+    const linN = hyb ? hM : Array.isArray(c.layer_types) ? c.layer_types.filter(t => /linear/i.test(String(t))).length
+      : Array.isArray(lac.kda_layers) ? lac.kda_layers.length
       : c.full_attention_interval > 1 ? layers - Math.floor(layers / c.full_attention_interval) : 0;
     if (linN) {
-      linFrac = +(linN / layers).toFixed(4);
-      const vh = +first(c, ['linear_num_value_heads'], qHeads), kd = +first(c, ['linear_key_head_dim'], 128), vd = +first(c, ['linear_value_head_dim'], 128);
+      linFrac = +(linN / sizeLayers).toFixed(4);
+      // Mamba-2: heads × head dim × SSM state; linear attention: value heads × key dim × value dim
+      const vh = hyb ? +first(c, ['mamba_num_heads'], 0) : +first(c, ['linear_num_value_heads'], first(lac, ['num_heads'], qHeads));
+      const kd = hyb ? +first(c, ['mamba_head_dim'], 0) : +first(c, ['linear_key_head_dim'], first(lac, ['head_dim'], 128));
+      const vd = hyb ? +first(c, ['ssm_state_size', 'state_size'], 0) : +first(c, ['linear_value_head_dim'], first(lac, ['head_dim'], 128));
       linStateMB = +(vh * kd * vd * 4 / 1e6).toFixed(3);
-      notes.push(`${linN} linear-attention layers: a ${linStateMB} MB state per layer per sequence (fp32), no KV per token.`);
+      notes.push(`${linN} ${hyb ? 'Mamba-2' : 'linear-attention'} layers: a ${linStateMB} MB state per layer per sequence (fp32), no KV per token.`);
     }
     // sparse attention: an index picks the tokens each query attends (DeepSeek Sparse Attention and its descendants:
     // index_topk, nested as dsa_config.index_topk in Kimi K3.1, indexer_budget in Qwen4). MiniMax M3: block-sparse,
@@ -667,7 +711,8 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
     if (experts && c.decoder_sparse_step > 1) moeLayers = Math.floor(layers / c.decoder_sparse_step);
     if (experts && Array.isArray(c.mlp_only_layers)) moeLayers -= c.mlp_only_layers.length;
     if (experts && Array.isArray(c.moe_layers)) moeLayers = c.moe_layers.length;
-    const denseLayers = layers - moeLayers;
+    if (hyb) moeLayers = experts ? hE : 0;
+    const denseLayers = hyb ? hD + (experts ? 0 : hE) : layers - moeLayers;
     // attention params per layer
     let attnP;
     if (csa) {
@@ -679,22 +724,27 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
       const qP = c.q_lora_rank ? hidden * c.q_lora_rank + c.q_lora_rank * qHeads * qk : hidden * qHeads * qk;
       attnP = qP + hidden * (mlaLatent + mlaRope) + mlaLatent * qHeads * (mlaNope + mlaV) + qHeads * mlaV * hidden;
     } else attnP = hidden * qHeads * headDim * 2 + hidden * kvHeads * headDim * 2;
-    const gated = !(c.hidden_act === 'gelu' && /gpt2|bloom|opt/.test(c.model_type || ''));
+    // Nemotron-H's MLPs and experts use squared ReLU (relu2): two matrices, not three
+    const gated = !(c.hidden_act === 'gelu' && /gpt2|bloom|opt/.test(c.model_type || '')) && !/^relu2$/.test(String(c.mlp_hidden_act || ''));
     const mlp = n => (gated ? 3 : 2) * hidden * n;
     const sharedN = +first(c, ['n_shared_experts', 'num_shared_experts'], 0) || 0;
-    const sharedInter = c.shared_expert_intermediate_size ? +c.shared_expert_intermediate_size : sharedN * moeInter;
+    const sharedExplicit = +first(c, ['shared_expert_intermediate_size', 'moe_shared_expert_intermediate_size'], 0);
+    const sharedInter = sharedExplicit || sharedN * moeInter;
+    // Mamba-2 mixer: in_proj to x, z, B, C and dt; out_proj back
+    const dIn = hyb ? +first(c, ['mamba_num_heads'], 0) * +first(c, ['mamba_head_dim'], 0) : 0;
+    const mambaP = hyb ? hidden * (2 * dIn + 2 * +first(c, ['n_groups'], 1) * +first(c, ['ssm_state_size'], 0) + +first(c, ['mamba_num_heads'], 0)) + dIn * hidden : 0;
     const llama4Shared = /llama4/.test(c.model_type || '') && experts ? mlp(moeInter) : 0;
     const expertP = mlp(moeInter);
     const tied = j.tie_word_embeddings === true || c.tie_word_embeddings === true;
     const emb = V * hidden * (tied ? 1 : 2);
     const perMoE = experts * expertP + (sharedInter ? mlp(sharedInter) : 0) + llama4Shared + hidden * experts;
-    const total = emb + layers * attnP + denseLayers * mlp(denseInter) + moeLayers * perMoE;
+    const total = emb + (hyb ? hA * attnP + hM * mambaP : layers * attnP) + denseLayers * mlp(denseInter) + moeLayers * perMoE;
     const active = total - moeLayers * (experts - topk) * expertP;
     notes.push('Parameter counts are estimated from layer shapes; check them against the model card.');
     const name = String(first(j, ['_name_or_path', 'name_or_path'], '') || '').split('/').pop() || (c.model_type ? c.model_type + ' ' + (total / 1e9).toFixed(0) + 'B' : 'Imported model');
     const model = {
       ...(weightOmissions.length ? { weightOmissions } : {}),
-      name, total: +(total / 1e9).toFixed(2), active: +(active / 1e9).toFixed(2), layers, hidden, qHeads, kvHeads, headDim,
+      name, total: +(total / 1e9).toFixed(2), active: +(active / 1e9).toFixed(2), layers: sizeLayers, hidden, qHeads, kvHeads, headDim,
       attn: mla || csa ? 'mla' : 'gqa',
       mlaLatent: csa ? headDim - ropeD : mlaLatent, mlaRope: csa ? ropeD : mlaRope, mlaNope: csa ? headDim - ropeD : mlaNope, mlaV: csa ? headDim : mlaV,
       globalKvHeads, globalHeadDim, kvShared, kvKeep, experts, topk, swaFrac, swaWindow, linFrac, linStateMB, sparseTopK, maxCtx,

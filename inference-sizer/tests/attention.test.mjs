@@ -88,6 +88,41 @@ test('the 2026-12-14 addition: Bienenelfe 1.1 shares K/V across its indexed laye
   assert.equal(plain.model.kvKeep, 1);
 });
 
+test('the 2026-12-21 additions: Cascade-3, Muse Glimmer 1.5, GLM-5.3 Flash and Qwen3.8-Flash-Next', () => {
+  for (const id of ['nemotron-cascade-3-30b-a3b', 'muse-glimmer-1.5-30b', 'glm-5.3-flash', 'qwen38-flash-next'])
+    for (const gpu of ['H200', 'B300', 'VR200-NVL72', 'MI450X-Helios']) { const r = M.plan(S(id, gpu, { ctx: 131072 })); assert.ok(r.chosen && r.chosen.provGPUs > 0, `${id} on ${gpu}`); }
+  // growing KV a token in BF16, as published (LLM Architecture Gallery; Nemotron and Unsloth for the first two)
+  const grow = (id, L) => { const d = M.derive(S(id, 'B300', { kvprec: 'bf16' })); return [d, (M.kvBytes(d, 2 * L) - M.kvBytes(d, L)) / L / 1024]; };
+  const [cas, casKiB] = grow('nemotron-cascade-3-30b-a3b', 65536);
+  assert.deepEqual([cas.fullLayers, cas.linLayers, casKiB], [6, 23, 6], 'Cascade-3: 6 attention layers, 6 KiB a token');
+  near(cas.linState / 2 ** 20, 46, 0.01, 'Cascade-3: about 46 MiB of Mamba-2 state a sequence');
+  const [gl, glKiB] = grow('muse-glimmer-1.5-30b', 65536);
+  assert.deepEqual([gl.swaLayers, gl.fullLayers, glKiB], [39, 13, 13], 'Glimmer 1.5: 13 KiB a token once the windows fill');
+  assert.equal(M.kvBytes(gl, 1000) / 1000 / 1024, 52, 'Glimmer 1.5: 52 KiB a token inside the window');
+  const [glm, glmKiB] = grow('glm-5.3-flash', 65536);
+  assert.deepEqual([glm.fullLayers, glm.linLayers, glmKiB, glm.topK], [11, 34, 11, 2048], 'GLM-5.3 Flash: 11 MLA layers with no RoPE part');
+  const [qn, qnKiB] = grow('qwen38-flash-next', 65536);
+  assert.deepEqual([qn.fullLayers, qn.linLayers, qnKiB, qn.topK], [12, 36, 24, 2048], 'Qwen3.8-Flash-Next: 12 QSA layers');
+  // Nemotron-H config.json: hybrid_override_pattern, Mamba-2 dims and relu2 experts import as the catalog entry
+  const r = C.fromHFConfig({ model_type: 'nemotron_h', num_hidden_layers: 52, hidden_size: 2688, num_attention_heads: 32, num_key_value_heads: 2, head_dim: 128,
+    hybrid_override_pattern: 'MEMEM*EMEMEM*EMEMEM*EMEMEM*EMEMEM*EMEMEMEM*EMEMEMEME', mamba_num_heads: 64, mamba_head_dim: 64, ssm_state_size: 128, n_groups: 8,
+    n_routed_experts: 128, num_experts_per_tok: 6, n_shared_experts: 1, moe_intermediate_size: 1856, moe_shared_expert_intermediate_size: 3712, mlp_hidden_act: 'relu2',
+    vocab_size: 131072, max_position_embeddings: 1048576 });
+  const m = C.MODELS.find(x => x.id === 'nemotron-cascade-3-30b-a3b');
+  for (const k of ['layers', 'hidden', 'qHeads', 'kvHeads', 'headDim', 'linStateMB', 'experts', 'topk', 'maxCtx']) assert.equal(r.model[k], m[k], k);
+  near(r.model.linFrac, m.linFrac, 1e-3, 'linFrac');
+  near(r.model.total, 31.58, 0.01, 'total from the layer shapes');
+  near(r.model.active, 3.6, 0.02, 'active with embeddings, as NVIDIA reports it');
+  // GLM-5.3 Flash's config.json: KDA in linear_attn_config, MLA with head_dim 0 and no RoPE part
+  const kinds = Array.from({ length: 45 }, (_, i) => i % 4 === 3 ? 'deepseek_sparse_attention' : 'linear_attention');
+  const g = C.fromHFConfig({ model_type: 'glm5_next', text_config: { num_hidden_layers: 45, hidden_size: 4096, num_attention_heads: 64, num_key_value_heads: 64, head_dim: 0,
+    kv_lora_rank: 512, q_lora_rank: 1536, qk_nope_head_dim: 256, qk_rope_head_dim: 0, v_head_dim: 256, layer_types: kinds, linear_attn_config: { num_heads: 64, head_dim: 128 },
+    index_topk: 2048, n_routed_experts: 288, num_experts_per_tok: 8, n_shared_experts: 1, moe_intermediate_size: 2048, first_k_dense_replace: 3, vocab_size: 154880, max_position_embeddings: 1048576 } });
+  const gm = C.MODELS.find(x => x.id === 'glm-5.3-flash');
+  for (const k of ['layers', 'hidden', 'qHeads', 'kvHeads', 'attn', 'mlaLatent', 'mlaRope', 'mlaNope', 'mlaV', 'linStateMB', 'sparseTopK', 'experts', 'topk', 'maxCtx']) assert.equal(g.model[k], gm[k], k);
+  assert.ok(C.validateModel(g.model).ok, 'head_dim 0 falls back to a valid head dim');
+});
+
 test('a Hugging Face config with Gated DeltaNet layers and an index top-k imports with them', () => {
   const r = C.fromHFConfig({ model_type: 'qwen3_5_moe', num_hidden_layers: 60, hidden_size: 4096, num_attention_heads: 32, num_key_value_heads: 2, head_dim: 256, full_attention_interval: 4,
     linear_num_value_heads: 64, linear_key_head_dim: 128, linear_value_head_dim: 128, num_experts: 512, num_experts_per_tok: 10, moe_intermediate_size: 1024, vocab_size: 248320, max_position_embeddings: 262144, index_topk: 2048 });

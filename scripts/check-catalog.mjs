@@ -35,6 +35,10 @@ export const REVIEWED = {
   'Aleph-Alpha/Bienenelfe-Mini': 'Bienenelfe 1.1\'s small sibling (11.9B/0.65B, 20 query / 2 KV heads on a 1024 model width): head dim and the full-layer layout not published in a source read yet',
   'Aleph-Alpha/Bienenelfe-Mini-Base': 'the base checkpoint of Bienenelfe-Mini (see that entry)',
   'Aleph-Alpha/Bienenelfe-Mini-SFT': 'the SFT checkpoint of Bienenelfe-Mini (see that entry)',
+  'mistralai/NemoChonk-Flash-422B-A24B-Preview': 'Mistral 5 Flash Preview (422.1B/24.1B, 40 Gated DeltaProduct + 12 sparse MQA blocks): hidden size, head dim and the DeltaProduct state shape are in params.json, which could not be read; see inference-sizer/docs/CATALOG.md',
+  'mistralai/NemoChonk-Nano-95B-A7B-Preview': 'Mistral 5 Nano Preview (95.2B/6.7B, 32 Gated DeltaProduct + 8 sparse MQA blocks): same missing figures as Mistral 5 Flash Preview',
+  'meta-models/Muse-Glimmer-1.5-30B-assistant': 'a DFlash-2 speculative-decoding drafter for Muse Glimmer 1.5, not a model of its own',
+  'nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16': 'a decision model (classifier-style), not served as an LLM here',
 };
 // quantized, converted and adapter repos re-publish a model: not new models
 const DERIVED = /(gguf|awq|gptq|mlx|exl2|bnb|int4|int8|-fp8|-fp4|nvfp4|mxfp4|-4bit|-8bit|lora|adapter|onnx|eagle|-mtp|draft)/i;
