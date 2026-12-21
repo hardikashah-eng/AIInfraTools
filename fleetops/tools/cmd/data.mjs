@@ -32,6 +32,7 @@ import { FSIN, J, OUT, say, read, time, fmt } from './common.mjs';
 import { HELP } from './help.mjs';
 import * as Mem from '../../src/adapters/memtier.mjs';
 import * as Findings from '../../src/query/findings.mjs';
+import * as GenAI from '../../src/genai-metrics.mjs';
 
 // PCI address → GPU index per node, from the latest nvidia-smi -q or amd-smi static inventory in the store (for kernel logs).
 export function pciMap(store) {
@@ -58,6 +59,14 @@ export function importSource(store, src, files, o) {
     switch (src) {
       case 'exporter': put('device', Live.exporterScrape(read(f), { vendor: o.vendor !== true ? o.vendor : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), site: o.site })); break;
       case 'vllm': put('serving', [Live.vllmSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), pool: o.pool || 'default', model: o.model, gpu: o.gpu, site: o.site, region: o.region, infrastructureRegion: o['infrastructure-region'], serviceType: o['service-type'] })]); break;
+      // OpenTelemetry GenAI metrics (gen_ai.server.*, gen_ai.client.inference.*): a Prometheus scrape or an OTLP/JSON export
+      // from any stack that emits them (llm-d's GenAI Collector mapping, an engine), as serving or gateway records
+      case 'genai': {
+        const kind = o.kind && o.kind !== true ? String(o.kind) : 'serving', str = k => (o[k] && o[k] !== true ? String(o[k]) : undefined);
+        put(kind, GenAI.genaiRecords(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: o.t ? time(o.t) : undefined, pool: str('pool'), model: str('model'), gpu: str('gpu'),
+          site: str('site'), region: str('region'), infrastructureRegion: str('infrastructure-region'), serviceType: str('service-type'), stack: str('stack'), layer: str('layer'), kind, gateway: str('gateway'), fallbackT: tOf(f) }));
+        break;
+      }
       case 'epp': {
         // llm-d / Inference Gateway endpoint-picker /metrics: flow control per pool and priority band
         const recs = Flow.flowSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: tOf(f), pool: o.pool && o.pool !== true ? o.pool : undefined });

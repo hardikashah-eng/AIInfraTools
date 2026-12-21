@@ -37,6 +37,9 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
 Sources (SOURCE):
   exporter         DCGM / AMD / SambaNova exporter text      [--vendor V] [--t EPOCH] [--site S]
   vllm             vLLM /metrics snapshot                   --pool P [--before FILE | --window S] [--model M] [--gpu G] [--t EPOCH] [--site S] [--region R] [--service-type T] [--infrastructure-region R]
+  genai            OpenTelemetry GenAI metrics: a Prometheus    [--before FILE] [--window S] [--pool P] [--model M] [--stack NAME] [--layer server|client]
+                   scrape or OTLP/JSON (gen_ai.server.*,      [--kind serving|gateway] [--gateway G] [--gpu G] [--t EPOCH] [--site S] [--region R]
+                   gen_ai.client.inference.*)                 serving records like vllm's, from any stack that emits the names (docs/GENAI-METRICS.md)
   epp              llm-d / Inference Gateway EPP /metrics   [--before FILE --window S] [--pool P]  flow control per pool and
                                                              priority band: dispatched, shed, no endpoints, wait, tenants
   prom-range       Prometheus query_range JSON              --field ttftP99|tpotP99|rate|kvUsage|… [--pool P] [--site S] [--region R] [--service-type T] [--infrastructure-region R]

@@ -1,0 +1,31 @@
+# SYNTHETIC fixture for fleetops/tests/genai-metrics.test.mjs: made-up numbers, not from a real cluster.
+# vLLM v1 metric names.
+vllm:request_success_total{model_name="llama31-8b",finished_reason="stop"} 1000
+vllm:prompt_tokens_total{model_name="llama31-8b"} 2000000
+vllm:prompt_tokens_cached_total{model_name="llama31-8b"} 1200000
+vllm:generation_tokens_total{model_name="llama31-8b"} 200000
+vllm:num_requests_running{model_name="llama31-8b"} 9
+vllm:kv_cache_usage_perc{model_name="llama31-8b"} 0.42
+vllm:time_to_first_token_seconds_bucket{model_name="llama31-8b",le="0.05"} 100
+vllm:time_to_first_token_seconds_bucket{model_name="llama31-8b",le="0.1"} 500
+vllm:time_to_first_token_seconds_bucket{model_name="llama31-8b",le="0.25"} 900
+vllm:time_to_first_token_seconds_bucket{model_name="llama31-8b",le="0.5"} 970
+vllm:time_to_first_token_seconds_bucket{model_name="llama31-8b",le="1"} 990
+vllm:time_to_first_token_seconds_bucket{model_name="llama31-8b",le="2.5"} 1000
+vllm:time_to_first_token_seconds_bucket{model_name="llama31-8b",le="+Inf"} 1000
+vllm:time_to_first_token_seconds_sum{model_name="llama31-8b"} 120
+vllm:time_to_first_token_seconds_count{model_name="llama31-8b"} 1000
+vllm:request_time_per_output_token_seconds_bucket{model_name="llama31-8b",le="0.01"} 200
+vllm:request_time_per_output_token_seconds_bucket{model_name="llama31-8b",le="0.025"} 800
+vllm:request_time_per_output_token_seconds_bucket{model_name="llama31-8b",le="0.05"} 980
+vllm:request_time_per_output_token_seconds_bucket{model_name="llama31-8b",le="0.1"} 1000
+vllm:request_time_per_output_token_seconds_bucket{model_name="llama31-8b",le="+Inf"} 1000
+vllm:request_time_per_output_token_seconds_sum{model_name="llama31-8b"} 20
+vllm:request_time_per_output_token_seconds_count{model_name="llama31-8b"} 1000
+vllm:e2e_request_latency_seconds_bucket{model_name="llama31-8b",le="2.5"} 300
+vllm:e2e_request_latency_seconds_bucket{model_name="llama31-8b",le="5"} 800
+vllm:e2e_request_latency_seconds_bucket{model_name="llama31-8b",le="10"} 990
+vllm:e2e_request_latency_seconds_bucket{model_name="llama31-8b",le="30"} 1000
+vllm:e2e_request_latency_seconds_bucket{model_name="llama31-8b",le="+Inf"} 1000
+vllm:e2e_request_latency_seconds_sum{model_name="llama31-8b"} 4100
+vllm:e2e_request_latency_seconds_count{model_name="llama31-8b"} 1000
