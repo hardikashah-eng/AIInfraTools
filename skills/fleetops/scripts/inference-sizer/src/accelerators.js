@@ -128,6 +128,11 @@
       source: 'https://docs.cloud.google.com/tpu/docs/tpu7x' }),
     A({ id: 'MI300X', label: 'AMD Instinct MI300X (8-GPU)', vendor: 'AMD', vendorKey: 'amd', hbmGB: 192, hbmTBs: 5.3, tfBf16: 1307, tfFp8: 2615, scaleUpGBs: 448, domain: 8, nicGbps: 400, nodeKW: 10, tdpW: 750, price: 2.6, onprem: 1.5, match: 'MI300X',
       source: 'https://www.amd.com/en/products/accelerators/instinct/mi300/mi300x.html' }),
+    // Gaudi 2 OAM (HL-225H), Intel's Gaudi 3 white paper, Table 1 and Table 8: 96 GB HBM2e at 2.46 TB/s, 432 BF16 and
+    // 865 FP8 TFLOPS on the matrix engines, 600 W, 24 × 100 GbE RoCE. 21 ports form the all-to-all inside an 8-card
+    // server (21 × 100 Gb/s = 262.5 GB/s per direction), 3 go out (300 Gb/s). Prices: Gaudi 3's placeholders × 2.46/3.7.
+    A({ id: 'Gaudi2', label: 'Intel Gaudi 2 OAM (8 per node)', vendor: 'Intel', vendorKey: 'gaudi', kind: 'hpu', hbmGB: 96, hbmTBs: 2.46, tfBf16: 432, tfFp8: 865, scaleUpGBs: 262.5, domain: 8, nicGbps: 300, tdpW: 600, price: 1.5, onprem: 0.9, match: 'Gaudi ?2\\b|HL-225',
+      source: 'https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf', portSource: 'https://www.intel.com/content/www/us/en/developer/articles/technical/habana-gaudi2-processor-for-deep-learning.html' }),
     // ---- estimated: from announcements and spec sheets, not yet from a measured run (see `estimated` above) ----
     // Gaudi 3 OAM (HL-325L): 128 GB HBM2e at 3.7 TB/s, 1,835 TFLOPS FP8 on the matrix engines, 24 × 200 GbE RoCE on die,
     // 900 W. Scale-up: 21 of the 24 ports form the all-to-all inside an 8-card node (21 × 200 Gb/s = 525 GB/s per
@@ -155,6 +160,16 @@
     A({ id: 'CrescentIsland', short: 'CRI', label: 'Intel Crescent Island 160 GB (PCIe, 8 per server) (estimated)', vendor: 'Intel', vendorKey: 'intel', hbmGB: 160, hbmTBs: 0.684, tfBf16: 164, tfFp8: 328, tfFp4: 656, scaleUpGBs: 64, domain: 8, nicGbps: 200, tdpW: 350, price: 1.0, onprem: 0.6, match: 'Crescent ?Island',
       estimated: E('Intel announcement and Hot Chips 2026 disclosure (memory, power, form factor only)', ['hbmTBs', 'tfBf16', 'tfFp8', 'tfFp4', 'scaleUpGBs', 'nicGbps'], 'Bandwidth assumes 10.7 Gb/s LPDDR5X on a 640-bit bus (684 GB/s). Throughput assumes 256 XMX engines at about 2.5 GHz with Xe2-class XMX rates (BF16 164 TF, doubling for FP8 and FP4). Scale-up is PCIe Gen5 x16 (64 GB/s per direction). Replace these when Intel publishes a datasheet.'),
       source: 'https://www.servethehome.com/intel-crescent-island-160gb-to-480gb-lpddr5x-ai-gpu-at-hot-chips-2026/' }),
+    // Inferentia2 (inference only): 32 GB HBM, 820 GB/s, 190 TFLOPS FP16/BF16/cFP8, NeuronLink 384 GB/s per device (AWS
+    // blog); inf2.48xlarge: 12 chips, 9.8 TB/s in all, 100 Gb/s network, $12.98/h on demand (AWS page) → $1.08 per chip.
+    A({ id: 'Inferentia2', short: 'Inf2', label: 'AWS Inferentia2 (12 per inf2.48xlarge) (estimated)', vendor: 'AWS', vendorKey: 'neuron', kind: 'neuron', hbmGB: 32, hbmTBs: 0.82, tfBf16: 190, tfFp8: 190, scaleUpGBs: 192, domain: 12, nicGbps: 8.3, price: 1.08, match: 'Inferentia ?2|\\binf2\\b',
+      estimated: E('AWS Inferentia2 blog and Inf2 instance page', ['scaleUpGBs', 'nicGbps'], 'AWS does not say whether 190 TFLOPS is dense; it is taken as dense. NeuronLink is 384 GB/s per device, taken as 192 GB/s per direction (the instance page\'s figure); scale-out is the instance\'s 100 Gb/s over 12 chips.'),
+      source: 'https://aws.amazon.com/blogs/machine-learning/aws-inferentia2-builds-on-aws-inferentia1-by-delivering-4x-higher-throughput-and-10x-lower-latency/' }),
+    // SambaNova SN40L RDU (two dies per socket): 638 BF16 TFLOPS, 64 GB HBM at 1.8 TB/s (Table II; the text says about
+    // 2 TB/s), 520 MB SRAM, up to 1.5 TB DDR at 200 GB/s; 8 sockets per SN40L node. No FP8. Price: SN50's × 1.8/2.0.
+    A({ id: 'SN40L', label: 'SambaNova SN40L RDU (8 per node) (estimated)', vendor: 'SambaNova', vendorKey: 'sambanova', kind: 'rdu', hbmGB: 64, hbmTBs: 1.8, tfBf16: 638, tfFp8: 0, scaleUpGBs: 100, domain: 8, nicGbps: 400, price: 3.6, match: '\\bSN40L\\b',
+      estimated: E('SambaNova SN40L paper (arXiv 2405.07518)', ['scaleUpGBs', 'nicGbps'], 'The paper gives no RDU-to-RDU or network bandwidth: SN50\'s assumed 800 GbE scale-up and 400 GbE scale-out per RDU are used. 638 TFLOPS is the paper\'s peak, taken as dense. The DDR tier is not modelled, so capacity is understated.'),
+      source: 'https://arxiv.org/abs/2405.07518' }),
   ];
 
   const OTHER_SKUS = [
@@ -221,6 +236,7 @@
   add('aws', 'L4', sizes('g6', ['xlarge', '2xlarge', '4xlarge', '8xlarge', '16xlarge'], [['12xlarge', 4], ['24xlarge', 4], ['48xlarge', 8]]));
   add('aws', 'A10G', sizes('g5', ['xlarge', '2xlarge', '4xlarge', '8xlarge', '16xlarge'], [['12xlarge', 4], ['24xlarge', 4], ['48xlarge', 8]]));
   add('aws', 'Trainium2', [['trn2.3xlarge', 1], ['trn2.48xlarge', 16]]); // Trn2 UltraServers: 4 × trn2.48xlarge
+  add('aws', 'Inferentia2', [['inf2.xlarge', 1], ['inf2.8xlarge', 1], ['inf2.24xlarge', 6], ['inf2.48xlarge', 12]]); // aws.amazon.com/ec2/instance-types/inf2/
   add('aws', 'T4', sizes('g4dn', ['xlarge', '2xlarge', '4xlarge', '8xlarge', '16xlarge'], [['12xlarge', 4], ['metal', 8]]));
   // GCP: docs.cloud.google.com/compute/docs/gpus and /compute/docs/tpus/tpu-machines; GKE TPU machine types
   const gpuN = (fam, chip, ns) => add('gcp', chip, ns.map(n => [`${fam}-${n}g`, n]));

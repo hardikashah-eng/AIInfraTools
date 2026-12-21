@@ -47,6 +47,8 @@ it was derived. `--json` carries the same object as `gpuEstimated` (absent for e
 | AWS Trainium3 | 144 GB HBM3e, 4.9 TB/s, NeuronLink 2 TB/s per chip; 362 PF MXFP8 per 144-chip UltraServer; u-trn3x64 | BF16 half of FP8 |
 | SambaNova SN50 | 64 GB HBM2e, 432 MB SRAM, DDR5 tier, 1.6 PF BF16, 3.2 PF FP8, 16 per SambaRack | HBM bandwidth, ports per RDU; the DDR5 tier is not modelled |
 | Intel Crescent Island | 160 GB LPDDR5X, 350 W, PCIe Gen5 x16, air-cooled | bandwidth and every throughput figure |
+| AWS Inferentia2 | 32 GB HBM, 820 GB/s, 190 TFLOPS BF16 and cFP8, NeuronLink 384 GB/s per device; inf2.48xlarge: 12 chips, 100 Gb/s, $12.98/h | NeuronLink per direction, network per chip; 190 TF taken as dense |
+| SambaNova SN40L | 64 GB HBM, 1.8 TB/s, 520 MB SRAM, 1.5 TB DDR tier, 638 BF16 TFLOPS, no FP8, 8 per node | RDU-to-RDU and network bandwidth (SN50's); the DDR tier is not modelled |
 
 Replace an estimate with the datasheet figure when it is published, take the field out of `assumed`, and drop the
 `estimated` object once nothing is assumed and the chip has a measured run in `docs/VALIDATION-*.md`.
@@ -77,7 +79,7 @@ figures are adjusted to the sizer's model:
 ## Cloud instance types
 
 `INSTANCES` maps machine types to a chip and a count, so bills and node labels name the GPU:
-- AWS: P4, P5, P6, G4dn, G5, G6, G6e, Trn2.
+- AWS: P4, P5, P6, G4dn, G5, G6, G6e, Trn2, Inf2.
 - GCP: A2, A3, A4, A4X, G2, and the TPU machine types (`ct6e-…`, `ct5p-…`, `tpu7x-…`, `ct5lp-…`).
 
 `tpuTopology(chip, n)` gives GKE's slice topology for `n` chips (`2x4`, `2x2x1`, …).
@@ -91,3 +93,4 @@ figures are adjusted to the sizer's model:
 | TPU v6e | 32 GB HBM, 1.64 TB/s, 918 BF16 TFLOPS, ICI 800 GB/s bidirectional, 8 chips per host, 4 × 200 Gbps NICs per host | [Cloud TPU v6e](https://docs.cloud.google.com/tpu/docs/v6e) |
 | TPU v5p, TPU7x | v5p: 95 GiB, 2765 GB/s, 459 TFLOPS. TPU7x: 192 GiB, 7.37 TB/s, 2307 BF16 / 4614 FP8 TFLOPS. ICI 1200 GB/s bidirectional for both | [TPU7x (Ironwood)](https://docs.cloud.google.com/tpu/docs/tpu7x) |
 | GB300 NVL72 | rack: 20 TB HBM3e and 576 TB/s, 360 / 720 PFLOPS BF16 / FP8 (with sparsity), 1080 PFLOPS FP4 dense, 1.8 TB/s NVLink per GPU; ÷ 72 per GPU. Board power 1400 W from [InferenceX](https://inferencex.semianalysis.com/chips/gb300-nvl72) | [NVIDIA GB300 NVL72](https://www.nvidia.com/en-us/data-center/gb300-nvl72/) |
+| Gaudi 2 OAM (HL-225H) | 96 GB HBM2e, 2.46 TB/s, 432 / 865 BF16 / FP8 TFLOPS on the matrix engines, 600 W; 24 × 100 GbE, 21 in the 8-card all-to-all (262.5 GB/s per direction), 3 out (300 Gb/s) | [Intel Gaudi 3 white paper, Tables 1 and 8](https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf), [Intel Gaudi 2 article (ports)](https://www.intel.com/content/www/us/en/developer/articles/technical/habana-gaudi2-processor-for-deep-learning.html) |

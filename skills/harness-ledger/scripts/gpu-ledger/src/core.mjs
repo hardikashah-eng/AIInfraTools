@@ -110,8 +110,10 @@ export function lostSpan(r, dur, policy = POLICY) {
 }
 
 // One record within a window → GPU-seconds by class, and its cost.
-export function classify(r, { from = -Infinity, to = Infinity, now = Infinity, policy = POLICY, card, prices = {} } = {}) {
-  const end = r.end ?? Math.min(to, now), s = Math.max(r.start, from), e = Math.min(end, to);
+// until: where a record still running (end null) is taken to end: the ledger's own window end, which a slice of it
+// (a day or month of a report) passes on, so that the record's tokens and idle stretches are spread over one span.
+export function classify(r, { from = -Infinity, to = Infinity, until = to, now = Infinity, policy = POLICY, card, prices = {} } = {}) {
+  const end = r.end ?? Math.min(until, now), s = Math.max(r.start, from), e = Math.min(end, to);
   if (!(e > s) || !(r.gpus > 0)) return null;
   const whole = end - r.start, frac = (e - s) / whole, alloc = r.gpus * (e - s);
   const u = r.util || {}, busy = u.busy != null ? Math.max(0, Math.min(1, u.busy)) : null;

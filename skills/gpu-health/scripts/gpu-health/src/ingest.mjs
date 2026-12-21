@@ -16,6 +16,20 @@ import { VENDORS } from './vendors.mjs';
 // NVML clock event (throttle) reason bits, as exported in DCGM_FI_DEV_CLOCKS_EVENT_REASONS
 export const CLOCK_REASON = { swPowerCap: 0x4, hwSlowdown: 0x8, swThermal: 0x20, hwThermal: 0x40, hwPowerBrake: 0x80 };
 
+// DCGM's blank values (dcgm_structs.h; "Enums and Macros" in the DCGM API reference,
+// https://docs.nvidia.com/datacenter/dcgm/latest/reference/dcgm-api/dcgm-api-enums.html). When DCGM can't read a field
+// (no HBM sensor, ECC or row remapping not supported, no permission, nothing sampled yet) it returns a sentinel instead
+// of a reading, and dcgm-exporter prints it as the value: NVIDIA's own example output shows
+// DCGM_FI_DEV_MEMORY_TEMP{…} 9223372036854775794 (DCGM_INT64_NOT_SUPPORTED). Read as a number that is 9.2e18 °C, a
+// row-remap failure, or 9.2e18 new uncorrectable ECC errors. DCGM field values are INT64 or FP64:
+//   INT64: BLANK 0x7ffffffffffffff0, then NOT_FOUND, NOT_SUPPORTED, NOT_PERMISSIONED (+1, +2, +3). All four parse to
+//          2^63 as a double, and DCGM_INT64_IS_BLANK counts anything at or above BLANK as blank.
+//   FP64:  BLANK 2^47 = 140737488355328.0, then +1.0, +2.0, +3.0. Only these four values are taken as blank here (the
+//          macro counts anything at or above 2^47), so a real counter that grows past 2^47 is still read.
+// The INT32 sentinels (0x7ffffff0…) are not field values and a real counter can reach them, so they are kept.
+export const DCGM_BLANK = { int64: Number('9223372036854775792'), fp64: 2 ** 47 };
+export const isDcgmBlank = v => typeof v === 'number' && (v >= DCGM_BLANK.int64 || (v >= DCGM_BLANK.fp64 && v <= DCGM_BLANK.fp64 + 3 && Number.isInteger(v)));
+
 // Prometheus exposition text -> [{ name, labels, value }]
 export function parsePrometheus(text) {
   const out = [];
@@ -75,8 +89,10 @@ export function samplesFromExporter(text, opts = {}) {
     const f = fieldOf(s);
     const isFault = map.fault && s.name === map.fault;
     if (!f && !isFault) continue;
+    // a DCGM blank is "no reading": the device stays, the field is left absent (see DCGM_BLANK)
+    const blank = s.name.startsWith('DCGM_') && isDcgmBlank(s.value);
     const node = String(pick(s.labels, map.node) || opts.node || 'unknown').replace(/:\d+$/, '');
-    if (f && f[2] === 'node') { if (!nodeVals.has(node)) nodeVals.set(node, {}); nodeVals.get(node)[f[0]] = (nodeVals.get(node)[f[0]] || 0) + s.value * f[1]; continue; }
+    if (f && f[2] === 'node') { if (blank) continue; if (!nodeVals.has(node)) nodeVals.set(node, {}); nodeVals.get(node)[f[0]] = (nodeVals.get(node)[f[0]] || 0) + s.value * f[1]; continue; }
     const gpu = deviceOf(s.labels), pid = partOf(s.labels);
     // a partition is its own device; when the exporter numbers partitions within a GPU (one gpu_id, several partition
     // ids) they are told apart below, after every series is read
@@ -90,6 +106,7 @@ export function samplesFromExporter(text, opts = {}) {
     if (mode && !/^(na|n\/a)$/i.test(mode)) smp.partitionMode = String(mode).toUpperCase();
     const job = pick(s.labels, map.job || []);
     if (job) smp.job = job;
+    if (blank) continue;
     if (isFault) { if (s.value > 0) smp.faults.push((map.faultPrefix || '') + String(s.value)); continue; }
     if (f[2] === 'mean') { const mk = k + '|' + f[0]; const a = means.get(mk) || { smp, field: f[0], sum: 0, n: 0 }; a.sum += s.value * f[1]; a.n++; means.set(mk, a); continue; }
     if (f[2] === 'max') { smp[f[0]] = Math.max(smp[f[0]] ?? -Infinity, s.value * f[1]); continue; }

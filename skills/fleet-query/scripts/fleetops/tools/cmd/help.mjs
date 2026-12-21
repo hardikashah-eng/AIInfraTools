@@ -31,6 +31,10 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
   fleetops data export gpu-health --out DIR [--from T] [--to T]   samples.jsonl, jobs.json, results.jsonl for gpu-health
   fleetops data export fleetscope-trace --out FILE [--pool P]     CSV for FleetScope's Trace replay node
   fleetops data export gpu-ledger --out usage.jsonl [--capacity cap.json] [--cluster C]   usage records for gpu-ledger (billing, waste)
+  fleetops data export otel-metrics|datadog --out FILE [--at T] [--max-age 24h] [--per-entity] [--tags k:v,…]
+                                                                 each command's current findings as gauges (aiinfra.finding.count
+                                                                 by severity and entity type, aiinfra.finding.run.age): an OTLP/JSON
+                                                                 request, or Datadog /api/v2/series payloads (one per line); files only
   fleetops demo --training [--days 7] [--tuned-at D]              training jobs with planted badput (for goodput and tune);
                                                                  --tuned-at applies two recommendations on day D
   fleetops demo [--scenario NAME] [--seed N] [--list] [--now]      a store with one planted cause (a benchmark scenario) to
@@ -371,6 +375,16 @@ Disaggregated prefill/decode serving on LeaderWorkerSet (no store):
         with one action: a role down (nothing serves), below its floor, GPUs stranded by the prefill:decode ratio,
         roles at different revisions mid-rollout, a stalled rollout or unsettled canary, and roles that cannot pair
         (model, --block-size, KV connector, kv_role, image)
+
+ClusterProof evidence bundles (no store; format v0, docs/CLUSTERPROOF-EVIDENCE.md in the repository):
+  fleetops proof add DIR --type burn-in|diag|collective|storage|throughput|inventory|availability|note --cluster C
+        [--node N | --nodes N1,N2,…] [--device D] [--vendor nvidia|amd|gaudi|sambanova|neuron|tpu|other] [--sku S]
+        --tool NAME [--tool-version V] [--command TEXT] --verdict pass|fail|info [--t T] [--measure k=v:unit,…]
+        [--raw FILE,…] [--by NAME] [--from RECORD.json]
+        append one hash-chained record to DIR/evidence.jsonl; raw tool output is kept in DIR/raw/ by its SHA-256
+  fleetops proof verify DIR [--head HASH] [--json]
+        check the bundle alone: every field, the chain (an edited, removed, inserted or reordered record), each raw
+        file's digest, and with --head that nothing was cut from the end; prints the records and the head. Exit 1 on a problem
 
 Silent data corruption (GPUs that compute wrong answers without an error):
   fleetops sdc [--from T] [--to T | --days 7] [--format md]

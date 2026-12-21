@@ -78,6 +78,10 @@ Failed and preempted runs lose work. Cancelled runs count as useful unless `canc
 usually stopped on purpose after a checkpoint, and a job cancelled by mistake can't be told apart from the record. The
 lost span sits at the end of the run, so in a report by day it lands on the day the run ended.
 
+A record's output tokens and long-idle GPU-seconds are spread evenly over its span. A record still running (`end`
+null) is taken to run to the ledger's end (`now`, or `--to` if earlier), and a report by day or month splits that one
+span, so its days add up to its totals.
+
 **Unallocated** capacity = capacity × window − allocated, per cluster and GPU type, when `capacity` is given.
 Allocations above capacity are flagged: they usually mean the capacity file is wrong.
 

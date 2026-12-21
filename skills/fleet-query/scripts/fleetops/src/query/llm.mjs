@@ -15,13 +15,15 @@
 //   - the answer's sentences are written here from the results, not by the model, and the response says the query
 //     was model-written so a person checks it;
 //   - the key is read from the named environment variable at call time; it is never stored, logged, echoed in an
-//     error, written to output or sent to a browser. Endpoints are https, or http on this machine only.
+//     error, written to output or sent to a browser. Endpoints are https, or http on this machine only, and must be on
+//     the egress allowlist when one is set (FLEETOPS_EGRESS_ALLOW, --on-prem).
 import * as Catalog from './catalog.mjs';
 import * as Engine from './engine.mjs';
 import * as Saved from './saved.mjs';
 import * as Answer from './answer.mjs';
 import { QueryError, checkTree, format, parse } from './parse.mjs';
 import { ask } from './ask.mjs';
+import { egressAllowed } from '../security.mjs';
 
 export const MODES = ['fallback', 'always'];
 export const LIMITS = { timeoutMs: 30_000, maxResponseBytes: 256 << 10, maxQuestion: 500 };
@@ -50,6 +52,8 @@ export function llmConfig(o = {}, { env = process.env, useEnv = false } = {}) {
   if (u.username || u.password) throw new LlmError('--llm-endpoint must not carry credentials; put the key in an environment variable and name it with --llm-key-env');
   if (u.search || u.hash) throw new LlmError('--llm-endpoint takes a base URL without a query or fragment');
   if (u.protocol !== 'https:' && !(u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname))) throw new LlmError('--llm-endpoint must be https, or http on this machine only (localhost, 127.0.0.1, ::1)');
+  // the egress allowlist (FLEETOPS_EGRESS_ALLOW, or --on-prem) covers the model too: the catalog it would get leaves here
+  if (!egressAllowed(u.href, env.FLEETOPS_EGRESS_ALLOW)) throw new LlmError(`--llm-endpoint ${u.hostname} is not on the egress allowlist (FLEETOPS_EGRESS_ALLOW or --on-prem); add it there, or use a model inside it`);
   const base = u.href.replace(/\/+$/, '');
   const chatUrl = /\/chat\/completions$/.test(base) ? base : `${base}/chat/completions`;
   return Object.freeze({ chatUrl, origin: u.origin, model, keyEnv: keyEnv || null, mode: mode || 'fallback', timeoutMs: LIMITS.timeoutMs, maxResponseBytes: LIMITS.maxResponseBytes });

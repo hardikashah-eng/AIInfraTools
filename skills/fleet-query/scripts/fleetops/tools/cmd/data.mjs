@@ -19,6 +19,7 @@ import * as RCAEval from '../../src/adapters/rcaeval.mjs';
 import * as SwissAI from '../../src/adapters/swissai.mjs';
 import * as Procure from '../../src/procure.mjs';
 import { writeGpuHealth, toFleetScopeTrace, toGpuLedger } from '../../src/export.mjs';
+import { writeFindingsMetrics, parseTags } from '../../src/findings-metrics.mjs';
 import * as Bench from '../../src/bench.mjs';
 import * as Goodput from '../../src/goodput.mjs';
 import * as Bundle from '../../src/bundle.mjs';
@@ -28,7 +29,7 @@ import * as Flow from '../../src/adapters/flow.mjs';
 import * as Storage from '../../src/adapters/storage.mjs';
 import * as Custom from '../../src/adapters/custom.mjs';
 import * as OpenRCA from '../../src/adapters/openrca.mjs';
-import { FSIN, J, OUT, say, read, time, fmt } from './common.mjs';
+import { FSIN, J, OUT, say, read, time, fmt, dur } from './common.mjs';
 import { HELP } from './help.mjs';
 import * as Mem from '../../src/adapters/memtier.mjs';
 import * as Findings from '../../src/query/findings.mjs';
@@ -436,7 +437,17 @@ export async function dataCmd(store, cmd, rest, o) {
     if (what === 'gpu-health') { if (!o.out) throw new Error('--out DIR'); const r = writeGpuHealth(store, o.out, { from: time(o.from), to: time(o.to) }); if (J) OUT.exported = r; else say(`wrote ${r.samples} samples, ${r.jobs} jobs, ${r.results} results to ${r.dir}`); return; }
     if (what === 'fleetscope-trace') { if (!o.out) throw new Error('--out FILE'); const csv = toFleetScopeTrace(store, { from: time(o.from), to: time(o.to), pool: o.pool }); fs.writeFileSync(o.out, csv); const n = csv.split('\n').length - 2; if (J) OUT.exported = { file: o.out, requests: n }; else say(`wrote ${n} requests to ${o.out}`); return; }
     if (what === 'gpu-ledger') { if (!o.out) throw new Error('--out usage.jsonl'); const r = toGpuLedger(store, { from: time(o.from), to: time(o.to), cluster: o.cluster && o.cluster !== true ? o.cluster : null }); fs.writeFileSync(o.out, r.usage.map(x => JSON.stringify(x)).join('\n') + (r.usage.length ? '\n' : '')); if (o.capacity && o.capacity !== true) fs.writeFileSync(o.capacity, JSON.stringify(r.capacity, null, 1)); if (J) OUT.exported = { file: o.out, usage: r.usage.length, capacity: r.capacity }; else say(`wrote ${r.usage.length} usage records to ${o.out}${o.capacity && o.capacity !== true ? ` and capacity to ${o.capacity}` : ''} (gpu-ledger report --usage ${o.out})`); return; }
-    throw new Error('export gpu-health | fleetscope-trace | gpu-ledger');
+    // the current findings as metrics: OTLP/JSON for an OpenTelemetry collector, or Datadog's v2 series payloads (files only)
+    if (what === 'otel-metrics' || what === 'datadog') {
+      if (!o.out || o.out === true) throw new Error('--out FILE');
+      const maxAgeS = o['max-age'] ? dur(o['max-age']) : undefined;
+      if (o['max-age'] && !maxAgeS) throw new Error('--max-age: a duration such as 24h, 90m or 7d');
+      const r = writeFindingsMetrics(store, o.out, { format: what, at: o.at ? time(o.at) : Date.now() / 1000, from: time(o.from), maxAgeS, perEntity: !!o['per-entity'], tags: parseTags(o.tags) });
+      for (const w of r.warnings) console.error('warning: ' + w);
+      if (J) OUT.exported = r; else say(`wrote ${r.series} series (${r.findings} current findings from ${r.commands} command(s)${r.payloads > 1 ? `, ${r.payloads} payloads` : ''}) to ${r.file}`);
+      return;
+    }
+    throw new Error('export gpu-health | fleetscope-trace | gpu-ledger | otel-metrics | datadog');
   }
   throw new Error(`unknown: data ${cmd}\n\n${HELP}`);
 }

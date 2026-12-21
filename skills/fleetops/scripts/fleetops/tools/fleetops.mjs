@@ -25,6 +25,7 @@ import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
 import { tenantReportCmd } from './cmd/tenants.mjs';
 import { kernelsCmd } from './cmd/kernels.mjs';
+import { proofCmd } from './cmd/proof.mjs';
 import { servingCmd } from './cmd/serving.mjs';
 import { qualifyCmd } from './cmd/qualify.mjs';
 import { tokenCmd, agentCmd, serve } from './cmd/server.mjs';
@@ -44,6 +45,7 @@ async function main() {
   if (!area || o.help || area === 'help') return console.log(HELP);
   if (o['on-prem'] && process.env.FLEETOPS_EGRESS_ALLOW == null) process.env.FLEETOPS_EGRESS_ALLOW = typeof o['on-prem'] === 'string' ? o['on-prem'] : '';
   if (area === 'token') return tokenCmd(cmd, o);
+  if (area === 'proof') return proofCmd(cmd, rest, o);   // ClusterProof evidence bundles: no store
   if (area === 'procure') return procureCmd(cmd, o);
   if (area === 'send') return sendCmd(o);
   if (area === 'dra') return draCmd([cmd, ...rest].filter(Boolean), o);
