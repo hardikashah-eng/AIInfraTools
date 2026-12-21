@@ -15,7 +15,8 @@
 // Everything here is a model. The self-host side is provisioned for the busiest day's peak, kept on all month
 // (allocation-based cost), and assumes the open model needs as many calls per task as the API one unless told otherwise.
 import { createRequire } from 'node:module';
-import { sessionsOf, fresh } from './record.mjs';
+import { fresh } from './record.mjs';
+import { tasksOf } from './ledger.mjs';
 
 const require = createRequire(import.meta.url);
 const A = require('../../fleetscope/src/agentic.js'), C = require('../../inference-sizer/src/catalog.js'), M = require('../../inference-sizer/src/model.js');
@@ -75,13 +76,18 @@ export function perResolved(report) {
     cost: t.cost, costPerTask: tasks ? t.cost / tasks : null, costPerResolved: o.successes ? t.cost / o.successes : null, spentOnFailures: o.costOnFailure, failShare: t.cost ? o.costOnFailure / t.cost : null };
 }
 // Exact step caps: stop each session after `cap` calls. The cost is its first `cap` calls' cost; a success that needed
-// more calls is lost. (outcomes.mjs estimates the same from task totals when there are no per-call records.)
+// more calls in any of its sessions (its own or a subagent's) is lost. Successes are counted per task, so a task's
+// subagents are not counted as successes of their own. (outcomes.mjs estimates the same from task totals when there
+// are no per-call records.)
 export function exactCaps(calls, caps = [10, 20, 30, 40, 50, 75, 100, 150, 200, 300]) {
-  const sess = [...sessionsOf(calls).values()].map(cs => ({ calls: cs.length, cum: cs.reduce((a, c) => (a.push((a.at(-1) || 0) + (c.cost || 0)), a), []), outcome: (cs.find(c => c.outcome) || {}).outcome }));
-  const known = sess.filter(s => s.outcome === 'success' || s.outcome === 'failure'); if (!known.length) return null;
-  const cost0 = sum(known, s => s.cum.at(-1)), succ0 = known.filter(s => s.outcome === 'success').length, maxCalls = Math.max(...known.map(s => s.calls));
+  const cumOf = cs => cs.reduce((a, c) => (a.push((a.at(-1) || 0) + (c.cost || 0)), a), []);
+  const known = tasksOf(calls).filter(t => t.outcome === 'success' || t.outcome === 'failure')
+    .map(t => ({ outcome: t.outcome, sess: [...t.sessions.values()].map(cs => ({ calls: cs.length, cum: cumOf(cs) })) }));
+  if (!known.length) return null;
+  const costAt = (t, cap) => sum(t.sess, s => s.cum[Math.min(cap, s.calls) - 1]), longest = t => Math.max(...t.sess.map(s => s.calls));
+  const cost0 = sum(known, t => costAt(t, Infinity)), succ0 = known.filter(t => t.outcome === 'success').length, maxCalls = Math.max(...known.map(longest));
   return caps.filter(c => c < maxCalls).map(cap => {
-    const cost = sum(known, s => s.cum[Math.min(cap, s.calls) - 1]), succ = known.filter(s => s.outcome === 'success' && s.calls <= cap).length;
+    const cost = sum(known, t => costAt(t, cap)), succ = known.filter(t => t.outcome === 'success' && longest(t) <= cap).length;
     return { cap, saved: cost0 ? 1 - cost / cost0 : 0, successesLost: succ0 - succ, rateLossPts: 100 * (succ0 - succ) / known.length, costPerResolved: succ ? cost / succ : null };
   });
 }

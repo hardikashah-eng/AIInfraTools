@@ -101,7 +101,8 @@ model call per line, streamed (650 MB inflated):
 
 `--outcomes` file: `{ "<session>": "success" | "failure" }`, SWE-bench `per_instance_details.json` (`resolved`), a JSON array of `{ session, outcome }`, or CSV
 `session,outcome`. `pass`, `resolved`, `true` and `1` read as success; `fail`, `error`, `abandoned`, `false` and `0`
-as failure. A subagent session takes its parent's outcome.
+as failure. A subagent session takes its parent's outcome and is part of its parent's task: successes, failures, cost
+per successful task and step caps count tasks (a top-level session with its subagents and forks), not sessions.
 
 ## Engine spans and replicas
 
