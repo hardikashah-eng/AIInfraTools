@@ -55,7 +55,10 @@ export function simulate({ demand, dt, onpremRps, gpu = null, reserved = 0, api,
     if (gpu) {
       let want = onDemandCount(rest, r, odHour, perReqHour);
       if (gpu.maxReplicas != null) want = Math.min(want, gpu.maxReplicas);
-      until = until.filter(u => u > now + 1e-9);
+      // a replica inside its minimum run keeps running (and billing); one past it keeps running while still wanted,
+      // rather than being stopped and started again with a fresh startup
+      const inRun = until.filter(u => u > now + 1e-9), past = until.filter(u => u <= now + 1e-9);
+      until = inRun.concat(past.slice(0, Math.max(0, want - inRun.length)));
       const fresh = Math.max(0, want - until.length);
       for (let k = 0; k < fresh; k++) until.push(now + minH);
       o.replicaStarts += fresh;

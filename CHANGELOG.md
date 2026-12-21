@@ -31,6 +31,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - **The npm package's size cap is 3.5 MB (was 3 MB),** and the build-only page templates (`index.src.html`) are left out of it. The package had reached 2.98 MB, mostly the built pages and the gzipped Philly trace the loop demo ships with.
 - **New: `aiinfra down TARGET`** undoes `aiinfra up` without a path into `node_modules`; `aiinfra plan` names it as the undo.
 - **`aiinfra assess ~/.claude/projects` on a machine without Claude Code** said only `ENOENT`; every harness-ledger command that reads paths now says which path is missing and what to try (`--demo`, or OpenTelemetry, OpenInference, Langfuse or LiteLLM exports).
+### Fixed: spillover plans restarted on-demand replicas at the end of every minimum run
+
+- **`aiinfra inference spill` stopped an on-demand cloud replica as soon as its minimum run ended and started a fresh one in the same interval, even under steady overflow.** Every restart was counted as a new start and served nothing for `startup_min`, so that share went to the API: on the example (`examples/spill-demand.csv`), the cheapest plan's API cost was $1,721 a year instead of $1,275, and four hours of steady overflow showed 8 starts instead of 2. A replica past its minimum run now keeps running while it is still needed.
 
 ### New: AMD parity audit, and AMD telemetry kept on fleetops' live and pull paths
 
