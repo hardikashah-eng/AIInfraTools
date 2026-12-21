@@ -22,6 +22,7 @@ import { availabilityCmd } from './cmd/availability.mjs';
 import { evidenceCmd } from './cmd/evidence.mjs';
 import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
+import { tenantReportCmd } from './cmd/tenants.mjs';
 import { kernelsCmd } from './cmd/kernels.mjs';
 import { servingCmd } from './cmd/serving.mjs';
 import { qualifyCmd } from './cmd/qualify.mjs';
@@ -78,6 +79,7 @@ async function main() {
   if (area === 'demo') return demo(store, o);
   if (area === 'agent') return agentCmd(store, cmd, o);
   if (area === 'goodput') return goodputCmd(store, o);
+  if (area === 'tenant-report') return tenantReportCmd(store, o);
   if (area === 'sdc') return sdcCmd(store, o);
   if (area === 'kernels') return kernelsCmd(store, cmd, o);
   if (area === 'impact') return impactCmd(store, cmd, o);

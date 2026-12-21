@@ -212,6 +212,12 @@ Goodput (where training GPU-hours went; checkpoint interval advice):
         allocated GPU-hours per job, team and day split into productive, slow steps, data stalls, checkpoint saves,
         lost work, restarts, startup and idle; the fleet's interruption rate; the best checkpoint interval per job
 
+Per-tenant SLA and goodput report (one page per tenant, built only from what the tenant's scope sees; docs/TENANT-REPORT.md):
+  fleetops tenant-report [--tenants FILE] [--tenant NAME] [--month YYYY-MM | --from T --to T | --days 30] [--out DIR]
+        per tenant: GPU-hours allocated, goodput, GPU-hours lost to failures on the provider's side (device, infra), the
+        tenant's (app) or unknown; availability against the SLA target and the credit owed (tiers and price from FILE);
+        the fleet incidents that hit the tenant's attempts. Without --tenants: one tenant per namespace
+
 Tuning (what to change, the expected effect, and afterwards whether it worked):
   fleetops tune [--from T] [--to T | --days 7] [--targets targets.json] [--pools pools.json] [--format md|json] [--out F]
         ranked changes for training (checkpoint interval, input pipeline, slow nodes, restarts, communication),
