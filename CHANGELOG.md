@@ -5,6 +5,38 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+## 0.8.1 (2026-12-21)
+
+Fixes on top of 0.8.0. `aiinfra preflight` and `aiinfra inference cuda-preflight` read empty node affinity terms and
+`matchFields` as the Kubernetes scheduler does, and fleetops reads NVSentinel v1.37.0's escalation ladders. The weekly
+format check's drift (#262) is refreshed, and the weekly catalog check's new repos (#266) are reviewed. fleetops log
+records from NVSentinel can carry `escalationActions`; no other `--json` changes.
+
+### Changed: upstream formats refreshed (#262)
+
+- **NVSentinel v1.37.0: an event that recommends `USE_ESCALATION_LADDER` (28) now reads as the first action in its
+  `escalationActions`, and the log record keeps the whole ladder (`escalationActions`).** v1.37.0's health-event proto
+  says components that read an event's action read the first entry; before, such an event read as `USE_ESCALATION_LADDER`
+  (or `28`), not as the action NVSentinel takes first. The adapter and the weekly format check now follow v1.37.0; every
+  other field the adapter reads is unchanged.
+- **The pinned vLLM metric names (vLLM main at 245d1fc) add the four CUDA-graph step metrics**
+  (`vllm:cudagraph_step_tokens_*`, `vllm:cudagraph_padding_tokens_total`); nothing the queries read changed. **The
+  vendored KServe LLMInferenceService v1alpha2 schema is from master at 3638f67**; the shipped manifests and canary
+  weights still fit. The format check reports every format ok.
+
+### Changed: this week's catalog check reviewed (#266)
+
+- No catalog model differs from its config.json. The five new repos it listed are reviewed and left out, with why, in
+  `scripts/check-catalog.mjs`: NVIDIA Nemotron 3.5 Bolt E2B (Gemma 4 E2B post-trained, so per-layer embeddings the sizer
+  has no field for), Google's gmr-v4, gnm-v4 and glr-v4 (3D face and landmark vision models), and Tencent's
+  Qwen4-35B-A3B-DSpine2-b8 (a speculative-decoding draft). The five Meta models the check couldn't read are gated: the
+  weekly workflow needs an `HF_TOKEN` from an account that accepted their licences.
+- **Release notes for a patch release:** the release test no longer requires a `### New` section; any section will do.
+
+### Fixed: `aiinfra preflight` reads empty node affinity terms and `matchFields` as the scheduler does
+
+- **`aiinfra preflight` no longer says the node agent reaches nodes that Kubernetes would not schedule it on.** A required node affinity term with no `matchExpressions` and no `matchFields` was read as matching every node, but the Kubernetes API reference says a null or empty `nodeSelectorTerm` matches no objects; and a term's `matchFields` (`metadata.name In [...]`, the one node field the scheduler reads) were ignored, so a node agent pinned to one node was said to reach them all. Both are now read as the scheduler reads them (`k8s.io/component-helpers` `scheduling/corev1/nodeaffinity`), and the node agent values it prints keep a term's `matchFields`. Regression tests in `tests/preflight-node-terms.test.mjs`.
+
 ### Fixed: `aiinfra inference cuda-preflight` reads empty node affinity terms and `matchFields` as the scheduler does
 - **An engine whose required node affinity has only empty terms is no longer checked against every GPU node, and one pinned by `matchFields` is checked only on the nodes it names.** A `nodeSelectorTerm` with no `matchExpressions` and no `matchFields` was read as matching every node, but the [Kubernetes API reference](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#NodeAffinity) says "A null or empty node selector term matches no objects", so such an engine (on the example fleet: `blocker`, 6 nodes) is now scheduled nowhere (`unknown`, 0 nodes) with a note saying why. A term's `matchFields` (`metadata.name` `In` or `NotIn`, one value, as `k8s.io/component-helpers` `scheduling/corev1/nodeaffinity` reads them) made the whole affinity unevaluable, so every GPU node was counted and an engine pinned to the H100 nodes by name was reported blocked by the V100 and A100 it never runs on; they are now evaluated. Regression tests in `inference-ops/tests/cuda-preflight-node-terms.test.mjs`.
 
@@ -158,10 +190,6 @@ format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as f
 - **`aiinfra preflight` checks a Kubernetes cluster before `aiinfra up k8s` installs into it, for each accelerator vendor on it.** It checks your permissions (including the reads the chart's read-only ClusterRoles grant), the store's StorageClass, the namespace's pod security against the node agent, room for the largest pod, and an earlier release holding the chart's cluster-wide names. For NVIDIA, AMD, Intel Gaudi, AWS Neuron, Intel GPU and Cloud TPU nodes, it checks whether the node agent lands on them and whether their exporter's metrics reach fleetops, judged from the chart's own affinity, tolerations and collector config with your values merged in. When nodes are missed, it prints the `nodeAgent` values that reach them. On today's chart, Gaudi and Trainium nodes get no node agent and no GPU metrics, and preflight says why. It is read-only (`kubectl get` and `auth can-i`, no Secrets) and runs on the MCP server. `--from DIR` reviews exported objects offline.
 ### Fixed: a CUDA major alone in an image tag (`aiinfra inference cuda-preflight`)
 - **`lmsysorg/sglang:dev-cu13` is now CUDA 13, not CUDA 1.3.** Two digits after `cu` from `cu10` up are a major, so `cu12` and `cu13` (SGLang's CUDA 13 nightly, [install guide](https://sgl-project.github.io/_sources/get_started/install.md)) get the CUDA 13 driver floor and architecture checks; before, every NVIDIA node came out `unknown` ("CUDA 1 is not in the compatibility tables") and a driver below 580 or a Volta GPU was not reported as a blocker. `cu92` stays 9.2; three digits (`cu130`) are unchanged.
-### Fixed: `aiinfra preflight` reads empty node affinity terms and `matchFields` as the scheduler does
-
-- **`aiinfra preflight` no longer says the node agent reaches nodes that Kubernetes would not schedule it on.** A required node affinity term with no `matchExpressions` and no `matchFields` was read as matching every node, but the Kubernetes API reference says a null or empty `nodeSelectorTerm` matches no objects; and a term's `matchFields` (`metadata.name In [...]`, the one node field the scheduler reads) were ignored, so a node agent pinned to one node was said to reach them all. Both are now read as the scheduler reads them (`k8s.io/component-helpers` `scheduling/corev1/nodeaffinity`), and the node agent values it prints keep a term's `matchFields`. Regression tests in `tests/preflight-node-terms.test.mjs`.
-
 ### Fixed: gpu-ledger days and months for work still running
 
 - **A record still running (`end` null: a running Slurm job or Kubernetes pod) now splits into days and months that add up to its totals.** Each day used to measure the record's span only up to that day's end, so `showback --period day|month`, the FOCUS rows' `x_OutputTokens` and the per-period long-idle GPU-seconds gave the first day all of its tokens so far, the second half, the third a third (3 days of a 3e9-token deployment summed to 5.5e9). GPU-hours, cost and the totals were right; now the per-period tokens and long-idle time are too.

@@ -39,6 +39,12 @@ export const REVIEWED = {
   'mistralai/NemoChonk-Nano-95B-A7B-Preview': 'Mistral 5 Nano Preview (95.2B/6.7B, 32 Gated DeltaProduct + 8 sparse MQA blocks): same missing figures as Mistral 5 Flash Preview',
   'meta-models/Muse-Glimmer-1.5-30B-assistant': 'a DFlash-2 speculative-decoding drafter for Muse Glimmer 1.5, not a model of its own',
   'nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16': 'a decision model (classifier-style), not served as an LLM here',
+  'nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-2GB': 'Gemma 4 E2B post-trained by NVIDIA (5B, 2B effective, per-layer embeddings), here a Q4_K_M GGUF: the sizer has no field for per-layer embeddings',
+  'nvidia/NVIDIA-Nemotron-3.5-Bolt-E2B-BF16': 'the BF16 checkpoint of Nemotron 3.5 Bolt E2B (see NVIDIA-Nemotron-3.5-Bolt-E2B-2GB)',
+  'google/gmr-v4': 'a 3D face mesh regressor (TFLite vision model), not an LLM',
+  'google/gnm-v4': 'a parametric 3D head model, not an LLM',
+  'google/glr-v4': 'a facial landmark regressor (TFLite vision model), not an LLM',
+  'tencent/Qwen4-35B-A3B-DSpine2-b8': 'a 0.6B speculative-decoding draft for Qwen4 35B-A3B, not a model of its own',
 };
 // quantized, converted and adapter repos re-publish a model: not new models
 const DERIVED = /(gguf|awq|gptq|mlx|exl2|bnb|int4|int8|-fp8|-fp4|nvfp4|mxfp4|-4bit|-8bit|lora|adapter|onnx|eagle|-mtp|draft)/i;
