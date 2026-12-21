@@ -1,0 +1,302 @@
+{
+ "resourceSpans": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "dynamo-frontend"
+      }
+     },
+     {
+      "key": "host.name",
+      "value": {
+       "stringValue": "dyn-fe-1"
+      }
+     },
+     {
+      "key": "site",
+      "value": {
+       "stringValue": "neocloud"
+      }
+     },
+     {
+      "key": "aiinfra.evidence",
+      "value": {
+       "stringValue": "synthetic"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "scope": {
+      "name": "synthetic"
+     },
+     "spans": [
+      {
+       "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+       "spanId": "0000000000000003",
+       "parentSpanId": "0000000000000002",
+       "name": "http-request",
+       "kind": "SPAN_KIND_INTERNAL",
+       "startTimeUnixNano": "1797789600009000000",
+       "endTimeUnixNano": "1797789600517000000",
+       "attributes": [
+        {
+         "key": "x_request_id",
+         "value": {
+          "stringValue": "req-a1"
+         }
+        },
+        {
+         "key": "request_id",
+         "value": {
+          "stringValue": "6f1c2a3e-0000-4000-8000-00000000000a"
+         }
+        },
+        {
+         "key": "model",
+         "value": {
+          "stringValue": "llama-3.3-70b-instruct"
+         }
+        },
+        {
+         "key": "ttft_ms",
+         "value": {
+          "doubleValue": 89
+         }
+        },
+        {
+         "key": "input_tokens",
+         "value": {
+          "intValue": "3100"
+         }
+        },
+        {
+         "key": "output_tokens",
+         "value": {
+          "intValue": "212"
+         }
+        }
+       ]
+      },
+      {
+       "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+       "spanId": "0000000000000004",
+       "parentSpanId": "0000000000000003",
+       "name": "prefill_routing",
+       "kind": "SPAN_KIND_INTERNAL",
+       "startTimeUnixNano": "1797789600010000000",
+       "endTimeUnixNano": "1797789600012500000",
+       "attributes": [
+        {
+         "key": "x_request_id",
+         "value": {
+          "stringValue": "req-a1"
+         }
+        }
+       ]
+      },
+      {
+       "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa3",
+       "spanId": "000000000000000c",
+       "parentSpanId": "000000000000000b",
+       "name": "http-request",
+       "kind": "SPAN_KIND_INTERNAL",
+       "startTimeUnixNano": "1797789601008000000",
+       "endTimeUnixNano": "1797789601499000000",
+       "attributes": [
+        {
+         "key": "x_request_id",
+         "value": {
+          "stringValue": "req-c3"
+         }
+        },
+        {
+         "key": "request_id",
+         "value": {
+          "stringValue": "6f1c2a3e-0000-4000-8000-00000000000c"
+         }
+        },
+        {
+         "key": "model",
+         "value": {
+          "stringValue": "llama-3.3-70b-instruct"
+         }
+        },
+        {
+         "key": "request.outcome",
+         "value": {
+          "stringValue": "cancelled"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "dynamo-prefill"
+      }
+     },
+     {
+      "key": "host.name",
+      "value": {
+       "stringValue": "dyn-pf-1"
+      }
+     },
+     {
+      "key": "site",
+      "value": {
+       "stringValue": "neocloud"
+      }
+     },
+     {
+      "key": "aiinfra.evidence",
+      "value": {
+       "stringValue": "synthetic"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "scope": {
+      "name": "synthetic"
+     },
+     "spans": [
+      {
+       "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+       "spanId": "0000000000000005",
+       "parentSpanId": "0000000000000003",
+       "name": "handle_payload",
+       "kind": "SPAN_KIND_SERVER",
+       "startTimeUnixNano": "1797789600013400000",
+       "endTimeUnixNano": "1797789600098200000",
+       "attributes": [
+        {
+         "key": "x_request_id",
+         "value": {
+          "stringValue": "req-a1"
+         }
+        },
+        {
+         "key": "component",
+         "value": {
+          "stringValue": "prefill"
+         }
+        },
+        {
+         "key": "endpoint",
+         "value": {
+          "stringValue": "generate"
+         }
+        },
+        {
+         "key": "namespace",
+         "value": {
+          "stringValue": "dynamo"
+         }
+        },
+        {
+         "key": "instance_id",
+         "value": {
+          "intValue": "7"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "dynamo-decode"
+      }
+     },
+     {
+      "key": "host.name",
+      "value": {
+       "stringValue": "dyn-dc-1"
+      }
+     },
+     {
+      "key": "site",
+      "value": {
+       "stringValue": "neocloud"
+      }
+     },
+     {
+      "key": "aiinfra.evidence",
+      "value": {
+       "stringValue": "synthetic"
+      }
+     }
+    ]
+   },
+   "scopeSpans": [
+    {
+     "scope": {
+      "name": "synthetic"
+     },
+     "spans": [
+      {
+       "traceId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+       "spanId": "0000000000000006",
+       "parentSpanId": "0000000000000003",
+       "name": "handle_payload",
+       "kind": "SPAN_KIND_SERVER",
+       "startTimeUnixNano": "1797789600099100000",
+       "endTimeUnixNano": "1797789600516600000",
+       "attributes": [
+        {
+         "key": "x_request_id",
+         "value": {
+          "stringValue": "req-a1"
+         }
+        },
+        {
+         "key": "component",
+         "value": {
+          "stringValue": "decode"
+         }
+        },
+        {
+         "key": "endpoint",
+         "value": {
+          "stringValue": "generate"
+         }
+        },
+        {
+         "key": "namespace",
+         "value": {
+          "stringValue": "dynamo"
+         }
+        },
+        {
+         "key": "instance_id",
+         "value": {
+          "intValue": "9"
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
