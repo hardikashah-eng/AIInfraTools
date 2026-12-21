@@ -28,6 +28,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - **New: `aiinfra down TARGET`** undoes `aiinfra up` without a path into `node_modules`; `aiinfra plan` names it as the undo.
 - **`aiinfra assess ~/.claude/projects` on a machine without Claude Code** said only `ENOENT`; every harness-ledger command that reads paths now says which path is missing and what to try (`--demo`, or OpenTelemetry, OpenInference, Langfuse or LiteLLM exports).
 
+### New: AMD parity audit, and AMD telemetry kept on fleetops' live and pull paths
+
+- **Every neocloud feature is now checked on MI300X and MI355X fixtures** ([docs/AMD-PARITY.md](docs/AMD-PARITY.md), enforced by `tests/amd-parity.test.mjs`, with a check that fails on any new NVIDIA-only source). The audit found that `fleetops serve` (remote_write, OTLP) and `fleetops pull` dropped most AMD series (socket power, thermal violations, ECC, total VRAM, clocks), so an MI355X with an uncorrectable ECC error looked healthy there; series are now routed by every metric the vendor profiles map, the pull query is built from those profiles (SambaNova, Gaudi and Neuron too), and the straggler diagnosis names amd-smi and rvs on AMD. Fixtures only; no AMD hardware was used.
+
 ### New: one trace on every vendor's chip
 
 - **`fleetscope vendors` replays the same traffic with NVIDIA, AMD and Intel chips on a graph's pools and compares cost and latency side by side.** Each chip is sized to the same SLO target (default) or keeps the drawn GPU count (`--hold gpus`); it reports SLO attainment, TTFT and TPOT p50/p99, throughput, peak GPUs, $/hour and $ per million output tokens, the first bottleneck and where each chip's figures come from (spec-sheet, estimated, calibrated), and names the cheapest chip that meets the SLO. `--price CHIP=USD` replaces placeholder prices, `-o` writes the pick's graph. Tested on synthetic traces only; uncalibrated. See [fleetscope/docs/VENDORS.md](fleetscope/docs/VENDORS.md).

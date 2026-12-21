@@ -24,6 +24,9 @@ import { componentFault, locate, locateSummary } from './localize.mjs';
 const H = 3600;
 const share = (counts, total) => [...counts.entries()].map(([k, n]) => ({ k, n, share: total ? n / total : 0 })).sort((a, b) => b.n - a.n);
 const count = (arr, f) => { const m = new Map(); for (const x of arr) for (const k of [].concat(f(x)).filter(v => v != null)) m.set(k, (m.get(k) || 0) + 1); return m; };
+// how to check a straggling GPU on each vendor (amd-smi and rvs as admit-node.sh runs them)
+const VERIFY_DEVICE = { nvidia: 'clocks and throttle reasons (nvidia-smi -q -d PERFORMANCE), temperature, and run a level-2 diag',
+  amd: 'clocks, temperature and thermal violations (amd-smi metric), and run the ROCm Validation Suite (rvs)', other: "clocks, temperature and throttling with the vendor's tool, and run its diagnostic" };
 const clamp01 = v => Math.max(0, Math.min(1, v));
 const mostCommon = a => { const m = new Map(); for (const v of a) m.set(v, (m.get(v) || 0) + 1); let b = null, n = 0; for (const [k, c] of m) if (c > n) { b = k; n = c; } return b; };
 const ref = (kind, r, extra = {}) => Object.assign({ kind, t: r.t }, extra);
@@ -526,7 +529,7 @@ const RULES = {
     return {
       cause: 'straggler', title: `Straggler: rank ${worst.rank} on ${worst.node}${worst.gpu != null ? ' GPU ' + worst.gpu : ''} of ${job}`, score: clamp01(0.45 + 0.3 * Math.min(1, ratio - 1) + (slowClock || hw.length ? 0.15 : 0) + (waiting ? 0.05 : 0)),
       evidence, against: [],
-      verify: [`Check ${worst.node}${worst.gpu != null ? ' GPU ' + worst.gpu : ''}: clocks and throttle reasons (nvidia-smi -q -d PERFORMANCE), temperature, and run a level-2 diag.`, 'Restart the job without that GPU (or node); step time should return to the others\' pace.'],
+      verify: [`Check ${worst.node}${worst.gpu != null ? ' GPU ' + worst.gpu : ''}: ${VERIFY_DEVICE[(dev.find(d => d.vendor) || {}).vendor || 'nvidia'] || VERIFY_DEVICE.other}.`, 'Restart the job without that GPU (or node); step time should return to the others\' pace.'],
       likelyCause: 'device', component: worst.node, targets: { job, node: worst.node, gpu: worst.gpu != null ? String(worst.gpu) : undefined, rank: worst.rank },
     };
   },
