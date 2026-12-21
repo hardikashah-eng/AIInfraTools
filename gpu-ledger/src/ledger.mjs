@@ -46,7 +46,7 @@ export function ledger(records, opts = {}) {
   };
   const lostBases = {};
   for (const x of rows) if (x.lost > 0) lostBases[x.lostBasis] = (lostBases[x.lostBasis] || 0) + x.lost;
-  return { from, to, days: (to - from) / DAY, currency: prices.currency || 'USD', policy, card, prices, rows, totals, unallocated, coverage, lostBases, attribution: opts.attribution || {} };
+  return { from, to, now, days: (to - from) / DAY, currency: prices.currency || 'USD', policy, card, prices, rows, totals, unallocated, coverage, lostBases, attribution: opts.attribution || {} };
 }
 
 export function sum(rows) {
@@ -74,7 +74,7 @@ export function groupBy(L, keys = ['org'], period = null) {
   else {
     const card = L.card;
     for (const [ps, pe] of periods(L.from, L.to, period)) {
-      for (const x of L.rows) { const c = classify(x.r, { from: ps, to: pe, now: L.to, policy: L.policy, card, prices: L.prices }); if (c) add(new Date(ps * 1000).toISOString().slice(0, 10), c); }
+      for (const x of L.rows) { const c = classify(x.r, { from: ps, to: pe, until: L.to, now: L.now ?? L.to, policy: L.policy, card, prices: L.prices }); if (c) add(new Date(ps * 1000).toISOString().slice(0, 10), c); }
     }
   }
   return [...out.values()].map(g => Object.assign({ period: g.period, key: g.key }, sum(g.rows)))
