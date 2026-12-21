@@ -278,7 +278,8 @@ no code in a query to run.
 only as the endpoint's bearer token, and never stored, logged, put in an error, written to output or sent to the
 page. The endpoint must be https, or http on localhost; credentials in the URL, a query string and redirects are
 refused. A call times out after 30 s and a reply over 256 KB is refused. A server that rejects JSON mode
-(`response_format`) is asked again without it.
+(`response_format`) is asked again without it. With an egress allowlist set (`FLEETOPS_EGRESS_ALLOW`, or `--on-prem`),
+the endpoint must be on it too, or the fallback is refused before anything is sent.
 
 **Where it runs.** On the server or the CLI, never in the browser: the Ask box on a connected server shows a note when
 the server has the fallback on (a flag only: no endpoint, model or key) and labels model-written answers; the hosted
