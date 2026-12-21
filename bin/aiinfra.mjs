@@ -46,6 +46,7 @@ export const SHORTCUTS = {
   quality: { tool: 'fleetops', args: ['shadow', 'quality'], what: 'replay real tasks on the baseline and candidate endpoints; block a drop in success rate' },
   query: { tool: 'fleetops', args: ['query'], what: 'one read-only query layer over the fleet store: schema, saved questions, FROM … | FOLLOW holder … queries' },
   logs: { tool: 'fleetops', args: ['logs'], what: 'one log view across kernel, NCCL, NVSentinel, Kubernetes, DCGM and gpu-health, every line tied to its GPU and pod' },
+  contract: { tool: 'fleetops', args: ['contract'], what: 'ClusterProof: check a GPU cluster contract (uptime, throughput, bandwidth, stragglers, credits) and explain each term' },
 };
 const ALIASES = { 'inference-ops': 'inference', 'inference-sizer': 'sizer', 'gpu-ledger': 'ledger', harness: 'harness-ledger', tracing: 'fix-skew', 'hybrid-tracing': 'fix-skew' };
 const version = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;

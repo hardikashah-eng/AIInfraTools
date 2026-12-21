@@ -1,0 +1,592 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/fleetops.contract.explain.schema.json",
+ "title": "aiinfra fleetops contract explain FILE --json",
+ "type": "object",
+ "properties": {
+  "contract": {
+   "type": "object",
+   "properties": {
+    "credits": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "file": {
+     "type": "string"
+    },
+    "maintenance": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "name": {
+     "type": "string"
+    },
+    "normalized": {
+     "type": "object",
+     "properties": {
+      "apiVersion": {
+       "type": "string"
+      },
+      "cluster": {
+       "type": "object",
+       "properties": {
+        "accelerator": {
+         "type": "string"
+        },
+        "catalogId": {
+         "type": "string"
+        },
+        "gpus": {
+         "type": "number"
+        },
+        "gpusPerNode": {
+         "type": "number"
+        },
+        "nodes": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "accelerator",
+        "catalogId",
+        "gpus",
+        "gpusPerNode",
+        "nodes"
+       ]
+      },
+      "credits": {
+       "type": "object",
+       "properties": {
+        "basis": {
+         "type": "string"
+        },
+        "cap": {
+         "type": "object",
+         "properties": {
+          "base": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          },
+          "value": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "base",
+          "unit",
+          "value"
+         ]
+        },
+        "claimWithin": {
+         "type": [
+          "null",
+          "object"
+         ],
+         "properties": {
+          "base": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          },
+          "value": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "base",
+          "unit",
+          "value"
+         ]
+        }
+       },
+       "required": [
+        "basis",
+        "cap",
+        "claimWithin"
+       ]
+      },
+      "example": {
+       "type": "boolean"
+      },
+      "exclusions": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "kind": {
+       "type": "string"
+      },
+      "maintenance": {
+       "type": "object",
+       "properties": {
+        "maxPerWindow": {
+         "type": "object",
+         "properties": {
+          "base": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          },
+          "value": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "base",
+          "unit",
+          "value"
+         ]
+        },
+        "notice": {
+         "type": "object",
+         "properties": {
+          "base": {
+           "type": "number"
+          },
+          "unit": {
+           "type": "string"
+          },
+          "value": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "base",
+          "unit",
+          "value"
+         ]
+        },
+        "windows": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "day": {
+            "type": [
+             "number",
+             "string"
+            ]
+           },
+           "duration": {
+            "type": "object"
+           },
+           "every": {
+            "type": "string"
+           },
+           "name": {
+            "type": "string"
+           },
+           "start": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "day",
+           "duration",
+           "every",
+           "name",
+           "start"
+          ]
+         }
+        }
+       },
+       "required": [
+        "maxPerWindow",
+        "notice",
+        "windows"
+       ]
+      },
+      "name": {
+       "type": "string"
+      },
+      "period": {
+       "type": "object",
+       "properties": {
+        "days": {
+         "type": "number"
+        },
+        "end": {
+         "type": "number"
+        },
+        "start": {
+         "type": "number"
+        },
+        "window": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "days",
+        "end",
+        "start",
+        "window"
+       ]
+      },
+      "provider": {
+       "type": "string"
+      },
+      "tenant": {
+       "type": "string"
+      },
+      "terms": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "baseline": {
+          "type": "string"
+         },
+         "credits": {
+          "type": "array",
+          "items": {
+           "type": "object"
+          }
+         },
+         "evidence": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "id": {
+          "type": "string"
+         },
+         "kind": {
+          "type": "string"
+         },
+         "maxNodes": {
+          "type": "object",
+          "properties": {
+           "base": {
+            "type": "number"
+           },
+           "unit": {
+            "type": "string"
+           },
+           "value": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "base",
+           "unit",
+           "value"
+          ]
+         },
+         "maxSlowdown": {
+          "type": "object",
+          "properties": {
+           "base": {
+            "type": "number"
+           },
+           "unit": {
+            "type": "string"
+           },
+           "value": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "base",
+           "unit",
+           "value"
+          ]
+         },
+         "measuredBy": {
+          "type": "object",
+          "properties": {
+           "definition": {
+            "type": "string"
+           },
+           "downAfter": {
+            "type": [
+             "null",
+             "object"
+            ]
+           },
+           "interval": {
+            "type": "object"
+           },
+           "method": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "definition",
+           "downAfter",
+           "interval",
+           "method"
+          ]
+         },
+         "messageSize": {
+          "type": "object",
+          "properties": {
+           "base": {
+            "type": "number"
+           },
+           "unit": {
+            "type": "string"
+           },
+           "value": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "base",
+           "unit",
+           "value"
+          ]
+         },
+         "metric": {
+          "type": "string"
+         },
+         "minHealthyNodes": {
+          "type": "object",
+          "properties": {
+           "base": {
+            "type": "number"
+           },
+           "unit": {
+            "type": "string"
+           },
+           "value": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "base",
+           "unit",
+           "value"
+          ]
+         },
+         "over": {
+          "type": "object",
+          "properties": {
+           "base": {
+            "type": "number"
+           },
+           "unit": {
+            "type": "string"
+           },
+           "value": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "base",
+           "unit",
+           "value"
+          ]
+         },
+         "peak": {
+          "type": "object",
+          "properties": {
+           "chip": {
+            "type": "string"
+           },
+           "source": {
+            "type": "string"
+           },
+           "tflops": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "chip",
+           "source",
+           "tflops"
+          ]
+         },
+         "per": {
+          "type": "string"
+         },
+         "precision": {
+          "type": "string"
+         },
+         "ranks": {
+          "type": "number"
+         },
+         "replaceWithin": {
+          "type": "object",
+          "properties": {
+           "base": {
+            "type": "number"
+           },
+           "unit": {
+            "type": "string"
+           },
+           "value": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "base",
+           "unit",
+           "value"
+          ]
+         },
+         "scope": {
+          "type": "string"
+         },
+         "statistic": {
+          "type": "string"
+         },
+         "sustained": {
+          "type": "object",
+          "properties": {
+           "base": {
+            "type": "number"
+           },
+           "unit": {
+            "type": "string"
+           },
+           "value": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "base",
+           "unit",
+           "value"
+          ]
+         },
+         "target": {
+          "type": "object",
+          "properties": {
+           "base": {
+            "type": "number"
+           },
+           "unit": {
+            "type": "string"
+           },
+           "value": {
+            "type": "number"
+           }
+          },
+          "required": [
+           "base",
+           "unit",
+           "value"
+          ]
+         },
+         "test": {
+          "type": "string"
+         },
+         "type": {
+          "type": "string"
+         },
+         "window": {
+          "type": "string"
+         },
+         "workload": {
+          "type": "object",
+          "properties": {
+           "model": {
+            "type": [
+             "null",
+             "string"
+            ]
+           },
+           "name": {
+            "type": "string"
+           },
+           "reference": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "model",
+           "name",
+           "reference"
+          ]
+         }
+        },
+        "required": [
+         "credits",
+         "evidence",
+         "id",
+         "type",
+         "window"
+        ]
+       }
+      }
+     },
+     "required": [
+      "apiVersion",
+      "cluster",
+      "credits",
+      "example",
+      "exclusions",
+      "kind",
+      "maintenance",
+      "name",
+      "period",
+      "provider",
+      "tenant",
+      "terms"
+     ]
+    },
+    "summary": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "terms": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "lines": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "type": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "lines",
+       "type"
+      ]
+     }
+    },
+    "valid": {
+     "type": "boolean"
+    },
+    "warnings": {
+     "type": "array"
+    }
+   },
+   "required": [
+    "credits",
+    "file",
+    "maintenance",
+    "name",
+    "normalized",
+    "summary",
+    "terms",
+    "valid",
+    "warnings"
+   ]
+  }
+ },
+ "required": [
+  "contract"
+ ]
+}

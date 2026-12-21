@@ -347,6 +347,17 @@ NVSentinel coverage (no store):
         at risk: DCGM 3.x (support removal due 2026-11-30); partial: NVLink with DCGM 4.7+ (no BER checks), the GPU
         Operator's dcgm or dcgm-exporter paused. Per node status, the share of GPUs blind, one action per finding
 
+ClusterProof contracts (what a GPU cluster provider promised a tenant, as a checked file; no store; docs/CLUSTERPROOF.md):
+  fleetops contract validate FILE... [--strict] [--json]
+        a contract (YAML or JSON, kind: clusterproof.contract, apiVersion: clusterproof.aiinfratools/v0): uptime per node
+        and per cluster, delivered throughput, interconnect and storage bandwidth, stragglers, maintenance windows,
+        exclusions and credits. Every error with its line: a missing or wrong unit, a negative value, an unknown term or
+        field, a bad window, a straggler share out of range, a duplicate term or key, a credit for a term that does not
+        exist. Exit 1 on an error (--strict: on a warning too). Schema: schemas/clusterproof.contract.schema.json
+  fleetops contract explain FILE [--json]
+        each term in plain English: the downtime a target allows per window, the share of the chip's catalog peak a
+        throughput promise is, what is excluded and the credits owed; --json adds the terms in base units
+
 Disaggregated prefill/decode serving on LeaderWorkerSet (no store):
   fleetops disagg FILE... [--json]
         from kubectl get disaggregatedsets -A -o json (or -o yaml): per set and role, replicas desired, ready and

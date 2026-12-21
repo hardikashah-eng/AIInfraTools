@@ -31,6 +31,7 @@ export const CATALOG = {
   'fleetops admit pending': RUN, 'fleetops admit check': RUN, 'fleetops admit apply': ACTS,
   'fleetops query schema': 'fleet_schema', 'fleetops query run': 'fleet_query', 'fleetops query ask': 'fleet_ask', 'fleetops query saved': RUN, 'fleetops query snapshot': RUN, 'fleetops query demo': RUN, 'fleetops query ui': SERVER,
   'fleetops rollout plan': RUN, 'fleetops impact': RUN, 'fleetops memtier': RUN, 'fleetops rollout advance': ACTS, 'fleetops rollout check': RUN, 'fleetops rollout status': RUN, 'fleetops rollout demo': RUN,
+  'fleetops contract validate': RUN, 'fleetops contract explain': RUN, // ClusterProof contract files: read one file, no store, write nothing
   'fleetops shadow plan': RUN, 'fleetops shadow replay': ex('sends traffic to live endpoints'), 'fleetops shadow answers': ex('sends prompts to live endpoints'), 'fleetops shadow quality': ex('sends tasks to live endpoints'),
   'fleetops shadow compare': 'shadow_verdict', 'fleetops shadow baseline': RUN, 'fleetops shadow watch': RUN, 'fleetops shadow demo': RUN, 'fleetops shadow prom': 'shadow_verdict', 'fleetops shadow serve': SERVER,
   'fleetops shadow canary': ex('starts, advances or approves a canary; its status is canary_status'),
