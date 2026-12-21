@@ -51,6 +51,14 @@ test('prices: a prefix matches the next part of an id, not another model; relati
   assert.equal(ledger(calls, { prices: 'relative' }).report.totals.cost, 1);
 });
 
+test('relative units: a cost the harness recorded in dollars is not added to the others\' units', () => {
+  const mk = (id, extra) => ({ kind: 'llm_call', t: 1, harness: 'claude-code', session: 's', id, model: 'claude-new-9', input: 1e6, cacheRead: 0, cacheWrite: 0, output: 0, toolCalls: [], ...extra });
+  const r = ledger([mk('a'), mk('b', { costUSD: 42 })], { prices: 'relative' });
+  assert.equal(r.report.totals.cost, 2, 'two calls of a million fresh input tokens are 2 units, not 1 unit + $42');
+  assert.ok(r.calls.every(c => c.price.source.startsWith('relative units')));
+  assert.equal(ledger([mk('b', { costUSD: 42 })], { prices: { models: {} } }).report.totals.cost, 42, 'with a price file the recorded cost still wins');
+});
+
 test('cli outcomes: per_instance_details.json with its metadata.yaml', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hl-out-')), run = path.join(dir, 'run1');
   fs.mkdirSync(run); fs.writeFileSync(path.join(run, 'per_instance_details.json'), JSON.stringify(details)); fs.writeFileSync(path.join(run, 'metadata.yaml'), 'info:\n  name: Model One\n');
