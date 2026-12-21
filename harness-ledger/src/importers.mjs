@@ -28,10 +28,11 @@ export function claudeCode(text, { file } = {}) {
   const out = [], byToolId = new Map();
   for (const o of lines(text)) {
     const m = o.message || {};
+    // a subagent's lines (sidechain), its API errors included, are a session of their own under the parent
+    const sid = o.sessionId || (file && file.replace(/^.*[\\/]|\.jsonl$/g, '')) || 'unknown';
+    const side = o.isSidechain ? (o.agentId || 'subagent') : null;
     if (o.type === 'assistant' && m.usage && m.model !== '<synthetic>') {
       const u = m.usage, cr = num(u.cache_read_input_tokens), cw = num(u.cache_creation_input_tokens);
-      const sid = o.sessionId || (file && file.replace(/^.*[\\/]|\.jsonl$/g, '')) || 'unknown';
-      const side = o.isSidechain ? (o.agentId || 'subagent') : null;
       const toolCalls = (Array.isArray(m.content) ? m.content : []).filter(b => b && b.type === 'tool_use').map(b => {
         const tc = { name: b.name, id: b.id, argHash: hash(b.input) }; if (b.id) byToolId.set(b.id, tc); return tc; });
       out.push(call({ t: toSec(o.timestamp), harness: 'claude-code', session: side ? `${sid}:${side}` : sid, parent: side ? sid : null, agent: side || 'main',
@@ -39,7 +40,7 @@ export function claudeCode(text, { file } = {}) {
         input: (num(u.input_tokens) || 0) + (cr || 0) + (cw || 0), cacheRead: cr ?? 0, cacheWrite: cw ?? 0, output: num(u.output_tokens) || 0,
         toolCalls, finish: m.stop_reason, costUSD: num(o.costUSD), source: 'claude-code-jsonl' }));
     } else if (o.type === 'assistant' && o.isApiErrorMessage) {
-      out.push(call({ t: toSec(o.timestamp), harness: 'claude-code', session: o.sessionId || 'unknown', id: o.uuid, model: null, error: 'api_error', agent: o.isSidechain ? (o.agentId || 'subagent') : 'main', source: 'claude-code-jsonl' }));
+      out.push(call({ t: toSec(o.timestamp), harness: 'claude-code', session: side ? `${sid}:${side}` : sid, parent: side ? sid : null, id: o.uuid, model: null, error: 'api_error', agent: side || 'main', source: 'claude-code-jsonl' }));
     } else if (o.type === 'user' && Array.isArray(m.content)) {
       for (const b of m.content) if (b && b.type === 'tool_result') {
         const tc = byToolId.get(b.tool_use_id); if (!tc) continue;
