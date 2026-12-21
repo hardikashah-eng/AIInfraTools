@@ -23,6 +23,9 @@ the days ahead.
 **Jobs** (`--jobs`): `name, gpu_hours, release, deadline` in the slots' hours, and optionally `max_gpus` (how wide it
 can run) and `sites` (allowed site patterns, `|`-separated: data residency).
 
+In a CSV, a blank cell in an optional column takes its default, as a left-out column does (no `max_gpus`: no cap;
+no `sites`: every site). A blank required cell is an error.
+
 ## Method
 
 A slot's cost per unit of work: $ = price / speed; kgCO2e = GPU kW × PUE × grid g/kWh / 1000 / speed; blend = $ +

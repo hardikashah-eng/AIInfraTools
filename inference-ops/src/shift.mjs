@@ -12,10 +12,17 @@
 // greedy heuristic (the exact answer is a min-cost flow), and it reports what it could not fit by the deadline.
 // The baseline runs every job as soon as it is released, at its first allowed site, as wide as it may.
 
+// A blank CSV cell is a column left out for that row, as an absent key or null is: the default applies, not 0 or "".
+// The first of the named columns the row gives a value for, else `dflt`.
+const cell = (r, names, dflt) => {
+  for (const n of names) { const v = r[n]; if (v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === '')) return v; }
+  return dflt;
+};
+
 export function normalizeSlots(rows) {
   const slots = rows.map(r => ({
-    site: String(r.site), hour: Number(r.hour ?? r.t), free: Number(r.free_gpus ?? r.free ?? 0), price: Number(r.price_per_gpu_hour ?? r.price ?? 0),
-    carbon: Number(r.carbon_g_per_kwh ?? r.carbon ?? 0), pue: Number(r.pue ?? 1.2), speed: Number(r.speed ?? 1),
+    site: String(cell(r, ['site'], '')), hour: Number(cell(r, ['hour', 't'])), free: Number(cell(r, ['free_gpus', 'free'], 0)), price: Number(cell(r, ['price_per_gpu_hour', 'price'], 0)),
+    carbon: Number(cell(r, ['carbon_g_per_kwh', 'carbon'], 0)), pue: Number(cell(r, ['pue'], 1.2)), speed: Number(cell(r, ['speed'], 1)),
   }));
   const bad = slots.find(s => !s.site || !Number.isFinite(s.hour) || !(s.free >= 0) || !(s.speed > 0) || !(s.price >= 0) || !(s.carbon >= 0));
   if (bad) throw new Error(`bad slot row: ${JSON.stringify(bad)} (need site, hour, free_gpus, price_per_gpu_hour, carbon_g_per_kwh; speed > 0)`);
@@ -24,8 +31,8 @@ export function normalizeSlots(rows) {
 
 export function normalizeJobs(rows) {
   return rows.map(r => {
-    const j = { name: String(r.name), work: Number(r.gpu_hours ?? r.work), release: Number(r.release ?? 0), deadline: Number(r.deadline), maxGpus: Number(r.max_gpus ?? Infinity),
-      sites: String(r.sites ?? r.allowed_sites ?? '*').split(/[|;\s]+/).filter(Boolean) };
+    const j = { name: String(cell(r, ['name'], '')), work: Number(cell(r, ['gpu_hours', 'work'])), release: Number(cell(r, ['release'], 0)), deadline: Number(cell(r, ['deadline'])),
+      maxGpus: Number(cell(r, ['max_gpus'], Infinity)), sites: String(cell(r, ['sites', 'allowed_sites'], '*')).split(/[|;\s]+/).filter(Boolean) };
     if (!j.name || !(j.work > 0) || !(j.deadline > j.release) || !(j.maxGpus > 0)) throw new Error(`bad job ${JSON.stringify(r)} (need name, gpu_hours > 0, deadline > release, max_gpus > 0)`);
     return j;
   });
