@@ -1,0 +1,92 @@
+# Something stops a running pilot. Public, like every issue here. Checked by tests/support.test.mjs.
+name: Pilot blocker
+description: Something stops or slows a pilot that is under way. This issue is public.
+title: "Pilot blocker: "
+labels: ["pilot"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a problem that stops a running pilot. **This issue is public:** replace hostnames, IP addresses, tenant
+        names and tokens with placeholders before you paste output. A security problem goes to
+        [a private report](https://github.com/hardikashah-eng/AIInfraTools/security/advisories/new) instead.
+  - type: input
+    id: pilot
+    attributes:
+      label: Pilot request issue
+      description: The number of the pilot request this belongs to, if there is one.
+      placeholder: "#123"
+  - type: dropdown
+    id: tool
+    attributes:
+      label: Tool
+      options:
+        - fleetops
+        - gpu-health
+        - gpu-ledger
+        - inference-sizer
+        - fleetscope
+        - hybrid-tracing (Path Doctor, fix-skew)
+        - inference-ops
+        - harness-ledger
+        - Intelligence Studio
+        - Helm chart, installer or aiinfra up
+        - MCP server or skills
+        - Other or not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `aiinfra version` (or `npx aiinfra-tools version`) and `node --version`.
+      placeholder: "e.g. 0.7.0, Node v22.11.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: "e.g. Ubuntu 22.04, Kubernetes 1.31, 16 x MI300X nodes"
+  - type: textarea
+    id: command
+    attributes:
+      label: Command and output
+      description: The exact command and its full output; with `--json` where the command has it.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+    validations:
+      required: true
+  - type: dropdown
+    id: data
+    attributes:
+      label: Data it ran on
+      options:
+        - Synthetic or demo data
+        - Public data
+        - Our own fleet's data
+    validations:
+      required: true
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Impact on the pilot
+      options:
+        - The pilot is stopped
+        - There is a workaround
+        - A wrong or unclear number
+        - Minor
+    validations:
+      required: true
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Before you submit
+      options:
+        - label: I have removed confidential details from what I pasted.
+          required: true

@@ -1,0 +1,125 @@
+# Ask to run AIInfraTools on your own fleet. Public, so it asks only what is safe to post; the private questions are
+# in docs/pilot/INTAKE.md. Checked by tests/support.test.mjs against GitHub's form schema rules.
+name: Pilot request
+description: Ask to try AIInfraTools on your own fleet as a design partner. This issue is public.
+title: "Pilot: "
+labels: ["pilot"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for wanting to try AIInfraTools on a real fleet. **This issue is public.** Share only what you would
+        say to anyone: no hostnames, IP addresses, customer or tenant names, prices or contract terms.
+
+        The rest of the questions are in [the pilot intake](https://github.com/hardikashah-eng/AIInfraTools/blob/main/docs/pilot/INTAKE.md),
+        to fill in privately. Tick the last box below and a maintainer will reply here to agree a private channel.
+
+        To see the whole loop on public data first: `npx aiinfra-tools demo`.
+  - type: dropdown
+    id: offering
+    attributes:
+      label: Which offering fits
+      description: The two offerings on the roadmap. Pick "Not sure yet" if neither does.
+      options:
+        - "Neocloud Fleet Evidence: accept nodes, keep goodput high, show each tenant its SLA"
+        - "Hybrid Inference Review: what runs where (on-prem, neocloud, API), cost per token, residency"
+        - Not sure yet
+    validations:
+      required: true
+  - type: input
+    id: role
+    attributes:
+      label: Your role
+      placeholder: "e.g. SRE lead at a GPU cloud, or platform lead for AI infrastructure at an enterprise"
+    validations:
+      required: true
+  - type: dropdown
+    id: accelerators
+    attributes:
+      label: Accelerators in the fleet
+      description: The vendors in the shared accelerator catalog (inference-sizer/src/accelerators.js), plus Other.
+      multiple: true
+      options:
+        - NVIDIA
+        - AMD
+        - Intel Gaudi
+        - SambaNova
+        - AWS Trainium or Inferentia
+        - Google TPU
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: scale
+    attributes:
+      label: Roughly how many accelerators
+      options:
+        - Fewer than 64
+        - 64 to 511
+        - 512 to 4,095
+        - "4,096 or more"
+        - Prefer not to say
+    validations:
+      required: true
+  - type: dropdown
+    id: orchestration
+    attributes:
+      label: Where the workloads run
+      multiple: true
+      options:
+        - Kubernetes
+        - Slurm
+        - VMs or bare metal without a scheduler
+        - Managed model APIs
+        - Other
+  - type: textarea
+    id: stack
+    attributes:
+      label: Serving and monitoring stack
+      description: Names and versions only.
+      placeholder: "e.g. vLLM behind llm-d, LiteLLM gateway, DCGM exporter, Prometheus, Grafana"
+  - type: dropdown
+    id: data
+    attributes:
+      label: What a pilot could read
+      multiple: true
+      options:
+        - Synthetic or public data only
+        - Anonymized exports shared with the maintainers
+        - Installed in our environment, with nothing leaving it
+        - Not sure yet
+    validations:
+      required: true
+  - type: dropdown
+    id: constraints
+    attributes:
+      label: Constraints we should know about
+      multiple: true
+      options:
+        - Air-gapped
+        - Sign-in through our identity provider (SSO or OIDC)
+        - Data residency rules
+        - Security review before anything is installed
+        - Change control for anything that touches the cluster
+        - No special constraints
+  - type: textarea
+    id: success
+    attributes:
+      label: What would make the pilot a success
+      description: In your words. The decision it should help you make, and who makes it.
+      placeholder: "e.g. a node acceptance result our tenants accept, or a placement plan our FinOps team signs off"
+    validations:
+      required: true
+  - type: input
+    id: timeline
+    attributes:
+      label: When could you start
+      placeholder: "e.g. February 2027"
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Before you submit
+      options:
+        - label: I have shared nothing confidential in this issue.
+          required: true
+        - label: Please reply here to agree a private channel for the intake questions.
