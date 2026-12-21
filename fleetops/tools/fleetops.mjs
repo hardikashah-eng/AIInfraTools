@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore, SCHEMA } from '../src/store.mjs';
 import * as Retention from '../src/retention.mjs';
+import { storeStatus, statusNote } from '../src/migrate.mjs';
 import { args, J, OUT, setJson } from './cmd/common.mjs';
 import { HELP } from './cmd/help.mjs';
 import { sendCmd, demo, procureCmd, dataCmd } from './cmd/data.mjs';
@@ -22,6 +23,7 @@ import { availabilityCmd } from './cmd/availability.mjs';
 import { evidenceCmd } from './cmd/evidence.mjs';
 import { rolloutCmd, optimize } from './cmd/rollout.mjs';
 import { goodputCmd, tuneCmd, sdcCmd } from './cmd/training.mjs';
+import { tenantReportCmd } from './cmd/tenants.mjs';
 import { kernelsCmd } from './cmd/kernels.mjs';
 import { servingCmd } from './cmd/serving.mjs';
 import { qualifyCmd } from './cmd/qualify.mjs';
@@ -33,6 +35,7 @@ import { pullK8sCmd } from './cmd/k8s.mjs';
 import { disaggCmd } from './cmd/disagg.mjs';
 import { logsCmd } from './cmd/logs.mjs';
 import { queryCmd } from './cmd/query.mjs';
+import { contractCmd } from './cmd/contract.mjs';
 
 async function main() {
   const o = args(process.argv.slice(2));
@@ -46,6 +49,7 @@ async function main() {
   if (area === 'dra') return draCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'disagg') return disaggCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'nvsentinel-coverage') return nvsentinelCoverageCmd([cmd, ...rest].filter(Boolean), o);
+  if (area === 'contract') return contractCmd(cmd, rest, o);   // ClusterProof contract files: no store
   if (area === 'dra-health') {
     // the store is optional: with it, the fleet's evidence is compared with what Kubernetes says
     if (!o.store || o.store === true) return draHealthCmd(null, [cmd, ...rest].filter(Boolean), o);
@@ -53,10 +57,12 @@ async function main() {
     return draHealthCmd(await openStore(o.store, { backend: o.backend && o.backend !== true ? o.backend : undefined }), [cmd, ...rest].filter(Boolean), o);
   }
   if (area === 'logs' && o.files) return logsCmd(null, [cmd, ...rest].filter(Boolean), o);   // raw files: no store
-  const store = await openStore(o.store && o.store !== true ? o.store : 'fleet-data', { backend: o.backend && o.backend !== true ? o.backend : undefined });
+  // data migrate opens a store in any format this code knows, even one a stopped migration left half done
+  const migrating = area === 'data' && cmd === 'migrate';
+  const store = await openStore(o.store && o.store !== true ? o.store : 'fleet-data', { backend: o.backend && o.backend !== true ? o.backend : undefined, allowMigrating: migrating });
   // the hourly rollup answers long lookbacks (root-cause "day before") when it exists
-  if (fs.existsSync(path.join(store.dir, 'rollup-3600', 'device'))) store.coarse = await Retention.rollupStore(store, 3600);
-  if (store.meta && store.meta.schema < SCHEMA && !(area === 'data' && cmd === 'migrate')) console.error(`note: store ${store.dir} is schema ${store.meta.schema}; run \`fleetops data migrate --apply\` to bring it to ${SCHEMA}`);
+  if (!migrating && fs.existsSync(path.join(store.dir, 'rollup-3600', 'device'))) store.coarse = await Retention.rollupStore(store, 3600);
+  if (store.meta && store.meta.schema < SCHEMA && !migrating) console.error(`note: ${statusNote(storeStatus(store.dir))}`);
   if (area === 'serve') return serve(store, o);
   if (area === 'query') return queryCmd(store, cmd, rest, o);
   if (area === 'logs') return logsCmd(store, [cmd, ...rest].filter(Boolean), o);
@@ -78,6 +84,7 @@ async function main() {
   if (area === 'demo') return demo(store, o);
   if (area === 'agent') return agentCmd(store, cmd, o);
   if (area === 'goodput') return goodputCmd(store, o);
+  if (area === 'tenant-report') return tenantReportCmd(store, o);
   if (area === 'sdc') return sdcCmd(store, o);
   if (area === 'kernels') return kernelsCmd(store, cmd, o);
   if (area === 'impact') return impactCmd(store, cmd, o);

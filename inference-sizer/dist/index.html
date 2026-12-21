@@ -251,6 +251,8 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
    VENDORS       per vendor: Kubernetes resource and labels, telemetry tools, collective library, serving images
                  (k8sResource null where the vendor publishes no device plugin resource; images without vllm where no
                  validated vLLM image is known: serving manifests then ask for --image)
+   HOST_CPUS     host CPU sockets (cores, memory channels and bandwidth, TDP, matrix TFLOPS) for host-CPU and CPU-only sizing
+   HOST_PLATFORMS  the host a chip ships in where the vendor's system spec names it (CPU, sockets, GPUs per host, memory)
    INSTANCES     cloud instance types → { cloud, chip (registry id or SKU), gpus }, for bills and node labels
 
    Order matters for match: more specific names first (GB200 before B200, H100 PCIe before H100). */
@@ -402,6 +404,39 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     { id: 'TPU-v5e', vendorKey: 'tpu', kind: 'tpu', match: 'v5e|v5-?lite' },
   ];
 
+  // ---------- host CPUs ----------
+  // Per socket, from the spec page (source): cores, baseGHz, memChannels, memMTs, memBWGBs (vendor's, else channels ×
+  // MT/s × 8 B), tdpW, sockets per server. tfBf16/tfInt8: matrix TFLOPS at base clock; AMX does 1,024 BF16 and 2,048
+  // INT8 ops/cycle/core (amxSource). assumed: fields no source gives (see note). price: placeholder $/socket-hour.
+  const AMX_SOURCE = 'https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2022-12/accelerate-ai-with-amx-sb.pdf';
+  const amx = (cores, ghz) => ({ tfBf16: +(cores * ghz * 1024 / 1000).toFixed(1), tfInt8: +(cores * ghz * 2048 / 1000).toFixed(1) });
+  const HOST_CPUS = [
+    Object.assign({ id: 'Xeon-8480+', label: 'Intel Xeon Platinum 8480+ (Sapphire Rapids)', vendor: 'Intel', cores: 56, baseGHz: 2.0, memChannels: 8, memMTs: 4800, memBWGBs: 307.2, tdpW: 350, amx: true, sockets: 2, price: 0.6,
+      assumed: ['tfBf16 clock'], note: 'AMX TFLOPS at the 2.0 GHz base clock; AMX may run below it under load.', amxSource: AMX_SOURCE,
+      source: 'https://www.intel.com/content/www/us/en/products/sku/231746/intel-xeon-platinum-8480-processor-105m-cache-2-00-ghz/specifications.html' }, amx(56, 2.0)),
+    Object.assign({ id: 'Xeon-8570', label: 'Intel Xeon Platinum 8570 (Emerald Rapids)', vendor: 'Intel', cores: 56, baseGHz: 2.1, memChannels: 8, memMTs: 5600, memBWGBs: 358.4, tdpW: 350, amx: true, sockets: 2, price: 0.6,
+      assumed: ['tfBf16 clock'], note: 'AMX TFLOPS at the 2.1 GHz base clock; AMX may run below it under load.', amxSource: AMX_SOURCE,
+      source: 'https://www.intel.com/content/www/us/en/products/sku/237264/intel-xeon-platinum-8570-processor-300m-cache-2-10-ghz/specifications.html' }, amx(56, 2.1)),
+    Object.assign({ id: 'Xeon-6980P', label: 'Intel Xeon 6980P (Granite Rapids, Xeon 6)', vendor: 'Intel', cores: 128, baseGHz: 2.0, memChannels: 12, memMTs: 6400, memBWGBs: 614.4, tdpW: 500, amx: true, sockets: 2, price: 1.2,
+      assumed: ['tfBf16 clock'], note: 'Bandwidth at DDR5-6400; MRDIMM-8800 (also on the spec page) gives 844.8 GB/s. AMX TFLOPS at the 2.0 GHz base clock.', amxSource: AMX_SOURCE,
+      source: 'https://www.intel.com/content/www/us/en/products/sku/240777/intel-xeon-6980p-processor-504m-cache-2-00-ghz/specifications.html' }, amx(128, 2.0)),
+    { id: 'EPYC-9655', label: 'AMD EPYC 9655 (Turin, Zen 5)', vendor: 'AMD', cores: 96, baseGHz: 2.6, memChannels: 12, memMTs: 6400, memBWGBs: 614, tdpW: 400, amx: false, sockets: 2, price: 1.0,
+      tfBf16: 31.9, tfInt8: 63.9, assumed: ['tfBf16', 'tfInt8'],
+      note: 'AMD publishes no per-cycle matrix rate: assumed two 512-bit FMA pipes with AVX-512 BF16 dot products (128 BF16 FLOPs per cycle per core) and VNNI at twice that for INT8, at the 2.6 GHz base clock.',
+      source: 'https://www.amd.com/en/products/processors/server/epyc/9005-series/amd-epyc-9655.html' },
+    // per GB200 superchip: 1 Grace (72 cores, up to 480 GB LPDDR5X at up to 512 GB/s), 2 GPUs
+    { id: 'Grace', label: 'NVIDIA Grace (GB200 superchip, 72 Arm cores)', vendor: 'NVIDIA', cores: 72, baseGHz: null, memChannels: null, memMTs: null, memBWGBs: 512, memGB: 480, tdpW: null, amx: false, sockets: 1, price: 0,
+      tfBf16: 0, tfInt8: 0, assumed: ['tdpW', 'tfBf16'], note: 'Paired with Blackwell GPUs, not sold to serve on its own: no CPU-only estimate (no matrix rate given here). NVIDIA gives no Grace-only power in GB200.',
+      source: 'https://www.nvidia.com/en-us/data-center/gb200-nvl72/' },
+  ];
+  // the host a chip ships in where the vendor's system spec names it; others get a generic host with no CPU named
+  const HOST_PLATFORMS = {
+    B200: { system: 'NVIDIA DGX B200', cpu: 'Xeon-8570', sockets: 2, gpusPerHost: 8, memGB: 2048, source: 'https://www.nvidia.com/en-us/data-center/dgx-b200/' },
+    'GB200-NVL72': { system: 'GB200 NVL72 compute tray (2 GB200 superchips)', cpu: 'Grace', sockets: 2, gpusPerHost: 4, memGB: 960, assumed: ['gpusPerHost'], source: 'https://www.nvidia.com/en-us/data-center/gb200-nvl72/' },
+  };
+  const hostCpuOf = id => HOST_CPUS.find(x => x.id === id || x.id.toLowerCase() === String(id || '').toLowerCase()) || null;
+  const hostPlatformOf = id => { const a = ACCELERATORS.find(x => x.id === id || x.short === id); return HOST_PLATFORMS[a ? a.id : id] || null; };
+
   // ---------- cloud instance types ----------
   // AWS: docs.aws.amazon.com/AWSEC2/latest/UserGuide/accelerated-computing-instances.html and aws.amazon.com/ec2/instance-types/p6/
   const INSTANCES = {};
@@ -481,7 +516,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     return Object.assign({ key: k }, VENDORS[k]);
   }
 
-  const api = { VENDORS, ACCELERATORS, OTHER_SKUS, INSTANCES, instanceOf, tpuTopology, match, byId, tdpOf, vendorKeyOf, vendor };
+  const api = { VENDORS, ACCELERATORS, OTHER_SKUS, HOST_CPUS, HOST_PLATFORMS, hostCpuOf, hostPlatformOf, INSTANCES, instanceOf, tpuTopology, match, byId, tdpOf, vendorKeyOf, vendor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.AIInfraAccelerators = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
@@ -660,6 +695,37 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     // experts + 1 shared, layers 0-1 dense. 75.1B/3.44B from the model card. Released in FP8 (128×128 blocks).
     // 262,144 native context (1M by extrapolation per the card).
     Object.assign({}, G, { id: 'bienenelfe-1.1', name: 'Aleph Alpha Bienenelfe 1.1 75B-A3.4B (MoE, sparse)', total: 75.1, active: 3.44, layers: 50, hidden: 2560, qHeads: 48, kvHeads: 4, headDim: 128, swaFrac: 40 / 50, swaWindow: 513, kvKeep: 0.4, sparseTopK: 2048, experts: 384, topk: 6, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Aleph-Alpha/Bienenelfe-1.1' }),
+    // GLM-5.3 Flash (config.json, text_config): 34 Kimi Delta Attention layers (linear_attn_config: 64 heads × 128, so a
+    // 64 × 128 × 128 fp32 state) and 11 MLA layers with DeepSeek Sparse Attention (every fourth; kv_lora_rank 512, no RoPE
+    // part: qk_rope_head_dim 0, nope 256, v 256; index_topk 2048). 8 of 288 routed experts + 1 shared, layers 0-2 dense.
+    // The indexer's pooled keys (about 0.7 KiB a token in BF16) are not counted. 320B/18B is from codersera's launch guide
+    // and the LLM Architecture Gallery (the card was not read; Hugging Face lists 321B); whether that includes the vision
+    // encoder and MTP layer isn't said. Released 2026-08-26 in FP8 (e4m3), with a BF16 repo. Perplexity's Hydra 1 Flash is
+    // post-trained from it (llm-releases.com).
+    Object.assign({}, G, MLA, { id: 'glm-5.3-flash', name: 'GLM-5.3 Flash 320B-A18B (MoE, KDA + MLA, sparse)', total: 320, active: 18, layers: 45, hidden: 4096, qHeads: 64, mlaRope: 0, mlaNope: 256, mlaV: 256, linFrac: 34 / 45, linStateMB: 4.194, sparseTopK: 2048, experts: 288, topk: 8, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/zai-org/GLM-5.3-Flash', alsoRepos: ['zai-org/GLM-5.3-Flash-BF16', 'perplexity-ai/hydra-1-flash'] }),
+    // Qwen3.8-Flash-Next (model card's overview): 12 × (3 Gated DeltaNet + 1 Qwen Sparse Attention) layers; DeltaNet 48 value
+    // heads × 128 (a 48 × 128 × 128 fp32 state); QSA 24 query / 2 KV heads of 256 with an indexer budget of 2048 tokens;
+    // 10 routed of 512 experts + 1 shared. Like Qwen4 35B-A3B, total includes the 51B n-gram embedding table (card: "125B
+    // with 6B activated, plus 51B n-gram embedding and 4B MTP") and leaves the MTP layer out. 262,144 native context (1M
+    // extended). Released 2026-08 with an FP8 repo. Nex AGI's Nex-IC-Flash is built on it (llm-releases.com).
+    Object.assign({}, G, { id: 'qwen38-flash-next', weightOmissions: ['multi-token prediction weights'], name: 'Qwen3.8-Flash-Next 125B-A6B (MoE, Gated DeltaNet hybrid, sparse)', total: 176, active: 6, layers: 48, hidden: 2560, qHeads: 24, kvHeads: 2, headDim: 256, linFrac: 0.75, linStateMB: 3.146, sparseTopK: 2048, experts: 512, topk: 10, maxCtx: 262144, wprec: 'fp8', source: 'https://huggingface.co/Qwen/Qwen3.8-Flash-Next', alsoRepos: ['nex-agi/Nex-IC-Flash'] }),
+    // NVIDIA Nemotron-Labs Cascade-3 30B-A3B: post-trained from Nemotron 3 Nano 30B-A3B Base, whose shape it keeps. 52 blocks
+    // of one mixer each: 23 Mamba-2, 23 MoE and 6 GQA attention (32 query / 2 KV heads of 128, NoPE). Only the 29 Mamba-2
+    // and attention blocks are counted as layers here, so the 6 attention layers keep KV (6 KiB a token in BF16) and the
+    // 23 Mamba-2 layers a fixed state: 64 heads × 64 head dim × 128 state × 4 bytes (fp32, as vLLM's example runs it); the
+    // conv state (about 0.04 MB a layer) is left out. The MoE blocks' weights count in total; tensor-parallel and expert
+    // all-to-all traffic are counted on 29 layers rather than 52 blocks and 23 MoE blocks. 6 of 128 routed experts + 1
+    // shared. Hidden size, heads, experts and 31.58B total from the model card; Mamba-2 dims and head dim from the Nemotron
+    // 3 Nano technical report (arXiv 2512.20848, Table 1); 3.2B active (3.6B with embeddings) is NVIDIA's figure for the
+    // base. Released 2026-12-18 in BF16 (SSM parameters in F32).
+    Object.assign({}, G, { id: 'nemotron-cascade-3-30b-a3b', name: 'NVIDIA Nemotron-Labs Cascade-3 30B-A3B (MoE, Mamba-2 hybrid)', total: 31.58, active: 3.2, layers: 29, hidden: 2688, qHeads: 32, kvHeads: 2, headDim: 128, linFrac: 23 / 29, linStateMB: 2.097, experts: 128, topk: 6, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/nvidia/Nemotron-Labs-Cascade-3-30B-A3B' }),
+    // Meta Muse Glimmer 1.5 30B: dense, 52 layers of gated GQA (32 query / 2 KV heads of 128), three 2048-token
+    // sliding-window layers to each global NoPE layer (39 + 13). Layers, heads, window and the 1M context from vLLM's recipe
+    // and the LLM Architecture Gallery (52 KiB of KV a token in BF16 with full windows, 13 KiB per added token after);
+    // head dim 128 from Unsloth's guide; hidden size 6656 from a dev.to reading of config.json (no other source gives it).
+    // 29.6B includes the ~1.8B ViT-G/14 perception encoder, and is used for active too, so per-token compute is about 6%
+    // high. Released 2026-12-18 in BF16, with INT4 and NVFP4 repos trained by quantization-aware distillation.
+    Object.assign({}, G, { id: 'muse-glimmer-1.5-30b', name: 'Meta Muse Glimmer 1.5 30B', total: 29.6, active: 29.6, layers: 52, hidden: 6656, qHeads: 32, kvHeads: 2, headDim: 128, swaFrac: 39 / 52, swaWindow: 2048, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B' }),
   ];
   const MODEL_DEFAULTS = { attn: 'gqa', globalKvHeads: 0, globalHeadDim: 0, kvShared: 0, experts: 0, topk: 0, swaFrac: 0, swaWindow: 0, linFrac: 0, linStateMB: 0, kvKeep: 1, sparseTopK: 0, mlaLatent: 512, mlaRope: 64, mlaNope: 128, mlaV: 128, wprec: 'fp8' };
   const GPU_DEFAULTS = { tfFp8: 0, tfFp4: 0, nodeKW: 0, price: 0, vendor: '' };
@@ -756,7 +822,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     const hidden = +first(c, ['hidden_size', 'n_embd', 'd_model']);
     const qHeads = +first(c, ['num_attention_heads', 'n_head', 'num_heads']);
     let kvHeads = +first(c, ['num_key_value_heads', 'num_kv_heads', 'n_head_kv', 'num_attention_groups'], c.multi_query ? 1 : qHeads);  // num_attention_groups: StepFun
-    let headDim = +first(c, ['head_dim'], Math.round(hidden / qHeads));
+    let headDim = +first(c, ['head_dim'], 0) || Math.round(hidden / qHeads);  // GLM-5.3 Flash (MLA) sets head_dim 0
     const V = +first(c, ['vocab_size', 'padded_vocab_size'], 32000);
     const inter = +first(c, ['intermediate_size', 'ffn_hidden_size', 'n_inner'], 4 * hidden);
     const experts = +first(c, ['num_local_experts', 'n_routed_experts', 'num_experts', 'moe_num_experts'], 0) || 0;
@@ -817,15 +883,28 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
       notes.push('Chunked-attention layers modelled as sliding-window layers.');
     }
     if (c.sliding_window && !swaFrac && !csa) notes.push('sliding_window is set but not enabled for these layers; KV is sized for full attention.');
-    // linear-attention layers (Qwen3-Next / Qwen3.5 Gated DeltaNet: layer_types "linear_attention" or full_attention_interval)
+    // NVIDIA Nemotron-H (Nemotron 3 Nano, Cascade-3): hybrid_override_pattern gives each block's one mixer: M Mamba-2,
+    // * attention, E MoE, - dense MLP. The sizer's layers are the M and * blocks; MoE and MLP blocks hold weights only.
+    const hyb = typeof c.hybrid_override_pattern === 'string' && /^[ME*-]+$/.test(c.hybrid_override_pattern) ? c.hybrid_override_pattern : '';
+    const hn = ch => hyb.split('').filter(x => x === ch).length;
+    const hM = hn('M'), hA = hn('*'), hE = hn('E'), hD = hn('-');
+    const sizeLayers = hyb ? hM + hA : layers;
+    if (hyb) notes.push(`Hybrid blocks (hybrid_override_pattern): ${hM} Mamba-2, ${hA} attention, ${hE} MoE, ${hD} MLP; the ${hM + hA} Mamba-2 and attention blocks are counted as layers.`);
+    // linear-attention layers (Qwen3-Next / Qwen3.5 Gated DeltaNet: layer_types "linear_attention" or full_attention_interval;
+    // Kimi Delta Attention in GLM-5.3 Flash: linear_attn_config with kda_layers, num_heads and head_dim)
     let linFrac = 0, linStateMB = 0;
-    const linN = Array.isArray(c.layer_types) ? c.layer_types.filter(t => /linear/i.test(String(t))).length
+    const lac = c.linear_attn_config || {};
+    const linN = hyb ? hM : Array.isArray(c.layer_types) ? c.layer_types.filter(t => /linear/i.test(String(t))).length
+      : Array.isArray(lac.kda_layers) ? lac.kda_layers.length
       : c.full_attention_interval > 1 ? layers - Math.floor(layers / c.full_attention_interval) : 0;
     if (linN) {
-      linFrac = +(linN / layers).toFixed(4);
-      const vh = +first(c, ['linear_num_value_heads'], qHeads), kd = +first(c, ['linear_key_head_dim'], 128), vd = +first(c, ['linear_value_head_dim'], 128);
+      linFrac = +(linN / sizeLayers).toFixed(4);
+      // Mamba-2: heads × head dim × SSM state; linear attention: value heads × key dim × value dim
+      const vh = hyb ? +first(c, ['mamba_num_heads'], 0) : +first(c, ['linear_num_value_heads'], first(lac, ['num_heads'], qHeads));
+      const kd = hyb ? +first(c, ['mamba_head_dim'], 0) : +first(c, ['linear_key_head_dim'], first(lac, ['head_dim'], 128));
+      const vd = hyb ? +first(c, ['ssm_state_size', 'state_size'], 0) : +first(c, ['linear_value_head_dim'], first(lac, ['head_dim'], 128));
       linStateMB = +(vh * kd * vd * 4 / 1e6).toFixed(3);
-      notes.push(`${linN} linear-attention layers: a ${linStateMB} MB state per layer per sequence (fp32), no KV per token.`);
+      notes.push(`${linN} ${hyb ? 'Mamba-2' : 'linear-attention'} layers: a ${linStateMB} MB state per layer per sequence (fp32), no KV per token.`);
     }
     // sparse attention: an index picks the tokens each query attends (DeepSeek Sparse Attention and its descendants:
     // index_topk, nested as dsa_config.index_topk in Kimi K3.1, indexer_budget in Qwen4). MiniMax M3: block-sparse,
@@ -854,7 +933,8 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     if (experts && c.decoder_sparse_step > 1) moeLayers = Math.floor(layers / c.decoder_sparse_step);
     if (experts && Array.isArray(c.mlp_only_layers)) moeLayers -= c.mlp_only_layers.length;
     if (experts && Array.isArray(c.moe_layers)) moeLayers = c.moe_layers.length;
-    const denseLayers = layers - moeLayers;
+    if (hyb) moeLayers = experts ? hE : 0;
+    const denseLayers = hyb ? hD + (experts ? 0 : hE) : layers - moeLayers;
     // attention params per layer
     let attnP;
     if (csa) {
@@ -866,22 +946,27 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
       const qP = c.q_lora_rank ? hidden * c.q_lora_rank + c.q_lora_rank * qHeads * qk : hidden * qHeads * qk;
       attnP = qP + hidden * (mlaLatent + mlaRope) + mlaLatent * qHeads * (mlaNope + mlaV) + qHeads * mlaV * hidden;
     } else attnP = hidden * qHeads * headDim * 2 + hidden * kvHeads * headDim * 2;
-    const gated = !(c.hidden_act === 'gelu' && /gpt2|bloom|opt/.test(c.model_type || ''));
+    // Nemotron-H's MLPs and experts use squared ReLU (relu2): two matrices, not three
+    const gated = !(c.hidden_act === 'gelu' && /gpt2|bloom|opt/.test(c.model_type || '')) && !/^relu2$/.test(String(c.mlp_hidden_act || ''));
     const mlp = n => (gated ? 3 : 2) * hidden * n;
     const sharedN = +first(c, ['n_shared_experts', 'num_shared_experts'], 0) || 0;
-    const sharedInter = c.shared_expert_intermediate_size ? +c.shared_expert_intermediate_size : sharedN * moeInter;
+    const sharedExplicit = +first(c, ['shared_expert_intermediate_size', 'moe_shared_expert_intermediate_size'], 0);
+    const sharedInter = sharedExplicit || sharedN * moeInter;
+    // Mamba-2 mixer: in_proj to x, z, B, C and dt; out_proj back
+    const dIn = hyb ? +first(c, ['mamba_num_heads'], 0) * +first(c, ['mamba_head_dim'], 0) : 0;
+    const mambaP = hyb ? hidden * (2 * dIn + 2 * +first(c, ['n_groups'], 1) * +first(c, ['ssm_state_size'], 0) + +first(c, ['mamba_num_heads'], 0)) + dIn * hidden : 0;
     const llama4Shared = /llama4/.test(c.model_type || '') && experts ? mlp(moeInter) : 0;
     const expertP = mlp(moeInter);
     const tied = j.tie_word_embeddings === true || c.tie_word_embeddings === true;
     const emb = V * hidden * (tied ? 1 : 2);
     const perMoE = experts * expertP + (sharedInter ? mlp(sharedInter) : 0) + llama4Shared + hidden * experts;
-    const total = emb + layers * attnP + denseLayers * mlp(denseInter) + moeLayers * perMoE;
+    const total = emb + (hyb ? hA * attnP + hM * mambaP : layers * attnP) + denseLayers * mlp(denseInter) + moeLayers * perMoE;
     const active = total - moeLayers * (experts - topk) * expertP;
     notes.push('Parameter counts are estimated from layer shapes; check them against the model card.');
     const name = String(first(j, ['_name_or_path', 'name_or_path'], '') || '').split('/').pop() || (c.model_type ? c.model_type + ' ' + (total / 1e9).toFixed(0) + 'B' : 'Imported model');
     const model = {
       ...(weightOmissions.length ? { weightOmissions } : {}),
-      name, total: +(total / 1e9).toFixed(2), active: +(active / 1e9).toFixed(2), layers, hidden, qHeads, kvHeads, headDim,
+      name, total: +(total / 1e9).toFixed(2), active: +(active / 1e9).toFixed(2), layers: sizeLayers, hidden, qHeads, kvHeads, headDim,
       attn: mla || csa ? 'mla' : 'gqa',
       mlaLatent: csa ? headDim - ropeD : mlaLatent, mlaRope: csa ? ropeD : mlaRope, mlaNope: csa ? headDim - ropeD : mlaNope, mlaV: csa ? headDim : mlaV,
       globalKvHeads, globalHeadDim, kvShared, kvKeep, experts, topk, swaFrac, swaWindow, linFrac, linStateMB, sparseTopK, maxCtx,
@@ -1377,6 +1462,209 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
 
 </script>
 <script>
+/* Host CPUs for a plan: cores and host memory per serving instance (front end, tokenizer, scheduler, one process per
+   GPU, media loading, CPU KV tier), hosts per pool, the CPU:accelerator ratio, and when the CPU limits the plan. Also a
+   CPU-only estimate: src/model.js's roofline with one socket in place of a GPU. Method: docs/HOST-CPU.md. */
+(function (root) {
+  'use strict';
+  const node = typeof module !== 'undefined' && module.exports;
+  const REG = node ? require('./accelerators.js') : root.AIInfraAccelerators;
+  const Model = node ? require('./model.js') : root.SizerModel;
+
+  // Coefficients: each names its source or says "assumed" (a knob); docs/HOST-CPU.md has the derivations.
+  const SETTINGS = {
+    hostCpu: '',            // HOST_CPUS id; '' = the chip's platform (HOST_PLATFORMS), else none named
+    hostSockets: 0,         // 0 = platform, else 2 (assumed)
+    gpusPerHost: 0,         // 0 = platform, else min(domain, 8) (assumed)
+    hostMemGB: 0,           // 0 = platform figure, else not checked
+    workerCoresPerGpu: 1,   // vLLM: "2 + N physical cores", A + DP + N + 1 with DP (docs.vllm.ai configuration/optimization)
+    tokPerCoreS: 80000,     // HF tokenizers, one core: arXiv 2603.02597 Table 1
+    reqCpuMs: 2,            // assumed: HTTP, chat template, JSON, admission per request
+    streamCpuUs: 30,        // assumed: detokenization, output processing, SSE chunk per output token
+    apiUtilMax: 0.7,        // assumed: busiest share of one API server process
+    mmItemsPerReq: 0,       // images per request
+    mmItemsPerCoreS: 40,    // assumed: ~1 MP images decoded and resized per core-second
+    sysCoresPerHost: 4,     // assumed: OS, kubelet, exporters, NIC interrupts
+    floorCoresPerGpu: 4,    // arXiv 2603.22774 §II-B: "below 4–8 cores per GPU risk measurable slowdown"
+    procMemGB: 4,           // assumed: resident memory per vLLM process
+    sysMemGB: 64,           // assumed: OS and headroom per host
+    weightStage: 1,         // assumed: share of the checkpoint in host memory while loading
+    cpuOffloadGB: 0,        // CPU KV tier per instance (vLLM cpu_bytes_to_use; LMCache max_local_cpu_size × workers)
+    stepShareWarn: 0.25,    // assumed: warn above this share of fixed host overhead in a decode step
+    tokTtftWarn: 0.1,       // assumed: warn when tokenizing the peak prompt takes over this share of TTFT
+  };
+  // CPU-only serving: one socket stands in for one GPU in src/model.js
+  const CPU_SETTINGS = {
+    cpuDimmGB: 64,          // assumed: one 64 GB DIMM per channel
+    cpuMemGB: 0,            // 0 = channels × cpuDimmGB
+    cpuEffDecodeBW: 0.55,   // derived from arXiv 2311.00502 Table 3 (Llama-2-7B INT4, 23.4 ms/token, one Xeon socket)
+    cpuEffPrefill: 0.3,     // assumed
+    cpuEffDecodeComp: 0.3,  // assumed
+    cpuStepMs: 1.5,         // assumed: as the GPU default
+    cpuMaxSeq: 64,          // assumed
+    cpuReserveGB: 16,       // assumed: OS, runtime, activations per socket
+    cpuUpiGBs: 100,         // assumed: socket-to-socket per direction
+    cpuNicGbps: 100,        // assumed
+  };
+
+  const num = (v, d) => (v === '' || v == null || !isFinite(+v) ? d : +v);
+
+  function hostFor(s) {
+    const plat = REG.hostPlatformOf(s.gpu) || null;
+    const cpu = REG.hostCpuOf(s.hostCpu) || (plat && REG.hostCpuOf(plat.cpu)) || null;
+    const D = Math.max(1, Math.round(s.domain || 8));
+    const sockets = num(s.hostSockets, 0) > 0 ? +s.hostSockets : plat ? plat.sockets : 2;
+    const gpusPerHost = num(s.gpusPerHost, 0) > 0 ? Math.round(+s.gpusPerHost) : plat ? plat.gpusPerHost : Math.min(D, 8);
+    const memGB = num(s.hostMemGB, 0) > 0 ? +s.hostMemGB : plat ? plat.memGB : null;
+    const assumed = [];
+    if (!plat) assumed.push('sockets', 'gpusPerHost');
+    else if (plat.assumed) assumed.push(...plat.assumed);
+    return { system: plat ? plat.system : null, source: plat ? plat.source : null, cpu, sockets, gpusPerHost, memGB, assumed,
+      cores: cpu ? cpu.cores * sockets : null };
+  }
+
+  // one instance of g GPUs: CPU demand (core-s/s) and processes
+  function instanceDemand(s, g, dp, lam, outTok, opts) {
+    const tokenize = lam * Math.min(s.avgIn, s.ctx) / num(s.tokPerCoreS, SETTINGS.tokPerCoreS); // whole prompt: before the prefix-cache lookup
+    const requests = lam * num(s.reqCpuMs, SETTINGS.reqCpuMs) / 1000;
+    const stream = opts.streams ? outTok * num(s.streamCpuUs, SETTINGS.streamCpuUs) / 1e6 : 0;
+    const media = lam * num(s.mmItemsPerReq, 0) / num(s.mmItemsPerCoreS, SETTINGS.mmItemsPerCoreS);
+    const util = Math.min(0.95, Math.max(0.1, num(s.apiUtilMax, SETTINGS.apiUtilMax)));
+    const frontend = tokenize + requests + stream;
+    const minApi = dp > 1 ? dp : 1; // vLLM: A defaults to DP
+    const apiServers = Math.max(minApi, Math.ceil(frontend / util));
+    const engines = dp > 1 ? dp : 1, coordinator = dp > 1 ? 1 : 0;
+    const workers = g * num(s.workerCoresPerGpu, 1);
+    const mediaCores = media > 0 ? Math.ceil(media / util) : 0;
+    const cores = apiServers + engines + coordinator + workers + mediaCores;
+    const top = [['tokenizer', tokenize], ['request handling', requests], ['streaming and detokenization', stream]].sort((a, b) => b[1] - a[1])[0];
+    return { g, dp, lam, outTok, demand: { tokenize, requests, stream, media, frontend }, apiServers, engines, coordinator, workers, mediaCores, cores,
+      processes: apiServers + engines + coordinator + g, frontendBound: apiServers > minApi, frontendTop: top[0] };
+  }
+
+  // Model.plan's result → host sizing; null without a plan
+  function hostPlan(r) {
+    const s = r.s, c = r.chosen;
+    if (!c) return null;
+    const host = hostFor(s), L = r.load, warnings = [], bottlenecks = [];
+    const H = host.gpusPerHost;
+    const pools = [], drow = c.mode === 'disagg' ? r.dis.D : r.agg.best;
+    const outAll = Math.max(L.Dtok, L.Cs / drow.tpotOp); // output tokens/s at peak, as the page's load card counts them
+    const add = (role, row, opts) => {
+      const g = row.c.g, N = row.N, dp = row.c.kind === 'DPEP' && g > 1 ? g : 1;
+      const inst = instanceDemand(s, g, dp, L.lam / N, outAll / N, opts);
+      const instPerHost = H / g; // fractional when an instance spans hosts
+      const sysShare = num(s.sysCoresPerHost, SETTINGS.sysCoresPerHost);
+      const coresPerGpu = inst.cores / g + sysShare / H;
+      // host memory: processes, checkpoint staged once per instance, CPU KV tier, OS
+      const wBytes = (r.md.Wd + r.md.We) / 1e9;
+      const memPerHostGB = instPerHost * (inst.processes * num(s.procMemGB, SETTINGS.procMemGB) + wBytes * num(s.weightStage, 1) + num(s.cpuOffloadGB, 0)) + num(s.sysMemGB, SETTINGS.sysMemGB);
+      pools.push({ role, instances: N, gpusPerInstance: g, dataParallel: dp, layout: row.label,
+        hosts: Math.ceil(N * g / H), perInstance: { apiServers: inst.apiServers, engineCores: inst.engines, coordinator: inst.coordinator, gpuWorkers: inst.workers, mediaCores: inst.mediaCores, cores: inst.cores,
+          demandCoreS: { tokenize: inst.demand.tokenize, requests: inst.demand.requests, streaming: inst.demand.stream, media: inst.demand.media } },
+        coresPerGpu, memPerHostGB, frontendBound: inst.frontendBound, frontendTop: inst.frontendTop });
+    };
+    if (c.mode === 'disagg') {
+      // the P/D proxy sends the request to prefill, then decode: both tokenize, only decode streams
+      add('prefill', r.dis.P, { streams: false });
+      add('decode', r.dis.D, { streams: true });
+    } else add('aggregated', r.agg.best, { streams: true });
+
+    const servingGpus = pools.reduce((a, p) => a + p.instances * p.gpusPerInstance, 0);
+    const totalHosts = Math.ceil(c.provGPUs / H);
+    const spareHosts = Math.max(0, totalHosts - pools.reduce((a, p) => a + p.hosts, 0));
+    const coresPerGpu = pools.reduce((a, p) => a + p.coresPerGpu * p.instances * p.gpusPerInstance, 0) / servingGpus;
+    const floor = num(s.floorCoresPerGpu, SETTINGS.floorCoresPerGpu);
+    const recommendedCoresPerGpu = Math.max(Math.ceil(coresPerGpu), floor);
+    const worst = Math.max(...pools.map(p => p.coresPerGpu));
+    const coresPerHostNeeded = Math.ceil(Math.max(worst, floor) * H);
+    const memPerHostGB = Math.max(...pools.map(p => p.memPerHostGB));
+    // NUMA / PCIe: a GPU's worker runs on its PCIe root's socket, which feeds H / sockets GPUs
+    const gpusPerSocket = H / host.sockets, coresPerSocketNeeded = Math.ceil(Math.max(worst, floor) * gpusPerSocket);
+
+    for (const p of pools) if (p.frontendBound) {
+      const d = p.perInstance.demandCoreS, tot = d.tokenize + d.requests + d.streaming;
+      bottlenecks.push({ kind: p.frontendTop === 'tokenizer' ? 'tokenizer' : 'frontend', pool: p.role,
+        detail: `${p.role}: one API server cannot keep up (${tot.toFixed(2)} core-s/s per instance, ${Math.round(100 * d.tokenize / tot)}% tokenizing); run --api-server-count ${p.perInstance.apiServers}` });
+    }
+    const tokS = Math.min(s.peakIn, s.ctx) / num(s.tokPerCoreS, SETTINGS.tokPerCoreS);
+    if (tokS > num(s.tokTtftWarn, 0.1) * s.ttft / 1000) bottlenecks.push({ kind: 'tokenizer-latency', pool: 'all',
+      detail: `tokenizing the ${Math.min(s.peakIn, s.ctx)}-token peak prompt takes ~${Math.round(tokS * 1000)} ms on one core, ${Math.round(tokS / (s.ttft / 1000) * 100)}% of the ${s.ttft} ms TTFT target; the GPU estimate leaves it out` });
+    const stepShare = drow.st && drow.st.t > 0 ? (s.stepMs / 1000) / drow.st.t : 0;
+    if (stepShare > num(s.stepShareWarn, 0.25)) bottlenecks.push({ kind: 'scheduler', pool: c.mode === 'disagg' ? 'decode' : 'aggregated',
+      detail: `${Math.round(stepShare * 100)}% of each decode step is fixed host overhead (${s.stepMs} ms of ${(drow.st.t * 1000).toFixed(1)} ms: scheduling, sampling, launch); single-thread CPU speed sets throughput here` });
+    let fit = 'unknown';
+    if (host.cpu) {
+      fit = coresPerSocketNeeded > host.cpu.cores ? 'short' : coresPerSocketNeeded > 0.8 * host.cpu.cores ? 'tight' : 'ok';
+      if (fit === 'short') bottlenecks.push({ kind: 'host-cores', pool: 'all', detail: `each socket needs ${coresPerSocketNeeded} cores for its ${gpusPerSocket} GPUs; ${host.cpu.label} has ${host.cpu.cores}` });
+    }
+    if (host.memGB && memPerHostGB > host.memGB) bottlenecks.push({ kind: 'host-memory', pool: 'all', detail: `each host needs ~${Math.round(memPerHostGB)} GB of memory; the ${host.system || 'host'} has ${host.memGB} GB` });
+    const cpuBound = bottlenecks.some(b => ['tokenizer', 'frontend', 'scheduler', 'host-cores'].includes(b.kind));
+    for (const b of bottlenecks) warnings.push(b.detail);
+    if (!host.cpu) warnings.push(`no host CPU is named for ${s.gpuLabel || s.gpu}: buy at least ${coresPerSocketNeeded} physical cores per socket (${host.sockets} sockets, ${H} GPUs per host), or pass --set hostCpu=ID`);
+    if (host.assumed.length) warnings.push(`host layout assumed: ${host.assumed.join(', ')}`);
+
+    const g = (a, b) => (b ? g(b, a % b) : a);
+    const k = g(host.sockets, H);
+    return {
+      host: { system: host.system, cpu: host.cpu ? host.cpu.id : null, cpuLabel: host.cpu ? host.cpu.label : null, sockets: host.sockets, gpusPerHost: H,
+        coresPerHost: host.cores, memGB: host.memGB, source: host.source, assumed: host.assumed },
+      pools, hosts: totalHosts, spareHosts,
+      coresPerGpu, recommendedCoresPerGpu, coresPerHostNeeded, coresPerSocketNeeded, gpusPerSocket,
+      coresPerGpuAvailable: host.cores ? host.cores / H : null, fit,
+      ratio: { cpuSockets: host.sockets / k, accelerators: H / k, text: `${host.sockets / k}:${H / k}` },
+      memPerHostGB, cpuOffloadGB: num(s.cpuOffloadGB, 0), peakPromptTokenizeS: tokS, decodeStepHostShare: stepShare,
+      cpuBound, bottlenecks, warnings,
+    };
+  }
+
+  // CPU-only: a socket's memory, bandwidth and matrix rate as one GPU, sockets per server as the domain (one TP rank per
+  // NUMA node). vLLM on x86 serves BF16, INT8 W8A8, INT4 AWQ/GPTQ: fp8 = INT8 at the INT8 rate, fp4 = INT4 at BF16
+  function cpuSettings(s, cpuId) {
+    const cpu = REG.hostCpuOf(cpuId);
+    if (!cpu) return { error: `unknown host CPU "${cpuId}"; known: ${REG.HOST_CPUS.map(x => x.id).join(', ')}` };
+    if (!(cpu.tfBf16 > 0)) return { error: `${cpu.label}: ${cpu.note}` };
+    const k = (n) => num(s[n], CPU_SETTINGS[n]);
+    const mem = num(s.cpuMemGB, 0) > 0 ? +s.cpuMemGB : cpu.memGB || cpu.memChannels * k('cpuDimmGB');
+    const t = Object.assign({}, s, {
+      gpu: cpu.id, gpuLabel: `${cpu.label}, per socket`, hbmGB: mem, hbmTBs: cpu.memBWGBs / 1000,
+      tfBf16: cpu.tfBf16, tfFp8: s.wprec === 'fp8' ? cpu.tfInt8 : cpu.tfBf16, tfFp4: 0,
+      scaleUpGBs: k('cpuUpiGBs'), domain: cpu.sockets, nicGbps: k('cpuNicGbps'), nodeKW: 0, price: num(s.cpuPrice, cpu.price),
+      effDecodeBW: k('cpuEffDecodeBW'), effPrefill: k('cpuEffPrefill'), effDecodeComp: k('cpuEffDecodeComp'), stepMs: k('cpuStepMs'),
+      maxSeqPerGPU: k('cpuMaxSeq'), reserveGB: k('cpuReserveGB'),
+    });
+    return { cpu, s: t };
+  }
+  function cpuOnlyPlan(s, cpuId) {
+    const x = cpuSettings(s, cpuId);
+    if (x.error) return { ok: false, error: x.error };
+    const r = Model.plan(x.s, { noSens: true }), c = r.chosen, cpu = x.cpu;
+    const out = { ok: true, cpu: cpu.id, cpuLabel: cpu.label, assumed: cpu.assumed, note: cpu.note, source: cpu.source, found: !!c,
+      precision: { weights: { bf16: 'BF16', fp8: 'INT8 W8A8', fp4: 'INT4 (AWQ/GPTQ)' }[x.s.wprec] || x.s.wprec, kv: x.s.kvprec } };
+    if (!c) {
+      out.why = `no layout meets TTFT ${s.ttft} ms / TPOT ${s.tpot} ms (fastest TPOT ${(r.tpotFloor * 1000).toFixed(1)} ms, peak-prompt TTFT ${(r.ttftFloor * 1000).toFixed(0)} ms)`;
+      out.floors = { tpotS: r.tpotFloor, ttftS: r.ttftFloor };
+      return Object.assign(out, { r });
+    }
+    const row = c.mode === 'disagg' ? r.dis.D : r.agg.best;
+    Object.assign(out, {
+      mode: c.mode, sockets: c.gpus, servers: c.totalNodes, socketsPerServer: r.md.D, provisionedSockets: c.provGPUs,
+      pools: c.mode === 'disagg'
+        ? [{ role: 'prefill', instances: r.dis.P.N, layout: r.dis.P.label.replace(/GPU/g, 'socket'), socketsPerInstance: r.dis.P.c.g }, { role: 'decode', instances: r.dis.D.N, layout: r.dis.D.label.replace(/GPU/g, 'socket'), socketsPerInstance: r.dis.D.c.g }]
+        : [{ role: 'aggregated', instances: r.agg.best.N, layout: r.agg.best.label.replace(/GPU/g, 'socket'), socketsPerInstance: r.agg.best.c.g }],
+      estimates: c.mode === 'disagg' ? { ttftAvgS: r.dis.P.ttftAvg, ttftPeakS: r.dis.P.ttftPeak, tpotS: r.dis.D.tpotOp } : { ttftAvgS: row.ttftAvg, ttftPeakS: row.ttftPeak, tpotS: row.tpotOp },
+      decodeBound: row.st ? row.st.bound : null, oneSocketWhy: r.agg.rows[0].feasible ? null : r.agg.rows[0].why.replace(/GPU/g, 'socket'), kw: cpu.tdpW ? c.provGPUs * cpu.tdpW / 1000 : null,
+      costPerHour: c.provGPUs * x.s.price, costPerMOutputTokens: r.econ.perMOut,
+    });
+    return Object.assign(out, { r });
+  }
+
+  const api = { SETTINGS, CPU_SETTINGS, hostFor, instanceDemand, hostPlan, cpuSettings, cpuOnlyPlan };
+  if (node) module.exports = api; else root.SizerHostCpu = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
 /* Suggestions for the Inference Sizer and FleetScope pages: the changes that would change the answer, shown next to it.
    forSizer re-plans the same request with one change at a time (weight and KV precision, speculative decoding, prefix
    caching, a shorter context) and keeps the ones that need fewer GPUs. forFleet reads a FleetScope run's first
@@ -1510,7 +1798,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
         name, site: opts.site || 'On-prem DC', siteKind: 'onprem', role, gpu, tp: g, instances: row.N, autoscale: false, min: 0, max: Math.max(8, row.N),
         coldStart: 90, upWait: 1, downUtil: 30, maxBatch: Math.max(8, Math.round(role === 'prefill' ? 256 : (row.Binst || row.Bop || 256))),
         fabricGbps: s.nicGbps * Math.min(g, D), zone: 'auto', owner: '', oncall: '', calibPrefill: 1, calibDecode: 1, clusterWorkload: '', clusterAtH: 0,
-        offloadGB: 0, offloadGBs: 50, loraAdapters: 0, loraSlots: 8,
+        offloadGB: +s.cpuOffloadGB > 0 ? +s.cpuOffloadGB : 0, offloadGBs: 50, loraAdapters: 0, loraSlots: 8,
       });
     };
     if (r.chosen.mode === 'disagg') {
@@ -1521,6 +1809,7 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
       pool('agg', `Serving ${r.agg.best.N} × ${r.agg.best.label}`, 'agg', r.agg.best, 620);
       edges.push({ id: 'e:rt>agg', from: 'rt', to: 'agg' });
     }
+    if (+s.cpuOffloadGB > 0) notes.push(`Each pool carries a ${+s.cpuOffloadGB} GB CPU KV tier per instance (the host-CPU sizing's cpuOffloadGB); FleetScope reloads offloaded prefixes at 50 GB/s.`);
     if (r.chosen.spareNodes) notes.push('The N+1 spare is not exported: FleetScope pools hold serving instances only. Use its Reliability lens to test losing an instance.');
     return { ok: true, graph: { nodes, edges }, notes, users };
   }
@@ -1531,10 +1820,10 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
 
 </script>
 <script>
-/* Inference Sizer page: inputs, catalog management, results. Uses window.SizerCatalog, SizerModel, SizerSuggest, SizerFleetScope. */
+/* Inference Sizer page: inputs, catalog management, results. Uses window.SizerCatalog, SizerModel, SizerSuggest, SizerFleetScope, SizerHostCpu. */
 (function () {
 'use strict';
-const C = window.SizerCatalog, M = window.SizerModel, X = window.SizerFleetScope, SG = window.SizerSuggest;
+const C = window.SizerCatalog, M = window.SizerModel, X = window.SizerFleetScope, SG = window.SizerSuggest, HC = window.SizerHostCpu, REG = window.AIInfraAccelerators;
 const STORE = 'inference-sizer:state:v1', CAT = 'inference-sizer:catalog:v1';
 const EDITED = '__edited';
 const $ = (sel, el) => (el || document).querySelector(sel);
@@ -1564,7 +1853,7 @@ function modelValues(m) { const o = {}; MODEL_KEYS.forEach(k => o[k] = m[k] != n
 function gpuValues(g) { const o = {}; GPU_KEYS.forEach(k => o[k] = g[k] != null ? g[k] : (C.GPU_DEFAULTS[k] || 0)); o.price = g.price || 0; o.gpuLabel = g.label; return o; }
 function defaults() {
   const m = models.find(x => x.id === 'llama33-70b') || models[0], g = gpus.find(x => x.id === 'B200') || gpus[0];
-  return Object.assign({}, M.SETTINGS, modelValues(m), gpuValues(g), { model: m.id, gpu: g.id });
+  return Object.assign({}, M.SETTINGS, HC ? HC.SETTINGS : {}, modelValues(m), gpuValues(g), { model: m.id, gpu: g.id });
 }
 let state = defaults();
 (() => {
@@ -1622,6 +1911,20 @@ const GROUPS = [
     { k: 'effDecodeComp', label: 'Decode MFU', unit: '%', step: 5, min: 5, max: 90 },
     { k: 'stepMs', label: 'Per-step overhead', unit: 'ms', step: 0.5, min: 0 },
     { k: 'maxSeqPerGPU', label: 'Max sequences / GPU', step: 16, min: 1, wide: true },
+  ] } },
+  { title: 'Host CPU', id: 'host', fields: [
+    { k: 'hostCpu', label: 'Host CPU', type: 'sel', wide: true, opts: () => [['', 'The GPU platform\'s CPU (none named: how many cores to buy)']].concat(REG ? REG.HOST_CPUS.filter(c => c.cores).map(c => [c.id, c.label]) : []) },
+    { k: 'cpuOffloadGB', label: 'CPU KV tier / instance', unit: 'GB', step: 64, min: 0 },
+    { k: 'mmItemsPerReq', label: 'Images per request', step: 1, min: 0 },
+  ], sub: { title: 'Host CPU assumptions (docs/HOST-CPU.md)', fields: [
+    { k: 'tokPerCoreS', label: 'Tokenizer tokens/s per core', step: 10000, min: 1000 },
+    { k: 'reqCpuMs', label: 'CPU per request', unit: 'ms', step: 0.5, min: 0 },
+    { k: 'streamCpuUs', label: 'CPU per output token', unit: 'µs', step: 5, min: 0 },
+    { k: 'mmItemsPerCoreS', label: 'Images/s per core', step: 5, min: 1 },
+    { k: 'sysCoresPerHost', label: 'System cores / host', step: 1, min: 0 },
+    { k: 'floorCoresPerGpu', label: 'Floor cores / GPU', step: 1, min: 0 },
+    { k: 'gpusPerHost', label: 'GPUs per host (0: platform)', step: 1, min: 0 },
+    { k: 'hostSockets', label: 'Sockets per host (0: platform)', step: 1, min: 0 },
   ] } },
 ];
 const FIELDS = {};
@@ -1821,6 +2124,8 @@ function sanitized() {
   s.kvMaxUtil = Math.min(1, Math.max(0.3, +s.kvMaxUtil || 0.9));
   s.active = Math.min(s.active, s.total);
   ['layers', 'qHeads', 'kvHeads', 'headDim', 'hidden', 'experts', 'topk', 'ctx', 'maxSeqPerGPU', 'domain', 'mlaLatent', 'mlaV'].forEach(k => s[k] = Math.max(1, Math.round(+s[k] || 1)));
+  ['cpuOffloadGB', 'mmItemsPerReq', 'reqCpuMs', 'streamCpuUs', 'sysCoresPerHost', 'floorCoresPerGpu', 'gpusPerHost', 'hostSockets'].forEach(k => { s[k] = Math.max(+s[k] || 0, 0); });
+  s.tokPerCoreS = Math.max(+s.tokPerCoreS || 0, 1); s.mmItemsPerCoreS = Math.max(+s.mmItemsPerCoreS || 0, 0.1);
   if (!(+state.experts > 0)) s.experts = 0;
   if (!(+state.topk > 0)) s.topk = 0;
   return s;
@@ -1841,6 +2146,8 @@ function warnings(s, r) {
   if (s.kvPolicy === 'reserve') w.push(['warn', `Every session reserves KV for the full ${fCtx(s.ctx)} window (${fGB(M.kvBytes(r.md, s.ctx))} each). Paged allocation (vLLM, SGLang, TRT-LLM default) usually needs far less memory.`]);
   if (s.experts > 0 && s.topk === 0) w.push(['warn', 'Experts is set but experts per token is 0, so the model is treated as dense.']);
   if (s.conc === 0 && s.dau === 0) w.push(['warn', 'Both concurrent sessions and DAU are 0, so there is no load to size for.']);
+  const h = r.chosen && HC ? HC.hostPlan(r) : null;
+  if (h) for (const b of h.bottlenecks) w.push([b.kind === 'host-cores' || b.kind === 'host-memory' ? 'bad' : 'warn', 'Host CPU: ' + b.detail + '.']);
   if (!r.chosen) {
     const m = 1 - s.sloMargin / 100;
     if (r.tpotFloor > s.tpot / 1000 * m) w.push(['bad', `TPOT ${s.tpot} ms (less the ${s.sloMargin}% safety margin) is below what this model can do on ${s.gpuLabel} even at batch 1 (best layout: ${fMs(r.tpotFloor)}). Relax TPOT, use lower-precision weights, a faster GPU, or add speculative decoding (not modelled).`]);
@@ -2031,6 +2338,22 @@ function loadHTML(r) {
     <dt>Daily average vs sized peak</dt><dd>${s.dau > 0 ? pct(r.econ.avgVsPeak) : '–'}</dd>
   </dl></section>`;
 }
+// host CPUs next to the accelerators (hostcpu.js)
+function hostHTML(r) {
+  const h = HC && HC.hostPlan(r); if (!h) return '';
+  const host = h.host, rows = h.pools.map(p => { const x = p.perInstance; return `<tr><td>${esc(p.role)}</td><td>${p.instances} × ${esc(p.layout)}</td><td class="n">${x.apiServers} + ${x.engineCores + x.coordinator} + ${x.gpuWorkers}${x.mediaCores ? ' + ' + x.mediaCores : ''}</td><td class="n">${fInt(x.cores)}</td><td class="n">${f1(p.coresPerGpu)}</td><td class="n">${fInt(p.hosts)}</td></tr>`; }).join('');
+  return `<section class="card" id="hostcpu"><h2>Host CPUs</h2><p class="sub">${host.cpu ? `${esc(host.system || 'Host')}: ${host.sockets} × ${esc(host.cpuLabel)}, ${host.gpusPerHost} GPUs per host.` : `No CPU named for this GPU: a ${host.sockets}-socket host with ${host.gpusPerHost} GPUs is assumed; the cores below are what to buy.`} Processes per instance: API servers + engine cores + one per GPU${h.pools.some(p => p.perInstance.mediaCores) ? ' + media loading' : ''}, as vLLM runs them.</p>
+  <div class="tablewrap"><table><thead><tr><th>Pool</th><th>Instances</th><th class="n">Processes</th><th class="n">Cores / instance</th><th class="n">Cores / GPU</th><th class="n">Hosts</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <dl class="kv" style="margin-top:14px">
+    <dt>CPU sockets : accelerators</dt><dd>${esc(h.ratio.text)}</dd>
+    <dt>Cores per GPU: needed / recommended${h.coresPerGpuAvailable ? ' / on the host' : ''}</dt><dd>${f1(h.coresPerGpu)} / ${h.recommendedCoresPerGpu}${h.coresPerGpuAvailable ? ' / ' + f1(h.coresPerGpuAvailable) : ''}</dd>
+    <dt>Cores per socket (${f1(h.gpusPerSocket)} GPUs each)</dt><dd>${fInt(h.coresPerSocketNeeded)}${host.cpu ? ` of ${host.coresPerHost / host.sockets} (${h.fit})` : ''}</dd>
+    <dt>Hosts (incl. spare)</dt><dd>${fInt(h.hosts)}${h.spareHosts ? ` (${h.spareHosts} spare)` : ''}</dd>
+    <dt>Host memory per host</dt><dd>${fGB(h.memPerHostGB * 1e9)}${host.memGB ? ` of ${fGB(host.memGB * 1e9)}` : ''}</dd>
+    <dt>Tokenizing the peak prompt (one core)</dt><dd>${fMs(h.peakPromptTokenizeS)}</dd>
+    <dt>Fixed host overhead in a decode step</dt><dd>${pct(h.decodeStepHostShare)}</dd>
+  </dl>${h.cpuBound ? '<p class="warnline">The host CPU, not the accelerator, limits this plan: see the warnings above.</p>' : ''}</section>`;
+}
 function candidatesHTML(r) {
   const c = r.chosen;
   const rows = r.cfgs.map((cfg, i) => {
@@ -2077,6 +2400,8 @@ function summaryText(r) {
   if (c.mode === 'disagg') lines.push(`Recommendation: disaggregated. Prefill ${r.dis.P.N} × ${r.dis.P.label} (${r.dis.P.gpus} GPUs), decode ${r.dis.D.N} × ${r.dis.D.label} (${r.dis.D.gpus} GPUs)`, `Estimates: TTFT ${fMs(r.dis.P.ttftAvg)} avg / ${fMs(r.dis.P.ttftPeak)} peak prompt; TPOT ${fMs(r.dis.D.tpotOp)}`);
   else lines.push(`Recommendation: aggregated with chunked prefill. ${r.agg.best.N} × ${r.agg.best.label} (${r.agg.best.gpus} GPUs)`, `Estimates: TTFT ${fMs(r.agg.best.ttftAvg)} avg / ${fMs(r.agg.best.ttftPeak)} peak prompt; TPOT ${fMs(r.agg.best.tpotOp)} typical`);
   lines.push(`Fleet: ${c.gpus} GPUs serving → ${c.totalNodes} × ${c.nodeGPUs}-GPU ${unitName(c.nodeGPUs)}s = ${c.provGPUs} GPUs${c.kw ? `, ~${f1(c.kw)} kW max` : ''}`);
+  const h = HC && HC.hostPlan(r);
+  if (h) lines.push(`Host CPU: ${f1(h.coresPerGpu)} cores per GPU needed (${h.recommendedCoresPerGpu} recommended), ${h.hosts} hosts, CPU:accelerator ${h.ratio.text}${h.host.cpu ? ` on ${h.host.cpuLabel} (${h.fit})` : ''}${h.cpuBound ? '; CPU-bound' : ''}`);
   if (s.dau > 0 && s.price > 0) lines.push(`Cost: ${fUSD(r.econ.costDay)}/day, ${fUSD(r.econ.perMOut)} per 1M output tokens at $${(+s.price).toFixed(2)}/GPU-hr`);
   return lines.join('\n');
 }
@@ -2108,7 +2433,7 @@ function update() {
     + sloHTML(r)
     + `<div class="two"><section class="card"><h2>Decode step time vs batch</h2><p class="sub">One ${esc(lbl)} instance. Where the curve crosses the target sets streams per instance.</p>${stepChart(r)}</section>
        <section class="card"><h2>GPUs vs TPOT target</h2><p class="sub">Provisioned GPUs as the TPOT target moves; your current target is highlighted.</p>${sensChart(r)}</section></div>`
-    + `<div class="two">${memoryHTML(r)}${loadHTML(r)}</div>` + candidatesHTML(r) + methodHTML();
+    + `<div class="two">${memoryHTML(r)}${loadHTML(r)}</div>` + hostHTML(r) + candidatesHTML(r) + methodHTML();
 }
 $('#results').addEventListener('click', async e => {
   const b = e.target.closest('[data-r]'); if (!b) return;

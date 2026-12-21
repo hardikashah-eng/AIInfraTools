@@ -21,7 +21,9 @@ or a tenant's data through the read API, or run code from imported data.
   safe pattern (node names, numbers), and nothing is passed through a shell.
 - **Allowlists.** Fault injection and game days run only on targets you list.
 - **Read API.** The fleetops service uses tokens with roles and tenant scopes; see
-  [fleetops/docs/SERVICE.md](fleetops/docs/SERVICE.md).
+  [fleetops/docs/SERVICE.md](fleetops/docs/SERVICE.md). People can sign in with an OpenID Connect provider instead
+  (off by default). The ID tokens are checked; the session cookies are sealed, HttpOnly and SameSite=Lax; and groups
+  map to the same roles and scopes. The threat model is in [fleetops/docs/OIDC.md](fleetops/docs/OIDC.md).
 - **No secrets handled.** Tokens (Hugging Face, PagerDuty and others) are read from Kubernetes Secrets or environment
   variables you create; the tools never print or store them.
 - **No dependencies at run time.** Each tool runs on Node.js alone, so there is no package supply chain to trust.

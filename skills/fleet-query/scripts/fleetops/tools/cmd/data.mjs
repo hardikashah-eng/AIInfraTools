@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { whereFrom } from '../../src/store.mjs';
 import * as Retention from '../../src/retention.mjs';
-import { migrate } from '../../src/migrate.mjs';
+import { migrateAll } from '../../src/migrate.mjs';
 import * as Ingest from '../../src/ingest.mjs';
 import * as Traces from '../../src/traces.mjs';
 import { readLines } from '../../src/lines.mjs';
@@ -401,15 +401,7 @@ export async function dataCmd(store, cmd, rest, o) {
     for (const p of r.plan) say(`  ${p.kind.padEnd(7)} ${p.day}${p.keepWindows ? `  ${p.keepWindows} incident window(s)${p.kept != null ? `: ${p.kept} records kept` : ''}` : ''}${p.dropped ? '  dropped' : ''}`);
     return;
   }
-  if (cmd === 'migrate') {
-    const r = migrate(store, { apply: !!o.apply });
-    if (J) { OUT.migrate = r; return; }
-    if (r.from >= r.to) return say(`store is at schema ${r.to}: nothing to do`);
-    const changed = r.steps.filter(x => x.changed);
-    say(`schema ${r.from} → ${r.to}: ${changed.length} day file(s) with ${changed.reduce((t, x) => t + x.changed, 0)} records to change${r.applied ? ' — done' : ' (dry run: --apply to rewrite)'}`);
-    for (const x of changed.slice(0, 20)) say(`  v${x.to} ${x.kind} ${x.day}: ${x.changed} of ${x.records}  (${x.what})`);
-    return;
-  }
+  if (cmd === 'migrate') return migrateCmd(store, o);
   if (cmd === 'requests') {
     // per-request records (stages, replica, tokens) from the spans in the store
     const from = time(o.from), to = time(o.to), spans = store.query('span', { from, to });
@@ -447,4 +439,31 @@ export async function dataCmd(store, cmd, rest, o) {
     throw new Error('export gpu-health | fleetscope-trace | gpu-ledger');
   }
   throw new Error(`unknown: data ${cmd}\n\n${HELP}`);
+}
+
+// fleetops data migrate [--plan | --apply] [--backup DIR | --no-backup]: the store (and keep/, rollup-N/) to this
+// fleetops' format (src/migrate.mjs, docs/UPGRADES.md). A dry run unless --apply.
+const kb = n => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
+async function migrateCmd(store, o) {
+  if (o.plan && o.apply) throw new Error('data migrate: --plan (a dry run, the default) or --apply, not both');
+  if (o['no-backup'] && o.backup) throw new Error('data migrate: --backup DIR or --no-backup, not both');
+  const r = await migrateAll(store, { apply: !!o.apply, backup: o['no-backup'] ? false : o.backup && o.backup !== true ? o.backup : undefined });
+  if (J) { OUT.migrate = r; return; }
+  const all = [Object.assign({ name: '.' }, r), ...r.subStores];
+  if (all.every(x => !x.pending.length)) return say(`store ${r.store} is at format ${r.to}, the current one: nothing to do`);
+  for (const x of all) {
+    const where = x.name === '.' ? `store ${x.store} (${x.backend})` : `  ${x.name}/`;
+    if (!x.pending.length) { say(`${where}: format ${x.to}, current`); continue; }
+    say(`${where}: format ${x.from} → ${x.to}${x.resumed ? ', resuming a stopped migration' : ''}`);
+    for (const m of x.migrations) {
+      say(`  ${m.id}  ${m.from} → ${m.to}  ${m.description}`);
+      for (const k of m.kinds) say(`    ${k.kind.padEnd(10)} ${k.days ? `${k.daysChanged} of ${k.days} day file(s) change, ${k.changed} of ${k.records} record(s)${k.bytes ? ` (${kb(k.bytes)})` : ''}` : 'no day files'}`);
+    }
+    for (const f of x.folders) say(`    ${f.kind.padEnd(10)} ${f.note || ''}`);
+  }
+  const files = all.reduce((t, x) => t + x.steps.filter(s => s.changed).length, 0), recs = all.reduce((t, x) => t + x.steps.reduce((n, s) => n + s.changed, 0), 0);
+  if (r.applied) return say(`done: ${files} day file(s) rewritten, ${recs} record(s) changed; the store is at format ${r.to}${r.backup ? `\noriginals of the rewritten files: ${r.backup} (delete it once you have checked the store)` : ''}`);
+  say(`dry run: nothing was written. --apply rewrites the ${files} day file(s) that change (each written beside the old one and renamed over it),\n`
+    + `copying the originals to ${path.join(r.store, '.migrate-backup', `format-${r.from}`)} first (--backup DIR, --no-backup); if it stops, run it again.\n`
+    + 'Stop `fleetops serve` and anything else writing to this store before --apply.');
 }

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { whereFrom } from '../../src/store.mjs';
 import * as Retention from '../../src/retention.mjs';
-import { migrate } from '../../src/migrate.mjs';
+import { migrateAll } from '../../src/migrate.mjs';
 import * as Ingest from '../../src/ingest.mjs';
 import * as Traces from '../../src/traces.mjs';
 import { readLines } from '../../src/lines.mjs';
@@ -19,6 +19,7 @@ import * as RCAEval from '../../src/adapters/rcaeval.mjs';
 import * as SwissAI from '../../src/adapters/swissai.mjs';
 import * as Procure from '../../src/procure.mjs';
 import { writeGpuHealth, toFleetScopeTrace, toGpuLedger } from '../../src/export.mjs';
+import { writeFindingsMetrics, parseTags } from '../../src/findings-metrics.mjs';
 import * as Bench from '../../src/bench.mjs';
 import * as Goodput from '../../src/goodput.mjs';
 import * as Bundle from '../../src/bundle.mjs';
@@ -28,7 +29,7 @@ import * as Flow from '../../src/adapters/flow.mjs';
 import * as Storage from '../../src/adapters/storage.mjs';
 import * as Custom from '../../src/adapters/custom.mjs';
 import * as OpenRCA from '../../src/adapters/openrca.mjs';
-import { FSIN, J, OUT, say, read, time, fmt } from './common.mjs';
+import { FSIN, J, OUT, say, read, time, fmt, dur } from './common.mjs';
 import { HELP } from './help.mjs';
 import * as Mem from '../../src/adapters/memtier.mjs';
 import * as Findings from '../../src/query/findings.mjs';
@@ -401,15 +402,7 @@ export async function dataCmd(store, cmd, rest, o) {
     for (const p of r.plan) say(`  ${p.kind.padEnd(7)} ${p.day}${p.keepWindows ? `  ${p.keepWindows} incident window(s)${p.kept != null ? `: ${p.kept} records kept` : ''}` : ''}${p.dropped ? '  dropped' : ''}`);
     return;
   }
-  if (cmd === 'migrate') {
-    const r = migrate(store, { apply: !!o.apply });
-    if (J) { OUT.migrate = r; return; }
-    if (r.from >= r.to) return say(`store is at schema ${r.to}: nothing to do`);
-    const changed = r.steps.filter(x => x.changed);
-    say(`schema ${r.from} → ${r.to}: ${changed.length} day file(s) with ${changed.reduce((t, x) => t + x.changed, 0)} records to change${r.applied ? ' — done' : ' (dry run: --apply to rewrite)'}`);
-    for (const x of changed.slice(0, 20)) say(`  v${x.to} ${x.kind} ${x.day}: ${x.changed} of ${x.records}  (${x.what})`);
-    return;
-  }
+  if (cmd === 'migrate') return migrateCmd(store, o);
   if (cmd === 'requests') {
     // per-request records (stages, replica, tokens) from the spans in the store
     const from = time(o.from), to = time(o.to), spans = store.query('span', { from, to });
@@ -444,7 +437,44 @@ export async function dataCmd(store, cmd, rest, o) {
     if (what === 'gpu-health') { if (!o.out) throw new Error('--out DIR'); const r = writeGpuHealth(store, o.out, { from: time(o.from), to: time(o.to) }); if (J) OUT.exported = r; else say(`wrote ${r.samples} samples, ${r.jobs} jobs, ${r.results} results to ${r.dir}`); return; }
     if (what === 'fleetscope-trace') { if (!o.out) throw new Error('--out FILE'); const csv = toFleetScopeTrace(store, { from: time(o.from), to: time(o.to), pool: o.pool }); fs.writeFileSync(o.out, csv); const n = csv.split('\n').length - 2; if (J) OUT.exported = { file: o.out, requests: n }; else say(`wrote ${n} requests to ${o.out}`); return; }
     if (what === 'gpu-ledger') { if (!o.out) throw new Error('--out usage.jsonl'); const r = toGpuLedger(store, { from: time(o.from), to: time(o.to), cluster: o.cluster && o.cluster !== true ? o.cluster : null }); fs.writeFileSync(o.out, r.usage.map(x => JSON.stringify(x)).join('\n') + (r.usage.length ? '\n' : '')); if (o.capacity && o.capacity !== true) fs.writeFileSync(o.capacity, JSON.stringify(r.capacity, null, 1)); if (J) OUT.exported = { file: o.out, usage: r.usage.length, capacity: r.capacity }; else say(`wrote ${r.usage.length} usage records to ${o.out}${o.capacity && o.capacity !== true ? ` and capacity to ${o.capacity}` : ''} (gpu-ledger report --usage ${o.out})`); return; }
-    throw new Error('export gpu-health | fleetscope-trace | gpu-ledger');
+    // the current findings as metrics: OTLP/JSON for an OpenTelemetry collector, or Datadog's v2 series payloads (files only)
+    if (what === 'otel-metrics' || what === 'datadog') {
+      if (!o.out || o.out === true) throw new Error('--out FILE');
+      const maxAgeS = o['max-age'] ? dur(o['max-age']) : undefined;
+      if (o['max-age'] && !maxAgeS) throw new Error('--max-age: a duration such as 24h, 90m or 7d');
+      const r = writeFindingsMetrics(store, o.out, { format: what, at: o.at ? time(o.at) : Date.now() / 1000, from: time(o.from), maxAgeS, perEntity: !!o['per-entity'], tags: parseTags(o.tags) });
+      for (const w of r.warnings) console.error('warning: ' + w);
+      if (J) OUT.exported = r; else say(`wrote ${r.series} series (${r.findings} current findings from ${r.commands} command(s)${r.payloads > 1 ? `, ${r.payloads} payloads` : ''}) to ${r.file}`);
+      return;
+    }
+    throw new Error('export gpu-health | fleetscope-trace | gpu-ledger | otel-metrics | datadog');
   }
   throw new Error(`unknown: data ${cmd}\n\n${HELP}`);
+}
+
+// fleetops data migrate [--plan | --apply] [--backup DIR | --no-backup]: the store (and keep/, rollup-N/) to this
+// fleetops' format (src/migrate.mjs, docs/UPGRADES.md). A dry run unless --apply.
+const kb = n => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
+async function migrateCmd(store, o) {
+  if (o.plan && o.apply) throw new Error('data migrate: --plan (a dry run, the default) or --apply, not both');
+  if (o['no-backup'] && o.backup) throw new Error('data migrate: --backup DIR or --no-backup, not both');
+  const r = await migrateAll(store, { apply: !!o.apply, backup: o['no-backup'] ? false : o.backup && o.backup !== true ? o.backup : undefined });
+  if (J) { OUT.migrate = r; return; }
+  const all = [Object.assign({ name: '.' }, r), ...r.subStores];
+  if (all.every(x => !x.pending.length)) return say(`store ${r.store} is at format ${r.to}, the current one: nothing to do`);
+  for (const x of all) {
+    const where = x.name === '.' ? `store ${x.store} (${x.backend})` : `  ${x.name}/`;
+    if (!x.pending.length) { say(`${where}: format ${x.to}, current`); continue; }
+    say(`${where}: format ${x.from} → ${x.to}${x.resumed ? ', resuming a stopped migration' : ''}`);
+    for (const m of x.migrations) {
+      say(`  ${m.id}  ${m.from} → ${m.to}  ${m.description}`);
+      for (const k of m.kinds) say(`    ${k.kind.padEnd(10)} ${k.days ? `${k.daysChanged} of ${k.days} day file(s) change, ${k.changed} of ${k.records} record(s)${k.bytes ? ` (${kb(k.bytes)})` : ''}` : 'no day files'}`);
+    }
+    for (const f of x.folders) say(`    ${f.kind.padEnd(10)} ${f.note || ''}`);
+  }
+  const files = all.reduce((t, x) => t + x.steps.filter(s => s.changed).length, 0), recs = all.reduce((t, x) => t + x.steps.reduce((n, s) => n + s.changed, 0), 0);
+  if (r.applied) return say(`done: ${files} day file(s) rewritten, ${recs} record(s) changed; the store is at format ${r.to}${r.backup ? `\noriginals of the rewritten files: ${r.backup} (delete it once you have checked the store)` : ''}`);
+  say(`dry run: nothing was written. --apply rewrites the ${files} day file(s) that change (each written beside the old one and renamed over it),\n`
+    + `copying the originals to ${path.join(r.store, '.migrate-backup', `format-${r.from}`)} first (--backup DIR, --no-backup); if it stops, run it again.\n`
+    + 'Stop `fleetops serve` and anything else writing to this store before --apply.');
 }

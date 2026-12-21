@@ -1,0 +1,54 @@
+# A ClusterProof contract with one error of each kind the validator reports (see tests/clusterproof.test.mjs).
+# Every number is an example.
+kind: clusterproof.contract
+apiVersion: clusterproof.aiinfratools/v0
+metadata:
+  name: broken-example
+  provider: Example Provider (example)
+  tenant: Example Tenant (example)
+  tenant: Example Tenant again
+cluster:
+  accelerator: H100
+  nodes: 4
+  gpusPerNode: 8
+period:
+  start: 2027-02-01
+  end: 2027-12-31
+  window: monthly
+terms:
+  - id: uptime
+    type: availability
+    scope: node
+    target: 99.5
+    measuredBy:
+      method: health-check
+      interval: 60 s
+      definition: The node fails its health check
+  - id: gemm
+    type: throughput
+    metric: dense-tflops
+    precision: bf16
+    per: gpu
+    target: -600 TFLOPS
+    sustained: 30 min
+    workload:
+      name: BF16 GEMM
+      reference: torch.matmul, 8192 cubed
+  - id: uptime
+    type: latency
+  - id: slow-nodes
+    type: straggler
+    metric: step-time
+    maxSlowdown: 150 percent
+    maxNodes: 1 nodes
+    over: 1 h
+    color: red
+credits:
+  basis: monthly-fee
+  schedule:
+    - term: uptime
+      below: 99 percent
+      credit: 10 percent
+    - term: gemm-throughput
+      breached: true
+      credit: 5 percent

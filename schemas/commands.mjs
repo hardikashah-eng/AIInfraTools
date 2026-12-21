@@ -1,5 +1,6 @@
 // The --json commands that agents and scripts depend on, each with the demo data it runs on. scripts/schemas.mjs
-// runs them to write or check schemas/<id>.schema.json. A command's setup returns what its args need.
+// runs them to write or check schemas/<id>.schema.json. A command's setup returns what its args need; exitCodes lists the
+// exit codes that still print the JSON (default: 0 only).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,6 +21,10 @@ export const COMMANDS = [
   { id: 'gpu-health.analyze', usage: 'analyze --samples F --jobs F --state DIR', tool: 'gpu-health',
     setup: c => [['gpu-health', 'demo', '--out', path.join(c.dir, 'g')]],
     args: c => ['analyze', '--samples', path.join(c.dir, 'g/data/samples.jsonl'), '--jobs', path.join(c.dir, 'g/data/jobs.json'), '--state', path.join(c.dir, 'gs'), '--json'] },
+  { id: 'gpu-health.accept.plan', usage: 'accept plan --sku S', tool: 'gpu-health', args: () => ['accept', 'plan', '--sku', 'H100', '--json'], more: [['accept', 'plan', '--sku', 'MI300X', '--json']] },
+  { id: 'gpu-health.accept.check', usage: 'accept check DIR', tool: 'gpu-health',
+    args: () => ['accept', 'check', path.join(ROOT, 'gpu-health/tests/fixtures/accept'), '--config', path.join(ROOT, 'gpu-health/tests/fixtures/accept/thresholds.json'), '--json'],
+    more: [['accept', 'check', path.join(ROOT, 'gpu-health/tests/fixtures/accept/h100-node-pass'), '--json']] },
   { id: 'gpu-health.flakiness', usage: 'flakiness --state DIR', tool: 'gpu-health', setup: c => [['gpu-health', 'demo', '--out', path.join(c.dir, 'g')]], args: c => ['flakiness', '--state', path.join(c.dir, 'g/state'), '--json'] },
   { id: 'ledger.report', usage: 'report --usage F --config F --format json', tool: 'ledger', setup: c => [['ledger', 'demo', '--out', path.join(c.dir, 'l')]],
     args: c => ['report', '--usage', path.join(c.dir, 'l/usage.jsonl'), '--config', path.join(c.dir, 'l/ledger.json'), '--by', 'org,team', '--format', 'json'] },
@@ -27,6 +32,9 @@ export const COMMANDS = [
     args: c => ['insights', '--usage', path.join(c.dir, 'l/usage.jsonl'), '--config', path.join(c.dir, 'l/ledger.json'), '--json'] },
   { id: 'fleetops.rca.diagnose', usage: 'rca diagnose --symptom S --from T --to T', tool: 'fleetops', setup: c => [['fleetops', 'demo', '--store', path.join(c.dir, 'f'), '--json']],
     args: (c, s) => { const i = s[0].demo.incident; return ['rca', 'diagnose', '--symptom', i.symptom, '--from', String(i.from), '--to', String(i.to), '--store', path.join(c.dir, 'f'), '--json']; } },
+  // the plan on the committed format 2 store (a dry run: nothing is written to the fixture), then on a current demo store
+  { id: 'fleetops.data.migrate', usage: 'data migrate --plan --store DIR', tool: 'fleetops', setup: c => [['fleetops', 'demo', '--store', path.join(c.dir, 'f'), '--json']],
+    args: () => ['data', 'migrate', '--plan', '--store', path.join(ROOT, 'fleetops/tests/fixtures/store-format-2'), '--json'], more: [['data', 'migrate', '--plan', '--store', 'f', '--json']] },
   { id: 'fleetops.query.schema', usage: 'query schema --store DIR', tool: 'fleetops', setup: c => [['fleetops', 'query', 'demo', '--store', path.join(c.dir, 'q'), '--json']],
     args: c => ['query', 'schema', '--store', path.join(c.dir, 'q'), '--json'] },
   { id: 'fleetops.query.ask', usage: 'query ask "QUESTION" --store DIR', tool: 'fleetops', setup: c => [['fleetops', 'query', 'demo', '--store', path.join(c.dir, 'q'), '--json']],
@@ -42,6 +50,14 @@ export const COMMANDS = [
       ['query', 'run', '--query', 'FROM span | SINCE 1h', '--store', 'q', '--json']] },
   { id: 'fleetops.serving.fit', usage: 'serving fit --gpu G --nodes N …', tool: 'fleetops', args: () => ['serving', 'fit', '--gpu', 'H100', '--nodes', '2', '--isl', '2000', '--osl', '400', '--ttft', '2', '--tpot', '0.05', '--json'] },
   { id: 'fleetops.serving.capacity', usage: 'serving capacity --model M --gpu G --nodes N …', tool: 'fleetops', args: () => ['serving', 'capacity', '--model', 'llama33-70b', '--gpu', 'H100', '--nodes', '2', '--isl', '2000', '--osl', '400', '--ttft', '2', '--tpot', '0.05', '--json'] },
+  // ClusterProof contracts: the two example contracts (docs/examples/clusterproof), one with an error of each
+  // kind and a file that is not JSON: validate prints the same JSON for them and exits 1; no store
+  { id: 'fleetops.contract.validate', usage: 'contract validate FILE...', tool: 'fleetops', exitCodes: [0, 1],
+    args: () => ['contract', 'validate', path.join(ROOT, 'docs/examples/clusterproof/h100-neocloud.yaml'), path.join(ROOT, 'docs/examples/clusterproof/mi300x-neocloud.yaml'), '--json'],
+    more: [['contract', 'validate', path.join(ROOT, 'fleetops/tests/fixtures/clusterproof/invalid.yaml'), path.join(ROOT, 'docs/examples/clusterproof/h100-neocloud.yaml'), '--json'],
+      ['contract', 'validate', path.join(ROOT, 'fleetops/tests/fixtures/clusterproof/not-a-contract.json'), '--json']] },
+  { id: 'fleetops.contract.explain', usage: 'contract explain FILE', tool: 'fleetops', args: () => ['contract', 'explain', path.join(ROOT, 'docs/examples/clusterproof/h100-neocloud.yaml'), '--json'],
+    more: [['contract', 'explain', path.join(ROOT, 'docs/examples/clusterproof/mi300x-neocloud.yaml'), '--json']] },
   { id: 'fleetops.power.report', usage: 'power report --budgets F --from T --to T', tool: 'fleetops', setup: c => [['fleetops', 'power', 'demo', '--store', path.join(c.dir, 'p'), '--json']],
     args: (c, s) => ['power', 'report', '--budgets', s[0].demo.budgets, '--from', String(s[0].demo.from), '--to', String(s[0].demo.to), '--store', path.join(c.dir, 'p'), '--json'] },
   { id: 'fleetops.power.plan', usage: 'power plan --budgets F --from T --to T', tool: 'fleetops', setup: c => [['fleetops', 'power', 'demo', '--store', path.join(c.dir, 'p'), '--json']],
@@ -62,6 +78,7 @@ export const COMMANDS = [
     args: () => ['suggest', '--demo', '--no-state', '--json'], more: [['suggest', '--demo', '--self-host', '--no-state', '--goals', 'ttft,tpot', '--json']] },
   { id: 'aiinfra.report', usage: 'report --store DIR --model M --gpu G [--harness PATH]', tool: 'report', args: () => ['--demo', '--json'],
     more: [['--store', path.join(ROOT, 'no-such-store'), '--json'], ['--store', path.join(ROOT, 'no-such-store'), '--model', 'llama33-70b', '--gpu', 'H100', '--harness', 'demo', '--json']] },
+  { id: 'aiinfra.review', usage: 'review FILE (or --demo)', tool: 'review', args: () => ['--demo', '--json'] },
   { id: 'harness-ledger.economics', usage: 'economics PATH… [--outcomes F] [--self-host-model M --gpu G]', tool: 'harness-ledger',
     args: () => ['economics', '--demo', '--days', '30', '--self-host-model', 'qwen3-32b', '--gpu', 'H100', '--gpu-rate', '2', '--json'], more: [['economics', '--demo', '--days', '30', '--self-host-model', 'deepseek-v3', '--gpu', 'H200', '--gpu-rate', '3', '--json'], ['economics', '--demo', '--days', '30', '--self-host-model', 'deepseek-v3', '--gpu', 'B200', '--tasks-per-day', '20000', '--kv-offload', '--json'], ['economics', '--demo', '--json'], ['economics', path.join(ROOT, 'harness-ledger/tests/fixtures'), '--days', '30', '--self-host-model', 'qwen3-32b', '--gpu', 'H100', '--gpu-rate', '2', '--json'], ['economics', '--demo', '--days', '30', '--opencost', path.join(ROOT, 'harness-ledger/tests/fixtures/opencost-inference-total.json'), '--opencost-model', 'Qwen/Qwen3-32B', '--json']] },
   { id: 'fix-skew.demo', usage: '--demo', tool: 'fix-skew', args: () => ['--demo', '--json'] },

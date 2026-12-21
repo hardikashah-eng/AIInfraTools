@@ -29,7 +29,7 @@ main{max-width:1180px;margin:0 auto;padding:20px 24px 48px}h2{font-size:15px;mar
 .modes{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.modes button{background:var(--card);color:var(--muted);border:0;padding:5px 12px;font:inherit;cursor:pointer}
 .modes button+button{border-left:1px solid var(--line)}.modes button[aria-pressed=true]{background:var(--chip);color:var(--ink);font-weight:600}
 .source .fields{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.source label{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
-.source input,.source select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}.source .btn{padding:5px 12px}
+.source input,.source select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}.source .btn{padding:5px 12px}a.btn{text-decoration:none}
 .srcmsg{color:var(--muted);margin:0;flex:1 1 100%}[hidden]{display:none!important}
 footer{max-width:1180px;margin:0 auto;padding:0 24px 32px;color:var(--muted);font-size:12px}</style></head>
 <body>
@@ -37,10 +37,10 @@ footer{max-width:1180px;margin:0 auto;padding:0 24px 32px;color:var(--muted);fon
 <span id="srcbadge" class="badge sample">Sample data</span><span id="clock"></span></header>
 <nav class="views"><a href="#home" data-view="home" title="what needs a person now, and the evidence">Home</a><a href="#fleet" data-view="fleet" title="sites, nodes and accelerators of any vendor, by faults and temperature">Fleet map</a><a href="#investigate" data-view="investigate" title="ask in plain English, or run a saved query, in Infrascry">Investigate</a></nav>
 <section class="source" aria-label="Data source"><span class="modes" role="group" aria-label="Data source"><button type="button" data-mode="sample" title="the bundled synthetic fleet: two sites, historical. Nothing is sent anywhere" aria-pressed="true">Sample data</button><button type="button" data-mode="live" title="your fleetops server, a rolling window up to now" aria-pressed="false">Live</button><button type="button" data-mode="history" title="your fleetops server, a UTC range you pick over its stored data" aria-pressed="false">History</button><button type="button" data-mode="offline" title="a FleetOps snapshot file, read in this tab and never uploaded" aria-pressed="false">Offline file</button></span>
-<span id="src-server" class="fields" hidden><label>Server <input id="srv" type="url" autocomplete="off" placeholder="https://fleetops.example.com" aria-label="fleetops server address"></label><label>Token <input id="tok" type="password" autocomplete="off" placeholder="read role; kept in this tab" aria-label="bearer token"></label>
+<span id="src-server" class="fields" hidden><label>Server <input id="srv" type="url" autocomplete="off" placeholder="https://fleetops.example.com" aria-label="fleetops server address"></label><label>Token <input id="tok" type="password" autocomplete="off" placeholder="read role; kept in this tab" aria-label="bearer token" title="Empty when you signed in to this server (Sign in)"></label>
 <label id="lwin">Window <select id="win"><option value="3600">last hour</option><option value="86400" selected>last 24 hours</option><option value="604800">last 7 days</option></select></label>
 <label id="lfrom" hidden>From (UTC) <input id="from" type="datetime-local"></label><label id="lto" hidden>To (UTC) <input id="to" type="datetime-local"></label>
-<button id="go" class="btn" type="button">Connect</button></span>
+<button id="go" class="btn" type="button">Connect</button><a id="signin" class="btn" href="#" hidden>Sign in</a></span>
 <span id="src-file" class="fields" hidden><label>FleetOps snapshot (.json) <input id="file" type="file" accept=".json,application/json"></label></span>
 <p id="srcmsg" class="srcmsg" role="status"></p></section>
 <main id="view" aria-live="polite"><noscript>Intelligence Studio runs in your browser and needs JavaScript.</noscript></main>
@@ -2957,8 +2957,14 @@ var WIN={3600:'last hour',86400:'last 24 hours',604800:'last 7 days'};
 var S={mode:local.get('studio_mode')||'sample',base:local.get('studio_base')||'',win:local.get('studio_win')||'86400',from:local.get('studio_from')||'',to:local.get('studio_to')||'',file:'',ready:false};
 if(['sample','live','history','offline'].indexOf(S.mode)<0)S.mode='sample';
 if(!WIN[S.win])S.win='86400';
+// opened from fleetops serve (where sign-in lands): Live on this very server
+if(/(^|[?&])source=self(&|$)/.test(String(location.search||''))&&/^https?:$/.test(String(location.protocol||''))){S.base=location.origin;if(S.mode!=='history')S.mode='live'}
 var seq=0;
 function server(){return S.mode==='live'||S.mode==='history'}
+function self(){return !!S.base&&S.base===location.origin}
+// Sign in (after a 401) or Sign out, for a server on this page's own origin reached with no token
+function signin(){var a=$('signin');if(!a)return;var show=server()&&self()&&!tab.get('fo_token');a.hidden=!show;if(!show)return;
+  a.textContent=S.signin?'Sign in':'Sign out';a.href=S.signin?S.base+'/auth/login?return='+encodeURIComponent(String(location.pathname||'/studio/')+'?source=self'):S.base+'/auth/logout'}
 function host(){try{return new URL(S.base).host}catch(e){return S.base}}
 function fix(msg){var e=new Error(msg);e.fix=true;return e}
 // the query routes on the chosen source: { status, body } with body parsed
@@ -2967,6 +2973,8 @@ function call(m,u,b){
   if(!server()){var r=E.call(m,u,text,S.mode==='offline');var body;try{body=JSON.parse(r.body)}catch(e){body={error:r.body}}return Promise.resolve({status:r.status,body:body})}
   var o={method:m,headers:{}},t=tab.get('fo_token');if(t)o.headers.authorization='Bearer '+t;if(b!=null){o.headers['content-type']='application/json';o.body=text}
   return fetch(S.base+u,o).then(function(r){
+    if((r.status===401||r.status===403)&&!t&&self()){S.signin=r.status===401;signin();throw fix(r.status===401?'Sign in to see this view: '+S.base+' has no session for this browser, or it ended.':'You are signed in, but none of your groups has the read role on this server. Ask an admin to map one of your groups (fleetops docs/OIDC.md).')}
+    if(S.signin&&r.status<400){S.signin=false;signin()}
     if(r.status===401||r.status===403)throw fix('The server refused the token (HTTP '+r.status+'). Use a token with the read role: fleetops token create --tokens FILE --name studio --roles read.');
     return r.text().then(function(t){var body;try{body=JSON.parse(t)}catch(e){body={error:String(t).trim()||('HTTP '+r.status)}}return {status:r.status,body:body}})},
     function(){throw fix('Could not reach '+S.base+'. Check the address, that the server is https (or on localhost), and that it allows this page: fleetops serve --cors-origin '+location.origin+'.')})}
@@ -2980,10 +2988,11 @@ function badge(){var b=$('srcbadge');
   b.className='badge '+(S.mode==='sample'?'sample':'real');
   Array.prototype.forEach.call(document.querySelectorAll('.modes button'),function(x){x.setAttribute('aria-pressed',x.dataset.mode===S.mode?'true':'false')});
   $('src-server').hidden=!server();$('lwin').hidden=S.mode!=='live';$('lfrom').hidden=$('lto').hidden=S.mode!=='history';$('src-file').hidden=S.mode!=='offline';
+  signin();
   if(server()){$('srv').value=S.base;$('win').value=S.win;$('from').value=S.from;$('to').value=S.to}
   $('srcmsg').textContent=S.mode==='sample'?'Sample data: a bundled synthetic fleet (two sites, historical). Connect your fleetops (Live or History) or open a snapshot file to see your own.'
     :S.mode==='offline'?(S.ready?'Snapshot '+S.file+': read in this tab, never uploaded.':'Open a FleetOps snapshot (fleetops query snapshot --from T --to T --out FILE). It is read in this tab, never uploaded.')
-    :S.ready?'Connected to '+S.base+' (read-only).':'Enter your fleetops server and a token with the read role, then Connect.'}
+    :S.ready?'Connected to '+S.base+' (read-only'+(self()&&!tab.get('fo_token')?', signed in':'')+').':'Enter your fleetops server and a token with the read role, then Connect.'}
 var render={home:function(o){return M.home(call,o).then(function(h){$('clock').textContent=o.label?o.label:h.clock?'as of '+h.clock.iso.replace('T',' ').slice(0,16)+' UTC':'';return M.homeHtml(h)})},
   fleet:function(o){return M.fleet(call,o).then(M.fleetHtml)},investigate:function(o){return M.investigate(call,o).then(M.investigateHtml)}};
 function show(){var v=location.hash.slice(1).split('&')[0]||'home';if(!render[v])v='home';var my=++seq;
@@ -3017,7 +3026,8 @@ $('go').addEventListener('click',connect);$('tok').addEventListener('keydown',fu
 $('file').addEventListener('change',openFile);
 window.addEventListener('hashchange',show);
 // a server chosen before, with its token still in this tab: show it again; otherwise wait for Connect
-if(server()&&S.base&&tab.get('fo_token')!==null)S.ready=true;
+// (or this page's own server, which may have a sign-in session for this browser)
+if(server()&&S.base&&(tab.get('fo_token')!==null||self()))S.ready=true;
 if(S.mode==='sample')S.ready=true;
 window.StudioPage={call:call,opts:opts,setMode:setMode,connect:connect,openFile:openFile,show:show,state:S};
 show();

@@ -11,21 +11,31 @@ import { KINDS, validate } from './schema.mjs';
 const day = t => new Date(t * 1000).toISOString().slice(0, 10);
 const dayStart = d => Date.parse(d + 'T00:00:00Z') / 1000;
 
-// Store layout version. Each version above 1 has a migration in migrate.mjs; `fleetops data migrate` applies them.
-export const SCHEMA = 2;
+// Store format version, recorded in <store>/fleetops-store.json (the manifest). Each version above 1 has a migration in
+// migrate.mjs (MIGRATIONS); `fleetops data migrate --plan` shows what it would change and `--apply` makes the change.
+// See docs/UPGRADES.md.
+export const SCHEMA = 3;
 const META = 'fleetops-store.json';
 export function readMeta(dir) { const f = path.join(dir, META); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null; }
-export function writeMeta(dir, meta) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, META), JSON.stringify(meta, null, 1) + '\n'); }
-// A store's files from before versioning are version 1; a new, empty store starts at the current version.
-function checkMeta(dir, backend) {
+// Written beside the manifest and renamed over it, so a crash leaves the old manifest or the new one, never half of one.
+export function writeMeta(dir, meta) {
+  fs.mkdirSync(dir, { recursive: true });
+  const f = path.join(dir, META);
+  fs.writeFileSync(f + '.tmp', JSON.stringify(meta, null, 1) + '\n'); fs.renameSync(f + '.tmp', f);
+}
+// A store's files from before versioning are version 1; a new, empty store starts at the current version. A store
+// written by a newer fleetops is refused (this code can't know its records), and so is one in the middle of a
+// migration (its days are in two formats) unless the caller is the migration itself.
+export function checkMeta(dir, backend, { allowMigrating = false } = {}) {
   let m = readMeta(dir);
   if (!m) { const empty = !fs.existsSync(dir) || !fs.readdirSync(dir).length; m = { schema: empty ? SCHEMA : 1, backend }; writeMeta(dir, m); }
-  if (m.schema > SCHEMA) throw new Error(`store ${dir} is schema ${m.schema}, newer than this fleetops (${SCHEMA}): upgrade fleetops`);
+  if (m.schema > SCHEMA) throw new Error(`store ${dir} is format ${m.schema}, newer than this fleetops (it knows formats up to ${SCHEMA}): upgrade fleetops to read it; nothing was changed`);
+  if (m.migrating && !allowMigrating) throw new Error(`store ${dir} is in the middle of migration ${m.migrating.id} (${(m.migrating.done || []).length} day file(s) done): run \`fleetops data migrate --apply --store ${dir}\` to finish it`);
   return m;
 }
 
 export class DataStore {
-  constructor(dir) { this.dir = path.resolve(dir); this.meta = checkMeta(this.dir, 'jsonl'); fs.mkdirSync(this.dir, { recursive: true }); }
+  constructor(dir, opts = {}) { this.dir = path.resolve(dir); this.meta = checkMeta(this.dir, 'jsonl', opts); fs.mkdirSync(this.dir, { recursive: true }); }
   files(kind) {
     const d = path.join(this.dir, kind);
     return fs.existsSync(d) ? fs.readdirSync(d).filter(f => /^\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort().map(f => path.join(d, f)) : [];
@@ -91,6 +101,9 @@ export class DataStore {
   }
   days(kind) { return this.files(kind).map(f => path.basename(f, '.jsonl')); }
   dropDay(kind, d) { fs.rmSync(path.join(this.dir, kind, d + '.jsonl'), { force: true }); }
+  dayPath(kind, d) { return path.join(this.dir, kind, d + '.jsonl'); }
+  // Every record in one day file, in file order (a migration rewrites the file it read, so it must not drop or reorder).
+  readDay(kind, d) { const f = this.dayPath(kind, d); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []; }
   rewriteDay(kind, d, records) { const f = path.join(this.dir, kind, d + '.jsonl'); fs.writeFileSync(f + '.tmp', records.map(r => JSON.stringify(r)).join('\n') + (records.length ? '\n' : '')); fs.renameSync(f + '.tmp', f); }
 
   // Per kind: record count, first and last time, sources.
@@ -123,10 +136,11 @@ export function whereFrom(list) {
 
 // Open a store with the backend it was created with (fleetops-store.json), or `backend` for a new one:
 // 'jsonl' (default, no dependencies) or 'parquet' (DuckDB; needs @duckdb/node-api installed in fleetops/).
-export async function openStore(dir, { backend } = {}) {
+// allowMigrating: open a store in the middle of a migration (only `fleetops data migrate` does).
+export async function openStore(dir, { backend, allowMigrating = false } = {}) {
   const m = readMeta(path.resolve(dir));
   const b = (m && m.backend) || backend || 'jsonl';
   if (m && backend && m.backend && backend !== m.backend) throw new Error(`store ${dir} uses the ${m.backend} backend, not ${backend}`);
-  if (b === 'parquet') { const { ParquetStore } = await import('./parquet-store.mjs'); return new ParquetStore(dir); }
-  return new DataStore(dir);
+  if (b === 'parquet') { const { ParquetStore } = await import('./parquet-store.mjs'); return new ParquetStore(dir, { allowMigrating }); }
+  return new DataStore(dir, { allowMigrating });
 }

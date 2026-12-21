@@ -60,7 +60,8 @@ function yamlFlow(s) {
 }
 
 // a quote opens a quoted scalar only where a scalar starts, so "GPU's memory # note" still loses its comment
-const stripComment = l => {
+// (exported with keyValue for fleetops' ClusterProof contracts, which map each key to its line)
+export const stripComment = l => {
   let q = null;
   for (let i = 0; i < l.length; i++) {
     const c = l[i];
@@ -71,7 +72,7 @@ const stripComment = l => {
 };
 
 // split "key: value" at the first ": " (or a trailing ":") outside quotes
-function keyValue(s) {
+export function keyValue(s) {
   let q = null;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];

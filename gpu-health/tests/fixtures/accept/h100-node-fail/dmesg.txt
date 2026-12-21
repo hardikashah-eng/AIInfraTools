@@ -1,0 +1,6 @@
+[Mon Dec 21 09:01:02 2026] nvidia-nvswitch: Probing device 0000:05:00.0, Vendor Id = 0x10de, Device Id = 0x22a3, Class = 0x68000
+[Mon Dec 21 09:01:04 2026] NVRM: loading NVIDIA UNIX x86_64 Kernel Module  570.172.08
+[Mon Dec 21 09:01:09 2026] mlx5_core 0000:1a:00.0: mlx5_pcie_event:301:(pid 812): PCIe slot advertised sufficient power (75W).
+[Mon Dec 21 10:47:31 2026] NVRM: Xid (PCI:0000:5d:00): 48, pid=58817, name=dcgmi, An uncorrectable double bit error (DBE) has been detected on GPU in the framebuffer at partition 6, subpartition 0.
+[Mon Dec 21 10:47:31 2026] NVRM: Xid (PCI:0000:5d:00): 63, pid=58817, name=dcgmi, Row Remapper: New row (0x0000000000a1c3f0) Marked for Remapping, reset gpu to activate.
+[Mon Dec 21 11:02:12 2026] mlx5_core 0000:9a:00.0: mlx5_port_module_event:1162:(pid 0): Port module event: module 5, Cable unplugged

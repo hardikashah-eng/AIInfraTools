@@ -21,7 +21,8 @@ curl -fLO https://github.com/hardikashah-eng/AIInfraTools/releases/latest/downlo
 sha256sum --ignore-missing -c SHA256SUMS && chmod +x aiinfra-linux-x64 && ./aiinfra-linux-x64 suggest --demo --no-state
 ```
 
-The binaries are unsigned. On macOS, run `xattr -d com.apple.quarantine` on the file once. On Windows, SmartScreen asks
+The binaries are signed with cosign ([Verify a download](BINARIES.md#verify-a-download)) but not for the operating
+system. On macOS, run `xattr -d com.apple.quarantine` on the file once. On Windows, SmartScreen asks
 the first time: choose **More info → Run anyway**. The first run extracts about 7 MB to
 `~/.cache/aiinfra-tools`, `~/Library/Caches/aiinfra-tools` or `%LOCALAPPDATA%\aiinfra-tools` (set `AIINFRA_HOME` to
 change it). See [BINARIES.md](BINARIES.md).

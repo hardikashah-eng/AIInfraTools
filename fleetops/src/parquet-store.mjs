@@ -13,7 +13,7 @@ import { Worker, MessageChannel, receiveMessageOnPort } from 'node:worker_thread
 import fs from 'node:fs';
 import path from 'node:path';
 import { KINDS, validate } from './schema.mjs';
-import { readMeta, writeMeta, SCHEMA } from './store.mjs';
+import { checkMeta } from './store.mjs';
 
 const day = t => new Date(t * 1000).toISOString().slice(0, 10);
 const fnv = s => { let h1 = 0x811c9dc5, h2 = 0x01000193; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = Math.imul(h2 ^ c, 2246822519) >>> 0; } return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0'); };
@@ -23,12 +23,10 @@ const isBad = (kind, r) => (kind === 'device' ? !!((r.faults && r.faults.length)
 export function duckdbAvailable() { try { import.meta.resolve('@duckdb/node-api'); return true; } catch { return false; } }
 
 export class ParquetStore {
-  constructor(dir, { batch = 100000 } = {}) {
+  constructor(dir, { batch = 100000, allowMigrating = false } = {}) {
     this.dir = path.resolve(dir); this.batch = batch; this.buf = {}; this.hashes = new Map();
-    const empty = !fs.existsSync(this.dir) || !fs.readdirSync(this.dir).length;
+    this.meta = checkMeta(this.dir, 'parquet', { allowMigrating });
     fs.mkdirSync(this.dir, { recursive: true });
-    this.meta = readMeta(this.dir) || (writeMeta(this.dir, { schema: empty ? SCHEMA : 1, backend: 'parquet' }), readMeta(this.dir));
-    if (this.meta.schema > SCHEMA) throw new Error(`store ${this.dir} is schema ${this.meta.schema}, newer than this fleetops (${SCHEMA})`);
     const { port1, port2 } = new MessageChannel();
     this.signal = new SharedArrayBuffer(4); this.flag = new Int32Array(this.signal); this.port = port1;
     this.worker = new Worker(new URL('./duck-worker.mjs', import.meta.url), { workerData: { port: port2, signal: this.signal, dir: this.dir }, transferList: [port2] });
@@ -85,6 +83,8 @@ export class ParquetStore {
   rollupDay(kind, d, step, dstDir) { this.flushKind(kind); return this.call({ op: 'rollup', kind, day: d, step, dst: path.resolve(dstDir) }); }
   summary() { this.flush(); return this.call({ op: 'summary', kinds: Object.keys(KINDS) }); }
   days(kind) { const d = path.join(this.dir, kind); return fs.existsSync(d) ? fs.readdirSync(d).filter(x => x.startsWith('day=')).map(x => x.slice(4)).sort() : []; }
+  dayPath(kind, d) { return path.join(this.dir, kind, `day=${d}`); }
+  readDay(kind, d) { const t0 = Date.parse(d + 'T00:00:00Z') / 1000; return this.query(kind, { from: t0 - 1e-6, to: t0 + 86400 - 1e-6 }); }
   rewriteDay(kind, d, records) { this.dropDay(kind, d); this.append(kind, records); this.flushKind(kind); }
   dropDay(kind, d) { this.flushKind(kind); fs.rmSync(path.join(this.dir, kind, `day=${d}`), { recursive: true, force: true }); for (const k of this.hashes.keys()) if (k === `${kind}|${d}`) this.hashes.delete(k); }
   close() { this.flush(); this.worker.terminate(); }

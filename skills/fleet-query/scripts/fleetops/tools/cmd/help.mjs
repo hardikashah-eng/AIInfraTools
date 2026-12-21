@@ -16,13 +16,16 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
   fleetops data compact [--raw-days 7] [--apply]                 drop old raw device/request/span days after rolling up,
                                                                  keeping incident windows at full resolution (keep/)
   fleetops data migrate [--apply]                                bring the store to the current schema version
-  fleetops serve [--port 9400] [--host 127.0.0.1] [--tokens FILE] [--on-prem [HOSTS]] [--site S] [--max-queue 200000]
+  fleetops serve [--port 9400] [--host 127.0.0.1] [--tokens FILE] [--oidc FILE] [--on-prem [HOSTS]] [--site S] [--max-queue 200000]
         ingest (remote_write, OTLP over HTTP: protobuf or JSON) and serve the read API (/api/…); tokens scope reads to a tenant; every API read
         is audited in <store>/audit/api.jsonl; request content is redacted at ingest; --on-prem refuses outbound calls
         to hosts not listed (also FLEETOPS_EGRESS_ALLOW); --watch-k8s [SECONDS]: inside a cluster, also read its nodes,
         pods, events and DRA objects every SECONDS (default 120; list-only RBAC, as the Helm chart sets up);
         --cors-origin ORIGIN (repeatable; also FLEETOPS_CORS_ORIGINS): a browser page at ORIGIN, such as the hosted
         Infrascry, may call the query routes (/api/fleet-query…) with a token; off by default, never *
+        --oidc FILE (also FLEETOPS_OIDC_CONFIG, FLEETOPS_OIDC_ISSUER …): people sign in with your identity provider at
+        /auth/login (Okta, Google, Entra ID, Keycloak; OIDC with PKCE), their groups mapped to roles and tenant scopes;
+        bearer tokens keep working; Studio and Infrascry are served at /studio/ and /infrascry/ (docs/OIDC.md)
   fleetops token create --tokens FILE --name N [--roles read,ingest,admin] [--namespaces a,b] [--pools p] [--clusters c] [--infra]
   fleetops token list --tokens FILE
   fleetops data export gpu-health --out DIR [--from T] [--to T]   samples.jsonl, jobs.json, results.jsonl for gpu-health
@@ -163,6 +166,14 @@ Real labels from a real fleet:
   fleetops gameday PLAN.json --allow FILE [--live] [--cooldown 900] [--prom URL --loki URL]
         run injections one after another on a TEST cluster (dry run unless --live), then score detection and diagnosis
 
+Store format and upgrades (fleetops-store.json records the format; docs/UPGRADES.md):
+  fleetops data migrate --plan [--json]   a dry run: the migrations from this store's format to this fleetops' format,
+        and per kind how many day files and records each would change (keep/ and rollup-N/ too); writes nothing
+  fleetops data migrate --apply [--backup DIR | --no-backup]   make the change: only day files that change are
+        rewritten, each beside the old one and renamed over it; originals go to <store>/.migrate-backup/format-N first;
+        a stopped run is finished by running it again (other commands refuse the store until then). Stop writers first.
+        A store written by a newer fleetops is refused by every command.
+
 Query (one typed catalog over the store; read-only; see docs/QUERY.md):
   fleetops query schema [--dataset X]   the datasets (one per record kind), each field's type, unit and whether it is
                                         a percentile or a cumulative counter, FOLLOW relations, and what THIS store
@@ -211,6 +222,12 @@ Goodput (where training GPU-hours went; checkpoint interval advice):
   fleetops goodput [--from T] [--to T | --days 7] [--job J] [--targets targets.json] [--format md|html] [--out FILE]
         allocated GPU-hours per job, team and day split into productive, slow steps, data stalls, checkpoint saves,
         lost work, restarts, startup and idle; the fleet's interruption rate; the best checkpoint interval per job
+
+Per-tenant SLA and goodput report (one page per tenant, built only from what the tenant's scope sees; docs/TENANT-REPORT.md):
+  fleetops tenant-report [--tenants FILE] [--tenant NAME] [--month YYYY-MM | --from T --to T | --days 30] [--out DIR]
+        per tenant: GPU-hours allocated, goodput, GPU-hours lost to failures on the provider's side (device, infra), the
+        tenant's (app) or unknown; availability against the SLA target and the credit owed (tiers and price from FILE);
+        the fleet incidents that hit the tenant's attempts. Without --tenants: one tenant per namespace
 
 Tuning (what to change, the expected effect, and afterwards whether it worked):
   fleetops tune [--from T] [--to T | --days 7] [--targets targets.json] [--pools pools.json] [--format md|json] [--out F]
@@ -335,6 +352,17 @@ NVSentinel coverage (no store):
         monitor watches. Blind: nvidia.com/gpu.deploy.client left paused or false, no monitor pod, or one not Ready;
         at risk: DCGM 3.x (support removal due 2026-11-30); partial: NVLink with DCGM 4.7+ (no BER checks), the GPU
         Operator's dcgm or dcgm-exporter paused. Per node status, the share of GPUs blind, one action per finding
+
+ClusterProof contracts (what a GPU cluster provider promised a tenant, as a checked file; no store; docs/CLUSTERPROOF.md):
+  fleetops contract validate FILE... [--strict] [--json]
+        a contract (YAML or JSON, kind: clusterproof.contract, apiVersion: clusterproof.aiinfratools/v0): uptime per node
+        and per cluster, delivered throughput, interconnect and storage bandwidth, stragglers, maintenance windows,
+        exclusions and credits. Every error with its line: a missing or wrong unit, a negative value, an unknown term or
+        field, a bad window, a straggler share out of range, a duplicate term or key, a credit for a term that does not
+        exist. Exit 1 on an error (--strict: on a warning too). Schema: schemas/clusterproof.contract.schema.json
+  fleetops contract explain FILE [--json]
+        each term in plain English: the downtime a target allows per window, the share of the chip's catalog peak a
+        throughput promise is, what is excluded and the credits owed; --json adds the terms in base units
 
 Disaggregated prefill/decode serving on LeaderWorkerSet (no store):
   fleetops disagg FILE... [--json]

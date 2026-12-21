@@ -302,7 +302,8 @@ every dataset is about 20 KB of prompt.
 level), a message (or summary, title, reason) and an action (or fix, advice) is read the same way. Items without a
 severity or a message are skipped and counted, never guessed. Then `FROM finding` (or the `critical_findings` saved
 query) is "what needs a person now" across every tool. On a fleetops server, findings are visible to infra-scoped
-tokens only.
+tokens only. `fleetops data export otel-metrics|datadog --out FILE` writes each command's current findings as gauges
+for an OpenTelemetry collector or Datadog (docs/FINDINGS-METRICS.md in the repository).
 
 ## For agents
 

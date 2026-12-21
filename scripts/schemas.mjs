@@ -59,16 +59,17 @@ export function validate(s, v, at = '$', errs = []) {
 }
 
 // ---- running the commands ----------------------------------------------------------------------------------------
-function exec(tool, args, cwd) {
+// ok: the exit codes that still print the command's JSON (a checker that exits 1 on what it found, for example)
+function exec(tool, args, cwd, ok = [0]) {
   const r = spawnSync(process.execPath, [path.join(ROOT, TOOLS[tool].file), ...args], { cwd, encoding: 'utf8', timeout: 300000, maxBuffer: 1 << 28 });
-  if (r.status !== 0) throw new Error(`${tool} ${args.join(' ')} exited ${r.status}: ${(r.stderr || r.stdout).slice(0, 400)}`);
+  if (!ok.includes(r.status)) throw new Error(`${tool} ${args.join(' ')} exited ${r.status}: ${(r.stderr || r.stdout).slice(0, 400)}`);
   return r.stdout;
 }
 export function outputs(cmd) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), `schema-${cmd.id}-`)), c = { dir };
   const setup = (cmd.setup ? cmd.setup(c) : []).map(([tool, ...a]) => { const o = exec(tool, a, dir); try { return JSON.parse(o); } catch { return o; } });
   const runs = [cmd.args(c, setup), ...(cmd.more || [])].map(a => {
-    const o = exec(cmd.tool, a, dir);
+    const o = exec(cmd.tool, a, dir, cmd.exitCodes);
     try { return JSON.parse(o); } catch { throw new Error(`${cmd.id}: output is not JSON: ${o.slice(0, 200)}`); }
   });
   fs.rmSync(dir, { recursive: true, force: true });

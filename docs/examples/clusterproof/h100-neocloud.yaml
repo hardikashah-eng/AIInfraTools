@@ -1,0 +1,124 @@
+# ClusterProof contract: an EXAMPLE of what a neocloud could promise a tenant renting an H100 cluster.
+# Every number below is an example, chosen to show the format; none is a published offer, a recommendation or a
+# measured value. Check it with: fleetops contract validate h100-neocloud.yaml   (and: contract explain)
+kind: clusterproof.contract
+apiVersion: clusterproof.aiinfratools/v0
+metadata:
+  name: example-h100-neocloud
+  provider: Example Neocloud Inc. (example)
+  tenant: Example AI Lab (example)
+  signed: 2027-01-15                          # example
+  example: true
+  notes: Reserved cluster, one-year term (example).
+cluster:
+  accelerator: H100                           # catalog id in inference-sizer/src/accelerators.js
+  nodes: 64                                   # example
+  gpusPerNode: 8                              # HGX H100: 8 GPUs per node
+  interconnect: InfiniBand NDR, 400 Gb/s per GPU    # example
+  sites: [example-dc-1]
+period:
+  start: 2027-02-01                           # example
+  end: 2028-01-31                             # example
+  window: calendar-month
+  timezone: UTC
+maintenance:
+  notice: 72 h                                # example
+  maxPerWindow: 8 h                           # example
+  windows:
+    - name: weekly patching                   # example
+      every: week
+      day: sunday
+      start: "06:00"
+      duration: 4 h                           # example
+exclusions:
+  - cause: scheduled-maintenance
+  - cause: tenant-caused
+  - cause: tenant-requested
+  - cause: force-majeure
+terms:
+  - id: node-uptime
+    type: availability
+    scope: node
+    target: 99.5 percent                      # example
+    measuredBy:
+      method: health-check
+      interval: 60 s                          # example
+      downAfter: 3 min                        # example
+      definition: The node fails the provider's health check (GPU count, XID-free kernel log, NVLink and IB ports up) or cannot be scheduled
+  - id: cluster-capacity
+    type: availability
+    scope: cluster
+    target: 99.9 percent                      # example
+    minHealthyNodes: 62 nodes                 # example
+    measuredBy:
+      method: scheduler-state
+      interval: 60 s                          # example
+      definition: Fewer than minHealthyNodes nodes are schedulable and healthy at once
+  - id: gemm-throughput
+    type: throughput
+    metric: dense-tflops
+    precision: bf16
+    per: gpu
+    target: 600 TFLOPS                        # example
+    statistic: p10
+    sustained: 30 min                         # example
+    workload:
+      name: BF16 GEMM, 8192 x 8192 x 8192
+      reference: torch.matmul on every GPU of a node at once, timed with CUDA events after a 60 s warm-up (the provider's acceptance runbook, example)
+  - id: nvlink-allreduce
+    type: bandwidth
+    kind: allreduce-busbw
+    scope: node
+    target: 350 GB/s                          # example
+    messageSize: 8 GiB
+    test: nccl-tests all_reduce_perf -b 8 -e 8G -f 2 -g 8, bus bandwidth at the largest size
+  - id: fabric-allreduce
+    type: bandwidth
+    kind: allreduce-busbw
+    scope: cluster
+    ranks: 512
+    target: 40 GB/s                           # example
+    messageSize: 8 GiB
+    test: nccl-tests all_reduce_perf -b 8 -e 8G -f 2 -g 1, one rank per GPU over all 64 nodes
+  - id: storage-read
+    type: bandwidth
+    kind: storage-read
+    scope: cluster
+    target: 100 GB/s                          # example
+    test: fio sequential read, 1 MiB blocks, 64 clients, from the shared file system
+  - id: stragglers
+    type: straggler
+    metric: step-time
+    maxSlowdown: 10 percent                   # example
+    maxNodes: 1 nodes                         # example
+    over: 1 h                                 # example
+    replaceWithin: 4 h                        # example
+credits:
+  basis: affected-nodes-fee
+  cap: 50 percent                             # example
+  claimWithin: 30 d                           # example
+  schedule:
+    - term: node-uptime
+      below: 99.5 percent                     # example
+      credit: 10 percent                      # example
+    - term: node-uptime
+      below: 99 percent                       # example
+      credit: 25 percent                      # example
+    - term: cluster-capacity
+      below: 99.9 percent                     # example
+      credit: 10 percent                      # example
+    - term: gemm-throughput
+      breached: true
+      credit: 5 percent                       # example
+    - term: nvlink-allreduce
+      breached: true
+      credit: 5 percent                       # example
+    - term: fabric-allreduce
+      breached: true
+      credit: 5 percent                       # example
+    - term: storage-read
+      breached: true
+      credit: 5 percent                       # example
+    - term: stragglers
+      breached: true
+      credit: 5 percent                       # example

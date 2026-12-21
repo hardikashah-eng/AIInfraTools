@@ -15,7 +15,8 @@ const MAINT = ex('store maintenance (rewrites or drops data); an operator runs i
 export const CATALOG = {
   // fleetops
   'fleetops data import': RUN, 'fleetops data summary': RUN, 'fleetops data query': RUN, 'fleetops data node': RUN, 'fleetops data requests': RUN, 'fleetops data export': RUN,
-  'fleetops data rollup': MAINT, 'fleetops data compact': MAINT, 'fleetops data migrate': MAINT,
+  'fleetops data rollup': MAINT, 'fleetops data compact': MAINT,
+  'fleetops data migrate': RUN, // the plan only: --apply (the one way it writes) is refused by RUN_FORBIDDEN
   'fleetops send': ex('sends the store to another fleetops server'), 'fleetops serve': SERVER, 'fleetops token create': ex('creates credentials'), 'fleetops token list': ex('lists credentials'),
   'fleetops procure aws-blocks': RUN, 'fleetops procure gcp-calendar': RUN, 'fleetops demo': RUN, 'fleetops evidence': RUN, 'fleetops dra': RUN, 'fleetops dra-health': RUN, 'fleetops disagg': RUN, 'fleetops nvsentinel-coverage': RUN,
   'fleetops calibrate benchmarks': RUN, 'fleetops calibrate serving': RUN, 'fleetops calibrate drift': RUN, 'fleetops calibrate apply': RUN,
@@ -25,11 +26,13 @@ export const CATALOG = {
   'fleetops incidents ack|mitigate|resolve|reopen|assign|severity|note': DECIDES, 'fleetops incidents page': ex('pages people'),
   'fleetops pull': RUN, 'fleetops qos': RUN, 'fleetops availability': RUN, 'fleetops backtest': RUN, 'fleetops gameday': ex('injects faults'), 'fleetops goodput': RUN, 'fleetops qualify': RUN,
   'fleetops tune': RUN, 'fleetops tune apply': DECIDES, 'fleetops tune verify': RUN, 'fleetops tune list': RUN, 'fleetops tune holdout': RUN,
+  'fleetops tenant-report': RUN, // per-tenant SLA and goodput pages from the store; writes only --out
   'fleetops power report': 'power_report', 'fleetops power jobs': RUN, 'fleetops whatif': RUN, 'fleetops whatif verify': RUN, 'fleetops power predict': RUN, 'fleetops power fit': RUN, 'fleetops power plan': 'power_plan', 'fleetops power verify': RUN, 'fleetops power demo': RUN,
   'fleetops optimize candidates': RUN, 'fleetops optimize plan': RUN, 'fleetops optimize advance': ACTS, 'fleetops optimize verify': RUN,
   'fleetops admit pending': RUN, 'fleetops admit check': RUN, 'fleetops admit apply': ACTS,
   'fleetops query schema': 'fleet_schema', 'fleetops query run': 'fleet_query', 'fleetops query ask': 'fleet_ask', 'fleetops query saved': RUN, 'fleetops query snapshot': RUN, 'fleetops query demo': RUN, 'fleetops query ui': SERVER,
   'fleetops rollout plan': RUN, 'fleetops impact': RUN, 'fleetops memtier': RUN, 'fleetops rollout advance': ACTS, 'fleetops rollout check': RUN, 'fleetops rollout status': RUN, 'fleetops rollout demo': RUN,
+  'fleetops contract validate': RUN, 'fleetops contract explain': RUN, // ClusterProof contract files: read one file, no store, write nothing
   'fleetops shadow plan': RUN, 'fleetops shadow replay': ex('sends traffic to live endpoints'), 'fleetops shadow answers': ex('sends prompts to live endpoints'), 'fleetops shadow quality': ex('sends tasks to live endpoints'),
   'fleetops shadow compare': 'shadow_verdict', 'fleetops shadow baseline': RUN, 'fleetops shadow watch': RUN, 'fleetops shadow demo': RUN, 'fleetops shadow prom': 'shadow_verdict', 'fleetops shadow serve': SERVER,
   'fleetops shadow canary': ex('starts, advances or approves a canary; its status is canary_status'),
@@ -38,7 +41,7 @@ export const CATALOG = {
   'fleetops inject list': RUN, 'fleetops inject': ex('injects faults'),
   // gpu-health
   'gpu-health demo': RUN, 'gpu-health analyze': 'gpu_health_analyze', 'gpu-health actions list': RUN, 'gpu-health actions approve': DECIDES, 'gpu-health actions reject': DECIDES, 'gpu-health actions execute': ACTS,
-  'gpu-health audit': RUN, 'gpu-health report': RUN, 'gpu-health receipt': RUN, 'gpu-health flakiness': RUN, 'gpu-health metrics-lint': RUN, 'gpu-health collectors': RUN, 'gpu-health fabric': RUN, 'gpu-health serve': SERVER, 'gpu-health watch': SERVER,
+  'gpu-health audit': RUN, 'gpu-health report': RUN, 'gpu-health receipt': RUN, 'gpu-health flakiness': RUN, 'gpu-health metrics-lint': RUN, 'gpu-health collectors': RUN, 'gpu-health fabric': RUN, 'gpu-health accept': RUN, 'gpu-health serve': SERVER, 'gpu-health watch': SERVER,
   // harness-ledger
   'harness-ledger scan': RUN, 'harness-ledger report': 'harness_waste', 'harness-ledger import': RUN, 'harness-ledger outcomes': RUN, 'harness-ledger economics': 'agent_economics', 'harness-ledger assess': 'workload_assess',
   'harness-ledger profile': RUN, 'harness-ledger doctor': RUN, 'harness-ledger advise': 'optimize_metric', 'harness-ledger suggest': 'list_suggestions', 'harness-ledger lint': RUN, 'harness-ledger mooncake': RUN, 'harness-ledger demo': RUN, 'harness-ledger formats': RUN,
@@ -56,6 +59,7 @@ export const CATALOG = {
   'workload-profile list': RUN, 'workload-profile synth': RUN, 'workload-profile inspect': RUN,
   // single-command tools
   preflight: RUN,
+  review: RUN, // reads a review file, runs the sizer and inference residency; writes only --out
   sizer: 'size_inference', 'live-twin': RUN, 'convert-trace': RUN, 'fix-skew': 'fix_trace_skew', 'fleetscope-plan': RUN, report: 'infra_report',
   demo: ex('the guided loop: it stops for a person\'s approval'), up: ex('installs the stack on a cluster or machine; a person runs it'), down: ex('removes the stack from a cluster or machine; a person runs it'), plan: RUN, doctor: RUN, scan: RUN, airgap: RUN, 'skew-corrector': SERVER, 'claude-code-hook': ex('a Claude Code hook, run by Claude Code'), 'claude-code-statusline': ex('a Claude Code status line, run by Claude Code'), mcp: ex('this server'),
   // inference: one typed tool per command (mcp/inference.mjs)
