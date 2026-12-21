@@ -14,7 +14,7 @@ export const RULES = {
   'gateway/wildcard-deployment': ['error', 'A wildcard deployment admits models nobody approved'],
   'gateway/no-limits': ['warning', 'A deployment sets no rpm or tpm limit'],
   'gateway/no-fallback': ['error', 'A model group that must have a fallback has none'],
-  'gateway/default-fallbacks': ['error', 'default_fallbacks applies to every model group, whatever data it carries'],
+  'gateway/default-fallbacks': ['error', 'default_fallbacks (or a fallbacks "*" entry) applies to every model group, whatever data it carries'],
   'workload/registry': ['error', 'A container image comes from a registry that is not allowed'],
   'workload/unpinned-image': ['error', 'A container image is not pinned to a digest'],
   'workload/forbidden-arg': ['error', 'A container runs with a forbidden argument'],
@@ -69,10 +69,19 @@ export function checkGateway(cfg, policy, { file = 'gateway config', text = '' }
     if (g.require_limits && lp.rpm == null && lp.tpm == null && !name.includes('*')) out.push(finding('gateway/no-limits', Object.assign({}, where, { message: `${name}: no rpm or tpm limit on ${(d.model_info && d.model_info.id) || model}`, fix: 'Set litellm_params.rpm or tpm to the deployment\'s measured capacity.' })));
   });
   const { edges, dflt } = fallbackEdges(cfg);
+  // LiteLLM (v1.60.0 router_utils/fallback_event_handlers.py get_fallback_model_group) looks a failed group up in
+  // fallbacks by its own key first, and the first such entry wins, even an empty one; only a group with no entry of its
+  // own takes a generic "*" entry. The Router adds default_fallbacks as one more "*" entry (router.py), so a "*" entry
+  // is default_fallbacks by another name, for the forbid and for the require.
+  const star = edges.filter(e => e.kind === 'fallbacks' && e.from === '*');
+  const generic = [...star.flatMap(e => e.to), ...dflt];
   if (g.forbid_default_fallbacks && dflt.length) out.push(finding('gateway/default-fallbacks', { file, line: lineOf(text, /default_fallbacks\s*:/), object: 'default_fallbacks', message: `default_fallbacks → ${dflt.join(', ')} applies to every group, including ones whose data may not go there`, fix: 'Replace it with fallbacks on the groups that need them.' }));
+  const starTo = star.flatMap(e => e.to);
+  if (g.forbid_default_fallbacks && starTo.length) out.push(finding('gateway/default-fallbacks', { file, line: lineOf(text, /["']\*["']\s*:/), object: 'fallbacks "*"', message: `fallbacks "*" → ${starTo.join(', ')} applies to every group without a fallbacks entry of its own, as default_fallbacks does, including ones whose data may not go there`, fix: 'Replace the "*" entry with fallbacks on the groups that need them.' }));
   const groups = [...new Set(cfg.model_list.map(d => String(d.model_name)).filter(n => !n.includes('*')))];
   for (const want of [].concat(g.require_fallback || [])) for (const grp of groups.filter(x => matches([want], x))) {
-    if (!edges.some(e => e.from === grp && e.kind === 'fallbacks' && e.to.length) && !dflt.length) out.push(finding('gateway/no-fallback', { file, line: groupLine(grp), object: grp, message: `${grp} has no fallback: when its deployments fail, requests fail`, fix: 'Add a fallbacks entry to an approved group in an allowed region.' }));
+    const own = edges.find(e => e.from === grp && e.kind === 'fallbacks');
+    if (!(own ? own.to.length : generic.length)) out.push(finding('gateway/no-fallback', { file, line: groupLine(grp), object: grp, message: own ? `${grp} has an empty fallbacks entry, which overrides "*" and default_fallbacks: when its deployments fail, requests fail` : `${grp} has no fallback: when its deployments fail, requests fail`, fix: 'Add a fallbacks entry to an approved group in an allowed region.' }));
   }
   return out;
 }

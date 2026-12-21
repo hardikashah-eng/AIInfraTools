@@ -108,9 +108,14 @@ export function readConfig(cfg, { sites = {} } = {}) {
   });
   const { edges, dflt } = fallbackEdges(cfg);
   const fallbacks = new Map();
-  for (const e of edges.filter(x => x.kind === 'fallbacks')) fallbacks.set(e.from, [...(fallbacks.get(e.from) || []), ...e.to.filter(text)]);
+  for (const e of edges.filter(x => x.kind === 'fallbacks' && x.from !== '*')) fallbacks.set(e.from, [...(fallbacks.get(e.from) || []), ...e.to.filter(text)]);
+  // a "*" entry is LiteLLM's generic fallback, taken by a group with no entry of its own; the Router appends
+  // default_fallbacks as one more "*" entry and the last "*" wins (v1.60.0 router.py and router_utils/
+  // fallback_event_handlers.py get_fallback_model_group), so default_fallbacks, when set, comes before any "*" entry
+  const star = edges.filter(x => x.kind === 'fallbacks' && x.from === '*').pop();
+  const defaultFallbacks = dflt.length ? dflt.filter(text) : star ? star.to.filter(text) : [];
   const nr = rs.num_retries ?? ls.num_retries;
-  return { deployments, fallbacks, defaultFallbacks: dflt.filter(text), numRetries: Number.isFinite(Number(nr)) && nr !== null && nr !== '' ? Number(nr) : null };
+  return { deployments, fallbacks, defaultFallbacks, defaultFrom: dflt.length ? 'default_fallbacks' : star ? '"*"' : null, numRetries: Number.isFinite(Number(nr)) && nr !== null && nr !== '' ? Number(nr) : null };
 }
 
 // ---- the replay ---------------------------------------------------------------------------------------------------
@@ -273,7 +278,7 @@ export function replayTtft({ requests, config = null, source = 'records' }, { ti
       }
     }
     // a fallback target that misses its own deadline at the median: requests that fall back are cut again
-    for (const [g, targets] of [...config.fallbacks, ...config.defaultFallbacks.length ? [['(default_fallbacks)', config.defaultFallbacks]] : []]) {
+    for (const [g, targets] of [...config.fallbacks, ...config.defaultFallbacks.length ? [[`(${config.defaultFrom ?? 'default_fallbacks'})`, config.defaultFallbacks]] : []]) {
       for (const h of targets) for (const n of names.filter(x => groupOf(x) === h)) {
         const T = entryOf.get(n).ttft.seconds, m = p50.get(n);
         if (T !== null && m !== null && m > T * 1000) add('error', 'fallback-cut-too', n, `Fallback target of ${g}: its median first content (${r1(m)} ms) is past its own stream_ttft_timeout (${T} s), so most requests that fall back here are cut again.`, `Raise this deployment's deadline above its p95 (${dep.get(n).firstContentMs.p95} ms), or fall back elsewhere.`);
