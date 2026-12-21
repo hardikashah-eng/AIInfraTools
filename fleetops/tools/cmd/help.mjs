@@ -31,6 +31,10 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
   fleetops data export gpu-health --out DIR [--from T] [--to T]   samples.jsonl, jobs.json, results.jsonl for gpu-health
   fleetops data export fleetscope-trace --out FILE [--pool P]     CSV for FleetScope's Trace replay node
   fleetops data export gpu-ledger --out usage.jsonl [--capacity cap.json] [--cluster C]   usage records for gpu-ledger (billing, waste)
+  fleetops data export otel-metrics|datadog --out FILE [--at T] [--max-age 24h] [--per-entity] [--tags k:v,…]
+                                                                 each command's current findings as gauges (aiinfra.finding.count
+                                                                 by severity and entity type, aiinfra.finding.run.age): an OTLP/JSON
+                                                                 request, or Datadog /api/v2/series payloads (one per line); files only
   fleetops demo --training [--days 7] [--tuned-at D]              training jobs with planted badput (for goodput and tune);
                                                                  --tuned-at applies two recommendations on day D
   fleetops demo [--scenario NAME] [--seed N] [--list] [--now]      a store with one planted cause (a benchmark scenario) to
