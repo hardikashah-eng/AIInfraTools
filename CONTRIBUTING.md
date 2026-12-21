@@ -1,6 +1,7 @@
 # Contributing
 
-Thanks for helping. Issues and pull requests are welcome.
+Thanks for helping. Issues and pull requests are welcome. For questions, pilots on your own fleet and what to put
+in a bug report, see [SUPPORT.md](SUPPORT.md).
 
 ## Ground rules
 
