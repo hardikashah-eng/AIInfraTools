@@ -5,6 +5,9 @@ const pc = v => (v == null || Number.isNaN(v) ? '–' : Math.round(v * 100) + '%
 const gb = v => (v == null ? '–' : v.toFixed(1));
 const day = t => new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+// One Markdown table cell: GFM splits a row on any unescaped | and ends it at a line break, so a job name, GPU key or diag
+// detail holding either would shift or cut the row. Backslashes first, so a value's own `\` can't unescape the pipe after it.
+const cell = s => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s*[\r\n]+\s*/g, ' ');
 const lever = r => (['fewer-gpus', 'partition'].includes(r.lever) ? `${r.lever} → ${r.rightSize.shape}` : r.lever);
 const risky = a => a.risk.filter(r => r.score >= 0.05);
 const STATE_ORDER = ['rma', 'quarantined', 'remediate', 'burnin', 'ready', 'suspect', 'serving'];
@@ -28,20 +31,20 @@ export function markdown(a, actions) {
   L.push(`| **${$(s.weeklySavings)}/week** | ${s.gpusFreeable.toFixed(1)} | ${pc(s.effectiveUtil)} | ${Math.round(s.idleGpuHours)} | ${notServing.filter(g => !g.schedulable).length} GPU(s) | ${s.highRisk} |`, '');
   if (a.health.breaker) L.push(`> **Monitoring alert:** ${a.health.staleCount} of ${a.health.fleet} GPUs stopped reporting at once. States are held; check exporters before acting on GPUs.`, '');
   L.push('## Savings', '', '| Job | Class | GPUs | Use | Peak memory / GPU | Lever | Saves / week | Confidence |', '|---|---|---|---|---|---|---|---|');
-  for (const r of a.recommendations) L.push(`| ${r.job} | ${r.class} | ${r.gpus} ${r.sku} | ${r.usage} (eff p50 ${pc(r.effP50)}) | ${gb(r.memPeakGB)} / ${gb(r.memTotalGB)} GB${r.memSource === 'framework' ? '' : ' *'} | ${lever(r)} | ${$(r.weekly)} | ${r.confidence} |`);
+  for (const r of a.recommendations) L.push(`| ${cell(r.job)} | ${cell(r.class)} | ${r.gpus} ${cell(r.sku)} | ${cell(r.usage)} (eff p50 ${pc(r.effP50)}) | ${gb(r.memPeakGB)} / ${gb(r.memTotalGB)} GB${r.memSource === 'framework' ? '' : ' *'} | ${cell(lever(r))} | ${$(r.weekly)} | ${cell(r.confidence)} |`);
   L.push('', '\\* driver-reported memory: an upper bound, since frameworks reserve memory up front.', '');
   for (const r of a.recommendations) L.push(`- **${r.job}**: ${r.text}`);
   L.push('', '## Health', '', '| GPU | SKU | State | Why |', '|---|---|---|---|');
-  for (const g of notServing) L.push(`| ${g.key} | ${g.sku} | ${g.state} | ${g.why || ''} |`);
+  for (const g of notServing) L.push(`| ${cell(g.key)} | ${cell(g.sku)} | ${cell(g.state)} | ${cell(g.why)} |`);
   if (!notServing.length) L.push('| – | – | all serving | |');
   if (showCoverage(a)) {
     L.push('', '## Telemetry coverage', '', 'Checks that need a field a vendor doesn\'t report don\'t run for its devices. Cover the blind spots with diags and probes.', '', '| Vendor | Devices | Checks running | Blind to |', '|---|---|---|---|');
-    for (const c of a.coverage) L.push(`| ${c.name} (${c.kind}) | ${c.devices} | ${checks(c.checks)} | ${checks(c.blind)} |`);
+    for (const c of a.coverage) L.push(`| ${cell(c.name)} (${cell(c.kind)}) | ${c.devices} | ${cell(checks(c.checks))} | ${cell(checks(c.blind))} |`);
   }
   L.push('', '## Failure risk (top 5)', '', '| GPU | State | Score | Why |', '|---|---|---|---|');
-  for (const r of risky(a).slice(0, 5)) L.push(`| ${r.key} | ${r.state} | ${Math.round(r.score * 100)} (${r.tier}) | ${r.why.join(', ') || '–'} |`);
+  for (const r of risky(a).slice(0, 5)) L.push(`| ${cell(r.key)} | ${cell(r.state)} | ${Math.round(r.score * 100)} (${cell(r.tier)}) | ${cell(r.why.join(', ') || '–')} |`);
   L.push('', '## Job usage', '', '| Job | Class | GPUs | Tensor p50 | SM p50 | HBM bw p50 | Effective p50 / p95 | Verdict |', '|---|---|---|---|---|---|---|---|');
-  for (const u of a.jobUsage) L.push(`| ${u.job} | ${u.class} | ${u.gpus} | ${pc(u.tensorP50)} | ${pc(u.smP50)} | ${pc(u.dramP50)} | ${pc(u.effP50)} / ${pc(u.effP95)} | ${u.usageText} |`);
+  for (const u of a.jobUsage) L.push(`| ${cell(u.job)} | ${cell(u.class)} | ${u.gpus} | ${pc(u.tensorP50)} | ${pc(u.smP50)} | ${pc(u.dramP50)} | ${pc(u.effP50)} / ${pc(u.effP95)} | ${cell(u.usageText)} |`);
   if (a.fragmentation) {
     const f = a.fragmentation;
     L.push('', '## Fragmentation', '', `Free healthy GPUs: ${f.freeTotal} · largest block on one node: ${f.largestBlock} · stranded for the smallest waiting request (${f.smallestPending ?? '–'} GPUs): ${f.stranded}`);
@@ -49,7 +52,7 @@ export function markdown(a, actions) {
   }
   for (const p of a.partitionPlan || []) L.push(`- Partition plan (${p.sku}): ${p.gpusNeeded} GPU(s) instead of ${p.gpusNow}: ${p.layout.join(' | ')}`);
   L.push('', '## Actions', '', '| Id | Mode | Status | Reason |', '|---|---|---|---|');
-  for (const x of open) L.push(`| \`${x.id}\` | ${x.mode} | ${x.status} | ${x.reason.replace(/\|/g, '/')} |`);
+  for (const x of open) L.push(`| \`${cell(x.id)}\` | ${cell(x.mode)} | ${cell(x.status)} | ${cell(x.reason)} |`);
   if (!open.length) L.push('| – | | | no open actions |');
   L.push('', 'Approve with `gpu-health actions approve <id> --by <name>`, or on the approval page (`gpu-health serve`).');
   return L.join('\n') + '\n';

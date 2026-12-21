@@ -213,10 +213,12 @@
     const lamDau = s.dau * s.rpu / 86400 * s.peakFactor;
     const lamConc = s.conc / dur;
     const useC = s.concSource !== 'dau', useD = s.concSource !== 'conc';
-    const h = 1 + s.headroom / 100;
+    // x × (100 + headroom) / 100, not x × 1.12: 1.12 isn't exact in binary, and 1600 × 1.12 = 1792.0000000000002 rounds
+    // up to one more instance wherever the load lands on a whole multiple of what an instance holds
+    const h = 1 + s.headroom / 100, up = x => x * (100 + s.headroom) / 100;
     const lam0 = Math.max(useC ? lamConc : 0, useD ? lamDau : 0);
     const binding = !useD ? 'concurrency' : !useC ? 'DAU' : (lamDau * dur > s.conc ? 'DAU' : 'concurrency');
-    return { dur, lamDau, lamConc, h, binding, Cs: useC ? s.conc * h : 0, Dtok: useD ? lamDau * s.avgOut * h : 0, lam: lam0 * h, lam0 };
+    return { dur, lamDau, lamConc, h, binding, Cs: useC ? up(s.conc) : 0, Dtok: useD ? up(lamDau * s.avgOut) : 0, lam: up(lam0), lam0 };
   }
   // Smallest per-micro-batch B whose throughput pp*B/t(B) reaches `rate`.
   function minBforRate(c, tfun, rate, capBm) {

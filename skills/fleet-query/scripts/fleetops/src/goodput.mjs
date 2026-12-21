@@ -170,9 +170,14 @@ export function goodput(store, { from, to, now = to, job: only, serving = true, 
       gpus = Math.max(gpus, a.gpus);
       if (r.resolution === 'attempt') resolution = 'attempt';
       atts.push({ id: a.id, n: a.n, start: a.start, end: a.end, gpus: a.gpus, failed: r.failed, cause: a.outcome ? a.outcome.cause : null, toFirstStepS: r.toFirstStepS ?? null, gpuHours: Object.fromEntries(CATEGORIES.map(c => [c, +(r.gpuS[c] * share / H).toFixed(6)])) });
-      const d = Math.floor(s / 86400) * 86400;
-      if (!days.has(d)) days.set(d, zero());
-      add(days.get(d), r.gpuS, share);
+      // per UTC day: an attempt that runs across midnight is spread over the days it covers, in proportion to its
+      // time in each (the same split as the window clip), so no day holds more GPU-hours than the fleet had
+      for (let d = Math.floor(s / 86400) * 86400; d < e; d += 86400) {
+        const part = (Math.min(e, d + 86400) - Math.max(s, d)) / r.wall;
+        if (!(part > 0)) continue;
+        if (!days.has(d)) days.set(d, zero());
+        add(days.get(d), r.gpuS, part);
+      }
     }
     const all = sum(tot);
     if (!all) continue;

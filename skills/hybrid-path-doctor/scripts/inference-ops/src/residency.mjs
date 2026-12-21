@@ -2,8 +2,8 @@
 // group and every group its fallbacks lead to, and is each of those places allowed for the data the group carries?
 //
 // Location-based routing alone does not enforce residency (LiteLLM says as much): the leaks are in the paths taken
-// when the first choice fails. A residency-clean primary with an out-of-region fallback, a default_fallbacks entry
-// that applies to every group, a wildcard deployment, or an alias pointing across regions all send data out of region
+// when the first choice fails. A residency-clean primary with an out-of-region fallback, a default_fallbacks or "*"
+// entry that applies to every group without fallbacks of its own, a wildcard deployment, or an alias pointing across regions all send data out of region
 // only on a bad day, which is when nobody is looking.
 //
 // A deployment's region, first found wins: model_info.region; the provider's own region parameter (aws_region_name,
@@ -50,16 +50,26 @@ export function resolve(cfg, name) {
   return { group: target, via: wild.length ? `wildcard ${wild.map(d => d.model_name).join(', ')}` : null, deployments: wild };
 }
 
-// every place a request for group g can be served, with the path that gets there
+const KINDS = ['fallbacks', 'context_window_fallbacks', 'content_policy_fallbacks'];
+const hop = (kind, t) => `${kind === 'fallbacks' ? '' : kind.replace('_fallbacks', '') + ' '}fallback → ${t}`;
+
+// every place a request for group g can be served, with the path that gets there.
+// LiteLLM looks a failed group's fallbacks up by its own key first; only a group with no entry of its own takes the
+// generic ones: a "*" entry, and default_fallbacks (which the Router adds as one more "*" entry). A group's own entry
+// overrides them, even an empty one. When both a "*" entry and default_fallbacks are set, LiteLLM v1.60 takes the last
+// "*" (default_fallbacks); both are walked here, so a residency gate errs towards reporting a path.
 export function reach(cfg, g) {
   const { edges, dflt } = fallbackEdges(cfg);
+  const generic = Object.fromEntries(KINDS.map(k => [k, edges.filter(e => e.kind === k && e.from === '*').flatMap(e => e.to.map(t => ({ t, step: `"*" ${hop(k, t)}` })))]));
+  generic.fallbacks.push(...dflt.map(t => ({ t, step: `default_fallbacks → ${t}` })));
   const seen = new Map(), queue = [{ name: g, path: [g] }];
   while (queue.length) {
     const { name, path } = queue.shift();
     if (seen.has(name)) continue;
     seen.set(name, path);
-    const next = edges.filter(e => e.from === name).flatMap(e => e.to.map(t => ({ name: t, path: path.concat(`${e.kind === 'fallbacks' ? '' : e.kind.replace('_fallbacks', '') + ' '}fallback → ${t}`) })));
-    for (const t of dflt) next.push({ name: t, path: path.concat(`default_fallbacks → ${t}`) });
+    const own = edges.filter(e => e.from === name && e.from !== '*');
+    const next = own.flatMap(e => e.to.map(t => ({ name: t, path: path.concat(hop(e.kind, t)) })));
+    for (const k of KINDS) if (!own.some(e => e.kind === k)) for (const { t, step } of generic[k]) next.push({ name: t, path: path.concat(step) });
     queue.push(...next);
   }
   const out = [];
