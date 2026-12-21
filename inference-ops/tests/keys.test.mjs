@@ -28,6 +28,9 @@ test('labels, export shapes and effective models', () => {
   assert.equal(effectiveModels({ models: ['all-proxy-models'] }), null);
   assert.deepEqual(effectiveModels({ models: [] }, { models: ['t'] }), ['t']);
   assert.equal(effectiveModels({}, { models: ['*'] }), null);
+  // all-team-models: the key defers to its team's list (every model with no team, or a team with no list)
+  assert.deepEqual(effectiveModels({ models: ['all-team-models'] }, { models: ['t'] }), ['t']);
+  assert.equal(effectiveModels({ models: ['all-team-models'] }), null);
   assert.equal(effectiveModels({}, { models: [] }), null);
   assert.equal(effectiveModels({}), null);
 });
@@ -82,10 +85,11 @@ test('data-class access: direct, through the team, through aliases, and every-mo
     { key_alias: 'via-alias-obj', models: ['desk2'] },
     { key_alias: 'everything', team_id: 'growth', models: ['all-proxy-models'] },
     { key_alias: 'chat-only', team_id: 'growth', models: ['chat'] },
+    { key_alias: 'team-models', team_id: 'growth', models: ['all-team-models'] },
   ];
   const r = auditKeys(keys, [{ team_id: 'growth', models: ['support-agent'] }], policy, { cfg, now: NOW });
   const err = r.findings.filter(f => f.rule === 'keys/class-access');
-  assert.deepEqual(err.map(f => f.key).sort(), ['everything', 'growth', 'via-alias', 'via-alias-obj', 'via-team']);
+  assert.deepEqual(err.map(f => f.key).sort(), ['everything', 'growth', 'team-models', 'via-alias', 'via-alias-obj', 'via-team']);
   assert.match(err.find(f => f.key === 'growth').fix, /Remove support-agent from its models/);
   assert.match(err.find(f => f.key === 'everything').fix, /Restrict the key/);
   assert.match(err.find(f => f.key === 'via-alias-obj').message, /\(no team\)/);

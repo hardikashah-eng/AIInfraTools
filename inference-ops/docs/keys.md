@@ -1,7 +1,7 @@
 # keys: who can call what through the gateway
 
 The gateway config says where each model group runs; the keys say who can call it. In LiteLLM those live in the
-proxy's database, not the config: a virtual key lists models (or none, which means its team's list, or every model),
+proxy's database, not the config: a virtual key lists models (or none, or `all-team-models`, which mean its team's list, or every model),
 a budget, an expiry, a team. A residency policy that keeps EU personal data in the EU means little if a CI smoke-test
 key with no team can call the EU support model, or if a growth team's experiment key can call everything. This
 command audits an export of the keys and teams against the same policy file that [policy](policy.md) and
@@ -35,7 +35,7 @@ keys:
 
 | Rule | Level | What it finds |
 | --- | --- | --- |
-| `keys/class-access` | error | The key can reach a group that carries a class (directly, through `all-proxy-models`, an empty list, its team's list, or an alias in `--config`) and its team is not cleared for that class |
+| `keys/class-access` | error | The key can reach a group that carries a class (directly, through `all-proxy-models`, an empty list or `all-team-models`, its team's list, or an alias in `--config`) and its team is not cleared for that class |
 | `keys/all-models` | warning | The key can call every model on the gateway |
 | `keys/no-owner` | warning | The key has no team and no user |
 | `keys/no-budget` | warning | Neither the key nor its team has `max_budget` |

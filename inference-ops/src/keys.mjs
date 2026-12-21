@@ -2,13 +2,16 @@
 // a data class to model groups its team is not cleared for. Reads exports of /key/list (return_full_object=true) and
 // /team/list; never the keys themselves (LiteLLM stores and lists a hash).
 //
-// A key's effective models: its own `models` list; when empty, its team's list; when that is empty too (or the key
-// has no team), every model on the gateway. `all-proxy-models` counts as every model. The data-class check resolves
+// A key's effective models: its own `models` list; when empty or holding `all-team-models`, its team's list; when that
+// is empty too (or the key has no team), every model on the gateway. `all-proxy-models` counts as every model.
+// (LiteLLM's key auth: "Both an empty key `models` list and `all-team-models` let the team check determine access when
+// a team is attached", https://docs.litellm.ai/docs/proxy/key_auth_arch) The data-class check resolves
 // those names against the class's model groups (patterns), with the gateway config's aliases when one is given.
 import { matches } from './residency.mjs';
 
 const DAY = 86400e3;
 const ALL = new Set(['all-proxy-models', '*']);
+const TEAM = 'all-team-models';
 
 export const label = k => k.key_alias || k.key_name || (k.token ? `…${String(k.token).slice(-6)}` : '(unnamed key)');
 const time = v => { if (v == null || v === '') return null; const t = Date.parse(v); return Number.isFinite(t) ? t : null; };
@@ -24,7 +27,7 @@ export function listOf(v, field) {
 
 export function effectiveModels(key, team) {
   const own = [].concat(key.models || []);
-  if (own.length) return own.some(m => ALL.has(m)) ? null : own;
+  if (own.length && !own.includes(TEAM)) return own.some(m => ALL.has(m)) ? null : own;
   const t = [].concat((team && team.models) || []);
   if (team && t.length) return t.some(m => ALL.has(m)) ? null : t;
   return null; // every model
