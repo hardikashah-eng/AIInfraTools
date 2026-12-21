@@ -83,6 +83,16 @@ export function collectorRules(chartDir = CHART) {
 }
 
 // ---- scheduling: would a pod with this affinity, node selector and tolerations land on this node? ----------------------
+// Gt and Lt as the scheduler matches them (k8s.io/apimachinery labels.Requirement.Matches): the node's label value and
+// the one requirement value are each parsed with strconv.ParseInt(s, 10, 64); a missing label, a value that does not
+// parse as a base-10 int64 (580.95, 0x244, 1e3, empty, out of range) or other than one requirement value is no match.
+const INT64_MIN = -(2n ** 63n), INT64_MAX = 2n ** 63n - 1n;
+const int64 = s => { if (!/^[+-]?[0-9]+$/.test(s)) return null; const b = BigInt(s); return b < INT64_MIN || b > INT64_MAX ? null : b; };
+function intCompare(has, v, values, gt) {
+  if (!has || !Array.isArray(values) || values.length !== 1) return false;
+  const a = int64(String(v)), b = int64(String(values[0]));
+  return a !== null && b !== null && (gt ? a > b : a < b);
+}
 function exprOk(labels, e) {
   const has = Object.hasOwn(labels, e.key), v = labels[e.key];
   switch (e.operator) {
@@ -90,8 +100,8 @@ function exprOk(labels, e) {
     case 'NotIn': return !has || !(e.values || []).map(String).includes(v);
     case 'Exists': return has;
     case 'DoesNotExist': return !has;
-    case 'Gt': return has && Number(v) > Number((e.values || [])[0]);
-    case 'Lt': return has && Number(v) < Number((e.values || [])[0]);
+    case 'Gt': return intCompare(has, v, e.values, true);
+    case 'Lt': return intCompare(has, v, e.values, false);
     default: return false;
   }
 }
