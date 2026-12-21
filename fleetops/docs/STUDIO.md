@@ -37,6 +37,11 @@ fleetops query ui --tokens tokens.json --cors-origin https://hardikashah-eng.git
 
 Then choose Live or History, type the server's address and the token, and Connect.
 
+**Sign in instead of a token.** If your fleetops has sign-in turned on ([OIDC.md](OIDC.md)), open Studio from the
+server itself at `https://fleetops.example.com/studio/`, or go to `/auth/login`, which lands there. Studio opens Live
+on that server and needs no token or `--cors-origin`. A 401 shows **Sign in**; when signed in, the link reads
+**Sign out**. Your identity provider's groups decide what you see.
+
 - **The token** stays in this browser tab (sessionStorage) and is sent only to that server. It is never put in a URL or a
   link, and closing the tab forgets it. The server address and the window are remembered in this browser (localStorage).
 - **Evidence links** open Infrascry on the same server and window: Infrascry reads the server and the token from the same

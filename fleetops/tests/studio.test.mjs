@@ -145,17 +145,17 @@ test('every value is escaped, and failures say which query failed', async () => 
 
 // ---- the built page, run as a browser would with a minimal document --------------------------------------------------
 function el(id) { return { id, value: '', hidden: false, textContent: '', innerHTML: '', className: '', dataset: {}, attrs: {}, files: [], focus() {}, setAttribute(k, x) { this.attrs[k] = x; }, removeAttribute(k) { delete this.attrs[k]; }, addEventListener(e, f) { (this.on ||= {})[e] = f; } }; }
-function page({ fetch, localInit = {}, sessionInit = {}, hash = '' } = {}) {
+function page({ fetch, localInit = {}, sessionInit = {}, hash = '', at = {} } = {}) {
   const html = build();
   const scripts = [...html.matchAll(/<script>\n([\s\S]*?)\n<\/script>/g)].map(m => m[1]);
-  const ids = ['view', 'clock', 'srcbadge', 'src-server', 'src-file', 'srv', 'tok', 'win', 'lwin', 'lfrom', 'lto', 'from', 'to', 'go', 'file', 'srcmsg', 'askq'];
+  const ids = ['view', 'clock', 'srcbadge', 'src-server', 'src-file', 'srv', 'tok', 'win', 'lwin', 'lfrom', 'lto', 'from', 'to', 'go', 'file', 'srcmsg', 'askq', 'signin'];
   const els = Object.fromEntries(ids.map(i => [i, el(i)]));
   els.win.value = '86400';
   const links = VIEWS.map(v => Object.assign(el('a'), { dataset: { view: v.id } }));
   const modes = MODES.map(m => Object.assign(el('b'), { dataset: { mode: m.id } }));
   let submit = null;
   const mem = (init) => { const d = { ...init }; return { getItem: k => (k in d ? d[k] : null), setItem: (k, v) => { d[k] = String(v); }, removeItem: k => { delete d[k]; }, d }; };
-  const location = { hash, origin: 'https://hardikashah-eng.github.io', href: '' };
+  const location = Object.assign({ hash, origin: 'https://hardikashah-eng.github.io', href: '' }, at);
   const document = {
     getElementById: id => (id === 'askform' ? (els.view.dataset.view === 'investigate' ? { addEventListener: (_, f) => { submit = f; } } : null) : els[id] || null),
     querySelectorAll: sel => (sel === '.modes button' ? modes : links),
@@ -282,4 +282,35 @@ test('Infrascry opens on the source a Studio link names', () => {
   assert.match(infra, /get\('source'\)/);
   assert.match(infra, /LINK==='offline'\?'offline':LINK==='sample'\?'demo'/);
   assert.match(infra, /Open the snapshot file you opened in Intelligence Studio/);
+});
+
+test('served by fleetops serve with sign-in (OIDC): Live on this server, no token, a 401 offers Sign in, a 403 names the groups', async () => {
+  const seen = [];
+  let status = 401;
+  const fetch = async (url, o) => {
+    seen.push({ url, o });
+    if (status !== 200) return { status, text: async () => 'sign in' };
+    const u = new URL(url), r = answer(store, o.method, u.pathname + u.search, o.body || '', { hideStore: true });
+    return { status: r.status, text: async () => r.body };
+  };
+  const at = { origin: 'https://fleetops.example.com', protocol: 'https:', pathname: '/studio/', search: '?source=self' };
+  const p = page({ fetch, at });
+  await settle(); await settle();
+  assert.equal(p.P.state.mode, 'live'); assert.equal(p.P.state.base, 'https://fleetops.example.com'); assert.equal(p.P.state.ready, true, '?source=self: Live on this server');
+  assert.ok(seen.length && seen.every(s => s.url.startsWith('https://fleetops.example.com/api/fleet-query') && !s.o.headers.authorization), 'no token: the session cookie (same origin) is the credential');
+  assert.match(p.els.view.textContent, /^Sign in to see this view: https:\/\/fleetops\.example\.com has no session/);
+  assert.equal(p.els.signin.hidden, false); assert.equal(p.els.signin.textContent, 'Sign in');
+  assert.equal(p.els.signin.href, 'https://fleetops.example.com/auth/login?return=%2Fstudio%2F%3Fsource%3Dself');
+  status = 200; seen.length = 0; await p.P.show();
+  assert.match(p.els.view.innerHTML, /Needs a person/); assert.equal(p.els.signin.textContent, 'Sign out'); assert.equal(p.els.signin.href, 'https://fleetops.example.com/auth/logout');
+  assert.match(p.els.srcmsg.textContent, /signed in\)/);
+  status = 403; await p.P.show();
+  assert.match(p.els.view.textContent, /none of your groups has the read role/);
+  // a token typed in still wins, and the Sign in link goes away
+  status = 200; p.els.srv.value = 'https://fleetops.example.com'; p.els.tok.value = 'fo_x'; seen.length = 0; await p.P.connect();
+  assert.equal(seen[0].o.headers.authorization, 'Bearer fo_x'); assert.equal(p.els.signin.hidden, true);
+  // on the Pages site (another origin) nothing changes: no Sign in, a refused token says so
+  const q = page({ fetch: async () => ({ status: 401, text: async () => '' }) });
+  await settle(); await q.P.setMode('live'); q.els.srv.value = 'https://fleetops.example.com'; await q.P.connect();
+  assert.match(q.els.view.textContent, /refused the token/); assert.equal(q.els.signin.hidden, true);
 });

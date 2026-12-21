@@ -1,8 +1,10 @@
 // fleetops CLI: server (see ../fleetops.mjs for the entry point and dispatch)
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as Ingest from '../../src/ingest.mjs';
 import * as Sec from '../../src/security.mjs';
+import * as Oidc from '../../src/oidc.mjs';
 import * as Pull from '../../src/pull.mjs';
 import * as Agent from '../../src/agent.mjs';
 import * as Bundle from '../../src/bundle.mjs';
@@ -90,11 +92,29 @@ export async function agentCmd(store, cmd, o) {
   await new Promise(() => {});
 }
 
+// Intelligence Studio and Infrascry as built for the Pages site (dist/), served by `fleetops serve` at /studio/ and
+// /infrascry/ so a signed-in browser calls this server from its own origin. The pages hold no data. Missing files
+// (an image built without dist/) are skipped.
+export function builtPages(root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../dist')) {
+  const pages = {};
+  for (const [route, file] of [['/studio/', 'studio/index.html'], ['/infrascry/', 'infrascry/index.html']]) {
+    const f = path.join(root, file);
+    if (fs.existsSync(f)) { const html = fs.readFileSync(f, 'utf8'); pages[route] = html; pages[route.slice(0, -1)] = html; pages[route + 'index.html'] = html; }
+  }
+  return pages;
+}
+
 export async function serve(store, o) {
   const port = o.port ? +o.port : 9400, host = o.host && o.host !== true ? o.host : '127.0.0.1';
   const tokens = o.tokens && o.tokens !== true ? Sec.loadTokens(o.tokens) : null;
+  // --oidc FILE (or FLEETOPS_OIDC_CONFIG / FLEETOPS_OIDC_ISSUER …): people sign in with the identity provider
+  // (docs/OIDC.md); bearer tokens keep working beside it. Off unless configured.
+  const oidcCfg = Oidc.oidcConfig(o.oidc);
+  if (oidcCfg && o['no-auth']) throw new Error('--no-auth and OIDC: choose one');
+  const oidc = oidcCfg ? Oidc.createOidc(oidcCfg, { audit: Sec.auditor(store.dir), log: l => console.error(l) }) : null;
+  if (oidc && oidc.keyNote) console.error(`note: ${oidc.keyNote}`);
   // listening beyond this machine without tokens would expose every tenant's data: refuse unless asked for explicitly
-  if (!tokens && !['127.0.0.1', 'localhost', '::1'].includes(host) && !o['no-auth']) throw new Error(`--host ${host} needs --tokens FILE (or --no-auth to run open on a trusted network)`);
+  if (!tokens && !oidc && !['127.0.0.1', 'localhost', '::1'].includes(host) && !o['no-auth']) throw new Error(`--host ${host} needs --tokens FILE or --oidc FILE (or --no-auth to run open on a trusted network)`);
   // --cors-origin ORIGIN (repeatable) or FLEETOPS_CORS_ORIGINS: who may call the query routes from a browser page
   const corsOrigins = Cors.originsFrom(o['cors-origin']);
   const pipe = new Ingest.Pipeline(store, { maxQueue: o['max-queue'] ? +o['max-queue'] : 200000, flushMs: o['flush-ms'] ? +o['flush-ms'] : 1000 }).start();
@@ -125,9 +145,9 @@ export async function serve(store, o) {
     else console.error('note: --watch-k8s needs to run inside the cluster (a service account token); skipped');
   }
   const llm = llmConfig(o, { useEnv: true });   // the model fallback for the query page's Ask (off unless given)
-  const srv = Ingest.server(pipe, { site: o.site && o.site !== true ? o.site : undefined, tokens, audit: Sec.auditor(store.dir), extra, page, streamWindowS: +process.env.FLEETOPS_STREAM_WINDOW_S || 60, corsOrigins, llm });
+  const srv = Ingest.server(pipe, { site: o.site && o.site !== true ? o.site : undefined, tokens, audit: Sec.auditor(store.dir), extra, page, streamWindowS: +process.env.FLEETOPS_STREAM_WINDOW_S || 60, corsOrigins, llm, oidc, pages: builtPages() });
   await new Promise(r => srv.listen(port, host, r));
-  console.log(`fleetops on http://${host}:${port}  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : 'open (no tokens)'}${process.env.FLEETOPS_EGRESS_ALLOW != null ? `  egress: ${process.env.FLEETOPS_EGRESS_ALLOW || 'none'}` : ''}${corsOrigins.length ? `  query routes open to ${corsOrigins.join(', ')}` : ''}\n  POST /api/v1/write /v1/metrics /v1/logs /v1/traces /v1/bundle   GET /api/summary /api/query /api/series /api/incidents /api/diagnose /metrics /healthz\n  Infrascry (query page) http://${host}:${port}/query   POST /api/fleet-query${o.agent ? `\n  agent every ${agentOpts(store, o).agent.intervalS ?? Agent.AGENT_DEFAULTS.intervalS} s${o.live ? ' (live: still needs policy.dryRun false)' : ' (dry run)'}; dashboard http://${host}:${port}/live` : ''}`);
+  console.log(`fleetops on http://${host}:${port}  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : oidc ? 'no bearer tokens' : 'open (no tokens)'}${oidc ? `  sign-in: ${oidcCfg.issuer} (${Object.keys(oidcCfg.groups).length} group(s) mapped) at ${oidcCfg.origin}/auth/login` : ''}${process.env.FLEETOPS_EGRESS_ALLOW != null ? `  egress: ${process.env.FLEETOPS_EGRESS_ALLOW || 'none'}` : ''}${corsOrigins.length ? `  query routes open to ${corsOrigins.join(', ')}` : ''}\n  POST /api/v1/write /v1/metrics /v1/logs /v1/traces /v1/bundle   GET /api/summary /api/query /api/series /api/incidents /api/diagnose /metrics /healthz\n  Infrascry (query page) http://${host}:${port}/query   POST /api/fleet-query${o.agent ? `\n  agent every ${agentOpts(store, o).agent.intervalS ?? Agent.AGENT_DEFAULTS.intervalS} s${o.live ? ' (live: still needs policy.dryRun false)' : ' (dry run)'}; dashboard http://${host}:${port}/live` : ''}`);
   const stop = () => { if (agentRun) agentRun.stop(); srv.close(); pipe.stop(); if (store.close) store.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   await new Promise(() => {});
