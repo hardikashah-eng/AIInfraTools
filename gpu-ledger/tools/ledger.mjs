@@ -31,7 +31,8 @@ Bring usage in (appends to --out, JSON lines):
   gpu-ledger import philly --jobs cluster_job_log --util cluster_gpu_util --machines cluster_machine_list [--from T --to T] [--capacity-out cap.json] --out usage.jsonl
 
 Read it (every command takes --usage FILE[,FILE] and --config ledger.json, or --prices, --attribution, --capacity,
---budgets, --policy separately; --from/--to as ISO dates or epoch seconds; --json):
+--budgets, --policy separately; --from/--to as ISO dates or epoch seconds; --now T, when records still running
+(no end) are counted up to, default the clock: set it to when the usage was exported; --json):
   gpu-ledger report [--by org,team] [--top 10] [--format text|md|json|html] [--out FILE]
   gpu-ledger insights [--top 20]                    where to save, per month, with evidence, owner and basis
   gpu-ledger showback [--by org,team,user,project,useCase,gpuType] [--period month|week|day] --out showback.csv
@@ -83,8 +84,15 @@ function sizer() {
   const p = opt('sizer') || path.join(here, '..', '..', 'inference-sizer', 'src');
   try { const req = createRequire(import.meta.url); const SC = req(path.join(p, 'catalog.js')), SM = req(path.join(p, 'model.js')), FIT = req(path.join(p, 'fit.js')); return sizerFrom(FIT, SC, SM); } catch { return null; }
 }
+// A record still running (end null) is counted up to now: the clock, or --now (when the usage was exported). Without
+// it the ledger cut such a record at the latest end in the file, and dropped it when it started after that.
+function asOf() {
+  if (opt('now') == null) return Math.floor(Date.now() / 1000);
+  const t = time(opt('now')); if (!Number.isFinite(t)) throw new Error(`--now takes an ISO date or epoch seconds (got ${opt('now')})`);
+  return t;
+}
 function build() {
-  const c = loadConfig(), L = ledger(loadUsage(), { from: time(opt('from')), to: time(opt('to')), prices: c.prices, attribution: c.attribution, capacity: c.capacity, policy: c.policy });
+  const c = loadConfig(), L = ledger(loadUsage(), { from: time(opt('from')), to: time(opt('to')), now: asOf(), prices: c.prices, attribution: c.attribution, capacity: c.capacity, policy: c.policy });
   return { c, L };
 }
 
