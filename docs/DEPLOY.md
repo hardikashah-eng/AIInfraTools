@@ -262,7 +262,7 @@ Each root takes `expose`, `site`, `image_tag` (empty: the chart's release), `hub
 
 `ghcr.io/hardikashah-eng/aiinfratools-fleetops` and `…-web`, for linux/amd64 and linux/arm64. The
 [images workflow](../.github/workflows/images.yml) pushes them on every commit to main (`main`, `sha-…`) and for every
-release (`0.7.0`, `latest`). The chart installs the images of its own release unless `image.tag` says otherwise. Grafana and the collector use their upstream images (`grafana/grafana`, `prom/prometheus`).
+release (`0.8.0`, `latest`). The chart installs the images of its own release unless `image.tag` says otherwise. Grafana and the collector use their upstream images (`grafana/grafana`, `prom/prometheus`).
 
 - **Air-gapped or sovereign.** `aiinfra airgap` does this for you (below).
 - **Private registry.** Set `imagePullSecrets`.

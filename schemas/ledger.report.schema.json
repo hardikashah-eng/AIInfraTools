@@ -47,10 +47,16 @@
     "attributedUser": {
      "type": "number"
     },
+    "busyFromGpuUtil": {
+     "type": "number"
+    },
     "gpuType": {
      "type": "number"
     },
     "priced": {
+     "type": "number"
+    },
+    "sm": {
      "type": "number"
     },
     "utilization": {
@@ -60,8 +66,10 @@
    "required": [
     "attributedOrg",
     "attributedUser",
+    "busyFromGpuUtil",
     "gpuType",
     "priced",
+    "sm",
     "utilization"
    ]
   },

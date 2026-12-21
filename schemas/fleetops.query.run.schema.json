@@ -239,6 +239,9 @@
         "pool": {
          "type": "string"
         },
+        "region": {
+         "type": "string"
+        },
         "shared": {
          "type": "boolean"
         },

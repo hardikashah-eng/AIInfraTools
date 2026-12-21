@@ -5,6 +5,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+## 0.8.0 (2026-12-21)
+
+Ready for a security review and a pilot. fleetops and Studio sign in through your identity provider (OIDC); images and
+binaries are signed with cosign; every network call the package can make is listed in docs/DATA-FLOW.md and checked
+against the code; and the installer has a scan, a plan and a preflight before anything is installed. ClusterProof turns
+a GPU cluster's promises into a checked contract and hash-chained evidence, and `gpu-health accept` checks a node before
+it joins. Also new: one read-only query layer for agents (`aiinfra query`, Infrascry, Ask), the Hybrid Inference
+Review (`aiinfra review`), a per-tenant SLA report, findings as OpenTelemetry and Datadog metrics, reviewable store
+migrations, host CPU sizing, more chips (Gaudi 2 and 3, Trainium2 and 3, Inferentia2, SambaNova SN40L and SN50,
+Crescent Island) with one trace replayed on every vendor's chip, and many fixes.
+
+`--json` changes: `sizer plan` and `sizer compare` add `weightCoverage` and the host CPU sizing; `ledger report` adds
+`sm` and `busyFromGpuUtil` to its coverage; `fleetops query run` rows can carry `region`. The fleetops store keeps a
+format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as format 1 and upgrade with
+`fleetops data migrate`. The npm package's size cap is 3.5 MB.
+
 ### New: sign in to fleetops and Studio with your identity provider (OIDC)
 
 - **`fleetops serve --oidc FILE` lets people sign in through Okta, Google, Entra ID, Keycloak or any OpenID Connect provider** (Authorization Code with PKCE; Node's own crypto, no dependency). Their groups map to the existing roles and tenant scopes, and they get a sealed, HttpOnly, SameSite=Lax session cookie. `/auth/login`, `/auth/logout` and `/auth/me` are new. `fleetops serve` now also serves Studio and Infrascry at `/studio/` and `/infrascry/`, and Studio offers Sign in when the server it runs on asks for one. The ID token checks are signature (RS256 or ES256 from the provider's JWKS, refreshed on an unknown `kid`), issuer, audience, expiry with a bounded clock skew, and nonce; `alg: none` and HS* are refused. A cookie-authenticated request that changes something must come from the server's own origin. Off by default: bearer tokens work exactly as before, with OIDC on or off. Helm: `fleetops.oidc.enabled` and `existingSecret`. CI signs in end to end against a test provider running in the test; a real Okta or Google tenant is not validated yet (the steps are in [fleetops/docs/OIDC.md](fleetops/docs/OIDC.md)). Backlog AIT-06; design in [docs/design/2026-12-21-oidc-login.md](docs/design/2026-12-21-oidc-login.md).
