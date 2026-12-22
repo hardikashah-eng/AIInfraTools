@@ -50,8 +50,10 @@ From the collector it goes on to Prometheus, Grafana Mimir, Datadog, New Relic o
 
 **Datadog.** `findings.dd.jsonl` holds one `POST /api/v2/series` body per line, each under the API's 512,000-byte
 limit, with every series a gauge (`type: 3`) ([Submit metrics](https://docs.datadoghq.com/api/latest/metrics/submit-metrics/)).
-Tags follow Datadog's rules (lower case, other characters to `_`, at most 200 characters,
-[Tagging](https://docs.datadoghq.com/getting_started/tagging/)), so what the file says is what Datadog stores.
+Tags follow Datadog's rules (lower case, other characters to `_`, starting with a letter, at most 200 characters,
+[Tagging](https://docs.datadoghq.com/getting_started/tagging/)), so what the file says is what Datadog stores. A
+`--tags` key that would not start with a letter (`9gpu:x`) is refused before anything is written, and a long tag is
+never cut in the middle of a character outside the Basic Multilingual Plane (such as 𠮷).
 
 ```bash
 while IFS= read -r body; do

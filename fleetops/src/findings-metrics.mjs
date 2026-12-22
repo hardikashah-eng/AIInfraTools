@@ -12,8 +12,8 @@
 // https://opentelemetry.io/docs/specs/semconv/general/naming/ (.count for a non-monotonic count) and
 // https://opentelemetry.io/docs/specs/semconv/general/metrics/ ({finding}). Datadog: type 3 = gauge, points of
 // { timestamp (s), value }, at most 512000 bytes a payload, points at most 1 hour old or 10 minutes ahead,
-// https://docs.datadoghq.com/api/latest/metrics/submit-metrics/; tags lower-cased, other characters to _, at most 200
-// characters, https://docs.datadoghq.com/getting_started/tagging/.
+// https://docs.datadoghq.com/api/latest/metrics/submit-metrics/; tags lower-cased, other characters to _, starting with a
+// letter, at most 200 characters, https://docs.datadoghq.com/getting_started/tagging/.
 import fs from 'node:fs';
 
 export const DD_MAX_BYTES = 512000, DD_MAX_PAST_S = 3600, DD_MAX_AHEAD_S = 600, DD_TAG_MAX = 200;
@@ -67,9 +67,14 @@ export function toOtlp(cur, { at, tags = [] } = {}) {
   }] };
 }
 
+// A tag must start with a letter (Datadog's tagging rules): fleetops' own keys do, so only a --tags key can fail, and it
+// fails here, before any file is written. At most DD_TAG_MAX UTF-16 code units, never cutting a surrogate pair: tags
+// keep letters outside the Basic Multilingual Plane (such as 𠮷, U+20BB7), and half of one is no character at all.
 export function ddTag(k, v) {
   const s = `${k}:${v}`.toLowerCase().replace(/[^\p{L}\p{N}_\-:./]/gu, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
-  return s.slice(0, DD_TAG_MAX);
+  if (!/^\p{L}/u.test(s)) throw new Error(`--tags: "${k}:${v}" is "${s}" as a Datadog tag, which must start with a letter`);
+  const cut = s.slice(0, DD_TAG_MAX), last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 const DD = { command: 'command', severity: 'severity', entityType: 'entity_type', entityId: 'entity_id' };
 
