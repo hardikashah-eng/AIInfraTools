@@ -84,6 +84,9 @@ documentation and were **not run against a real tenant** (see "What was tested" 
   - With "Full group path" on, the groups read `/gpu-sre`, so map them with the slash.
   - Realm roles work too: `"groupsClaim": "realm_access.roles"`.
   - The issuer is `https://<host>/realms/<realm>`.
+- **Auth0.** Auth0 recommends namespaced custom claims, named by a URL you control, so a groups claim added by a
+  post-login Action reads like `https://fleetops.example.com/groups`. Set `groupsClaim` to that exact name: fleetops
+  tries the whole name before reading it as a dotted path.
 
 ### 2. Write the config
 
@@ -147,7 +150,7 @@ The chart mounts the Secret at `/etc/fleetops-oidc/` and points `FLEETOPS_OIDC_C
 | `clientSecretFile` | `FLEETOPS_OIDC_CLIENT_SECRET_FILE`, or `FLEETOPS_OIDC_CLIENT_SECRET` | none (public client) | The client secret. Never put it in the JSON: `clientSecret` there is refused. |
 | `tokenEndpointAuth` | | `client_secret_basic` with a secret, else `none` | Or `client_secret_post`. |
 | `sessionKeyFile` | `FLEETOPS_OIDC_SESSION_KEY_FILE`, or `FLEETOPS_OIDC_SESSION_KEY` | generated at start | 32 characters or more. Without one, fleetops makes a key at start and says so: sessions end when it restarts. |
-| `groupsClaim` | `FLEETOPS_OIDC_GROUPS_CLAIM` | `groups` | The claim with the groups: a list or a single string. A dotted path reaches nested claims (`realm_access.roles`). `email` maps verified addresses. |
+| `groupsClaim` | `FLEETOPS_OIDC_GROUPS_CLAIM` | `groups` | The claim with the groups: a list or a single string. The exact claim name is tried first, so a namespaced claim such as `https://fleetops.example.com/groups` works. Otherwise a dotted path reaches nested claims (`realm_access.roles`). `email` maps verified addresses. |
 | `groups` | | required | `{ "<group>": { "roles": [...], "tenant": "*" or {...} } }`. Roles: `read`, `ingest`, `approve`, `admin`. Tenant: `*`, or any of `namespaces`, `owners`, `pools`, `clusters` and `infra: true`. Every group must name its tenant. |
 | `scopes` | | `openid email profile` | Must include `openid`. Some providers need `groups`. |
 | `algs` | | `RS256, ES256` | Only these two can be allowed. `none` and `HS*` are never accepted. |
