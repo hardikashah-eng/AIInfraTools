@@ -252,6 +252,9 @@ format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as f
 ### Fixed: `aiinfra plan --json` before the target
 
 - **`aiinfra plan --json vm` planned for whatever target auto-detect picked, not `vm`.** `--json` took the next word as its value and dropped it, so a target written right after `--json` was lost without a word (with a reachable kubectl, `plan --json vm` printed a plan for `k8s`, and `--out` saved it for `aiinfra up --from-plan`). `--json` now takes no value; `plan vm --json` was never affected.
+### Fixed: `aiinfra up --plan=FILE` and `aiinfra up --from-plan=FILE`
+
+- **`aiinfra up k8s --plan=FILE` now writes the plan, and `aiinfra up --from-plan=FILE` checks and runs it.** `up` found both flags only as separate words, so with `=` it handed the flag to `deploy/cloud/up.sh` (after detecting a target when none was given), which refused it as an unknown option (exit 1) instead of writing or checking the plan. `up` now reads every flag it takes, its own and up.sh's, as `--flag VALUE` or `--flag=VALUE` (up.sh's options reach up.sh as two words), and refuses an unknown option, a missing value, a repeated option or a stray word with its own error and the usage (exit 2), before it probes the machine or runs anything. A target after the options is still the target.
 
 ### Fixed: PCIe downtraining on Intel Gaudi
 
