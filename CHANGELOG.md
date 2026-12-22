@@ -980,6 +980,8 @@ Some `--json` output changed; see "Changed (`--json`)" below.
   `power` under `selfHost`; `sizer.list` GPUs gain `tdpW`. Both changes add fields only.
 - **MCP tools:** `shadow_verdict`, `canary_status`, `agent_economics` and `infra_report` (20 tools). None of them can
   advance or approve a canary.
+### Fixed: `aiinfra report` dropped `--flag=value`, misspelt flags and bare arguments without a word
+- **`aiinfra report` now reads `--store=DIR` as `--store DIR`, and refuses a flag it doesn't know, a value flag with no value, a value on `--json`, `--demo` or `--help`, a `--format` other than `text` or `md`, and a bare argument.** `--store=DIR --model=llama33-70b --gpu=H100` was stored under the names `store=DIR`, `model=…` and `gpu=…` and never read, so the report read `./fleet-data` with no model or GPU, said "not sized (no model and GPU)" and exited 0 (spelt with spaces, the same line sizes 40 GPUs); `--format=md` printed text; a misspelt flag (`--modle`, `--gpu_rate`) or a bare folder name was dropped the same way; and `--harness` with nothing after it read as no harness. Each of these now exits 1 naming the flag, through the report's own error line; `--help` still prints the usage; a value keeps every `=` after the first (`--set=tpot=50`). Commands spelt as before, and the MCP `infra_report` tool, read as before; no `--json` changes. Regression tests in `tests/report-args.test.mjs`; design in [docs/design/2026-12-22-report-args.md](docs/design/2026-12-22-report-args.md).
 
 ### Code quality
 
