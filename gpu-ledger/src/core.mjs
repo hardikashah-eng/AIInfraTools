@@ -43,9 +43,15 @@ export function gpuKey(s) {
 // prices: { currency, default: { provider }, gpus: { H100: { onprem: { capex, years, watts, pue, kwh, opexYear },
 //           <provider>: $/GPU-h, … } }, commitments: [{ provider, gpuType, gpus, rate, from?, to? }] }
 // On-prem: capex over its life + power + opex, per GPU-hour. The breakdown is returned so it can be checked.
+// The card is keyed by gpuKey, the same key every usage record carries, so a price file that says "NVIDIA H100" or
+// "h100" prices an H100 record. A key already in that form wins over another spelling of the same GPU; between two
+// other spellings, the first in the file wins.
 export function rateCard(prices = {}) {
-  const out = {};
-  for (const [g, p] of Object.entries(prices.gpus || {})) {
+  const out = {}, exact = new Set();
+  for (const [g0, p] of Object.entries(prices.gpus || {})) {
+    const g = gpuKey(g0) ?? g0, isExact = g === g0;
+    if (g in out && (exact.has(g) || !isExact)) continue;
+    if (isExact) exact.add(g);
     out[g] = {};
     for (const [prov, v] of Object.entries(p)) {
       if (prov === 'hbmGB' || prov === 'tflops') continue;
