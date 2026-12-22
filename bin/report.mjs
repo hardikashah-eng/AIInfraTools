@@ -22,13 +22,26 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = { sizer: 'inference-sizer/tools/size.mjs', fleetops: 'fleetops/tools/fleetops.mjs', 'harness-ledger': 'harness-ledger/tools/harness-ledger.mjs' };
 
+// Every flag the report reads (the usage above, mcp/server.mjs's infra_report, the docs and tests). Before, a flag not
+// here was dropped without a word, `--store=DIR` was kept under the key "store=DIR" and never read (so the report read
+// ./fleet-data with no model or GPU), a value flag with nothing after it read as unset, and a bare argument was dropped.
+const BOOL = new Set(['json', 'demo', 'help']);
+const VALUE = new Set(['store', 'model', 'gpu', 'harness', 'gpu-rate', 'days', 'outcomes', 'tasks-per-day', 'set', 'format']);
+const FORMATS = new Set(['text', 'md']);
 function args(argv) {
-  const o = { set: [] };
+  const o = { set: [] }, bad = [];
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]; if (!a.startsWith('--')) continue;
-    const k = a.slice(2), n = argv[i + 1], v = n === undefined || n.startsWith('--') ? true : (i++, n);
-    if (k === 'set') o.set.push(v); else o[k] = v;
+    const a = argv[i];
+    if (!a.startsWith('--')) { bad.push(`unexpected argument ${a}`); continue; }
+    const eq = a.indexOf('='), k = eq < 0 ? a.slice(2) : a.slice(2, eq);
+    if (BOOL.has(k)) { if (eq >= 0) bad.push(`--${k} takes no value`); else o[k] = true; continue; }
+    if (!VALUE.has(k)) { bad.push(`unknown flag --${k}`); continue; }
+    const v = eq >= 0 ? a.slice(eq + 1) : argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : '';
+    if (v === '') bad.push(`--${k} needs a value`);
+    else if (k === 'format' && !FORMATS.has(v)) bad.push(`--format is text or md, not ${v}`);
+    else if (k === 'set') o.set.push(v); else o[k] = v;
   }
+  if (bad.length) o.bad = bad;
   return o;
 }
 function run(tool, a) {
@@ -165,6 +178,7 @@ function demoStore() {
 export function main(argv) {
   const o = args(argv);
   if (o.help) { process.stdout.write(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1).filter(l => l.startsWith('//')).map(l => l.slice(3)).join('\n').split('\n\nThe report')[0] + '\n'); return 0; }
+  if (o.bad) throw new Error(`${o.bad.join('; ')} (aiinfra report --help)`);
   if (o.demo) { o.store = demoStore(); if (!o.harness) o.harness = 'demo'; if (!o['gpu-rate']) o['gpu-rate'] = '3'; }
   const r = gather(o);
   if (o.demo) { fs.rmSync(path.dirname(o.store), { recursive: true, force: true }); r.store = '(demo, removed)'; }
