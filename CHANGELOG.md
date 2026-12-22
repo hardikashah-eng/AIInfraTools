@@ -213,6 +213,8 @@ format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as f
 ### Fixed: gpu-ledger days and months for work still running
 
 - **A record still running (`end` null: a running Slurm job or Kubernetes pod) now splits into days and months that add up to its totals.** Each day used to measure the record's span only up to that day's end, so `showback --period day|month`, the FOCUS rows' `x_OutputTokens` and the per-period long-idle GPU-seconds gave the first day all of its tokens so far, the second half, the third a third (3 days of a 3e9-token deployment summed to 5.5e9). GPU-hours, cost and the totals were right; now the per-period tokens and long-idle time are too.
+### Fixed: gpu-ledger prices GPUs named the vendor's way in the price file
+- **A price file that names a GPU as `NVIDIA H100`, `h100` or `NVIDIA-H100-80GB-HBM3` now prices H100 work.** Usage records are always keyed the short way (`H100`), but the price file's keys were used as written, so every such record came out unpriced: its cost counted as $0 in `gpu-ledger report`, `showback` and `focus` totals, `priced` coverage at 0, unallocated capacity with no cost, and no cheaper-GPU suggestion in `insights`. The rate card now keys each price the way records are keyed. A key already written the short way wins over another spelling of the same GPU; between two other spellings, the first in the file wins. `gpu-ledger rates` lists the short name. harness-ledger's GPU prices read the same card.
 
 ### New: deploy from the browser
 
