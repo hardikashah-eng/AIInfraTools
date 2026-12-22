@@ -64,13 +64,27 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
   Common: --state DIR (default ./gpu-health-state), --config F (JSON, merged over the defaults; see docs/CONFIG.md),
           --json (one JSON object on stdout, for scripts and LLM agents)`;
 
+// Every flag a command reads. A flag not here (a typo, another tool's flag) used to be dropped without a word, and so was
+// every `--flag=value`, so `actions list --state=DIR` read ./gpu-health-state; both are now read or refused. A flag in
+// BOOL never takes the next argument, so `--json actions list` keeps its command and `--fail FILE` keeps its FILE.
+const BOOL = new Set(['json', 'help', 'mixed', 'execute', 'live', 'allow-live', 'fail']);
+const VALUE = new Set(['state', 'config', 'out', 'now', 'days', 'samples', 'jobs', 'prom', 'cloud-monitoring', 'vendor', 'steps',
+  'probes', 'results', 'cluster', 'status', 'by', 'reason', 'head', 'from', 'to', 'format', 'port', 'host', 'scrape', 'interval',
+  'exporter-version', 'expect', 'sku', 'node', 'gpus', 'diag-level', 'burn-in-level']);
+const REPEAT = new Set(['scrape']); // may be given more than once; the values join as one comma list
 function args(argv) {
-  const o = { _: [] };
+  const o = { _: [] }, bad = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a.startsWith('--')) { const k = a.slice(2); const nx = argv[i + 1]; if (nx === undefined || nx.startsWith('--')) o[k] = true; else { o[k] = nx; i++; } }
-    else o._.push(a);
+    if (!a.startsWith('--')) { o._.push(a); continue; }
+    const eq = a.indexOf('='), k = eq < 0 ? a.slice(2) : a.slice(2, eq);
+    if (BOOL.has(k)) { if (eq >= 0) bad.push(`--${k} takes no value`); else o[k] = true; continue; }
+    if (!VALUE.has(k)) { bad.push(`unknown flag ${eq < 0 ? a : a.slice(0, eq)}`); continue; }
+    const v = eq >= 0 ? a.slice(eq + 1) : argv[i + 1] != null && !argv[i + 1].startsWith('--') ? argv[++i] : '';
+    if (v === '') bad.push(`--${k} needs a value`);
+    else o[k] = REPEAT.has(k) && o[k] != null ? `${o[k]},${v}` : v;
   }
+  if (bad.length) o.bad = bad;
   return o;
 }
 let J = false;            // --json: print one JSON object at the end instead of text
@@ -140,6 +154,7 @@ async function main() {
   J = !!o.json;
   const cmd = o._[0];
   if (!cmd || o.help || cmd === 'help') return console.log(HELP);
+  if (o.bad) throw new UsageError(`${o.bad.join('; ')} (gpu-health --help)`);
 
   if (cmd === 'demo') {
     const out = path.resolve(o.out && o.out !== true ? o.out : 'gpu-health-demo');
@@ -294,11 +309,7 @@ async function main() {
     return;
   }
   if (cmd === 'metrics-lint') {
-    const argv = process.argv.slice(2);
-    // --scrape may repeat and take commas; a FILE right after --fail or --json is still a FILE
-    const scrapes = argv.flatMap((a, i) => (a === '--scrape' ? list(argv[i + 1]) : []));
-    if (o.scrape === true) throw new UsageError('--scrape needs a file: the /metrics text of an exporter');
-    const files = o._.slice(1).concat(['fail', 'json'].filter(k => typeof o[k] === 'string').map(k => o[k]));
+    const scrapes = list(o.scrape), files = o._.slice(1); // --scrape may repeat and take commas
     if (!files.length) throw new UsageError('give one or more Grafana dashboard JSON or Prometheus rule files\n\n  gpu-health metrics-lint FILE... [--scrape F[,F]] [--fail] [--json]');
     const load = f => { try { return { file: f, text: read(f) }; } catch (e) { throw new UsageError(`cannot read ${f}: ${e.code || e.message}`); } };
     const r = metricsLint({ files: files.map(load), scrapes: scrapes.map(load) });
@@ -308,11 +319,7 @@ async function main() {
   }
 
   if (cmd === 'collectors') {
-    const argv = process.argv.slice(2);
-    const scrapes = argv.flatMap((a, i) => (a === '--scrape' ? list(argv[i + 1]) : []));
-    if (o.scrape === true) throw new UsageError('--scrape needs a file: the /metrics text of a dcgm-exporter');
-    if (o['exporter-version'] === true) throw new UsageError('--exporter-version takes a version such as 4.8.4');
-    const files = o._.slice(1).concat(['fail', 'json'].filter(k => typeof o[k] === 'string').map(k => o[k]));
+    const scrapes = list(o.scrape), files = o._.slice(1);
     if (!files.length) throw new UsageError('give one or more collector CSVs, ConfigMaps, v1 exporter configs or dcgm-exporter manifests\n\n  gpu-health collectors FILE... [--scrape F[,F]] [--exporter-version V] [--fail] [--json]');
     const load = f => { try { return { file: f, text: read(f) }; } catch (e) { throw new UsageError(`cannot read ${f}: ${e.code || e.message}`); } };
     const r = collectors({ files: files.map(load), scrapes: scrapes.map(load), exporterVersion: o['exporter-version'] ?? null, vendors: config(o).vendors, mappings: config(o).ingest.mappings });
@@ -322,11 +329,8 @@ async function main() {
   }
 
   if (cmd === 'fabric') {
-    // a FILE right after --fail or --json is still a FILE
-    const paths = o._.slice(1).concat(['fail', 'json'].filter(k => typeof o[k] === 'string').map(k => o[k]));
+    const paths = o._.slice(1);
     if (!paths.length) throw new UsageError('give nvidia-smi -q text or dcgm-exporter /metrics text: files or directories\n\n  gpu-health fabric FILE|DIR... [--host H] [--expect N] [--fail] [--json]');
-    if (o.host === true) throw new UsageError('--host takes the host name of an nvidia-smi -q file without one');
-    if (o.expect === true) throw new UsageError('--expect takes the number of GPUs per NVLink domain, such as 72');
     const { files, skipped } = readInputs(paths);
     const r = fabric({ files, skipped, host: o.host != null ? String(o.host) : null, expect: o.expect ?? null, cfg: config(o) });
     if (J) Object.assign(OUT, r); else process.stdout.write(fabricText(r));
@@ -344,8 +348,7 @@ async function main() {
       return;
     }
     if (sub === 'check') {
-      // a DIR right after --fail or --json is still the DIR
-      const dirs = o._.slice(2).concat(['fail', 'json'].filter(k => typeof o[k] === 'string').map(k => o[k]));
+      const dirs = o._.slice(2);
       if (dirs.length !== 1) throw new UsageError('give one directory: the outputs of one node, or one subdirectory per node\n\n  gpu-health accept check DIR [--sku S] [--vendor V] [--node N] [--gpus N] [--fail] [--json]');
       const r = acceptCheck(dirs[0], { sku: val('sku', 'a SKU such as H100 or MI300X'), vendor: val('vendor', 'nvidia or amd'), node: val('node', 'a node name'), gpus: val('gpus', 'a number of GPUs'), cfg: config(o) });
       if (J) Object.assign(OUT, r); else process.stdout.write(acceptCheckText(r));
