@@ -11,7 +11,8 @@
 //
 // --input takes a JSON object of inputs ({ "model": "...", "gpu": "...", "conc": 800, "tpot": 25, ... }; "-" reads stdin).
 // --set takes any input name from the page (see docs/METHOD.md) and wins over --input. Percentages are whole numbers
-// except the engine efficiencies, which are fractions (effPrefill=0.4). --catalog adds or overrides GPUs and models
+// except the engine efficiencies, which are fractions (effPrefill=0.4). A number input takes a number of 0 or more and
+// nPlus1 takes true or false; any other value is a usage error. --catalog adds or overrides GPUs and models
 // from a spec sheet or a Hugging Face config.json. --calibration applies measured engine efficiencies for the GPU and
 // model from a calibration profile (fleetops calibrate benchmarks); --input and --set still win over it.
 // Every plan also sizes the host CPUs (docs/HOST-CPU.md): --host-cpu ID picks the CPU (default: the chip's platform),
@@ -82,9 +83,18 @@ function settingsFor(g) {
   const s = Object.assign({}, M.SETTINGS, H.SETTINGS, H.CPU_SETTINGS, m, g, { model: m.id, gpu: g.id, modelLabel: m.name, gpuLabel: g.label });
   const cal = calibrationFor(g);
   if (cal) Object.assign(s, cal.eff);
-  const apply = (k, v) => { if (!(k in s)) die(`Unknown input "${k}". Inputs: ${Object.keys(s).filter(x => !META.includes(x)).join(', ')}`); s[k] = coerce(v); };
-  for (const [k, v] of Object.entries(input)) if (!['model', 'gpu', 'compare'].includes(k)) apply(k, v);
-  for (const kv of opt.set) { const i = kv.indexOf('='); apply(kv.slice(0, i), kv.slice(i + 1)); }
+  // A number input takes a number of 0 or more and a true/false input takes true or false, as the page's fields do: a
+  // value the page would not accept (tpot=abc, conc=, nPlus1=no) used to reach the model as is and size a plan from NaN
+  // or a truthy string, with exit 0.
+  const apply = (k, v, from) => {
+    if (!(k in s)) die(`Unknown input "${k}". Inputs: ${Object.keys(s).filter(x => !META.includes(x)).join(', ')}`);
+    const c = coerce(v), shown = typeof v === 'string' ? `"${v}"` : JSON.stringify(v);
+    if (typeof s[k] === 'number' && !(typeof c === 'number' && Number.isFinite(c) && c >= 0)) die(`${from} ${k} takes a number, 0 or more (got ${shown})`);
+    if (typeof s[k] === 'boolean' && typeof c !== 'boolean') die(`${from} ${k} takes true or false (got ${shown})`);
+    s[k] = c;
+  };
+  for (const [k, v] of Object.entries(input)) if (!['model', 'gpu', 'compare'].includes(k)) apply(k, v, '--input');
+  for (const kv of opt.set) { const i = kv.indexOf('='); if (i < 1) die(`--set takes NAME=VALUE (got "${kv}")`); apply(kv.slice(0, i), kv.slice(i + 1), '--set'); }
   if (opt['host-cpu']) { if (!A.hostCpuOf(opt['host-cpu'])) die(`Unknown host CPU "${opt['host-cpu']}". Known: ${A.HOST_CPUS.map(x => x.id).join(', ')}`); s.hostCpu = A.hostCpuOf(opt['host-cpu']).id; }
   return s;
 }
