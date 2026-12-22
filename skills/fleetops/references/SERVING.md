@@ -87,6 +87,9 @@ What happens:
    - `/dev/shm` in memory, a startup probe that allows 40 minutes for weights to load before liveness starts, Prometheus
      scrape annotations for vLLM's `/metrics`.
    - With `--autoscale`, a **KEDA ScaledObject** on `vllm:num_requests_waiting` (queue depth per replica, not CPU).
+     It scales between `--min-replicas` (default a quarter of the sized instances) and `--max-replicas` (default the
+     sized instances), kept as given. Both must be 1 or more: only running vLLM pods report the queue, so at zero pods
+     there is nothing to scale back up on.
 3. **Check the cluster:** kubectl context, ready uncordoned nodes with enough allocatable GPUs for every pod (and that
    their GPU product matches the plan), the LeaderWorkerSet and KEDA CRDs when needed, the token Secret, the
    namespace. A failed check stops before anything is applied.

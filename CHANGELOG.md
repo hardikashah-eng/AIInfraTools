@@ -666,6 +666,8 @@ self-hosted instance at the Sizer's prefill limit, so loads past it are reported
 - **Grafana could not see serving pools:** infra-scoped tokens, which Grafana reads with, now see every serving pool's
   and gateway's records. Team-scoped tokens still see only their own pools. Before, the "TTFT p99 by pool" panel stayed
   empty with the default tokens.
+### Fixed: `fleetops serving deploy --autoscale` kept `--min-replicas 0` and `--max-replicas 0` as the defaults
+- **An explicit replica bound is now used as given, and one the autoscaler can't honour is refused.** `--min-replicas 0` and `--max-replicas 0` read as unset, so `--min-replicas 0` (asking for scale-to-zero) silently got the default floor of a quarter of the sized instances (6 to 21 for 60 req/s of Llama 3.3 70B on H100): at least 6 replicas (12 H100s at TP2) stayed up, and nothing said the flag was ignored. Scale-to-zero can't work with this trigger: it reads `vllm:num_requests_waiting`, which only running vLLM pods report, so at zero pods there is no queue to scale back up on. Both bounds must now be whole numbers of 1 or more, `--min-replicas` above `--max-replicas` is refused, and a `--max-replicas` under the default floor caps the floor instead of being raised to it (`--max-replicas 3` gave 6 to 6, now 3 to 3). No `--json` shape changes. Regression tests in `fleetops/tests/serving-replica-bounds.test.mjs`; design in [docs/design/2026-12-22-autoscale-replica-bounds.md](docs/design/2026-12-22-autoscale-replica-bounds.md).
 
 ### New: one GPU server, end to end
 
