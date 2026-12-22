@@ -593,6 +593,8 @@ Read-only: each command reads files or queries Prometheus and prints a plan. Met
 - **`mcp/catalog.mjs`:** classes every CLI command as a typed tool, `run_command`, or excluded with a reason (acts on
   infrastructure or people, servers, hooks, credentials). A test reads every tool's `--help` and fails on a command
   nobody has classed.
+### Fixed: a malformed message no longer stops the MCP server
+- **A JSON-RPC line that parses but is not a request now gets an error, and the server keeps serving.** A `null` line, a batch holding one, or an `initialize` with `"params": null` threw outside every handler, so `aiinfra mcp` exited and the client lost every tool until it restarted the server. Following the [JSON-RPC 2.0 specification](https://www.jsonrpc.org/specification), such a message is now answered Invalid Request (-32600, id null), params that are not an object Invalid params (-32602), an empty batch one Invalid Request, an id that is not a string, number or null Invalid Request, and a response sent to the server is not answered; `"params": null` reads as no params, and an unexpected error answers its own message (-32603). Regression tests in `tests/mcp-malformed.test.mjs`.
 
 ### New: the hybrid lab (validation/hybrid-lab/)
 
