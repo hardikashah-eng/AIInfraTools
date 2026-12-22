@@ -5,6 +5,9 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### Fixed: `gpu-health accept check` no longer passes a node whose InfiniBand error counters were cleared during the runs
+- **A port error counter that is lower after the runs than before now counts its after value, never a negative delta.** The kernel's counters only count up ([sysfs-class-infiniband](https://www.kernel.org/doc/Documentation/ABI/stable/sysfs-class-infiniband)), so one that went down was cleared between the snapshots (`perfquery -R`, a driver reload, a reboot); the check subtracted anyway, so `symbol_error` 100 → 40 became −60, the port total came out ≤ 0 and `ib-errors` said "no error counts during the runs" and passed, and a cleared counter could cancel out another counter's real errors. Such a port now lists the cleared counters under `reset` in `measured`, its counts are reported as a lower bound, and the check is at least `warn`. Regression tests in `gpu-health/tests/accept-ib-reset.test.mjs`; design in [docs/design/2026-12-21-ib-counter-reset.md](docs/design/2026-12-21-ib-counter-reset.md).
+
 ## 0.8.1 (2026-12-21)
 
 Fixes on top of 0.8.0. `aiinfra preflight` and `aiinfra inference cuda-preflight` read empty node affinity terms and
