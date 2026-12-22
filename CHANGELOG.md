@@ -1058,6 +1058,9 @@ Some `--json` output changed; see "Changed (`--json`)" below.
 - `shadow prom` takes `--plan` (prediction vs measurement, as `compare` does).
 - **Recovered:** the agent unit economics work (`harness-ledger economics`, `validate-economics`) had been merged into a
   feature branch instead of `main`; it is included here.
+### Fixed: `fleetops calibrate serving --holdout` outside 0 to 1
+
+- **`--holdout` outside 0 up to (not including) 1 is now refused with a message that says what it takes, instead of a crash or a check of the fit against its own records.** `--holdout 25` (meant as 25%) indexed past each pool's serving records and stopped with "Cannot read properties of undefined (reading 't')"; `--holdout 1` fitted on every record and then reported the same records as held out; a negative or non-numeric share was silently ignored. Regression tests in `fleetops/tests/calibrate-holdout.test.mjs`.
 
 ### Shadow upgrades inside the rollout tools
 
