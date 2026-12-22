@@ -4,9 +4,25 @@ import { attribute, classify, rateCard, priceOf, POLICY, gpuKey } from './core.m
 export const UNATTRIBUTED = '(unattributed)';
 const DAY = 86400;
 
-// opts: { from, to, now, prices, attribution, capacity: [{ cluster?, gpuType, gpus, provider? }], policy }
+// A commitment's or a capacity entry's from/to as epoch seconds. A config file is JSON, so it writes them as ISO dates
+// ("2026-01-01T00:00:00Z", as examples/ledger.example.json does) or as epoch seconds; both are read. An absent one stays
+// absent (the whole window). A date that doesn't parse is an error: left as it was, it made the window NaN and the
+// entry was dropped without a word.
+export function epochS(v, what) {
+  if (v == null) return v;
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v.trim())) return +v.trim();
+  const ms = typeof v === 'string' ? Date.parse(v) : NaN;
+  if (!Number.isFinite(ms)) throw new Error(`${what}: ${JSON.stringify(v)} is not a date (an ISO date such as 2026-01-01T00:00:00Z, or epoch seconds)`);
+  return Math.floor(ms / 1000);
+}
+const withWindow = (x, what) => (x && (x.from != null || x.to != null) ? Object.assign({}, x, { from: epochS(x.from, `${what} from`), to: epochS(x.to, `${what} to`) }) : x);
+
+// opts: { from, to, now, prices, attribution, capacity: [{ cluster?, gpuType, gpus, provider?, from?, to? }], policy }
 export function ledger(records, opts = {}) {
-  const prices = opts.prices || {}, card = rateCard(prices), policy = Object.assign({}, POLICY, opts.policy || {});
+  const p0 = opts.prices || {}, policy = Object.assign({}, POLICY, opts.policy || {});
+  const prices = Array.isArray(p0.commitments) ? Object.assign({}, p0, { commitments: p0.commitments.map((c, i) => withWindow(c, `prices.commitments[${i}]`)) }) : p0, card = rateCard(prices);
+  const capacity = (opts.capacity || []).map((c, i) => withWindow(c, `capacity[${i}]`));
   let from = opts.from, to = opts.to;
   if (from == null) { let m = Infinity; for (const r of records) if (Number.isFinite(r.start)) m = Math.min(m, r.start); from = m; }
   if (to == null) { let m = -Infinity; for (const r of records) m = Math.max(m, r.end ?? opts.now ?? r.start); to = m; }
@@ -25,7 +41,7 @@ export function ledger(records, opts = {}) {
   const totals = sum(rows);
   // capacity nobody was allocated, per cluster and GPU type
   const unallocated = [];
-  for (const cap of opts.capacity || []) {
+  for (const cap of capacity) {
     const t = gpuKey(cap.gpuType), s = Math.max(from, cap.from ?? from), e = Math.min(to, cap.to ?? to);
     if (!(e > s)) continue;
     const have = cap.gpus * (e - s), used = rows.filter(x => x.r.gpuType === t && (cap.cluster == null || x.r.cluster === cap.cluster)).reduce((a, x) => a + x.alloc, 0);
