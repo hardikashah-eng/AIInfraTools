@@ -50,10 +50,21 @@ export function fromGpuHealth(store, { from, to, cfg = ghLoad(), protect = ['tra
 
 // Retry storms found by rca. A cap of `maxAttempts` per job saves the GPU-hours of the failing attempts beyond it (the
 // first attempts still run), per week, at `price` $/GPU-hour.
+// An attempt's GPU-hours come from its placement, as in goodput.mjs: the GPUs it held (devices, else gpuCount) and,
+// when the job record has no start (gpu-health job-ends), the placement's start, never before the previous attempt
+// ended. The placement is the attempt's own (same id), else the job's latest one that started by the attempt's end.
+// A job record's own count is the fallback; with none anywhere the attempt counts 0 GPUs, not 1 (a CPU job is not a GPU).
 export function fromRetryStorms(store, { from, to, price = 4, maxAttempts = 2 } = {}) {
   const incidents = store.query('incident', { from, to }).filter(d => d.hypotheses && d.hypotheses[0] && d.hypotheses[0].rule === 'workload');
   if (!incidents.length) return [];
-  const meta = new Map(store.query('placement', { to }).map(p => [p.job.split('#')[0], p]));
+  const placements = store.query('placement', { to });
+  const meta = new Map(placements.map(p => [p.job.split('#')[0], p]));
+  const own = new Map(placements.map(p => [p.job, p])), byBase = new Map();
+  for (const p of placements) { const k = p.job.split('#')[0]; if (!byBase.has(k)) byBase.set(k, []); byBase.get(k).push(p); }
+  const pStart = p => p.start ?? p.t;
+  for (const list of byBase.values()) list.sort((a, b) => pStart(a) - pStart(b));
+  const placementOf = j => { const end = j.end ?? j.t, list = byBase.get(j.job.split('#')[0]) || []; return own.get(j.job) || list.filter(p => pStart(p) <= end).at(-1) || meta.get(j.job.split('#')[0]); };
+  const gpusOf = (j, p) => (p && ((p.devices || []).length || p.gpuCount || p.gpus)) || j.gpus || (j.devices || []).length || 0;
   const jobs = store.query('job', { from, to, where: j => (j.status === 'failed' || j.status === 'retried') && meta.has(j.job.split('#')[0]) });
   const byTenant = new Map();
   for (const d of incidents) {
@@ -66,10 +77,17 @@ export function fromRetryStorms(store, { from, to, price = 4, maxAttempts = 2 } 
     const mine = jobs.filter(j => { const p = meta.get(j.job.split('#')[0]) || {}; return (b.dim === 'owner' ? p.owner : p.namespace) === b.tenant; });
     // the window is this tenant's own failing jobs (other clusters' jobs in the same store don't stretch it)
     const ts = mine.map(j => j.t), days = Math.max(1, ((to ?? maxOf(ts)) - (from ?? minOf(ts))) / 86400);
-    const gh = j => (j.start != null ? Math.max(0, (j.end ?? j.t) - j.start) / 3600 * (j.gpus || (j.devices || []).length || 1) : 0);
+    // prevEnd: the previous attempt's end, so attempts that share one placement don't each count from its start
+    const gh = (j, prevEnd) => {
+      const p = placementOf(j), start = j.start ?? (p && pStart(p) != null ? Math.max(pStart(p), prevEnd ?? -Infinity) : null);
+      return start != null ? Math.max(0, (j.end ?? j.t) - start) / 3600 * gpusOf(j, p) : 0;
+    };
     const byJob = new Map(); for (const j of mine) { const k = j.job.split('#')[0]; if (!byJob.has(k)) byJob.set(k, []); byJob.get(k).push(j); }
     let gpuHours = 0, avoidable = 0, beyond = 0;
-    for (const list of byJob.values()) { list.sort((a, b) => (a.start ?? a.t) - (b.start ?? b.t)); list.forEach((j, i) => { gpuHours += gh(j); if (i >= maxAttempts) { avoidable += gh(j); beyond++; } }); }
+    for (const list of byJob.values()) {
+      list.sort((a, b) => (a.start ?? a.t) - (b.start ?? b.t));
+      list.forEach((j, i) => { const h = gh(j, i ? list[i - 1].end ?? list[i - 1].t : null); gpuHours += h; if (i >= maxAttempts) { avoidable += h; beyond++; } });
+    }
     const perWeek = avoidable / days * 7;
     return {
       id: `retry-cap:${b.tenant}`, source: 'rca', kind: 'retry-cap', resource: `${b.dim}:${b.tenant}`, title: `Cap retries for ${b.dim} ${b.tenant} (${b.incidents.length} retry storms)`,
