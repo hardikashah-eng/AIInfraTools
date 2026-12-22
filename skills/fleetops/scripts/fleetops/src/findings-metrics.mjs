@@ -73,7 +73,9 @@ export function ddTag(k, v) {
 }
 const DD = { command: 'command', severity: 'severity', entityType: 'entity_type', entityId: 'entity_id' };
 
-// Payloads of { series }, each at most DD_MAX_BYTES as JSON.
+// Payloads of { series }, each at most DD_MAX_BYTES as UTF-8 JSON (the bytes that are posted; a JS string's length
+// counts UTF-16 code units, which undercounts non-ASCII tags such as a CJK entity id up to 3 bytes to 1).
+const utf8 = x => Buffer.byteLength(x, 'utf8'), DD_EMPTY = utf8('{"series":[]}');
 export function toDatadog(cur, { at, tags = [] } = {}) {
   const ts = Math.floor(at), extra = tags.map(([k, v]) => ddTag(k, v)), base = ['source:fleetops', ...extra];
   const series = [
@@ -82,10 +84,10 @@ export function toDatadog(cur, { at, tags = [] } = {}) {
     ...cur.runs.map(r => ({ metric: 'aiinfra.finding.run.age', type: 3, points: [{ timestamp: ts, value: r.age }], tags: [...base, ddTag('command', r.command)] })),
   ];
   const payloads = [];
-  let batch = [], size = '{"series":[]}'.length;
+  let batch = [], size = DD_EMPTY;
   for (const s of series) {
-    const n = JSON.stringify(s).length + 1;
-    if (batch.length && size + n > DD_MAX_BYTES) { payloads.push({ series: batch }); batch = []; size = '{"series":[]}'.length; }
+    const n = utf8(JSON.stringify(s)) + 1;
+    if (batch.length && size + n > DD_MAX_BYTES) { payloads.push({ series: batch }); batch = []; size = DD_EMPTY; }
     batch.push(s); size += n;
   }
   if (batch.length) payloads.push({ series: batch });
