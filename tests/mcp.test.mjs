@@ -229,6 +229,7 @@ const INFERENCE_CALLS = {
   'sglang-preflight': [{ profile: EX('sglang-upgrade.json'), manifests: [EX('sglang-fleet.yaml')], target: '1.0' }, r => r.verdict === 'blocked' && r.blocking === 7 && r.servers.length === 1 && r.findings.some(f => f.id === 'admin-route-no-key')],
   'cuda-preflight': [{ profiles: [EX('cuda-engines.yaml')], nodes: [EX('cuda-nodes.json')] }, r => r.verdict === 'blocked' && r.blocking === 2 && r.fleet.split.length === 1],
   'dynamo-preflight': [{ profiles: [EX('dynamo-upgrade.yaml'), EX('dynamo-values.yaml')], target: '1.7' }, r => r.verdict === 'blocked' && r.blocking === 3 && r.components.length === 4],
+  'trtllm-preflight': [{ profiles: [EX('trtllm-upgrade.yaml')], target: '1.4' }, r => r.verdict === 'blocked' && r.blocking === 3 && r.blockingReleased === 1 && r.servers.length === 4 && r.findings.some(f => f.id === 'transceiver-to-nixl')],
   'lmcache-preflight': [{ profiles: [EX('lmcache-fleet.yaml')], target: '0.5.9' }, r => r.verdict === 'blocked' && r.blocking === 7 && r.components.length === 4 && r.findings.some(f => f.id === 'transport-default')],
   'vllm-preflight': [{ profiles: [EX('vllm-upgrade.yaml')], target: '0.34' }, r => r.verdict === 'blocked' && r.blocking === 1 && r.findings.some(f => f.id === 'pd-block-size')],
   'spec-decode': [{ metrics: [EX('spec-decode-before.prom'), EX('spec-decode-after.prom')], model: 'llama31-8b', method: 'eagle3' }, r => r.measured.positions === 3 && r.rows.length >= 3],

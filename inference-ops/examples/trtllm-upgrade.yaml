@@ -1,0 +1,129 @@
+# A disaggregated DeepSeek deployment on TensorRT-LLM 1.2.1 and an aggregated multimodal server on an in-house image,
+# before an upgrade to 1.4 (aiinfra inference trtllm-preflight --target 1.4). The settings are the kind the 1.3 and
+# 1.4 release notes change: https://nvidia.github.io/TensorRT-LLM/latest/release-notes.html
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trtllm-config
+  namespace: llm
+data:
+  ctx.yaml: |
+    backend: pytorch
+    max_batch_size: 64
+    kv_cache_config:
+      use_kv_cache_manager_v2: false
+      free_gpu_memory_fraction: 0.85
+    cache_transceiver_config:
+      backend: UCX
+      transceiver_runtime: CPP
+  gen.yaml: |
+    backend: pytorch
+    max_batch_size: 256
+    moe_config:
+      backend: TRITON
+    cache_transceiver_config:
+      backend: UCX
+      kv_transfer_timeout_ms: 120000
+    speculative_config:
+      decoding_type: MTP
+      num_nextn_predict_layers: 3
+  disagg.yaml: |
+    hostname: 0.0.0.0
+    port: 8000
+    backend: pytorch
+    context_servers:
+      num_instances: 2
+      urls:
+        - "deepseek-ctx:8001"
+    generation_servers:
+      num_instances: 4
+      urls:
+        - "deepseek-gen:8002"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deepseek-ctx
+  namespace: llm
+spec:
+  template:
+    spec:
+      containers:
+        - name: server
+          image: nvcr.io/nvidia/tensorrt-llm/release:1.2.1
+          command: ["trtllm-serve"]
+          args: ["deepseek-ai/DeepSeek-V3", "--port", "8001", "--max_batch_size", "128", "--config", "/etc/trtllm/ctx.yaml", "--metrics-log-interval", "10"]
+          env:
+            - name: TRTLLM_DISAGG_ENABLE_INFLIGHT_CANCEL
+              value: "1"
+          livenessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            failureThreshold: 6
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deepseek-gen
+  namespace: llm
+spec:
+  template:
+    spec:
+      containers:
+        - name: server
+          image: nvcr.io/nvidia/tensorrt-llm/release:1.2.1
+          command: ["/bin/sh", "-c"]
+          args:
+            - trtllm-serve deepseek-ai/DeepSeek-V3 --port 8002 --extra_llm_api_options /etc/trtllm/gen.yaml --no-telemetry
+          startupProbe:
+            httpGet: { path: /health, port: 8002 }
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /perf_metrics, port: 8002 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deepseek-router
+  namespace: llm
+spec:
+  template:
+    spec:
+      containers:
+        - name: disagg
+          image: nvcr.io/nvidia/tensorrt-llm/release:1.2.1
+          command: ["trtllm-serve", "disaggregated", "-c", "/etc/trtllm/disagg.yaml"]
+          env:
+            - name: TRTLLM_NO_USAGE_STATS
+              value: "1"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vision
+  namespace: media
+spec:
+  template:
+    spec:
+      containers:
+        - name: server
+          image: registry.acme.internal/trtllm-vision:2026.11
+          command: ["trtllm-serve", "Qwen/Qwen3-VL-8B", "--media_io_kwargs", "{\"video\": {\"num_frames\": 8}, \"format\": \"pt\"}"]
+          env:
+            - name: TRTLLM_MEDIA_ALLOWED_LOCAL_PATH
+              value: /data/media
+            - name: TRTLLM_GEN_FUSED_MOE_USE_FLASHINFER
+              value: "1"
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: deepseek-perf
+  namespace: llm
+spec:
+  endpoints:
+    - port: http
+      path: /perf_metrics
+      interval: 30s

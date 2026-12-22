@@ -4,6 +4,19 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/);
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
 ## Unreleased
+### New: `aiinfra inference trtllm-preflight`, TensorRT-LLM 1.3 and 1.4 across a fleet's trtllm-serve servers
+
+- **Before a TensorRT-LLM upgrade, see what each server will hit: what fails at startup, what is silently ignored, and
+  what is on its way out.** The command reads Kubernetes workloads that run `trtllm-serve`, the YAML they pass as
+  `--config` or `--extra_llm_api_options` (files or ConfigMaps), disaggregated configs, adapter configs, ServiceMonitors
+  and command lines. It checks them against the [release notes](https://nvidia.github.io/TensorRT-LLM/latest/release-notes.html)
+  for 1.3 and the 1.4 release candidate, only past the version each server runs (its `tensorrt-llm` image tag).
+  Checks include the TensorRT backend, `/perf_metrics` probes and scrapes, and the removed options and fields. For 1.4
+  they also cover the renamed and removed media variables, `format`/`device` in `--media_io_kwargs`, DoRA adapters,
+  KV cache manager V1, the C++ cache transceiver (UCX, MPI and MOONCAKE moving to NIXL), and probes shorter than a
+  cold-cache warmup. Context and generation servers must move to 1.4 together because the transfer protocol is now
+  version 6. 1.4 findings are marked `candidate`. Also an MCP tool (`inference_trtllm_preflight`).
+
 ### Fixed: fleetops OIDC reads a namespaced groups claim by its exact name
 
 - **People whose groups come in a URL-namespaced claim, such as Auth0's `https://fleetops.example.com/groups`, are no longer refused with a 403.** `groupsClaim` was always split on dots, so a claim name with dots in it was looked up as a nested path and never found. fleetops now tries the exact claim name first and falls back to the dotted path, so `realm_access.roles` still works. [Auth0 recommends namespaced custom claims](https://auth0.com/docs/secure/tokens/json-web-tokens/create-custom-claims) named by "a URL that you control". Regression tests in `fleetops/tests/oidc-namespaced-claim.test.mjs`.
