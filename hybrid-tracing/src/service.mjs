@@ -11,6 +11,11 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 import { collect, sampleOf, estimateFromSamples, apply, violations } from './skew.mjs';
 
+// A label value in the Prometheus text format escapes backslash, double quote and line feed as \\, \" and \n
+// (https://prometheus.io/docs/instrumenting/exposition_formats/#text-format-details). Domains and sites are resource
+// attributes the senders choose, so they are escaped, not trimmed: the value a dashboard filters on stays the one sent.
+const labelValue = v => String(v ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+
 export function createCorrector(opts = {}) {
   const o = Object.assign({ windowMs: 60_000, sampleTtlMs: 15 * 60_000, resolveMs: 30_000, maxSamplesPerPair: 4000, refSite: 'onprem', siteKey: 'site', minCorrectionNs: 0, headers: {} }, opts);
   const traces = new Map();        // traceId -> { seen, spans: Map(spanId -> span) }   recent spans, as recorded
@@ -63,7 +68,7 @@ export function createCorrector(opts = {}) {
   function metricsText() {
     const lines = [];
     const g = (name, help, type, rows) => { lines.push(`# HELP ${name} ${help}`, `# TYPE ${name} ${type}`, ...rows); };
-    const lbl = r => `domain="${r.domain.replace(/"/g, '')}",site="${(r.site || '').replace(/"/g, '')}",method="${r.method}"`;
+    const lbl = r => `domain="${labelValue(r.domain)}",site="${labelValue(r.site)}",method="${labelValue(r.method)}"`;
     const rows = last ? last.rows : [];
     g('clock_skew_offset_seconds', 'Estimated clock offset of the machine relative to the reference site (positive = clock ahead)', 'gauge', rows.filter(r => r.offsetNs != null).map(r => `clock_skew_offset_seconds{${lbl(r)}} ${r.offsetNs / 1e9}`));
     g('clock_skew_uncertainty_seconds', 'Bound on the offset estimate (half the best round trip)', 'gauge', rows.filter(r => r.errNs != null).map(r => `clock_skew_uncertainty_seconds{${lbl(r)}} ${r.errNs / 1e9}`));
@@ -83,10 +88,12 @@ export function startServer(opts = {}) {
   timer.unref();
   const server = http.createServer((req, res) => {
     const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
-    if (req.method === 'GET' && req.url === '/healthz') return send(200, { ok: true });
-    if (req.method === 'GET' && req.url === '/metrics') return send(200, c.metricsText(), 'text/plain; version=0.0.4');
-    if (req.method === 'GET' && req.url === '/offsets') return send(200, { offsets: c.offsets, rows: c.report ? c.report.rows : [], metrics: c.metrics });
-    if (req.method !== 'POST' || req.url.split('?')[0] !== '/v1/traces') return send(404, { error: 'POST OTLP/JSON to /v1/traces' });
+    // Routes match the path alone: a scrape config's `params` (or a probe's cache-buster) add a query string.
+    const route = req.url.split('?')[0];
+    if (req.method === 'GET' && route === '/healthz') return send(200, { ok: true });
+    if (req.method === 'GET' && route === '/metrics') return send(200, c.metricsText(), 'text/plain; version=0.0.4');
+    if (req.method === 'GET' && route === '/offsets') return send(200, { offsets: c.offsets, rows: c.report ? c.report.rows : [], metrics: c.metrics });
+    if (req.method !== 'POST' || route !== '/v1/traces') return send(404, { error: 'POST OTLP/JSON to /v1/traces' });
     if (!/json/.test(req.headers['content-type'] || '')) { c.metrics.rejected++; return send(415, { error: 'Send OTLP/JSON: set `encoding: json` on the collector\'s otlphttp exporter.' }); }
     const chunks = [];
     req.on('data', d => chunks.push(d));
