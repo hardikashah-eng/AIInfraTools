@@ -22,7 +22,8 @@ const USAGE = `aiinfra scan [--json] [--host H] [--timeout-ms N]: what this mach
   accelerators (nvidia-smi, amd-smi, hl-smi, neuron-ls, xpu-smi, Cloud TPU devices) · Kubernetes · Docker
   signed-in cloud CLIs (gcloud, aws, az) · local services: GPU exporters, Prometheus, vLLM, SGLang, LiteLLM, Langfuse,
   Grafana, fleetops · then: existing cluster, one GPU server or laptop demo, with the command for each
-  --host   where to look for the local services (default 127.0.0.1; only this machine or one you name)
+  --host        where to look for the local services (default 127.0.0.1; only this machine or one you name)
+  --timeout-ms  how long each service may take to answer (default 1500, at most 30000)
   Read-only: nothing is installed, changed or sent off this machine.
 `;
 
@@ -197,14 +198,37 @@ export function render(s) {
   return L.join('\n') + '\n';
 }
 
-const opt = (argv, k) => { const i = argv.indexOf(k); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
-export async function main(argv, p = probe, log = s => process.stdout.write(s)) {
-  if (argv.includes('-h') || argv.includes('--help')) { log(USAGE); return 0; }
-  const host = opt(argv, '--host') || '127.0.0.1', timeoutMs = Number(opt(argv, '--timeout-ms') || 1500);
-  if (!/^[\w.:[\]-]+$/.test(host)) { process.stderr.write(`aiinfra scan: --host takes a host name or address (got ${JSON.stringify(host)})\n`); return 2; }
-  if (!(timeoutMs > 0 && timeoutMs <= 30000)) { process.stderr.write('aiinfra scan: --timeout-ms takes 1 to 30000\n'); return 2; }
+// Every flag scan reads (the usage above, docs/DEPLOY.md, tests/scan.test.mjs; aiinfra.mjs passes the rest of the
+// command line through and the MCP server reaches it through run_command with any args). Before, it looked each flag up
+// with argv.indexOf, so `--host=10.0.0.5` scanned 127.0.0.1 and `--timeout-ms=200` waited 1500 ms, with exit 0; a
+// misspelt flag, a bare argument and `--host` with no value after it were dropped the same way.
+const BOOL = new Set(['json', 'help']), VALUE = new Set(['host', 'timeout-ms']);
+function args(argv) {
+  const o = {}, bad = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-h') { o.help = true; continue; }
+    if (!a.startsWith('--')) { bad.push(`unexpected argument ${a}`); continue; }
+    const eq = a.indexOf('='), k = eq < 0 ? a.slice(2) : a.slice(2, eq);
+    if (BOOL.has(k)) { if (eq >= 0) bad.push(`--${k} takes no value`); else o[k] = true; continue; }
+    if (!VALUE.has(k)) { bad.push(`unknown flag --${k}`); continue; }
+    const v = eq >= 0 ? a.slice(eq + 1) : argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : '';
+    if (v === '') bad.push(`--${k} needs a value`);
+    else if (k in o) bad.push(`--${k} is given twice`);
+    else o[k] = v;
+  }
+  if (bad.length) o.bad = bad;
+  return o;
+}
+export async function main(argv, p = probe, log = s => process.stdout.write(s), err = s => process.stderr.write(s)) {
+  const o = args(argv);
+  if (o.help) { log(USAGE); return 0; }
+  if (o.bad) { err(`aiinfra scan: ${o.bad.join('; ')}\n\n${USAGE}`); return 2; }
+  const host = o.host || '127.0.0.1', timeoutMs = Number(o['timeout-ms'] || 1500);
+  if (!/^[\w.:[\]-]+$/.test(host)) { err(`aiinfra scan: --host takes a host name or address (got ${JSON.stringify(host)})\n`); return 2; }
+  if (!(timeoutMs > 0 && timeoutMs <= 30000)) { err('aiinfra scan: --timeout-ms takes 1 to 30000\n'); return 2; }
   const s = await scan(p, { host, timeoutMs });
-  log(argv.includes('--json') ? JSON.stringify(s, null, 2) + '\n' : render(s));
+  log(o.json ? JSON.stringify(s, null, 2) + '\n' : render(s));
   return 0;
 }
 
