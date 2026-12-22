@@ -9,6 +9,7 @@
 import { loadConfig as ghLoad } from '../../gpu-health/src/config.mjs';
 import { executorFor } from '../../gpu-health/src/vendors.mjs';
 import { fill } from '../../gpu-health/src/executors.mjs';
+import { maxOf } from './stats.mjs';
 import { createRequire } from 'node:module';
 const REG = createRequire(import.meta.url)('../../inference-sizer/src/accelerators.js');
 
@@ -49,14 +50,14 @@ export function report(store, { from, to, budgets = {}, opts = {} } = {}) {
   for (const k of Object.keys(B)) if (!members.has(k)) members.set(k, new Set());
   // node power at p95 by SKU while busy, for headroom in nodes
   const perSku = new Map();
-  for (const [node, m] of nodeBin) { const s = sku.get(node) || '?'; if (!perSku.has(s)) perSku.set(s, []); perSku.get(s).push(...m.values()); }
+  for (const [node, m] of nodeBin) { const s = sku.get(node) || '?'; if (!perSku.has(s)) perSku.set(s, []); const xs = perSku.get(s); for (const v of m.values()) xs.push(v); }
   const nodeKw = s => q(perSku.get(s) || [], 0.95);
   const groups = [];
   for (const [key, nodes] of members) {
     const series = allBins.map(b => { let s = 0, n = 0; for (const node of nodes) { const v = (nodeBin.get(node) || new Map()).get(b); if (v != null) { s += v; n++; } } return { b, kw: s, n }; });
     const kws = series.map(x => x.kw), budget = B[key] ?? null, skus = [...nodes].map(n => sku.get(n)).filter(Boolean), main = mostCommon(skus);
     const p99 = q(kws, 0.99), head = budget != null ? budget - p99 : null, per = main ? nodeKw(main) : NaN;
-    groups.push({ group: key, nodes: nodes.size, sku: main, avgKw: mean(kws), p99Kw: p99, peakKw: Math.max(0, ...kws), budgetKw: budget, headroomKw: head,
+    groups.push({ group: key, nodes: nodes.size, sku: main, avgKw: mean(kws), p99Kw: p99, peakKw: Math.max(0, maxOf(kws)), budgetKw: budget, headroomKw: head,
       overBudgetShare: budget != null ? kws.filter(v => v > budget).length / Math.max(1, kws.length) : null,
       nodeKwP95: per, moreNodes: head != null && per > 0 ? Math.max(0, Math.floor(head / per)) : null, facilityKwP99: p99 * O.pue });
   }
@@ -78,7 +79,7 @@ export function jobs(store, { from, to, opts = {} } = {}) {
     for (const d of p.devices) for (const x of dev.get(`${d.node}|${d.gpu}`) || []) if (x.t >= s0 && x.t < e0) samples.push(x);
     if (!samples.length) continue;
     const busy = samples.filter(x => (x.sm ?? x.tensor ?? 1) >= O.busy), node = p.devices[0].node;
-    const limit = Math.max(...samples.map(x => x.powerLimitW || 0)) || tdpOf(samples[0].sku || sku.get(node)) || Math.max(...samples.map(x => x.powerW));
+    const limit = maxOf(samples.map(x => x.powerLimitW || 0)) || tdpOf(samples[0].sku || sku.get(node)) || maxOf(samples.map(x => x.powerW));
     const t = mean(busy.map(x => x.tensor ?? x.sm)), dr = mean(busy.map(x => x.dram)), bound = Number.isFinite(t) && Number.isFinite(dr) && t + dr > 0 ? t / (t + dr) : 0.7;
     const hours = (e0 - s0) / 3600, kWh = mean(samples.map(x => x.powerW)) * p.devices.length * hours / 1000;
     out.push({ job: p.job, class: p.class || null, owner: p.owner || null, gpus: p.devices.length, devices: p.devices, nodes: [...new Set(p.devices.map(d => d.node))], vendor: samples[0].vendor || vendor.get(node) || 'nvidia',
