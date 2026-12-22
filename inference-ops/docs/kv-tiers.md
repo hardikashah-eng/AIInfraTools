@@ -56,8 +56,15 @@ once per stream with Mattson's algorithm and a Fenwick tree, O(*N* log *N*), so 
 
 - **Node-local tiers** (HBM, host DRAM, NVMe) see their replica's stream. `--routing affinity` sends a session (or,
   without session ids, a first block) to one replica, as prefix-aware routing does; `round-robin` scatters them.
-  The tiers act as one inclusive LRU: a block at distance *d* is served from HBM when *d* < *C*<sub>HBM</sub>, from
-  DRAM when it is within HBM + DRAM, and so on.
+  The tiers are inclusive, as the engines run them: vLLM's offloading connector writes a block to CPU once it is
+  computed ([vLLM blog, 2026-01-08](https://vllm.ai/blog/2026-01-08-kv-offloading-connector)), LMCache writes disk
+  and remote from its CPU copy, so its CPU tier "can only store a subset of the disk KV cache"
+  ([LMCache local storage](https://docs.lmcache.ai/zh_CN/kv_cache/storage_backends/local_storage.html)), and Dynamo's
+  KVBM offloads by copying device blocks to host and host blocks to disk
+  ([KVBM design](https://docs.nvidia.com/dynamo/v1.1.1/design-docs/component-design/kvbm-design)). Each tier then
+  holds the most recent *C*<sub>t</sub> blocks, and the node holds the largest tier's worth, not the sum: a block at
+  distance *d* is served from HBM when *d* < *C*<sub>HBM</sub>, from DRAM when *d* < max(*C*<sub>HBM</sub>,
+  *C*<sub>DRAM</sub>), from NVMe when *d* < the largest of the three. A DRAM tier no larger than HBM serves nothing.
 - **A shared tier** (`--shared-gb`) sees every replica's stream, so it catches the reuse that round-robin routing
   scatters.
 - **Output tokens** are inserted as fresh blocks: they take room but the trace has no hashes to reuse them by
@@ -98,6 +105,9 @@ The providers that report cache reads (89.6% of the calls) read 97.4% of their p
 
 ## Limits
 
-LRU is an approximation of each engine's eviction policy, and tiers are modeled as inclusive. TTFT saved assumes the
+LRU is an approximation of each engine's eviction policy, and tiers are modeled as inclusive (every tier ages a block
+on every read; an engine whose lower tier misses the reads the tier above serves keeps a slightly staler copy there).
+An exclusive hierarchy, where a block moves down only when the tier above evicts it (a swap space), holds the sum of
+the tiers and would serve more than reported here. TTFT saved assumes the
 prefill would have run at the achieved rate with no queueing; under load the saving is larger. A trace from a
 different time of day or tenant mix reuses differently: size from your busiest hour.

@@ -5,7 +5,11 @@
 // "the prefix-max of the LRU stack distances of blocks 0..j is below C". Stack distances (Mattson's algorithm, with a
 // Fenwick tree over access times: O(N log N)) are computed once per stream, and any capacity is then a lookup:
 //   - node-local tiers (HBM, DRAM, NVMe) see their replica's stream, routed by session or first block (prefix-aware
-//     routing) or round-robin; they act as one inclusive LRU, so a block in tier t hit when C_<t ≤ d < C_≤t;
+//     routing) or round-robin. They are inclusive, as vLLM's CPU offload, LMCache and Dynamo's KVBM run them: a block
+//     is copied down (written to DRAM once computed, to disk from DRAM) and stays in the tier above until that tier
+//     evicts it, so every tier holds the most recent C_t blocks of the same stream and the node keeps max(C_t), not
+//     the sum. A block is served by the fastest tier that still holds it: tier t when max(C_<t) ≤ d < max(C_≤t), so a
+//     tier no larger than the ones above it serves nothing;
 //   - a shared tier (LMCache remote, Mooncake store) sees every replica's stream.
 // Output blocks are inserted as fresh blocks (they take room; the trace has no hashes for them), and a hit's tokens are
 // a whole block except the request's last, partial one.
@@ -122,10 +126,14 @@ export function analyse(reqs, { block = 512, replicas = 1, routing = 'affinity',
   return acc;
 }
 
+// the reach of the node-local tiers, fastest first: inclusive tiers each hold the most recent C_t blocks, so the
+// deepest distance served from HBM, then DRAM, then NVMe is the running maximum of their capacities, not the sum
+export const localReach = cap => { const g = cap.gpu || 0, c = Math.max(g, cap.cpu || 0); return [g, c, Math.max(c, cap.nvme || 0)]; };
+
 // tokens served by each tier at capacities (in blocks; gpu/cpu/nvme per replica, shared total), with a block's
 // lifetime capped at ttl seconds (Infinity: no TTL)
 export function serve(acc, cap, ttl = Infinity) {
-  const cl = [cap.gpu || 0, (cap.gpu || 0) + (cap.cpu || 0), (cap.gpu || 0) + (cap.cpu || 0) + (cap.nvme || 0)], cs = cap.shared || 0;
+  const cl = localReach(cap), cs = cap.shared || 0;
   const by = { gpu: 0, cpu: 0, nvme: 0, shared: 0 };
   let total = 0, open = true, cur = -1;
   for (let k = 0; k < acc.n; k++) {
