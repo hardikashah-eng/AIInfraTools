@@ -29,7 +29,9 @@ aiinfra inference drift … --fail     # exit 3 when a behavior setting differs:
 A site can have several files (`NAME=args.txt,metrics.prom`): the command line wins where both say something. A site
 can serve several models: each is compared with the same model at the other sites (by served name, or by `--model`),
 and a scrape joins the deployment with its served model name. Flags and
-metric labels are put on one name (`--kv-cache-dtype` and `cache_dtype` are the same setting).
+metric labels are put on one name (`--kv-cache-dtype` and `cache_dtype` are the same setting), and so are vLLM's
+single-dash aliases: `-tp`, `-pp`, `-dp` and `-q` are `--tensor-parallel-size`, `--pipeline-parallel-size`,
+`--data-parallel-size` and `--quantization`. Other single-dash words (`-O3` among them) are not read.
 
 ## Classes
 
