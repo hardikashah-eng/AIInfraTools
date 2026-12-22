@@ -54,7 +54,27 @@ Classes: every allocated GPU-hour is useful, idle (allocated, GPU not working: n
 failure or preemption threw away: since the last checkpoint when known, otherwise estimated, and all of it when every
 attempt failed). Capacity nobody allocated is counted per cluster and GPU type (--capacity).`;
 
-function args(argv) { const o = { _: [] }; for (let i = 0; i < argv.length; i++) { const a = argv[i]; if (a.startsWith('--')) { const k = a.slice(2), v = argv[i + 1]; if (v == null || v.startsWith('--')) o[k] = true; else { o[k] = v; i++; } } else o._.push(a); } return o; }
+// Every flag a command reads. A flag not here (a typo, another tool's flag) used to be dropped without a word, and so
+// was every `--flag=value`, so `report --from=2026-12-01` billed the whole file; both are now read or refused.
+const BOOL = new Set(['json', 'help']);
+const VALUE = new Set(['usage', 'config', 'prices', 'attribution', 'capacity', 'budgets', 'policy', 'models', 'thresholds',
+  'from', 'to', 'now', 'by', 'top', 'format', 'out', 'period', 'account', 'provider-name', 'sizer',
+  'cluster', 'provider', 'gpu-type', 'pods', 'nodes', 'prom', 'map', 'origin', 'jobs', 'util', 'machines', 'capacity-out',
+  'bill', 'gateway', 'tolerance', 'emit', 'cost']);
+function args(argv) {
+  const o = { _: [] }, bad = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) { o._.push(a); continue; }
+    const eq = a.indexOf('='), k = eq < 0 ? a.slice(2) : a.slice(2, eq);
+    if (BOOL.has(k)) { if (eq >= 0) bad.push(`--${k} takes no value`); else o[k] = true; continue; }
+    if (!VALUE.has(k)) { bad.push(`unknown flag ${eq < 0 ? a : a.slice(0, eq)}`); continue; }
+    const v = eq >= 0 ? a.slice(eq + 1) : argv[i + 1] != null && !argv[i + 1].startsWith('--') ? argv[++i] : '';
+    if (v === '') bad.push(`--${k} needs a value`); else o[k] = v;
+  }
+  if (bad.length) o.bad = bad;
+  return o;
+}
 const o = args(process.argv.slice(2)), J = !!o.json, opt = k => (o[k] != null && o[k] !== true ? o[k] : undefined);
 const read = f => fs.readFileSync(f, 'utf8'), json = f => JSON.parse(read(f));
 const time = s => (s == null ? undefined : /^\d+(\.\d+)?$/.test(s) ? +s : Math.floor(Date.parse(s) / 1000));
@@ -99,6 +119,7 @@ function build() {
 async function main() {
   const [cmd, sub] = o._;
   if (!cmd || o.help || cmd === 'help') return say(HELP);
+  if (o.bad) throw new Error(`${o.bad.join('; ')} (gpu-ledger --help)`);
   if (cmd === 'import') {
     const f = o._[2], text = () => read(f), common = { cluster: opt('cluster'), provider: opt('provider') };
     if (sub === 'k8s') return writeUsage(A.k8s(Object.assign({ pods: json(opt('pods')), nodes: opt('nodes') ? json(opt('nodes')) : null, prom: (opt('prom') || '').split(',').filter(Boolean).map(json) }, common)));
