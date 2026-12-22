@@ -36,12 +36,25 @@ function pick(rows, { model, namespace }) {
   return { key: ok.map(r => r.key).join('+'), model: ok[0].model, namespace: ok.map(r => r.namespace).join(','), costBasis: ok[0].costBasis, input: avg('input'), output: avg('output'), cacheSavings: avg('cacheSavings'), allocationMethod: ok[0].allocationMethod };
 }
 
+// A PromQL string literal: Prometheus parses double-quoted strings with Go's escaping rules (docs: querying/basics,
+// "String literals"), so a backslash or quote in a label value is escaped, not dropped. JSON's escapes are a subset of Go's.
+const promString = v => JSON.stringify(String(v));
+// A PromQL range: Prometheus' duration format, units ms s m h d w y largest first (docs: querying/basics, "Time durations")
+const PROM_DURATION = /^(?:\d+y)?(?:\d+w)?(?:\d+d)?(?:\d+h)?(?:\d+m)?(?:\d+s)?(?:\d+ms)?$/;
+function promDuration(w) {
+  const s = String(w);
+  if (!s || !PROM_DURATION.test(s) || !/[1-9]/.test(s)) throw new Error(`--opencost-window "${s}" is not a Prometheus duration (like 24h, 7d or 1h30m)`);
+  return s;
+}
+
 // Prometheus instant queries (the gauges OpenCost exports every collection interval; averaged over `window`)
 export async function fromPrometheus(prom, { model = null, namespace = null, costBasis = 'allocation', window = '24h', fetcher = fetch, headers } = {}) {
-  const sel = [`cost_basis="${costBasis}"`, model ? `model_name="${String(model).replace(/"/g, '')}"` : null, namespace ? `namespace="${String(namespace).replace(/"/g, '')}"` : null].filter(Boolean).join(',');
+  const range = promDuration(window);
+  const labels = [model ? `model_name=${promString(model)}` : null, namespace ? `namespace=${promString(namespace)}` : null].filter(Boolean);
+  const sel = [`cost_basis=${promString(costBasis)}`, ...labels].join(',');
   const q = async expr => { const r = await fetcher(`${prom.replace(/\/$/, '')}/api/v1/query?query=${encodeURIComponent(expr)}`, { headers }); if (!r.ok) throw new Error(`prometheus: HTTP ${r.status}`); const j = await r.json(); if (j.status !== 'success') throw new Error(`prometheus: ${j.error || j.status}`); return j.data.result; };
-  const price = await q(`avg_over_time(llm_cost_per_million_tokens{${sel},phase=~"prompt|generation"}[${window}])`);
-  const cache = await q(`avg_over_time(llm_cache_savings_fraction{${sel.replace(/cost_basis="[^"]*",?/, '')}}[${window}])`);
+  const price = await q(`avg_over_time(llm_cost_per_million_tokens{${sel},phase=~"prompt|generation"}[${range}])`);
+  const cache = await q(`avg_over_time(llm_cache_savings_fraction{${labels.join(',')}}[${range}])`);
   const rows = new Map();
   for (const s of price) { const k = `${s.metric.model_name}:${s.metric.namespace}`; if (!rows.has(k)) rows.set(k, { key: k, model: s.metric.model_name, namespace: s.metric.namespace, costBasis, allocationMethod: s.metric.allocation_method || '' }); rows.get(k)[s.metric.phase === 'prompt' ? 'input' : 'output'] = +s.value[1]; }
   for (const s of cache) { const r = rows.get(`${s.metric.model_name}:${s.metric.namespace}`); if (r) r.cacheSavings = +s.value[1]; }
