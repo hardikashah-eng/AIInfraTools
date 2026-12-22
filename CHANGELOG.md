@@ -604,6 +604,8 @@ Read-only: each command reads files or queries Prometheus and prints a plan. Met
   - fallback paths, including disallowed fallbacks and combined gateway rpm overages.
 - **Missing evidence is reported as unknown, never as a pass.** See
   [hybrid-tracing/docs/PATH-DOCTOR.md](hybrid-tracing/docs/PATH-DOCTOR.md).
+### Fixed: `aiinfra skew-corrector` ignored `--port=N`, unknown flags and bad numbers
+- **`aiinfra skew-corrector` (`hybrid-tracing/tools/skew-corrector.mjs`) now reads its arguments with Node's own parser.** `--port=4319` was dropped without a word, so the service listened on 4318 (or failed with the port in use); a misspelt or unknown flag such as `--prot 4319` was ignored and took the next argument with it; and a stray argument was skipped. A number that did not parse, from a flag or its `SKEW_*` variable, reached the server as `NaN`: `listen` threw on a bad port, and a bad `--resolve-ms` (or one over 2^31-1 ms) made `setInterval` re-solve every millisecond, as Node sets such a delay to 1 ms. Both spellings now work, `--header` may repeat, an unknown flag, a missing value or a bad number exits 2 with the usage, `--help` prints it and exits 0, and the startup line prints the port actually bound (so `--port 0` shows the one the OS chose). No `--json` changes. Regression tests in `hybrid-tracing/tests/skew-corrector-cli.test.mjs`.
 
 ### New: enterprise economics and GPU reliability (experimental)
 
