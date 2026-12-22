@@ -21,6 +21,10 @@ PROM_TOKEN=… aiinfra inference spec-decode --prom https://prometheus.example -
 aiinfra inference spec-decode --accept 0.8,0.6,0.45 --batch 64 --model llama33-70b --gpu H100 --tp 4
 ```
 
+`--select` takes label equality matchers, comma-separated: `model_name="llama-3.3-70b"`, `model_name='…'` or
+`model_name=llama-3.3-70b`. `!=`, `=~`, `!~` and anything it can't read are refused (exit 2), since a skipped matcher
+would measure every model on the server together; values are escaped when written into the PromQL.
+
 ## What it reads
 
 | Metric (vLLM V1) | Use |
