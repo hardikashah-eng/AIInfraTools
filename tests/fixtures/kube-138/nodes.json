@@ -1,0 +1,4 @@
+{"apiVersion": "v1", "kind": "List", "items": [
+  {"kind": "Node", "metadata": {"name": "gpu-a1", "labels": {"kubernetes.io/hostname": "gpu-a1", "nvidia.com/gpu.product": "NVIDIA-H100-80GB-HBM3", "topology.kubernetes.io/zone": "dc1-a"}}},
+  {"kind": "Node", "metadata": {"name": "gpu-a2", "labels": {"kubernetes.io/hostname": "gpu-a2", "nvidia.com/gpu.product": "NVIDIA-H100-80GB-HBM3", "topology.kubernetes.io/zone": "dc1-a"}}}
+]}

@@ -38,6 +38,7 @@ TOOLS.preflight = { file: 'bin/preflight.mjs', what: 'before aiinfra up k8s: can
 TOOLS.doctor = { file: 'bin/doctor.mjs', what: 'is every signal arriving? GPU metrics, inventory, kernel log, Kubernetes, per GPU node, with fixes' };
 TOOLS.demo = { file: 'fleetops/tools/loop-demo.mjs', what: 'the whole loop on a real week of a GPU cluster: observe → diagnose → simulate → approve → optimize → verify' };
 TOOLS.review = { file: 'bin/review.mjs', what: 'Hybrid Inference Review: what runs where (on-prem, neocloud, API), cost per token per site, residency findings; text, Markdown or HTML' };
+TOOLS['kube-preflight'] = { file: 'bin/kube-preflight.mjs', what: 'before Kubernetes v1.38: removed feature gates and APIs, strict IP/CIDR validation, LimitedSwap, and gang scheduling silently dropped, from the cluster\'s own files' };
 // commands that are one tool's subcommand, promoted to the top level: `aiinfra assess …` is `aiinfra harness-ledger assess …`
 export const SHORTCUTS = {
   assess: { tool: 'harness-ledger', args: ['assess'], what: 'one report: workload classes and token ratios, prefix-cache doctor, the optimizer per goal' },

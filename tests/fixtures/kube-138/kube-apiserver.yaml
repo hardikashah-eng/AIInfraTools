@@ -1,0 +1,16 @@
+# Static pod manifest of kube-apiserver on a GPU cluster running DRA (kubeadm layout, /etc/kubernetes/manifests).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kube-apiserver
+  namespace: kube-system
+spec:
+  hostNetwork: true
+  containers:
+    - name: kube-apiserver
+      image: registry.k8s.io/kube-apiserver:v1.37.2
+      command:
+        - kube-apiserver
+        - --advertise-address=10.0.0.10
+        - --feature-gates=DynamicResourceAllocation=true,GenericWorkload=true,WorkloadWithJob=true
+        - --runtime-config=resource.k8s.io/v1beta2=true,metrics.k8s.io/v1alpha1=true

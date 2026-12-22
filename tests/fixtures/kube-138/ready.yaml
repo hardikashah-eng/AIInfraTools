@@ -1,0 +1,44 @@
+# A control plane ready for v1.38 with workload-aware scheduling on, and a gang Job that fits.
+apiVersion: kubeadm.k8s.io/v1beta3
+kind: ClusterConfiguration
+apiServer:
+  extraArgs:
+    runtime-config: scheduling.k8s.io/v1beta1=true
+    feature-gates: GenericWorkload=true,WorkloadWithJob=true,TopologyAwareWorkloadScheduling=true
+controllerManager:
+  extraArgs:
+    feature-gates: GenericWorkload=true,WorkloadWithJob=true,TopologyAwareWorkloadScheduling=true
+scheduler:
+  extraArgs:
+    feature-gates: GenericWorkload=true,TopologyAwareWorkloadScheduling=true
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: training
+spec:
+  parallelism: 8
+  completions: 8
+  scheduling:
+    schedulingPolicy:
+      gang:
+        minCount: 8
+    schedulingConstraints:
+      topology:
+        - key: topology.kubernetes.io/zone
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: worker
+          image: registry.example/training:latest
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm
+spec:
+  clusterIP: None
+  loadBalancerSourceRanges: ["10.1.0.0/16", "2001:db8::/32"]
+  ports:
+    - port: 8000
