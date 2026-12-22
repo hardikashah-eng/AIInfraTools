@@ -8,6 +8,7 @@
 //   --video highlights: "What's new in 0.5.2" (src/highlights.tsx): H01-… / HL01-… → out/aiinfratools-0.5.2[-linkedin].mp4
 //   --video release06: "What's new in 0.6" (src/release06.tsx): R01-… / RL01-… → out/aiinfratools-0.6.0[-linkedin].mp4
 //   --video release07: "What's new in 0.7" (src/release07.tsx): V01-… / VL01-… → out/aiinfratools-0.7.0[-linkedin].mp4
+//   --video release08: "AIInfraTools 0.8" (src/release08.tsx): E01-… / EL01-… → out/aiinfratools-0.8.1[-linkedin].mp4
 // Music: scripts/make-music.py's track made to the video's length (or --music FILE, e.g. a track you licensed), levelled
 // to −16 LUFS, AAC 48 kHz; the picture is copied, not re-encoded. --github also writes a copy under 10 MB (GitHub's
 // limit for a video in a README on a free plan). --stills renders the busiest frame of each scene to out/stills/.
@@ -31,6 +32,7 @@ const VIDEOS = {
   highlights: { prefix: 'H', base: '', name: 'aiinfratools-0.5.2', index: '../src/highlights-index.mjs' },
   release06: { prefix: 'R', base: '', name: 'aiinfratools-0.6.0', index: '../src/release06-index.mjs' },
   release07: { prefix: 'V', base: '', name: 'aiinfratools-0.7.0', index: '../src/release07-index.mjs' },
+  release08: { prefix: 'E', base: '', name: 'aiinfratools-0.8.1', index: '../src/release08-index.mjs' },
 };
 if (!VIDEOS[VIDEO]) { console.error(`--video ${Object.keys(VIDEOS).join(' | ')}`); process.exit(2); }
 const V = VIDEOS[VIDEO];

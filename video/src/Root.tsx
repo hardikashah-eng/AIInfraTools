@@ -16,6 +16,9 @@ import { SCENES as RELEASE06_LIST } from './release06-index.mjs';
 import { VChecked, VCTA, VDra, VGap, VGovern, VHook, VImpact, VIntro, VMore, VQos, VUpgrade } from './release07';
 // @ts-expect-error plain JS module shared with the render script
 import { SCENES as RELEASE07_LIST } from './release07-index.mjs';
+import { EAgentNative, EAgents, EChecked, ECTA, EHybrid, EIntro, ELoop, EOpen, EProof, ESecure, EVendors } from './release08';
+// @ts-expect-error plain JS module shared with the render script
+import { SCENES as RELEASE08_LIST } from './release08-index.mjs';
 // @ts-expect-error plain JS module shared with the render script
 import { SCENES as HIGHLIGHT_LIST } from './highlights-index.mjs';
 import { FPS, H, W } from './theme';
@@ -37,6 +40,9 @@ export const RELEASE06 = (RELEASE06_LIST as { id: string; frames: number; li: nu
 // "What's new in 0.7": src/release07.tsx, compositions Release07 / Release07LinkedIn, V01-… / VL01-…
 const V_COMPONENTS: Record<string, React.FC> = { VHook, VIntro, VGap, VDra, VQos, VImpact, VUpgrade, VGovern, VMore, VChecked, VCTA };
 export const RELEASE07 = (RELEASE07_LIST as { id: string; frames: number; li: number }[]).map(s => ({ ...s, component: V_COMPONENTS[s.id] }));
+// "AIInfraTools 0.8": src/release08.tsx, compositions Release08 / Release08LinkedIn, E01-… / EL01-…
+const E_COMPONENTS: Record<string, React.FC> = { EOpen, EIntro, ELoop, EVendors, EAgents, EHybrid, EProof, ESecure, EAgentNative, EChecked, ECTA };
+export const RELEASE08 = (RELEASE08_LIST as { id: string; frames: number; li: number }[]).map(s => ({ ...s, component: E_COMPONENTS[s.id] }));
 
 // Wait for the fonts before the first frame is captured.
 const fontsReady = typeof document !== 'undefined' ? delayRender('fonts') : 0;
@@ -86,6 +92,8 @@ const Release06: React.FC = () => <Reel list={RELEASE06} />;
 const Release06LinkedIn: React.FC = () => <Reel list={RELEASE06} portrait />;
 const Release07: React.FC = () => <Reel list={RELEASE07} />;
 const Release07LinkedIn: React.FC = () => <Reel list={RELEASE07} portrait />;
+const Release08: React.FC = () => <Reel list={RELEASE08} />;
+const Release08LinkedIn: React.FC = () => <Reel list={RELEASE08} portrait />;
 
 export const Root: React.FC = () => (
   <>
@@ -118,6 +126,16 @@ export const Root: React.FC = () => (
       const C4 = s.component;
       const P: React.FC = () => <Portrait><C4 /></Portrait>;
       return <Composition key={`VL${s.id}`} id={`VL${String(i + 1).padStart(2, '0')}-${s.id}`} component={P} durationInFrames={s.li} fps={FPS} width={1080} height={1350} />;
+    })}
+    <Composition id="Release08" component={Release08} durationInFrames={RELEASE08.reduce((n, s) => n + s.frames, 0)} fps={FPS} width={W} height={H} />
+    <Composition id="Release08LinkedIn" component={Release08LinkedIn} durationInFrames={RELEASE08.reduce((n, s) => n + s.li, 0)} fps={FPS} width={1080} height={1350} />
+    {RELEASE08.map((s, i) => (
+      <Composition key={`E${s.id}`} id={`E${String(i + 1).padStart(2, '0')}-${s.id}`} component={s.component} durationInFrames={s.frames} fps={FPS} width={W} height={H} />
+    ))}
+    {RELEASE08.map((s, i) => {
+      const C8 = s.component;
+      const P: React.FC = () => <Portrait><C8 /></Portrait>;
+      return <Composition key={`EL${s.id}`} id={`EL${String(i + 1).padStart(2, '0')}-${s.id}`} component={P} durationInFrames={s.li} fps={FPS} width={1080} height={1350} />;
     })}
     <Composition id="Promo" component={Promo} durationInFrames={TOTAL} fps={FPS} width={W} height={H} />
     <Composition id="PromoLinkedIn" component={PromoLinkedIn} durationInFrames={TOTAL_LI} fps={FPS} width={1080} height={1350} />

@@ -80,6 +80,24 @@ node scripts/render-scenes.mjs --video release07 --format linkedin  # out/aiinfr
 node scripts/render-scenes.mjs --video release07 --stills           # each scene's busiest frame, to check layout
 ```
 
+### AIInfraTools 0.8 (76.5 s)
+
+A promo of the whole toolkit at v0.8.1, not only what changed. It opens on one inference fleet across six chip vendors
+and four kinds of site (drawn in full on frame 0, the thumbnail) and joins it into one view, says what AIInfraTools is,
+then shows what sets it apart: the loop on a real week of the 552-machine Philly cluster (`aiinfra demo`), one trace
+replayed on every vendor's chip (`fleetscope vendors`), agent economics (`aiinfra assess --demo`), the Hybrid Inference
+Review (`aiinfra review --demo`), proof of the hardware (a ClusterProof contract and `gpu-health accept`), what makes it
+ready for a security review, the MCP tools and Agent Skills, and the test count. Scenes are in `src/release08.tsx`, their
+order and lengths in `src/release08-index.mjs`, and the compositions are `Release08`, `Release08LinkedIn`, `E01-…` and
+`EL01-…`. Every figure comes from running the commands at v0.8.1 on their bundled examples, test fixtures and the
+public Philly trace; a line on screen says which.
+
+```
+node scripts/render-scenes.mjs --video release08 --github           # out/aiinfratools-0.8.1.mp4 and -github.mp4
+node scripts/render-scenes.mjs --video release08 --format linkedin  # out/aiinfratools-0.8.1-linkedin.mp4
+node scripts/render-scenes.mjs --video release08 --stills           # each scene's busiest frame, to check layout
+```
+
 `scripts/screenshots.py` also takes the screenshots this cut uses (`sizer-suggest*.jpg`, `fleetscope-try*.jpg`).
 
 Each scene renders to its own file and the files are joined without re-encoding, so a change re-renders only that
