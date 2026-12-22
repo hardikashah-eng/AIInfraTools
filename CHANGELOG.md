@@ -347,6 +347,8 @@ format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as f
   report (`report.md`, `gpu-health report --format md`) wrote those values into table cells as they came, so a diag
   detail such as `Memory | Fail` shifted the row's columns and a multi-line one cut the row short. Every cell now
   escapes `\` and `|` and folds line breaks into a space; the Actions reason, which turned `|` into `/`, keeps it.
+### Fixed: gpu-health sized jobs with no memory reading as using 0 GB
+- **A job whose GPUs report total memory but no memory use is no longer right-sized as if it used none.** `analyzeJobs` took the job's peak memory as the largest of its GPUs' peaks with a missing peak read as 0, so samples carrying `memTotalGB` without `memUsedGB` or `frameworkPeakGB` (a collector list without `DCGM_FI_DEV_FB_USED`, for one) gave a peak of 0 GB; savings then sized the job on compute alone and could move an underused 2-GPU job onto a 0.125 GPU partition, with "peak memory 0.0 of 80 GB per GPU (driver-reported; an upper bound)" as the reason. The peak is now `null` when no GPU reported memory use, as for one GPU, so sizing assumes the whole GPU's memory (no shrink on compute alone) and the report shows `– / 80 GB`; a GPU without a reading no longer counts as 0 next to one with. `memPeakGB` in `gpu-health analyze --json` can be `null` in that case (the schema is unchanged). Regression tests in `gpu-health/tests/mem-unknown.test.mjs`; design in [docs/design/2026-12-22-gpu-health-mem-unknown.md](docs/design/2026-12-22-gpu-health-mem-unknown.md).
 
 ## 0.7.0 (2026-12-08)
 

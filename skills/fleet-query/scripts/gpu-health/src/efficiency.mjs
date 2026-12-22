@@ -121,11 +121,13 @@ export function analyzeJobs(samples, jobs, cfg, window) {
     const gpus = job.gpus.map((g, rank) => ({ node: g.node, gpu: String(g.gpu), rank, st: gpuStats(byGpu.get(g.node + '/' + g.gpu) || [], from, to, cfg) })).filter(g => g.st.samples > 0);
     if (!gpus.length) continue;
     const pick = k => med(gpus.map(g => g.st[k]).filter(v => v != null && !Number.isNaN(v)));
+    // Peak memory is unknown (null), not 0, when no GPU reported usage: rightSize then sizes on the whole GPU's memory.
+    const memPeaks = gpus.map(g => g.st.memPeakGB).filter(v => v != null);
     const st = {
       tensorP50: pick('tensorP50'), smP50: pick('smP50'), dramP50: pick('dramP50'), dramP95: pick('dramP95'), effP50: pick('effP50'), effP95: pick('effP95'),
       idleTailMin: Math.min(...gpus.map(g => g.st.idleTailMin)), cpuWait: pick('cpuWait'),
       hours: pick('hours'), idleGpuHours: gpus.reduce((t, g) => t + g.st.idleHours, 0),
-      memPeakGB: Math.max(...gpus.map(g => g.st.memPeakGB ?? 0)), memTotalGB: pick('memTotalGB'),
+      memPeakGB: memPeaks.length ? Math.max(...memPeaks) : null, memTotalGB: pick('memTotalGB'),
       memSource: gpus.every(g => g.st.memSource === 'framework') ? 'framework' : gpus[0].st.memSource,
     };
     const cls = classify(Object.assign({}, st, { cpuWait: Number.isNaN(st.cpuWait) ? null : st.cpuWait }), cfg);
