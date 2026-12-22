@@ -499,8 +499,11 @@ function creditText(n, credits) {
 export function explain(v) {
   const n = v.normalized, c = v.contract;
   if (!n) throw new Error('explain needs a valid contract');
-  // a share of the nodes rounds toward the promise: at least → up, at most → down
-  const nodesOf = (x, round) => (x.unit === 'percent' ? `${qt(x)} of the ${num(n.cluster.nodes)} nodes (${num(round(x.base * n.cluster.nodes + 1e-9))})` : `${num(x.value)} of the ${num(n.cluster.nodes)} nodes (${num(Math.round(x.value / n.cluster.nodes * 1000) / 10)}%)`);
+  // a share of the nodes rounds a fraction of a node toward the promise: at least → up, at most → down. A share that is a
+  // whole number of nodes stays that number: the 1e-9 absorbs floating-point error (57% of 100 is 57.00000000000001)
+  // in the direction that keeps it, so 90% of 10 nodes is 9, not 10
+  const shareOf = (x, atLeast) => { const v = x.value * n.cluster.nodes / 100; return atLeast ? Math.ceil(v - 1e-9) : Math.floor(v + 1e-9); };
+  const nodesOf = (x, atLeast) => (x.unit === 'percent' ? `${qt(x)} of the ${num(n.cluster.nodes)} nodes (${num(shareOf(x, atLeast))})` : `${num(x.value)} of the ${num(n.cluster.nodes)} nodes (${num(Math.round(x.value / n.cluster.nodes * 1000) / 10)}%)`);
   const excluded = n.exclusions.length ? n.exclusions : [];
   const summary = [
     `${n.name} (${API_VERSION})${n.example ? ': an EXAMPLE contract, not a real offer' : ''}`,
@@ -513,7 +516,7 @@ export function explain(v) {
     const w = parseWindow(t.window), L = [];
     if (t.type === 'availability') {
       if (t.scope === 'node') L.push(`Each node is up at least ${qt(t.target)} of the time, ${windowText(w)}: each node may be down at most ${allowance(t.target, w)}.`);
-      else L.push(`At least ${nodesOf(t.minHealthyNodes, Math.ceil)} are healthy at the same time for ${qt(t.target)} of the time, ${windowText(w)}: the cluster may run short of that for at most ${allowance(t.target, w)}.`);
+      else L.push(`At least ${nodesOf(t.minHealthyNodes, true)} are healthy at the same time for ${qt(t.target)} of the time, ${windowText(w)}: the cluster may run short of that for at most ${allowance(t.target, w)}.`);
       const m = t.measuredBy;
       const def = m.definition.trim().replace(/\.$/, '');
       L.push(`Measured by ${METHOD[m.method]} every ${qt(m.interval)}${m.downAfter ? `; down once it has failed for ${qt(m.downAfter)}` : ''}. Down means: ${def[0].toLowerCase() + def.slice(1)}.`);
@@ -527,7 +530,7 @@ export function explain(v) {
       L.push(`${BANDWIDTH_KINDS[t.kind][0].toUpperCase() + BANDWIDTH_KINDS[t.kind].slice(1)} ${where} is at least ${qt(t.target)}${t.messageSize ? ` at ${qt(t.messageSize)} messages` : ''}, judged by ${STAT[t.statistic]}, ${windowText(w)}.`);
       L.push(`Test: ${t.test}.`);
     } else {
-      L.push(`At most ${nodesOf(t.maxNodes, Math.floor)} may run more than ${qt(t.maxSlowdown)} slower than the ${t.baseline} node on ${STRAGGLER_METRICS[t.metric]} for longer than ${qt(t.over)}, ${windowText(w)}.`);
+      L.push(`At most ${nodesOf(t.maxNodes, false)} may run more than ${qt(t.maxSlowdown)} slower than the ${t.baseline} node on ${STRAGGLER_METRICS[t.metric]} for longer than ${qt(t.over)}, ${windowText(w)}.`);
       L.push(`Slowdown is 1 − node/median throughput (for step time, 1 − median/node time).${t.replaceWithin ? ` A straggler beyond that is replaced within ${qt(t.replaceWithin)}.` : ''}`);
     }
     if (t.type === 'availability' && excluded.length) L.push(`Not counted as down: ${excluded.map(x => EXCLUSIONS[x]).join('; ')}.`);
