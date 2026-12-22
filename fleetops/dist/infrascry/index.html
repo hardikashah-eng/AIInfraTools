@@ -349,10 +349,13 @@ function deviceKeys(p, idx) {
   return out;
 }
 
-// The workloads running at `at`: one per pod (or job when there is no pod), the latest record of each
+// The workloads running at `at`: one per pod, the latest record of each. A placement with no pod is one per job and
+// node: a job written as one record per node (`gpuCount` + `node`, from a scheduler export) runs on every one of them,
+// so its records on other nodes are not older reports of the same thing.
 function activeWorkloads(store, idx, { at, lookbackS }) {
   const recs = safeQuery(store, 'placement', { to: at }).filter(p => (p.start ?? p.t) <= at && (p.end == null || p.end > at));
-  const latest = latestBy(recs, p => `${p.namespace || ''}/${p.pod || p.job}`);
+  const nodesOf = p => { const ks = deviceKeys(p, idx); return ks.length ? [...new Set(ks.map(k => k.split('/')[0]))].sort().join(',') : p.node || ''; };
+  const latest = latestBy(recs, p => `${p.namespace || ''}/${p.pod ? p.pod : `${p.job}@${nodesOf(p)}`}`);
   const out = [];
   for (const p of latest.values()) {
     const keys = deviceKeys(p, idx);
@@ -362,7 +365,7 @@ function activeWorkloads(store, idx, { at, lookbackS }) {
   // the pod a DCGM sample names on a GPU, for pods no placement maps to devices
   const samples = latestBy(safeQuery(store, 'device', { from: at - lookbackS, to: at, where: s => s.job }), s => `${s.node}/${s.gpu}`);
   for (const [key, s] of samples) {
-    const w = out.find(x => x.pod === s.job || (x.job === s.job && !x.pod));
+    const named = out.filter(x => x.pod === s.job || (x.job === s.job && !x.pod)), w = named.find(x => x.node === s.node) || named[0];
     if (w) { if (!w.gpus.includes(key)) w.gpus.push(key); w.nodeLevel = false; } else out.push({ job: s.job, pod: s.job, node: s.node, gpus: [key], nodeLevel: false, source: 'device-label' });
   }
   return out;
