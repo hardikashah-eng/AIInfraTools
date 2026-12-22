@@ -1013,6 +1013,12 @@ Some `--json` output changed; see "Changed (`--json`)" below.
 - `shadow replay` takes `--max-isl` / `--max-osl` to fit long agent sessions to a small model's context.
 - `compare`'s decision logic is shared (`decide`); with no latency data at all the decision is now *extend the test*,
   not *promote*.
+### Fixed: `shadow canary start` checks every name before it writes
+
+- **A namespace, baseline or candidate that Kubernetes can't have is refused before anything is written.** Only the
+  group was checked, so with `--live` a candidate given as the model's name (`Qwen/Qwen2.5-7B-Instruct`) had the
+  baseline's weight and group patched before kubectl refused the candidate, with no canary saved to roll back from.
+  The namespace must be an RFC 1123 label and both members RFC 1123 subdomains (Kubernetes' name rules).
 
 ### Agent unit economics
 
