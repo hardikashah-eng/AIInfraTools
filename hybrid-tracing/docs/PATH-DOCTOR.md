@@ -79,7 +79,8 @@ as null; missing evidence should not be treated as a pass. The CLI exits nonzero
   (p95 over 50 ms), `handshake` (connect + TLS over 150 ms at p95 with fewer than half the connections reused:
   keep-alive and pooling at the gateway remove it), `distance` (a median TCP connect over 60 ms: about one round
   trip), `server` (the
-  destination's time to first byte dominates; never attributed to the network), `ok`, or `insufficient` (fewer
+  destination's time to first byte dominates: over 100 ms at p95, the same floor `pathOptions.thresholdMs` puts on a
+  large component, and more than twice the network phases; never attributed to the network), `ok`, or `insufficient` (fewer
   than 20 samples). Thresholds are `network.options`. Probes measure the path a probe took, which may differ from
   production traffic.
 - **Storage:** supply `storage.loads` as `{site, fromSite, model, bytes, ms, replica?, store?, t?}` (the site that

@@ -11,6 +11,11 @@ const PHASES = ['dnsMs', 'connectMs', 'tlsMs', 'serverMs', 'transferMs'];
 // num_connects 0: "number of new connects made in the recent transfer", curl's -w documentation), so its near-zero
 // values say nothing about those phases. Their percentiles count only probes that opened a new connection.
 const NEW_CONNECTION_PHASES = new Set(['dnsMs', 'connectMs', 'tlsMs']);
+// The server lead, like the dns, handshake and distance leads, needs an absolute floor as well as dominance: a 4 ms
+// time to first byte over a 1 ms link dominates but is healthy. 100 ms is the Path Doctor's own floor for a large
+// component, the default `thresholdMs` that diagnosePaths applies to the engine's first content (path-diagnose.mjs,
+// docs/PATH-DOCTOR.md), and the server phase is the destination engine's time to first byte.
+const SERVER_FLOOR_MS = 100;
 
 function pct(xs, p) {
   const v = xs.filter(finite).sort((a, b) => a - b);
@@ -60,7 +65,7 @@ export function fromBlackbox(text) {
   };
 }
 
-export function analyzeNetwork(input = {}, { minSamples = 20, dnsMs = 50, handshakeMs = 150, rttMs = 60, errorRate = 0.01 } = {}) {
+export function analyzeNetwork(input = {}, { minSamples = 20, dnsMs = 50, handshakeMs = 150, rttMs = 60, serverMs = SERVER_FLOOR_MS, errorRate = 0.01 } = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('network must be an object');
   const samples = [], excluded = { samples: 0, curl: 0, blackbox: 0 };
   const leg = (s, kind, phases) => {
@@ -78,7 +83,7 @@ export function analyzeNetwork(input = {}, { minSamples = 20, dnsMs = 50, handsh
     const at = q => Object.fromEntries(PHASES.map(p => [p, round(pct((NEW_CONNECTION_PHASES.has(p) ? newS : okS).map(s => s[p]), q))]));
     const out = { from: ss[0].from, to: ss[0].to, samples: ss.length, failed: ss.length - okS.length, errors, p50: at(50), p95: at(95),
       reusedShare: okS.length ? round((okS.length - newS.length) / okS.length) : null, newConnections: newS.length };
-    Object.assign(out, lead(out, { minSamples, dnsMs, handshakeMs, rttMs, errorRate }));
+    Object.assign(out, lead(out, { minSamples, dnsMs, handshakeMs, rttMs, serverMs, errorRate }));
     if (okS.length && !newS.length && out.lead !== 'insufficient' && out.lead !== 'failing') out.why += '; DNS, connect and TLS not measured: every probe reused a connection';
     return out;
   }).sort((a, b) => RANK[b.lead] - RANK[a.lead] || a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
@@ -87,7 +92,7 @@ export function analyzeNetwork(input = {}, { minSamples = 20, dnsMs = 50, handsh
 }
 const RANK = { failing: 6, dns: 5, handshake: 4, distance: 3, server: 2, ok: 1, insufficient: 0 };
 
-function lead(l, { minSamples, dnsMs, handshakeMs, rttMs, errorRate }) {
+function lead(l, { minSamples, dnsMs, handshakeMs, rttMs, serverMs, errorRate }) {
   if (l.samples < minSamples) return { lead: 'insufficient', why: `${l.samples} sample(s); at least ${minSamples} needed` };
   if (l.failed / l.samples > errorRate) {
     const top = Object.entries(l.errors).sort((a, b) => b[1] - a[1])[0];
@@ -97,6 +102,6 @@ function lead(l, { minSamples, dnsMs, handshakeMs, rttMs, errorRate }) {
   if (d != null && d > dnsMs && d >= (c ?? 0)) return { lead: 'dns', why: `DNS takes ${d} ms at p95`, next: 'cache resolution at the gateway (or raise the TTL); a resolver in the source site' };
   if ((c ?? 0) + (t ?? 0) > handshakeMs && (l.reusedShare ?? 0) < 0.5) return { lead: 'handshake', why: `connect + TLS take ${round((c ?? 0) + (t ?? 0))} ms at p95 on ${Math.round(100 * (1 - (l.reusedShare ?? 0)))}% new connections`, next: 'keep connections alive and pooled at the gateway to this site; each request pays the handshake today' };
   if (l.p50.connectMs != null && l.p50.connectMs > rttMs) return { lead: 'distance', why: `a TCP connect takes ${l.p50.connectMs} ms at p50 over ${l.newConnections} new connection${l.newConnections === 1 ? '' : 's'}: about one round trip`, next: 'the sites are far apart: route latency-sensitive traffic to a nearer site, or keep a warm replica closer' };
-  if (s != null && s > 2 * ((d ?? 0) + (c ?? 0) + (t ?? 0) + (l.p95.transferMs ?? 0))) return { lead: 'server', why: `the destination takes ${s} ms to first byte at p95; the network phases are small`, next: 'look at the destination (queueing, load, cold replicas), not the network' };
+  if (s != null && s > serverMs && s > 2 * ((d ?? 0) + (c ?? 0) + (t ?? 0) + (l.p95.transferMs ?? 0))) return { lead: 'server', why: `the destination takes ${s} ms to first byte at p95; the network phases are small`, next: 'look at the destination (queueing, load, cold replicas), not the network' };
   return { lead: 'ok', why: 'every phase within its threshold' };
 }
