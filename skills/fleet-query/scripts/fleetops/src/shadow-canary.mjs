@@ -15,10 +15,18 @@ import { execFileSync } from 'node:child_process';
 
 export const TOTAL = 1000000; // KServe's maximum weight: shares are written as parts per million
 export const DEFAULT_STEPS = [1, 5, 25, 50, 100];
+// Kubernetes' name rules (kubernetes.io/docs/concepts/overview/working-with-objects/names/): a namespace is an RFC 1123
+// label (at most 63), any other object's name, an LLMInferenceService's included, at least an RFC 1123 subdomain (at most 253)
+const DNS_LABEL = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+const DNS_SUBDOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
 
 export function start({ name, namespace = 'default', group, baseline, candidate, steps = DEFAULT_STEPS, bakeS = 600, now = Math.floor(Date.now() / 1000) }) {
   if (!name || !group || !baseline || !candidate) throw new Error('name, group, baseline and candidate are required');
-  if (!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/.test(group) || group.length > 63) throw new Error(`group ${group}: lowercase letters, digits and -, at most 63 characters (KServe's rule)`);
+  if (!DNS_LABEL.test(group) || group.length > 63) throw new Error(`group ${group}: lowercase letters, digits and -, at most 63 characters (KServe's rule)`);
+  // checked here, before anything is written: kubectl would refuse them one patch at a time, after the baseline's
+  // weight was already changed, and they go into the judge's PromQL selectors as they are
+  if (!DNS_LABEL.test(String(namespace)) || String(namespace).length > 63) throw new Error(`namespace ${namespace}: lowercase letters, digits and -, at most 63 characters (a Kubernetes namespace is an RFC 1123 label)`);
+  for (const [k, v] of [['baseline', baseline], ['candidate', candidate]]) if (!DNS_SUBDOMAIN.test(String(v)) || String(v).length > 253) throw new Error(`${k} ${v}: lowercase letters, digits, - and ., at most 253 characters (a Kubernetes object name is an RFC 1123 subdomain)`);
   const st = steps.map(Number);
   if (!st.length || st.some((x, i) => !(x > 0 && x <= 100) || (i && x <= st[i - 1]))) throw new Error('steps: increasing percentages in (0, 100]');
   return { kind: 'fleetops.llmd-canary', version: 1, name, namespace, group, baseline, candidate, steps: st, step: 0, bakeS, status: 'running', since: now, pending: null, history: [{ t: now, event: 'start', share: st[0] }] };
