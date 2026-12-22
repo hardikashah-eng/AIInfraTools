@@ -847,6 +847,8 @@ changed.
 - **MCP:** `list_suggestions` (read-only). The server now has 23 tools.
 - **Workload profile:** "fresh tokens per output token" now counts cache writes as prefilled, so some classes'
   prefill/decode bound changes on data with large cache writes.
+### Fixed: an MCP tool's required argument sent as `null` ran the command with the word "null"
+- **A required argument given as JSON `null` is now missing, as an absent or empty one already was: the tool answers `missing required argument: NAME` and runs nothing.** The check let `null` through, and the tools build their command lines with `String(...)`, so `what_fits` with `"nodes": null` answered, with no error, that each of the 45 catalog models carries 0 requests per second, and with `"gpu": null` returned a row per model holding a JavaScript error. Optional arguments already dropped `null`. No `--json` changes. See [docs/design/2026-12-22-mcp-required-null.md](docs/design/2026-12-22-mcp-required-null.md).
 
 ### New: optimize across the stack
 
