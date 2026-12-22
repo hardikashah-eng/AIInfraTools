@@ -845,6 +845,8 @@ No existing output changed.
   newer Claude model, costs are now in relative units, with a note saying so. Before, every change on those calls
   saved $0, so `suggest` raised nothing. When nothing clears the bar, `suggest` now says why: the closest changes, the
   `--min-gain` threshold, and missing timings. (#90)
+### Fixed: Claude on Amazon Bedrock outside the US was reported unpriced
+- **harness-ledger prices a Claude call made through a Bedrock inference profile in any geography, and through stacked gateway routes, as the model it names.** Only the `us.` and `global.` profiles and one routing prefix were read, so a Claude Code transcript on Bedrock in Europe (`eu.anthropic.claude-sonnet-4-5-20250929-v1:0`), Asia Pacific (`apac.`), GovCloud (`us-gov.`), Japan or Australia, and a LiteLLM id such as `bedrock/us.anthropic.…` or `gemini/gemini-2.5-pro`, showed every call as unpriced and the cost as $0, where the same call on the `us.` profile cost $0.0105 (1,000 input and 500 output tokens at the $3 and $15 per million in `prices.json`). The id as written is still tried first, so a `--prices` file keyed by the full id keeps its price. No `--json` changes. See [docs/design/2026-12-22-bedrock-region-prices.md](docs/design/2026-12-22-bedrock-region-prices.md).
 
 ## 0.4.0 (2026-11-29)
 

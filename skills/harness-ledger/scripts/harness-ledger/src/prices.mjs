@@ -17,15 +17,29 @@ export const DEFAULT_PRICES = JSON.parse(fs.readFileSync(new URL('./prices.json'
 export const RELATIVE = { relative: true, source: 'relative units (1 = a million fresh input tokens)', models: {} };
 const RELATIVE_ENTRY = { input: 1, cacheRead: 0.1, cacheWrite: 1.25, output: 5 };
 
+// Routing prefixes in front of a model id, stripped one after another until none is left:
+//   a provider or gateway route   "anthropic/", "openai/", "gemini/", "vertex_ai/", "bedrock/", LiteLLM's
+//                                 "bedrock/converse/" and "bedrock/invoke/", and Bedrock's "anthropic." / "openai."
+//   a Bedrock inference profile   the geography before "anthropic.": "us.", "eu.", "apac.", "us-gov.", "jp.", "au.",
+//                                 "global." (any short label, so a geography Bedrock adds later is read too)
+// so "bedrock/eu.anthropic.claude-sonnet-4-5-20250929-v1:0" is priced as "claude-sonnet-4-5".
+const ROUTE = /^(?:bedrock\/(?:converse|invoke)\/|(?:anthropic|openai|gemini|bedrock|vertex_ai)[./:]|[a-z]{2,6}(?:-[a-z]{2,4})?\.(?=anthropic\.))/;
+function bareModel(model) {
+  let m = String(model).toLowerCase();
+  for (let i = 0; i < 5; i++) { const s = m.replace(ROUTE, ''); if (s === m) break; m = s; }
+  return m;
+}
+
 export function priceTable(prices = DEFAULT_PRICES) {
   if (prices === 'relative' || (prices && prices.relative)) return { find: m => (m ? { key: '*', ...RELATIVE_ENTRY } : null), source: RELATIVE.source, asOf: null, currency: 'units', relative: true };
   const models = (prices && prices.models) || {};
   const keys = Object.keys(models).sort((a, b) => b.length - a.length);
   const find = model => {
     if (!model) return null;
-    const m = String(model).toLowerCase().replace(/^(anthropic|openai|us\.anthropic|global\.anthropic|bedrock|vertex_ai)[./:]/, '');
-    // exact, or a prefix that ends where the id's next part starts ("gpt-5" prices "gpt-5-codex", not "gpt-5.5")
-    const k = keys.find(x => m === x.toLowerCase()) || keys.find(x => m.startsWith(x.toLowerCase()) && /^[-@:_]/.test(m.slice(x.length)));
+    // exact, or a prefix that ends where the id's next part starts ("gpt-5" prices "gpt-5-codex", not "gpt-5.5");
+    // the id as written first, so a price file keyed by the full id ("eu.anthropic.…") keeps its own price
+    const hit = m => keys.find(x => m === x.toLowerCase()) || keys.find(x => m.startsWith(x.toLowerCase()) && /^[-@:_]/.test(m.slice(x.length)));
+    const k = hit(String(model).toLowerCase()) || hit(bareModel(model));
     return k ? { key: k, ...models[k] } : null;
   };
   return { find, source: prices === DEFAULT_PRICES ? `list prices as of ${DEFAULT_PRICES.asOf} (pass --prices for yours)` : (prices.source || 'price file'), asOf: prices.asOf, currency: prices.currency || 'USD' };
