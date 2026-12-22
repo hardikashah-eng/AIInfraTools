@@ -58,9 +58,10 @@ workloads:
 **Cost per site.** For a GPU site, the Inference Sizer sizes the workload on the site's chip at its average rate
 (`dau` = rps × 86,400 requests a day, one each) times its peak factor, its token lengths and its TTFT/TPOT targets,
 with the sizer's headroom (15%) and N+1 spare, packed into whole nodes. The site pays for those GPUs every hour of
-the year at its `price_per_gpu_hour`. Without a price, the sizer's catalog placeholder is used and the Sources
-section says so: give your own. For an API site, the cost is the year's input and output tokens at its prices.
-Each cell shows $ per million tokens (input and output together) and the GPUs provisioned.
+the year at its `price_per_gpu_hour`. Without a price, the catalog's placeholder is used and the Sources section
+says so: its amortized on-prem figure for an `onprem` site, its rent figure for a `neocloud` or `cloud` site (or a chip
+the catalog has no on-prem figure for). Give your own. For an API site, the cost is the year's input and output
+tokens at its prices. Each cell shows $ per million tokens (input and output together) and the GPUs provisioned.
 
 **Placement.** Each workload goes to the cheapest site that its data may go to and that can serve its model at its
 targets. Sites with `gpus:` hand them out as workloads are placed; the workload that would lose most by missing its
