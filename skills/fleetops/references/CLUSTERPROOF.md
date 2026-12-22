@@ -133,7 +133,8 @@ For each term, in a fixed order and wording (`tests/fixtures/clusterproof/*.expl
   TFLOPS BF16 per H100 is 61% of the 989 TFLOPS dense BF16 the catalog takes from NVIDIA's spec sheet).
 - **bandwidth**: what is measured, where, at what message size, with which test.
 - **straggler**: how many nodes may run how much slower than the median, for how long, and the replacement promise.
-  A share of nodes rounds toward the promise: "at least 90% of 16" is 15 nodes, "at most 10% of 16" is 1.
+  A share of nodes rounds a fraction of a node toward the promise: "at least 90% of 16" is 15 nodes, "at most 10% of
+  16" is 1. A share that is a whole number of nodes stays that number: "at least 90% of 10" is 9.
 - the credits for each term, then the maintenance windows and the credit cap.
 
 `--json` gives the same lines plus `normalized`: the contract with every threshold in its base unit. That is the seam
