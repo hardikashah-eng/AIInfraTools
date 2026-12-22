@@ -269,7 +269,8 @@ function runCli(argv) {
 export async function callTool(name, input = {}) {
   const t = TOOLS.find(x => x.name === name);
   if (!t) throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32602 });
-  for (const r of t.input.required || []) if (input[r] === undefined || input[r] === '') return { isError: true, content: [{ type: 'text', text: `missing required argument: ${r}` }] };
+  // null is as missing as undefined or '' (opt() already drops it from optional flags); else cli() would pass "null"
+  for (const r of t.input.required || []) if (input[r] === undefined || input[r] === null || input[r] === '') return { isError: true, content: [{ type: 'text', text: `missing required argument: ${r}` }] };
   let r;
   try { r = await runCli(t.cli(input)); } catch (e) { return { isError: true, content: [{ type: 'text', text: e.message }] }; } // a refused argument, too
   let data = null; try { data = JSON.parse(r.out); } catch { /* not JSON */ }
