@@ -42,6 +42,22 @@ export function newDbe(dev) {
   for (const a of by.values()) { a.sort((x, y) => x.t - y.t); for (let i = 1; i < a.length; i++) n += Math.max(0, a[i].eccDbeTotal - a[i - 1].eccDbeTotal); }
   return n;
 }
+// Seconds under load from the loaded device samples. The sampling interval is each GPU's own step (the median gap
+// between that GPU's distinct timestamps), not the gap between any two of the node's timestamps: GPUs sampled a second
+// apart in each scrape (per-GPU exporter targets, OTLP points or rows each with their own time) would otherwise give a
+// 1 s step and count a 60 s scrape as 8 s. Each loaded sample then covers [t, t + step), and the node's time under load
+// is the length of their union, so GPUs loaded at the same moment count once and a gap without load counts nothing.
+// 60 s when no GPU has two samples (as before).
+export function loadedSeconds(loaded) {
+  const by = new Map();
+  for (const d of loaded) { const k = String(d.gpu); if (!by.has(k)) by.set(k, new Set()); by.get(k).add(d.t); }
+  const gaps = [];
+  for (const s of by.values()) { const a = [...s].sort((x, y) => x - y); for (let i = 1; i < a.length; i++) gaps.push(a[i] - a[i - 1]); }
+  const step = gaps.length ? median(gaps) : 60, ts = [...new Set(loaded.map(d => d.t))].sort((a, b) => a - b);
+  let total = 0, end = -Infinity;
+  for (const t of ts) { total += t >= end ? step : t + step - end; end = t + step; }
+  return total;
+}
 function lastAdmissions(store, to) { const m = new Map(); for (const a of store.query('admission', { to })) m.set(a.node, a); return m; }
 
 // Nodes that need the gate: new to the inventory, back from quarantine or repair, or changed by hand since admitted.
@@ -76,7 +92,7 @@ export function evaluate(store, node, { now = Math.floor(Date.now() / 1000), pol
   const dev = store.query('device', { from, to: now, where: d => d.node === node });
   const loaded = dev.filter(d => (d.tensor ?? d.sm ?? 0) >= P.burnInLoad);
   if (loaded.length) {
-    const ts = [...new Set(loaded.map(d => d.t))].sort((a, b) => a - b), step = ts.length > 1 ? median(ts.slice(1).map((t, i) => t - ts[i])) : 60, hours = ts.length * step;
+    const hours = loadedSeconds(loaded);
     const hot = Math.max(...loaded.map(d => d.tempC ?? -Infinity)), memHot = Math.max(...loaded.map(d => d.memTempC ?? -Infinity));
     const dbe = newDbe(dev), remap = dev.some(d => d.remapPending);
     const faults = [...new Set(dev.flatMap(d => d.faults || []).concat(logs.map(l => l.code)))];

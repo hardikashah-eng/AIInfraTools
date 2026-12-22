@@ -292,6 +292,8 @@ format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as f
 ### Fixed: node admission counts new ECC errors per GPU
 
 - **`fleetops admit check` no longer rejects a node for uncorrectable ECC errors its GPUs had before the burn-in.** The burn-in check took the highest `eccDbeTotal` on any GPU minus the lowest on any GPU, so one GPU with 2 lifetime errors among seven with none read as "2 new uncorrectable ECC error(s)" and failed the node every time, and a sample without the field counted as 0. It now adds each GPU's own rises in time order: old counts, missing samples and a counter reset after a reboot are not new errors; a rise during the burn-in still fails the node, with the count. No `--json` changes. See `docs/design/2026-12-21-admission-ecc-per-gpu.md`.
+### Fixed: node admission counted GPUs sampled a second apart as a 1 s sampling interval
+- **`fleetops admit check` now counts burn-in hours at each GPU's own sampling interval.** The burn-in check multiplied the node's distinct load timestamps by the median gap between them, so when a node's GPUs carry their own timestamps a second apart in each scrape (per-GPU exporter targets, OTLP points, rows each stamped with their own time) the step read as 1 s and 7 h of load on 8 GPUs counted as 0.9 h, leaving the node waiting on a burn-in it had finished (0.0 h with timestamps milliseconds apart). It now takes the median gap between each GPU's own samples and counts the union of the time those samples cover; samples taken together count as before. No `--json` changes. See `docs/design/2026-12-22-burn-in-staggered-samples.md`.
 
 ### New: findings as OpenTelemetry and Datadog metrics
 
