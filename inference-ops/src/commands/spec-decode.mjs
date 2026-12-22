@@ -16,7 +16,7 @@ aiinfra inference spec-decode  (--metrics A.prom [--metrics B.prom] | --prom URL
   --prom       a Prometheus with vLLM's metrics: increases over --window (default 1h); --prom-token-env names the
                environment variable holding a bearer token for it (managed Prometheus, a proxy with auth)
   --accept     a cumulative acceptance curve to plan with, position 0 first (no server needed)
-  --select     label matchers for one model or pool (in the scrapes: name="value" pairs)
+  --select     label matchers for one model or pool: name="value" or name=value, comma-separated (= only)
   --batch      running sequences per replica (default: the mean of vllm:num_requests_running)
   --method     the drafter, for its cost per draft token (default eagle); --draft-cost overrides (relative to a decode step)
   --max-k      the largest k to consider (default: measured + 2, extrapolated past the measured positions)
@@ -26,12 +26,31 @@ Exit code 0; with --fail-on-change, 3 when the recommendation differs from the c
 
 const POS = 'vllm:spec_decode_num_accepted_tokens_per_pos';
 
-function matchers(sel) {
+// --select: label equality matchers, separated by commas, optionally inside { }: name="value" or name='value' (a PromQL
+// string, with \\ \" and \n escapes) or name=value (a bare value, what's left once a shell has eaten the quotes).
+// Anything else is refused: a matcher that was skipped would let the query pool every model and pool on the server.
+const MATCHER = /^\s*([a-zA-Z_]\w*)\s*(=~|!=|!~|=)\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|([^\s"',{}=~!]+))\s*(?:,|$)/;
+export function matchers(sel) {
   const m = {};
   if (!sel || sel === true) return m;
-  for (const x of String(sel).matchAll(/([a-zA-Z_]\w*)\s*=\s*"([^"]*)"/g)) m[x[1]] = x[2];
+  let rest = String(sel).trim();
+  if (rest.startsWith('{') && rest.endsWith('}')) rest = rest.slice(1, -1);
+  while (rest.trim()) {
+    const x = rest.match(MATCHER);
+    if (!x) throw new UsageError(`--select: can't read ${JSON.stringify(rest.trim())}; give label matchers as name="value" or name=value, separated by commas`);
+    if (x[2] !== '=') throw new UsageError(`--select: only = matchers are supported (${x[1]}${x[2]}…): the scrapes are matched by exact label values`);
+    if (x[1] in m) throw new UsageError(`--select: ${x[1]} is given twice`);
+    const q = x[3] ?? x[4];
+    m[x[1]] = q !== undefined ? q.replace(/\\(.)/g, (_, c) => (c === 'n' ? '\n' : c)) : x[5];
+    rest = rest.slice(x[0].length);
+  }
   return m;
 }
+
+// the matchers as a PromQL label selector body: values written as PromQL strings (\\, " and newline escaped), so a
+// value can neither break the query nor add matchers of its own
+export const promString = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
+export const promSelector = sel => Object.entries(sel).map(([k, v]) => `${k}=${promString(v)}`).join(',');
 
 function fromScrapes(files, sel) {
   const s = files.map(f => parseProm(readText(f)));
@@ -48,7 +67,7 @@ function fromScrapes(files, sel) {
 }
 
 async function fromProm(url, window, sel, headers) {
-  const lab = Object.entries(sel).map(([k, v]) => `${k}="${v}"`).join(',');
+  const lab = promSelector(sel);
   const inc = async (q, by) => promQuery(url, `sum${by ? ` by (${by})` : ''}(increase(${q}{${lab}}[${window}]))`, { headers });
   const d = await inc('vllm:spec_decode_num_drafts_total');
   const pp = (await inc(POS + '_total', 'position')).sort((x, y) => Number(x.metric.position) - Number(y.metric.position));
