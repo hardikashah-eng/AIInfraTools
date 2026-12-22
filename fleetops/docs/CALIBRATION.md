@@ -26,7 +26,7 @@ Each fit is stored as a `calibration` record with what it was fitted on (`fitOn`
 - the sizer: `--calibration`.
 
 **Held-out checks.**
-- With `--holdout`, the latest share of each pool's serving records stays out of the fit, and the fit is then checked against them.
+- With `--holdout` (a share from 0 up to, not including, 1: `0.25` is the last quarter), the latest share of each pool's serving records stays out of the fit, and the fit is then checked against them.
 - For benchmarks, runs whose model name says `interactive` (low-latency runs) are checked against the profile fitted on the same system's regular run.
 
 **Drift.** A drift record names the worst metric and by how much it missed the bar. Re-fit when one appears. `calibrate serving --every` does that on a schedule, and so does a cron job.
