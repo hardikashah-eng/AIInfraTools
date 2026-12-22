@@ -207,18 +207,8 @@ function loadSeries(rq, sv, win, step = 300) {
 function fleet(store, win, g, { prices = {}, cfg } = {}) {
   const out = [], perWeek = WEEK / (win.to - win.from);
   // nodes in far more failed attempts than their share of the GPU-hours
-  const failed = store.query('job', { from: win.from, to: win.to, where: j => ['failed', 'timeout', 'retried'].includes(j.status) && j.cause !== 'app' });
-  const places = new Map(store.query('placement', { to: win.to, where: p => p.end == null || p.end > win.from }).map(p => [String(p.job), p]));
-  const blame = new Map(), hours = new Map();
-  for (const p of places.values()) { const s = Math.max(p.start ?? p.t, win.from), e = Math.min(p.end ?? win.to, win.to); if (e <= s) continue; const ns = [...new Set((p.devices || []).map(d => d.node).concat(p.node || []))]; for (const n of ns) hours.set(n, (hours.get(n) || 0) + (e - s) * (p.devices || []).filter(d => d.node === n).length / H); }
-  let attributed = 0;
-  for (const j of failed) {
-    const p = places.get(String(j.job)), ns = j.node ? [j.node] : [...new Set(((p && p.devices) || []).map(d => d.node).concat((j.nodes || [])))];
-    if (!ns.length) continue;
-    attributed++;
-    for (const n of ns) blame.set(n, (blame.get(n) || 0) + 1 / ns.length);
-  }
-  const totH = [...hours.values()].reduce((a, b) => a + b, 0), lostH = g.fleet.gpuHours['lost-work'] + g.fleet.gpuHours.restart;
+  const { blame, hours, attributed, totH } = nodeFailures(store, win.from, win.to);
+  const lostH = g.fleet.gpuHours['lost-work'] + g.fleet.gpuHours.restart;
   if (attributed >= 10 && totH > 0) {
     const rows = [...blame].map(([n, b]) => ({ n, b, exp: attributed * (hours.get(n) || 0) / totH })).filter(r => r.b >= 3 && r.exp > 0 && r.b / r.exp >= 3).sort((a, b) => b.b - a.b).slice(0, 10);
     if (rows.length) {
@@ -394,12 +384,26 @@ export function holdout(store, { from, split, to, targets = {}, pools = {}, cfg 
   }
   return { from, split, to, rows: out };
 }
+// Failed attempts (not the job's own code) blamed on the nodes they ran on, against each node's GPU-hours in [from, to).
+// A placement names its GPUs ({ devices: [{ node, gpu }] }) or only its node and how many GPUs it holds
+// ({ node, gpuCount }: Kubernetes pods); both count. tune and its holdout use the same counts.
 function nodeFailures(store, from, to) {
   const failed = store.query('job', { from, to, where: j => ['failed', 'timeout', 'retried'].includes(j.status) && j.cause !== 'app' });
   const places = new Map(store.query('placement', { to, where: p => p.end == null || p.end > from }).map(p => [String(p.job), p]));
+  const gpusOn = p => { // node → GPUs this placement holds there
+    const m = new Map();
+    for (const d of p.devices || []) if (d && d.node) m.set(d.node, (m.get(d.node) || 0) + 1);
+    if (!m.size && p.node) m.set(p.node, p.gpuCount || p.gpus || 0);
+    return m;
+  };
   const blame = new Map(), hours = new Map();
-  for (const p of places.values()) { const s = Math.max(p.start ?? p.t, from), e = Math.min(p.end ?? to, to); if (e <= s) continue; for (const n of new Set((p.devices || []).map(d => d.node))) hours.set(n, (hours.get(n) || 0) + (e - s) * (p.devices || []).filter(d => d.node === n).length / H); }
+  for (const p of places.values()) { const s = Math.max(p.start ?? p.t, from), e = Math.min(p.end ?? to, to); if (e <= s) continue; for (const [n, k] of gpusOn(p)) hours.set(n, (hours.get(n) || 0) + (e - s) * k / H); }
   let attributed = 0;
-  for (const j of failed) { const p = places.get(String(j.job)), ns = j.node ? [j.node] : [...new Set(((p && p.devices) || []).map(d => d.node))]; if (!ns.length) continue; attributed++; for (const n of ns) blame.set(n, (blame.get(n) || 0) + 1 / ns.length); }
+  for (const j of failed) {
+    const p = places.get(String(j.job)), ns = j.node ? [j.node] : [...new Set([...(p ? gpusOn(p).keys() : []), ...(j.nodes || [])])];
+    if (!ns.length) continue;
+    attributed++;
+    for (const n of ns) blame.set(n, (blame.get(n) || 0) + 1 / ns.length);
+  }
   return { blame, hours, attributed, totH: [...hours.values()].reduce((a, b) => a + b, 0) };
 }

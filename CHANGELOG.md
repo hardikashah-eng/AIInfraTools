@@ -1160,6 +1160,8 @@ package and under a license.
 - `fleetops` and `gpu-health` did nothing when run through npm's bin symlinks (#56).
 - Fabric: CNP and ECN counters are read from RDMA `hw_counters` (they aren't `ethtool -S` names). Lustre files read from `/proc` get their target from the path. Lustre `punch` and `sync` no longer count as writes (#51 follow-up).
 - The collector test no longer depends on the host's network cards (#54).
+### Fixed: `fleetops tune` found no flaky nodes where placements name only the node (Kubernetes pods)
+- **`fleetops tune` now counts placements written as `{ node, gpuCount }`, the form fleetops writes for Kubernetes pods that request `nvidia.com/gpu` (or another vendor's GPU resource), in its flaky-nodes check.** It counted a node's GPU-hours only from placements that list `devices`, so on a fleet fed from Kubernetes every node had 0 GPU-hours, the expected failure count was 0 and the "Drain and test N node(s)" recommendation never appeared, however often one node failed; `tune holdout` checked nothing either. Both now count a node-level placement's `gpuCount` GPUs on its node, and the holdout also blames a failed job on the nodes its record names (`nodes`), as `tune` already did, so the in-sample and out-of-sample counts match. Device-level placements give the same results as before. No `--json` changes. Regression tests in `fleetops/tests/tune-node-level-placements.test.mjs`; see `docs/design/2026-12-22-tune-node-level-placements.md`.
 
 See [docs/RESULTS.md](docs/RESULTS.md) for what is checked against real data.
 
