@@ -206,15 +206,38 @@ export function write(dir, fileMap) {
   return Object.keys(fileMap).map(f => path.join(dir, f));
 }
 
-const opt = (argv, k) => { const i = argv.indexOf(k); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
+// Every flag airgap reads (the usage above, README, docs/DEPLOY.md, tests; the MCP server reaches it through
+// run_command with any args). Before, `--tag=0.9.0` and `--out=DIR` were not found by argv.indexOf, so the plan was for
+// the chart's own tag and nothing was written, with exit 0; a misspelt flag, a bare argument and `--out` with no value
+// were dropped the same way.
+const BOOL = new Set(['json', 'help']), VALUE = new Set(['registry', 'tag', 'out']);
+function args(argv) {
+  const o = {}, bad = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-h') { o.help = true; continue; }
+    if (!a.startsWith('--')) { bad.push(`unexpected argument ${a}`); continue; }
+    const eq = a.indexOf('='), k = eq < 0 ? a.slice(2) : a.slice(2, eq);
+    if (BOOL.has(k)) { if (eq >= 0) bad.push(`--${k} takes no value`); else o[k] = true; continue; }
+    if (!VALUE.has(k)) { bad.push(`unknown flag --${k}`); continue; }
+    const v = eq >= 0 ? a.slice(eq + 1) : argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : '';
+    if (v === '') bad.push(`--${k} needs a value`);
+    else if (k in o) bad.push(`--${k} is given twice`);
+    else o[k] = v;
+  }
+  if (bad.length) o.bad = bad;
+  return o;
+}
 export function main(argv, log = s => process.stdout.write(s), err = s => process.stderr.write(s)) {
-  if (argv.includes('-h') || argv.includes('--help')) { log(USAGE); return 0; }
+  const o = args(argv);
+  if (o.help) { log(USAGE); return 0; }
+  if (o.bad) { err(`aiinfra airgap: ${o.bad.join('; ')}\n\n${USAGE}`); return 2; }
   let p;
-  try { p = plan({ registry: opt(argv, '--registry'), tag: opt(argv, '--tag') }); } catch (e) { err(`aiinfra airgap: ${e.message}\n\n${USAGE}`); return 2; }
-  const out = opt(argv, '--out'), fm = files(p);
+  try { p = plan({ registry: o.registry, tag: o.tag }); } catch (e) { err(`aiinfra airgap: ${e.message}\n\n${USAGE}`); return 2; }
+  const out = o.out, fm = files(p);
   let written = null;
   if (out) { try { written = write(path.resolve(out), fm); } catch (e) { err(`aiinfra airgap: ${e.message}\n`); return 2; } }
-  if (argv.includes('--json')) { log(JSON.stringify({ ...JSON.parse(fm['bundle.json']), written }, null, 2) + '\n'); return 0; }
+  if (o.json) { log(JSON.stringify({ ...JSON.parse(fm['bundle.json']), written }, null, 2) + '\n'); return 0; }
   const L = [`AIInfraTools ${p.chart.appVersion} for an air-gapped cluster, images from ${p.registry}`, '', 'Images'];
   for (const i of p.images) L.push(`  ${i.id.padEnd(9)} ${i.from}${i.build ? ` + ${i.build}` : ''}  →  ${i.to}`);
   L.push('', 'Egress with values-airgap.yaml');
