@@ -14,7 +14,8 @@ aiinfra inference spill --demand demand.csv --options spill.yaml --litellm-out l
 
 ## Inputs
 
-**Demand** (`--demand`): requests per second over time, rows `{ time | t | hour, rps }` in CSV or JSON. A week of
+**Demand** (`--demand`): requests per second over time, rows `{ time | t | hour, rps }` in CSV or JSON. A time is an
+ISO date, epoch milliseconds, epoch seconds (as Prometheus exports them) or hours. A week of
 hourly points is typical; the interval is the median spacing, and costs are scaled to a year. Export it from
 Prometheus (`sum(rate(litellm_proxy_total_requests_metric_total{requested_model="chat"}[1h]))`) or from fleetops gateway records.
 

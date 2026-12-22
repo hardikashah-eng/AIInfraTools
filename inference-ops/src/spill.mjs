@@ -17,9 +17,11 @@ export function normalizeDemand(rows) {
     return { t: Number.isFinite(ts) ? ts : i, rps: Number(r.rps ?? r.requests_per_s ?? r.value) };
   }).filter(p => Number.isFinite(p.rps) && p.rps >= 0).sort((a, b) => a.t - b.t);
   if (pts.length < 2) throw new Error('the demand series needs at least two points with rps');
-  // the interval: the median spacing; times above 1e6 are ms timestamps (ISO dates parse to them), smaller are hours
+  // the interval: the median spacing, in hours. Times are epoch milliseconds from 1e11 up (ISO dates parse to them;
+  // 1e11 ms is March 1973), epoch seconds above 1e6 (a Prometheus export's timestamps; 1e11 s is past the year 5000,
+  // the same cut as hybrid-tracing/src/token-limits.mjs), and hours below
   const gaps = pts.slice(1).map((p, i) => p.t - pts[i].t).sort((a, b) => a - b);
-  const g = gaps[Math.floor(gaps.length / 2)], dt = pts[0].t > 1e6 ? g / 3.6e6 : g;
+  const g = gaps[Math.floor(gaps.length / 2)], perHour = pts[0].t >= 1e11 ? 3.6e6 : pts[0].t > 1e6 ? 3600 : 1, dt = g / perHour;
   if (!(dt > 0)) throw new Error('the demand series has duplicate times');
   return { dt, rps: pts.map(p => p.rps) };
 }
