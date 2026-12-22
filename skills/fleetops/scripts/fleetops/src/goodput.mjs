@@ -20,6 +20,8 @@
 // job (measured: interruptions per GPU-hour on this fleet × the job's GPUs), and restart cost R, the expected
 // badput of interval τ is δ/τ + (τ/2 + R)/M, smallest at τ* = √(2δM).
 
+import { maxOf, minOf } from './stats.mjs';
+
 export const CATEGORIES = ['productive', 'slow-steps', 'data-stall', 'checkpoint', 'lost-work', 'restart', 'startup', 'idle'];
 const BAD = CATEGORIES.slice(1);
 const FAILED = new Set(['failed', 'timeout', 'retried']); // killed and cancelled are someone's choice, not an interruption
@@ -67,8 +69,8 @@ function stepsOf(store, job, from, to) {
     const ng = { step: s.step, t: s.t, ss: [s] }; groups.push(ng); open.set(s.step, ng);
   }
   return groups.map(({ step, ss }) => {
-    const n = Math.max(1, med(ss.map(s => s.n ?? 1)) || 1), dur = Math.max(...ss.map(s => s.durS)), t1 = Math.max(...ss.map(s => s.t));
-    return { step, n, dur, t1, t0: t1 - n * dur, data: (med(ss.map(s => s.dataS ?? 0)) || 0) * n, ckpt: Math.max(...ss.map(s => s.ckptS ?? 0)), ranks: new Set(ss.map(s => s.rank)).size };
+    const n = Math.max(1, med(ss.map(s => s.n ?? 1)) || 1), dur = maxOf(ss.map(s => s.durS)), t1 = maxOf(ss.map(s => s.t));
+    return { step, n, dur, t1, t0: t1 - n * dur, data: (med(ss.map(s => s.dataS ?? 0)) || 0) * n, ckpt: maxOf(ss.map(s => s.ckptS ?? 0)), ranks: new Set(ss.map(s => s.rank)).size };
   }).sort((a, b) => a.t1 - b.t1);
 }
 
@@ -103,9 +105,9 @@ function splitAttempt(a, steps, ideal, ckpts, now) {
     else out['lost-work'] += good + slow + da;
   }
   out.checkpoint += extraCkpt;
-  const first = Math.max(a.start, Math.min(...mine.map(s => s.t0)));
+  const first = Math.max(a.start, minOf(mine.map(s => s.t0)));
   out[a.n > 1 ? 'restart' : 'startup'] += first - a.start;
-  const lastStep = Math.max(...mine.map(s => s.t1));
+  const lastStep = maxOf(mine.map(s => s.t1));
   if (failed && a.end != null) out['lost-work'] += Math.max(0, end - lastStep); // hung or dying before the failure was seen
   // whatever is left of the allocation: gaps between steps, teardown
   const acc = sum(out), rest = wall - acc;
@@ -185,7 +187,7 @@ export function goodput(store, { from, to, now = to, job: only, serving = true, 
     const ckSteps = steps.filter(s => s.ckpt > 0), marks = [...ckSteps.map(s => s.t1), ...ckpts.map(c => c.t)].sort((x, y) => x - y);
     const gaps = marks.slice(1).map((t, i) => t - marks[i]).filter(g => g > 60);
     const delta = med([...ckSteps.map(s => s.ckpt), ...ckpts.map(c => c.saveS).filter(v => v > 0)]);
-    const restarts = list.filter(a => a.n > 1).map(a => { const st = steps.filter(s => s.t1 > a.start && s.t1 <= (a.end ?? now)); return st.length ? Math.min(...st.map(s => s.t0)) - a.start : NaN; });
+    const restarts = list.filter(a => a.n > 1).map(a => { const st = steps.filter(s => s.t1 > a.start && s.t1 <= (a.end ?? now)); return st.length ? minOf(st.map(s => s.t0)) - a.start : NaN; });
     const mtbi = rate.perGpuHour ? H / (rate.perGpuHour * gpus) : null;
     const advice = mtbi ? adviseCheckpoint({ deltaS: delta, intervalS: med(gaps), mtbiS: mtbi, restartS: med(restarts) || 0, gpus }) : null;
     const first = list[0];

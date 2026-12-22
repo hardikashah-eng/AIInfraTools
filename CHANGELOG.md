@@ -318,6 +318,8 @@ format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as f
 ### Fixed: training goodput per day
 
 - **`fleetops goodput` counts an attempt that runs past midnight on every day it covers.** The per-day goodput (the `days` list in `--json`, the HTML report's chart) put all of an attempt's GPU-hours on the UTC day it started, so a day could show more GPU-hours than the fleet had and the days after it too few (`synthTraining` from 2026-11-16: 12,210 GPU-hours on one day for 352 GPUs, at most 8,448; one day's goodput read 40.4% for 63.7%). Each attempt is now spread over its days in proportion to its time in each, as the window clip already does; the days add up to the total.
+### Fixed: `fleetops goodput` on a long-running attempt
+- **`fleetops goodput` no longer stops with "Maximum call stack size exceeded" on an attempt that logs more than about 125,000 step records (about 35 hours of one-second steps logged every step), or on a step logged by more than about 125,000 ranks.** The same crash stopped `fleetops tune`, `tenant-report` and `/api/goodput`, and the live view's training goodput tile showed – with no error. The first and last step of an attempt, a restarted attempt's time to its first step and a step's slowest rank were taken with `Math.min(...)` and `Math.max(...)` over every record; they loop now (the shared `maxOf` and `minOf` in `fleetops/src/stats.mjs`), with the same results. No `--json` changes. Regression tests in `fleetops/tests/goodput-long-runs.test.mjs`; see `docs/design/2026-12-22-goodput-long-runs.md`.
 
 ### New
 
