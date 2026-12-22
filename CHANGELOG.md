@@ -11,6 +11,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### Fixed: `gpu-health accept check` no longer passes a node whose InfiniBand error counters were cleared during the runs
 - **A port error counter that is lower after the runs than before now counts its after value, never a negative delta.** The kernel's counters only count up ([sysfs-class-infiniband](https://www.kernel.org/doc/Documentation/ABI/stable/sysfs-class-infiniband)), so one that went down was cleared between the snapshots (`perfquery -R`, a driver reload, a reboot); the check subtracted anyway, so `symbol_error` 100 → 40 became −60, the port total came out ≤ 0 and `ib-errors` said "no error counts during the runs" and passed, and a cleared counter could cancel out another counter's real errors. Such a port now lists the cleared counters under `reset` in `measured`, its counts are reported as a lower bound, and the check is at least `warn`. Regression tests in `gpu-health/tests/accept-ib-reset.test.mjs`; design in [docs/design/2026-12-21-ib-counter-reset.md](docs/design/2026-12-21-ib-counter-reset.md).
 
+### New: `gpu-ledger import focus` reads GPU-hours from any provider's FOCUS export, bare metal included
+
+- **GPU servers rented from Azure, OCI, a neocloud or through a FinOps platform now land in the ledger from their FOCUS
+  cost-and-usage export, priced at what the bill says.** gpu-ledger read only AWS's CUR and Google Cloud's billing
+  export. `gpu-ledger import focus --bill FILE[,FILE] --out usage.jsonl` keeps `Usage` rows in `Compute`, finds the GPU
+  from `SkuPriceDetails.InstanceType` through the shared accelerator registry (or any registry-known instance type in
+  `SkuPriceDetails`, Azure's `x_SkuDetails`, `ResourceType`, `SkuMeter`, `x_SkuMeterName`), counts `GpuCount` GPUs
+  when the registry doesn't know the name (`--gpu-type INSTANCE=TYPE` types them), reads hour and GPU-hour units,
+  prices at `EffectiveCost` (or `--cost billed`), and classes commitments and `Dynamic` pricing. The records feed
+  `gpu-ledger report`, `insights`, `showback` and `focus` unchanged. See
+  [gpu-ledger/docs/FOCUS-IMPORT.md](gpu-ledger/docs/FOCUS-IMPORT.md).
+- **FOCUS 1.5's `Bare Metal` subcategory is counted, and shown apart.** FOCUS 1.5 (ratified 2026-12-03) moves
+  bare-metal servers out of `Virtual Machines`, so a GPU-spend query filtered on `Virtual Machines` drops them; the
+  import keeps every `Compute` subcategory and prints GPU-hours per subcategory. No `--json` output of an existing
+  command changes; `import focus --json` adds a `summary`.
+
 ## 0.8.1 (2026-12-21)
 
 Fixes on top of 0.8.0. `aiinfra preflight` and `aiinfra inference cuda-preflight` read empty node affinity terms and
