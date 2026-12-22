@@ -498,6 +498,8 @@ New record kind `flow` in the fleetops store. No `--json` changes to existing co
   as extra attempts. Comes with a synthetic example for the CLI and the browser. (#144)
 - **A shared side menu across the browser tools:** the Inference Sizer, What fits, FleetScope and Path Doctor link to
   each other from a tab on the left edge of each page on the Pages site. The tools' own `dist/` pages are unchanged.
+### Fixed: Path Doctor no longer blames a fast destination on a healthy link
+- **`aiinfra hybrid diagnose` network legs: the `server` lead now needs a p95 time to first byte over 100 ms as well as more than twice the network phases.** It had no absolute floor, unlike the `dns` (50 ms), `handshake` (150 ms) and `distance` (60 ms) leads, so a healthy LAN leg with 4 ms to first byte over a 1 ms link was flagged `server` with "look at the destination (queueing, load, cold replicas)" and ranked above every `ok` leg. 100 ms is the floor `pathOptions.thresholdMs` already puts on a large component, and `network.options.serverMs` moves it. Legs over the floor are unchanged, as is the synthetic example. No `--json` shape change. Regression tests in `hybrid-tracing/tests/path-network-server-floor.test.mjs`; design in [docs/design/2026-12-22-path-doctor-server-floor.md](docs/design/2026-12-22-path-doctor-server-floor.md).
 
 ### Models and sizing
 
