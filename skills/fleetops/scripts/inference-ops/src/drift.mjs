@@ -14,7 +14,12 @@
 // Values a site derives from its hardware (number of KV blocks) are not drift and are left out.
 import { parseYaml, parseProm } from './cli.mjs';
 
-const ALIAS = { cache_dtype: 'kv_cache_dtype', model_name: 'model', served_model_name: 'served_model_name', quantization_method: 'quantization', tp: 'tensor_parallel_size', pp: 'pipeline_parallel_size' };
+const ALIAS = { cache_dtype: 'kv_cache_dtype', model_name: 'model', served_model_name: 'served_model_name', quantization_method: 'quantization', tp: 'tensor_parallel_size', pp: 'pipeline_parallel_size',
+  dp: 'data_parallel_size', q: 'quantization' };
+// vLLM's single-dash aliases (vllm/engine/arg_utils.py: `--tensor-parallel-size, -tp`, `--pipeline-parallel-size, -pp`,
+// `--data-parallel-size, -dp`, `--quantization, -q`). Other single-dash words are not engine settings and stay skipped.
+const SHORT = /^-(tp|pp|dp|q)(=|$)/;
+const isFlag = w => w.startsWith('--') || SHORT.test(w);
 const BEHAVIOR = new Set(['model', 'image', 'revision', 'tokenizer', 'tokenizer_revision', 'tokenizer_mode', 'dtype', 'quantization', 'kv_cache_dtype', 'max_model_len', 'chat_template', 'chat_template_content_format',
   'tool_call_parser', 'enable_auto_tool_choice', 'reasoning_parser', 'guided_decoding_backend', 'structured_outputs_config', 'generation_config', 'override_generation_config', 'rope_scaling', 'rope_theta', 'hf_overrides',
   'trust_remote_code', 'calculate_kv_scales', 'served_model_name', 'max_logprobs', 'seed']);
@@ -58,11 +63,11 @@ export function fromArgs(list, image) {
   if (i >= 0 && a[i + 1] && !a[i + 1].startsWith('-')) s.model = a[i + 1];
   for (let k = 0; k < a.length; k++) {
     const w = a[k];
-    if (!w.startsWith('--')) continue;
-    let key = w.slice(2), v;
+    if (!isFlag(w)) continue;
+    let key = w.replace(/^--?/, ''), v;
     const eq = key.indexOf('=');
     if (eq >= 0) { v = key.slice(eq + 1); key = key.slice(0, eq); }
-    else if (k + 1 < a.length && !a[k + 1].startsWith('--')) v = a[++k];
+    else if (k + 1 < a.length && !isFlag(a[k + 1])) v = a[++k];
     else if (key.startsWith('no-')) { key = key.slice(3); v = false; }
     else v = true;
     s[canon(key)] = norm(v);
