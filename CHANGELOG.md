@@ -1165,6 +1165,8 @@ package and under a license.
   - a GitHub Pages site with both browser tools (#57);
   - `aiinfra demo`, the whole loop on a real cluster week (#61);
   - a devcontainer.
+### Fixed: a reopened incident's postmortem timed a resolution that was undone (`fleetops incidents`)
+- **Reopening an incident now clears the times it was acknowledged, mitigated and resolved, as it already cleared the confirmed cause.** The state kept `resolvedAt` across a reopen, so `incidents postmortem` (and `/api/incidents/ID/postmortem`) of an incident resolved, reopened and still open read "Duration to resolution" up to the undone resolution next to "Status open"; mitigated again, it still read the old resolution, not the new mitigation. The postmortem now times the current cycle: to the new mitigation or resolution, or to the end of the detection window while open. The events keep every earlier time. `incidents show --json` and `/api/incidents/ID` of a reopened incident no longer carry the earlier `acknowledgedAt`, `mitigatedAt` and `resolvedAt`; nothing else changes. Regression tests in `fleetops/tests/incidents-reopen-times.test.mjs`; design in [docs/design/2026-12-22-incident-reopen-times.md](docs/design/2026-12-22-incident-reopen-times.md).
 
 ### Changed
 
