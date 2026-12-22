@@ -146,9 +146,12 @@ export function mapGroups(groups, mapping) {
   return { roles, tenant, groups: hit };
 }
 
-// the groups claim: a list (Okta, Keycloak, Entra), or a single string (e.g. Google Workspace's `hd` domain claim)
+// the groups claim: a list (Okta, Keycloak, Entra), or a single string (e.g. Google Workspace's `hd` domain claim).
+// The exact claim name first, so a namespaced claim with dots in it (Auth0's `https://fleetops.example.com/groups`)
+// is found; then a dotted path into nested claims (Keycloak's `realm_access.roles`).
 export function groupsOf(claims, name) {
-  const v = name.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), claims);
+  const v = claims && typeof claims === 'object' && Object.prototype.hasOwnProperty.call(claims, name) ? claims[name]
+    : name.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), claims);
   if (Array.isArray(v)) return v.filter(x => typeof x === 'string' || typeof x === 'number').map(String);
   return typeof v === 'string' || typeof v === 'number' ? [String(v)] : [];
 }

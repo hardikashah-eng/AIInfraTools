@@ -4,6 +4,9 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/);
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
 ## Unreleased
+### Fixed: fleetops OIDC reads a namespaced groups claim by its exact name
+
+- **People whose groups come in a URL-namespaced claim, such as Auth0's `https://fleetops.example.com/groups`, are no longer refused with a 403.** `groupsClaim` was always split on dots, so a claim name with dots in it was looked up as a nested path and never found. fleetops now tries the exact claim name first and falls back to the dotted path, so `realm_access.roles` still works. [Auth0 recommends namespaced custom claims](https://auth0.com/docs/secure/tokens/json-web-tokens/create-custom-claims) named by "a URL that you control". Regression tests in `fleetops/tests/oidc-namespaced-claim.test.mjs`.
 
 ## 0.8.1 (2026-12-21)
 
