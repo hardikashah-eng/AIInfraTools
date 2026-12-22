@@ -19,6 +19,7 @@
 // aiinfra inference residency with --json, and writes only --out. Method: docs/REVIEW.md in the repository.
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseYaml, toYaml } from '../inference-ops/src/cli.mjs';
@@ -27,6 +28,7 @@ import { matches } from '../inference-ops/src/residency.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOURS = 8760, SECONDS = HOURS * 3600;
 const GPU_KINDS = new Set(['onprem', 'neocloud', 'cloud']);
+const REG = createRequire(import.meta.url)('../inference-sizer/src/accelerators.js');
 
 // Three sites on NVIDIA, AMD and Intel chips and one API. Every price is an example, not a quote: the GPU prices are
 // the Inference Sizer catalog's placeholders (inference-sizer/src/accelerators.js: `onprem` for the on-prem site,
@@ -116,10 +118,21 @@ export function option(w, s, sizer = sizeOn) {
   return { site: s.name, fits: true, gpus: r.provisionedGpus, mode: r.mode, pricePerGpuHour: r.pricePerGpuHour, ...per(r.costPerHour * HOURS) };
 }
 
+// the price a GPU site with no price_per_gpu_hour is sized at: the catalog's amortized on-prem placeholder (`onprem`)
+// for an on-prem site, its rent placeholder (`price`) for a rented one (inference-sizer/src/accelerators.js). The
+// sizer alone only knows the rent figure, which made owned GPUs cost as much as rented ones.
+export function placeholderPrice(s) {
+  const a = REG.ACCELERATORS.find(x => x.id === s.gpu);
+  if (!a) return null;
+  if (s.kind === 'onprem' && a.onprem != null) return { price: a.onprem, source: `the Inference Sizer catalog's amortized on-prem placeholder for ${a.id}, not a quote: give price_per_gpu_hour` };
+  return { price: a.price, source: `the Inference Sizer catalog's rent placeholder for ${a.id}${s.kind === 'onprem' ? ' (the catalog has no on-prem figure for it)' : ''}, not a quote: give price_per_gpu_hour` };
+}
+
 // the sizer at the workload's average rate (dau = rps × 86,400, one request each) with its peak factor and targets
 function sizeOn(w, s, { isl, osl, rps }) {
+  const price = s.price_per_gpu_hour ?? (placeholderPrice(s) || {}).price;
   const set = { dau: rps * 86400, rpu: 1, peakFactor: w.peak_factor ?? 3, concSource: 'dau', avgIn: isl, avgOut: osl, ...(isl > 16000 ? { peakIn: isl } : {}), ...(osl > 2000 ? { peakOut: osl } : {}),
-    ...(w.ttft_ms != null ? { ttft: w.ttft_ms } : {}), ...(w.tpot_ms != null ? { tpot: w.tpot_ms } : {}), ...(s.price_per_gpu_hour != null ? { price: s.price_per_gpu_hour } : {}), ...(w.sizer || {}) };
+    ...(w.ttft_ms != null ? { ttft: w.ttft_ms } : {}), ...(w.tpot_ms != null ? { tpot: w.tpot_ms } : {}), ...(price != null ? { price } : {}), ...(w.sizer || {}) };
   return cli('inference-sizer/tools/size.mjs', ['--model', w.model, '--gpu', s.gpu, ...Object.entries(set).flatMap(([k, v]) => ['--set', `${k}=${v}`]), '--json']);
 }
 
@@ -168,8 +181,8 @@ export function review(input, { sizer, gateway = gatewayAudit } = {}) {
   for (const s of R.sites) {
     if (s.kind === 'api') sources.push(`${s.name}: $${s.in_per_mtok}/M input, $${s.out_per_mtok}/M output tokens (${s.price_source || 'the review file'})`);
     else {
-      const p = rows.flatMap(r => r.options).find(x => x.site === s.name && x.pricePerGpuHour != null);
-      sources.push(`${s.name}: ${s.gpu} at $${s.price_per_gpu_hour ?? (p ? p.pricePerGpuHour : '?')}/GPU-hour (${s.price_per_gpu_hour != null ? s.price_source || 'the review file' : 'the Inference Sizer catalog placeholder, not a quote: give price_per_gpu_hour'})${s.gpus != null ? `; ${s.gpus} GPUs available to these workloads (the review file)` : ''}`);
+      const p = rows.flatMap(r => r.options).find(x => x.site === s.name && x.pricePerGpuHour != null), ph = placeholderPrice(s);
+      sources.push(`${s.name}: ${s.gpu} at $${s.price_per_gpu_hour ?? (p ? p.pricePerGpuHour : ph ? ph.price : '?')}/GPU-hour (${s.price_per_gpu_hour != null ? s.price_source || 'the review file' : ph ? ph.source : 'the Inference Sizer catalog placeholder, not a quote: give price_per_gpu_hour'})${s.gpus != null ? `; ${s.gpus} GPUs available to these workloads (the review file)` : ''}`);
     }
   }
   sources.push('GPU counts: the Inference Sizer at the workload\'s average rate × peak factor and its TTFT/TPOT targets, spec-sheet efficiencies (not measured; calibrate with fleetops calibrate)');
