@@ -64,7 +64,10 @@
   // tpFixed: GPUs per instance set on the pool (0 or absent = smallest power of two whose share of the weights fits).
   function profile(gpuKey, m, tpFixed) {
     const G = GPUS[gpuKey];
-    const wBytes = m.params * 1e9 * (m.wPrec === 'bf16' ? 2 : m.wPrec === 'fp4' ? 0.5625 : 1);
+    // Bytes per weight: BF16 2, FP8 1, FP4 0.5625 (4-bit values plus one 8-bit scale per 16-value block, NVFP4;
+    // the Inference Sizer's figure, inference-sizer/src/model.js). Used for the weights held and the weights read.
+    const bpw = m.wPrec === 'bf16' ? 2 : m.wPrec === 'fp4' ? 0.5625 : 1;
+    const wBytes = m.params * 1e9 * bpw;
     const kvElem = m.kvPrec === 'bf16' ? 2 : 1;
     const kvBytesPerToken = kvDimTotal(m) * kvElem * (m.kvScale > 0 ? m.kvScale : 1);
     let tp = 1;
@@ -73,7 +76,7 @@
     const tflops = (m.wPrec === 'bf16' ? G.bf16 : G.fp8) * 1e12;
     const bw = G.bw * 1e12 * 0.75;
     const prefill = tp * tflops * 0.45 / (2 * m.active * 1e9);
-    const weightRead = Math.min(wBytes, m.active * 1e9 * (m.wPrec === 'bf16' ? 2 : 1) * (m.params > m.active ? 3 : 1));
+    const weightRead = Math.min(wBytes, m.active * 1e9 * bpw * (m.params > m.active ? 3 : 1));
     const a = weightRead / (tp * bw) + 0.003;
     const b0 = 2 * m.active * 1e9 / (tp * tflops * 0.5);
     const c = kvBytesPerToken / (tp * bw);
