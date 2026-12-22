@@ -81,7 +81,11 @@ Per call, the first that applies:
    prices are scaled so the call's cost matches the recorded one. Otherwise the recorded cost is spread with typical
    ratios (cache read 0.1×, cache write 1.25×, output 5× input).
 3. **Price table**: `--prices`, matched on the model id or a prefix of it (`claude-sonnet-4-5` matches
-   `claude-sonnet-4-5-20250929`; provider prefixes like `anthropic/` are dropped).
+   `claude-sonnet-4-5-20250929`). The id as written is tried first; then routing prefixes are dropped, one after
+   another: provider and gateway routes (`anthropic/`, `openai/`, `gemini/`, `vertex_ai/`, `bedrock/`,
+   `bedrock/converse/`, Bedrock's `anthropic.`) and the geography of an Amazon Bedrock inference profile (`us.`, `eu.`,
+   `apac.`, `us-gov.`, `jp.`, `au.`, `global.`), so `bedrock/eu.anthropic.claude-sonnet-4-5-20250929-v1:0` is priced
+   as `claude-sonnet-4-5`.
 
 Otherwise the call is unpriced. Its tokens still count, and the report lists the models to add.
 
