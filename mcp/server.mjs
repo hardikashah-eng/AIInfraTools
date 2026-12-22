@@ -290,9 +290,21 @@ export function listTools() {
   });
 }
 
+// JSON-RPC 2.0 (https://www.jsonrpc.org/specification): a request is an object with a string method and, if present,
+// an id that is a string, a number or null; params, if present, is an object or an array. A message that is not a
+// request is answered Invalid Request (-32600) with id null, and bad params Invalid params (-32602), never thrown: one
+// malformed line must not take the server down for every call after it. A response (no method; result or error) is
+// ignored, since this server sends no requests. A null params is read as none.
+const isRecord = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const isId = x => x === null || typeof x === 'string' || (typeof x === 'number' && Number.isFinite(x));
+const invalidRequest = { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Invalid Request' } };
+
 export async function handle(msg) {
-  const { id, method, params = {} } = msg;
+  if (isRecord(msg) && msg.method === undefined && ('result' in msg || 'error' in msg)) return null;
+  if (!isRecord(msg) || typeof msg.method !== 'string' || ('id' in msg && !isId(msg.id))) return invalidRequest;
+  const { id, method } = msg, params = msg.params ?? {};
   const ok = result => ({ jsonrpc: '2.0', id, result }), fail = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
+  if (typeof params !== 'object') return id === undefined ? null : fail(-32602, 'Invalid params: params must be an object');
   if (method === 'initialize') {
     const v = PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[0];
     return ok({ protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'aiinfra-tools', title: 'AIInfraTools', version: VERSION },
@@ -310,11 +322,16 @@ export async function handle(msg) {
 export function serve(input = process.stdin, output = process.stdout) {
   const rl = readline.createInterface({ input, crlfDelay: Infinity });
   const write = m => m && output.write(JSON.stringify(m) + '\n');
+  // an unexpected error answers that one message (-32603) and leaves the server running
+  const answer = m => handle(m).catch(e => (isRecord(m) && m.id !== undefined && isId(m.id) ? { jsonrpc: '2.0', id: m.id, error: { code: -32603, message: e.message } } : null));
   rl.on('line', async line => {
     if (!line.trim()) return;
     let msg; try { msg = JSON.parse(line); } catch { return write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); }
-    if (Array.isArray(msg)) { const rs = (await Promise.all(msg.map(handle))).filter(Boolean); if (rs.length) write(rs); return; }
-    write(await handle(msg));
+    if (Array.isArray(msg)) {
+      if (!msg.length) return write(invalidRequest);
+      const rs = (await Promise.all(msg.map(answer))).filter(Boolean); if (rs.length) write(rs); return;
+    }
+    write(await answer(msg));
   });
   return rl;
 }
