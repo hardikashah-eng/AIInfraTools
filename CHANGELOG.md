@@ -542,6 +542,8 @@ Read-only: each command reads files or queries Prometheus and prints a plan. Met
 - **`drift`:** engine settings that differ between sites for the same model, read from vLLM command lines, Kubernetes
   manifests (a `kubectl get -o yaml` list included) and `/metrics`, and classed by what each changes: answers,
   context limits, tool calls, or capacity. `--fail` makes it a CI check.
+### Fixed: `aiinfra inference kv-tiers` added the node's tiers up, though it models them as inclusive
+- **HBM, host DRAM and NVMe now hold the largest tier's worth of blocks, not the sum.** vLLM's offloading connector, LMCache and Dynamo's KVBM copy a block down and keep it in the tier above until that tier evicts it ([vLLM](https://vllm.ai/blog/2026-01-08-kv-offloading-connector), [LMCache](https://docs.lmcache.ai/zh_CN/kv_cache/storage_backends/local_storage.html), [KVBM](https://docs.nvidia.com/dynamo/v1.1.1/design-docs/component-design/kvbm-design)), and the docs said so, but the replay served DRAM up to HBM + DRAM and NVMe up to HBM + DRAM + NVMe, as a swap space would. A DRAM or NVMe tier no larger than the one above it now serves nothing, and hit rates, tokens per tier, TTFT saved and the knee move whenever `--cpu-gb` or `--nvme-gb` is set or swept: on the example trace (Qwen3 32B on H100, 31.2 GB of HBM for KV, 2 replicas) 32 GB of DRAM read 87.5% and was the recommended size; it reads 82.0%, as HBM alone, and the knee is 64 GB. The shared tier, HBM alone and the FreeInference TTL validation (unlimited tiers) are unchanged; `--json` keeps its shape. Regression tests in `inference-ops/tests/kv-tiers-inclusive.test.mjs`; design in [docs/design/2026-12-22-kv-tiers-inclusive.md](docs/design/2026-12-22-kv-tiers-inclusive.md).
 
 ### New: every command over MCP
 

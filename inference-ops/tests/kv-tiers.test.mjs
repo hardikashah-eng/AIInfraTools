@@ -37,7 +37,7 @@ test('a miss ends the prefix, tiers serve in order, the last block is partial', 
   const big = serve(acc, { gpu: 10 });
   assert.equal(big.by.gpu, 512 + 512 + 512 + 76);
   // capacity 3 in HBM: request 3's block 2 (distance 3) comes from the next tier, its block 3 (distance 2) from HBM
-  const t = serve(acc, { gpu: 3, cpu: 1 });
+  const t = serve(acc, { gpu: 3, cpu: 4 });
   assert.equal(t.by.gpu, 512 + 512 + 76); assert.equal(t.by.cpu, 512);
   assert.equal(serve(acc, { gpu: 3 }).by.gpu, 1024);
 });
@@ -79,7 +79,7 @@ test('the sweep finds the knee', () => {
 test('the CLI: recommendation, JSON, a tier slower than prefill, usage errors', () => {
   const t = cli(['--trace', 'examples/kv-tiers-trace.jsonl', '--model', 'qwen3-32b', '--gpu', 'H100', '--replicas', '2']);
   assert.equal(t.status, 0, t.stderr);
-  assert.match(t.stdout, /Size the cpu tier at 32\.0 GB per replica/);
+  assert.match(t.stdout, /Size the cpu tier at 64\.0 GB per replica/);
   const j = JSON.parse(cli(['--trace', 'examples/kv-tiers-trace.jsonl', '--model', 'qwen3-32b', '--gpu', 'H100', '--size', 'nvme', '--sizes', '0,100', '--json']).stdout);
   assert.equal(j.sweep.tier, 'nvme'); assert.equal(j.sweep.rows.length, 2);
   // an 8B model prefills fast: a slow network store is not worth it
