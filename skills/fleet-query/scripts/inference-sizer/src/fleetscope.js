@@ -7,6 +7,8 @@
   // GPUs and models FleetScope knows by key (fleetscope/src/engine.js GPUS and MODELS).
   const FS_GPUS = { A100: 'A100', L40S: 'L40S', H100: 'H100', H200: 'H200', MI300X: 'MI300X', B200: 'B200', B300: 'B300', 'GB200-NVL72': 'GB200' };
   const FS_MODELS = { 'llama31-8b': 'llama-8b', 'llama33-70b': 'llama-70b', 'llama31-405b': 'llama-405b', 'deepseek-v3': 'moe-671b' };
+  // Weight precisions FleetScope's engine sizes (fleetscope/src/engine.js profile(): bf16 2, fp8 1, fp4 0.5625 bytes).
+  const WPREC = { bf16: 'bf16', fp8: 'fp8', fp4: 'fp4' };
   // FleetScope's chat source draws prompt additions and output lengths from log-normals (sigma 0.8 and 0.7);
   // these factors turn the sizer's means into the medians it expects.
   const MEAN_OVER_MEDIAN_IN = Math.exp(0.8 * 0.8 / 2), MEAN_OVER_MEDIAN_OUT = Math.exp(0.7 * 0.7 / 2), GAP_S = 30, MEAN_GAP_S = GAP_S * Math.exp(0.6 * 0.6 / 2);
@@ -22,7 +24,9 @@
 
     const mla = s.attn === 'mla';
     const key = FS_MODELS[s.model] || 'custom';
-    if (s.wprec === 'fp4') notes.push('FleetScope has no FP4 path; the model is exported with FP8 weights, so FleetScope will be more conservative.');
+    // FleetScope's GPU profiles carry BF16 and FP8 TFLOPS only (engine.js GPUS), so it runs FP4 compute at the FP8 rate.
+    const wPrec = WPREC[s.wprec] || 'fp8';
+    if (s.wprec === 'fp4') notes.push('FleetScope holds the FP4 weights at 0.5625 bytes per weight, as the sizer does, but has no FP4 TFLOPS figure: it computes at the FP8 rate, so compute-bound steps replay slower than the sizer estimates.');
     if (s.swaWindow > 0 && s.swaFrac > 0) notes.push('FleetScope sizes KV for full attention on every layer; sliding-window savings are not carried over.');
     notes.push('FleetScope picks prompt and output lengths from log-normal distributions with these means, so peak prompts come from the distribution\'s tail rather than your peak figures.');
 
@@ -39,7 +43,7 @@
     const nodes = [], edges = [];
     const add = (id, type, x, y, cfg) => nodes.push({ id, type, x, y, cfg });
     add('model', 'model', 40, 20, {
-      name: 'Model', key, label: s.modelLabel || s.model, wPrec: s.wprec === 'bf16' ? 'bf16' : 'fp8', kvPrec: s.kvprec,
+      name: 'Model', key, label: s.modelLabel || s.model, wPrec, kvPrec: s.kvprec,
       thinkTokens: 0, thinkKeep: false, specK: 0, specAccept: 0.7,
       params: +s.total, active: +s.active, layers: s.layers, kvHeads: mla ? 0 : (s.globalKvHeads || s.kvHeads) * (s.kvShared ? 0.5 : 1), headDim: mla ? 0 : s.globalHeadDim || s.headDim, mla: mla ? (s.mlaLatent || 512) + (s.mlaRope == null ? 64 : s.mlaRope) : 0,
     });
@@ -74,6 +78,6 @@
     return { ok: true, graph: { nodes, edges }, notes, users };
   }
 
-  const api = { toGraph, FS_GPUS, FS_MODELS };
+  const api = { toGraph, FS_GPUS, FS_MODELS, WPREC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.SizerFleetScope = api;
 })(this);
