@@ -68,10 +68,19 @@ export function logView(store, { from, to, severity = 'soft', target } = {}) {
   for (const h of safe(store, 'health', { from, to })) push({ t: h.t, source: 'gpu-health', kind: 'health', node: h.node, gpu: h.gpu, severity: HARD_STATES.has(h.to) ? 'hard' : h.to === 'suspect' ? 'soft' : 'info', code: `${h.from || '?'}→${h.to}`, msg: h.why });
   // device samples: a fault code the first time it shows, and uncorrectable ECC or a pending remap as it appears
   const dev = safe(store, 'device', { from, to }).sort((a, b) => a.t - b.t), last = new Map();
+  // The uncorrectable ECC count is a running total per GPU, so a rise is measured from the GPU's last reading of it: a
+  // sample without the field is not a zero (ingest drops DCGM's "not supported" and "nothing sampled yet" sentinels, and
+  // some sources don't export ECC), and the reading before the window counts, or a rise on its first sample is lost.
+  const dbe = new Map();
+  if (Number.isFinite(from)) for (const d of safe(store, 'device', { to: from, where: r => Number.isFinite(r.eccDbeTotal) })) { const k = `${d.node}/${d.gpu}`, b = dbe.get(k); if (!b || d.t >= b.t) dbe.set(k, { t: d.t, v: d.eccDbeTotal }); }
   for (const d of dev) {
     const k = `${d.node}/${d.gpu}`, p = last.get(k);
     for (const f of d.faults || []) if (!(p?.faults || []).includes(f)) push({ t: d.t, source: d.source || 'exporter', kind: 'device', node: d.node, gpu: d.gpu, severity: 'hard', code: f, msg: `reported by ${d.source || 'the exporter'}` });
-    if (p && (d.eccDbeTotal ?? 0) > (p.eccDbeTotal ?? 0)) push({ t: d.t, source: d.source || 'exporter', kind: 'device', node: d.node, gpu: d.gpu, severity: 'hard', code: 'ecc_dbe', msg: `uncorrectable ECC +${d.eccDbeTotal - (p.eccDbeTotal ?? 0)}` });
+    if (Number.isFinite(d.eccDbeTotal)) {
+      const b = dbe.get(k);
+      if (b && d.eccDbeTotal > b.v) push({ t: d.t, source: d.source || 'exporter', kind: 'device', node: d.node, gpu: d.gpu, severity: 'hard', code: 'ecc_dbe', msg: `uncorrectable ECC +${d.eccDbeTotal - b.v}` });
+      dbe.set(k, { t: d.t, v: d.eccDbeTotal });
+    }
     if (d.remapPending && !p?.remapPending) push({ t: d.t, source: d.source || 'exporter', kind: 'device', node: d.node, gpu: d.gpu, severity: 'hard', code: 'remap_pending', msg: 'row remap pending: reset the GPU' });
     last.set(k, d);
   }

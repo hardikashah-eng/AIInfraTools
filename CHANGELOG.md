@@ -421,6 +421,8 @@ New record kind `flow` in the fleetops store. No `--json` changes to existing co
   a healthy event cleared every fault of its check on the node, and a fault on one GPU hid an older one on another.
   An event whose remediation decision is `stopped` no longer makes gpu-health defer. Log records from NVSentinel
   carry the fault identity as `nvsentinel`; records imported earlier keep the old clearing. No `--json` changes.
+### Fixed: `fleetops logs` read an uncorrectable ECC rise from whatever sample came before
+- **An uncorrectable ECC event in `fleetops logs` is now a rise over the GPU's last ECC reading, before the window too.** The log view compared each device sample with the GPU's previous sample of any kind and read a missing `eccDbeTotal` as 0, so a GPU with 2 old errors, with a sample that carries no ECC reading between two that do (a source that doesn't export ECC, or a reading ingest left blank for one of DCGM's sentinels), got a hard `uncorrectable ECC +2` line it never had, which could open the story as the first hard event. And the first sample in the window had nothing to compare with, so a rise there (`--from` or `--around` at the alert time) was dropped. The count is a running total per GPU, as `fleetops admit check` already reads it: samples without the field are skipped, the last reading at or before `--from` is the baseline, and a counter reset is not a rise. Faults and pending remaps are unchanged. No `--json` shape changes. Regression tests in `fleetops/tests/logs-ecc-baseline.test.mjs`; design in [docs/design/2026-12-22-logs-ecc-baseline.md](docs/design/2026-12-22-logs-ecc-baseline.md).
 
 ### New: checks for upgrades that break quietly
 
