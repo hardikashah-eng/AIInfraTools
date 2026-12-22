@@ -72,13 +72,15 @@ function containersOf(doc, file) {
   const out = [];
   const owner = `${doc.kind}/${record(doc.metadata) && typeof doc.metadata.name === 'string' ? doc.metadata.name : file}`;
   const namespace = record(doc.metadata) && typeof doc.metadata.namespace === 'string' ? doc.metadata.namespace : 'default';
+  // replicas of the workload (Deployment, StatefulSet, LeaderWorkerSet); null where the kind has none or it is unset
+  const replicas = record(doc.spec) && Number.isFinite(Number(doc.spec.replicas)) && doc.spec.replicas !== null ? Number(doc.spec.replicas) : null;
   const visit = x => {
     if (Array.isArray(x)) { for (const v of x) visit(v); return; }
     if (!record(x)) return;
     for (const key of ['containers', 'initContainers']) if (Array.isArray(x[key])) {
       for (const c of x[key].filter(record)) {
         const argv = argvOf(c), image = typeof c.image === 'string' ? c.image : '';
-        out.push({ component: `${file}: ${owner}/${c.name || 'container'}`, owner, namespace, name: c.name || 'container', argv, image,
+        out.push({ component: `${file}: ${owner}/${c.name || 'container'}`, owner, namespace, replicas, name: c.name || 'container', argv, image,
           env: envOf(c.env), envFrom: Array.isArray(c.envFrom) && c.envFrom.length > 0,
           probes: Object.fromEntries(PROBES.filter(k => record(c[k])).map(k => [k, c[k]])), lifecycle: record(c.lifecycle) ? c.lifecycle : {} });
       }
@@ -210,6 +212,25 @@ export function checkFleet(inputs, { target, removedFlags }) {
   for (const s of servers) if (s.api.state === 'set' && s.admin.state === 'absent' && !(s.adminCallers || []).length) {
     add('warning', 'api-key-no-admin-key', s.component, s.api.how, 'This server sets --api-key but no admin key. In 1.0 --api-key alone no longer unlocks the admin routes (weight updates, LoRA load, profiling, pause and continue): they answer 403.',
       'If anything calls the admin routes, set SGLANG_ADMIN_API_KEY from its own Secret (or --admin-api-key $(VAR)) and have the caller send Authorization: Bearer <admin key>.', `${NOTES} ${RL_DOC}`);
+  }
+
+  // 7. the session radix cache (0.5.17+, opt-in): requests carry a stable session_id and the server holds the session's
+  // cache references until /close_session releases them. The notes name no timeout, and the reuse is per server.
+  const SESSION_NOTES = 'https://github.com/sgl-project/sglang/releases/tag/v0.5.17 (#29173)';
+  const closers = [], routers = new Set();
+  for (const i of inputs) for (const d of i.docs) {
+    const ns = record(d.metadata) && typeof d.metadata.namespace === 'string' ? d.metadata.namespace : 'default';
+    for (const [, v] of strings(d)) if (/\/close_session\b/.test(v)) closers.push(ns);
+  }
+  for (const c of containers) if (/sgl-router|sglang_router/.test(c.argv.join(' ') + ' ' + c.image)) routers.add(c.namespace);
+  for (const s of servers) {
+    if (!('enable-session-radix-cache' in s.flags) || s.flags['enable-session-radix-cache'] === 'false') continue;
+    if (!closers.includes(s.namespace))
+      add('info', 'session-cache-close', s.component, '--enable-session-radix-cache', 'This server keeps a session\'s cache references until the client calls /close_session, and nothing in these manifests calls it. The release notes name no timeout, so sessions that are never closed may keep their prefixes pinned.',
+        'Check that the agent or RL client calls /close_session when a session ends (application code is not read here), and watch the cache hit rate and KV usage after enabling it.', SESSION_NOTES);
+    if (s.replicas !== null && s.replicas > 1 && !routers.has(s.namespace))
+      add('info', 'session-cache-replicas', s.component, `replicas ${s.replicas}, --enable-session-radix-cache`, `The session cache lives in each server, and this workload runs ${s.replicas} replicas with no sgl-router in the namespace. Unless the gateway in front sends every request of a session_id to the same replica, a session's later turns land on replicas that hold none of its cache.`,
+        'Route by session_id (consistent hashing or sticky sessions in your gateway), or put sgl-router in front with a cache-aware policy, before counting on session reuse.', SESSION_NOTES);
   }
 
   // 6. CUDA 13 for the PyPI package
