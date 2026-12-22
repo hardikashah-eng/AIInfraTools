@@ -48,7 +48,7 @@ test('by hand: lost GPU-hours go to whoever the job record names, availability a
   assert.equal(a.gpuHours.allocated, 80 + 80 + 20);
   assert.deepEqual(a.gpuHours.lost, { provider: 80, tenant: 20, unknown: 0 });
   assert.deepEqual(a.failedAttempts, { provider: 1, tenant: 1, unknown: 0 });
-  assert.equal(a.availability, 0.5556); // 1 − 80 / 180
+  assert.equal(a.availability, 0.555556); // 1 − 80 / 180, to 6 decimals
   // the incident overlaps acme's failed attempt; its title (another tenant's name) is not carried
   assert.deepEqual(a.incidents.map(i => [i.id, i.cause, i.severity, i.failedAttempts]), [['job-failures@x', 'hardware', 'sev2', 1]]);
   assert.deepEqual(a.sla, { target: 99.5, met: false, creditPercent: 100, bill: 360, credit: 360, currency: 'USD', basis: 'allocated GPU-hours × pricePerGpuHour' });
