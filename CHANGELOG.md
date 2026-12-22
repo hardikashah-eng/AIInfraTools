@@ -921,6 +921,8 @@ open-weight models and the attention they use, and Vera Rubin, MI455X and RTX PR
 - **Kept current weekly:** `inference-sizer/docs/CATALOG.md` says where figures come from and how to add a model or a
   chip, and lists what isn't in yet and why (Trainium3, TPU 8, DeepSeek V4.1 Flash). A weekly scheduled task follows it
   and opens a pull request.
+### Fixed: FleetScope read a MoE model's FP4 weights at 1 byte each in the decode step
+- **A mixture-of-experts pool with FP4 weights now decodes as fast as its weights are small.** `profile()` held FP4 weights at 0.5625 bytes each (4-bit values plus their block scales, the Inference Sizer's figure) but read a MoE model's active weights at 1 byte each, so each decode step read FP8-sized weights: Kimi K3 at FP4 on 16 B300s had the same weight-read time as at FP8, and a 671B MoE with 37B active read 111 GB per step instead of 62 GB. Dense models were already right (their read is capped at the weights held). The step now reads at the same bytes per weight it holds; FP8 and BF16 are unchanged. Regression tests in `fleetscope/tests/moe-fp4-weight-read.test.mjs`.
 
 ### Fixed
 
