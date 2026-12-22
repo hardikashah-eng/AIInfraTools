@@ -1032,6 +1032,8 @@ Some `--json` output changed; see "Changed (`--json`)" below.
     below about $0.25–0.50 a GPU-hour.
   - At $3 a GPU-hour on B200, self-hosting wins from about 8–16× that volume.
   - Half the calls exceed the open models' 128k context.
+### Fixed: `--opencost-prom` escapes label values and checks `--opencost-window`
+- **`harness-ledger economics --opencost-prom` now asks Prometheus for the model and namespace it was given.** A quote in `--opencost-model` or `--opencost-namespace` was dropped, so another model was asked for, and a backslash was left as it was, so a value ending in one ended the PromQL string early and the query could not be parsed. Values are now escaped as Prometheus reads a double-quoted string (Go's escaping rules, [querying basics](https://prometheus.io/docs/prometheus/latest/querying/basics/)), and `--opencost-window` must be a Prometheus duration (`24h`, `7d`, `1h30m`) before any query is sent, instead of going into the range selector unchecked. Regression tests in `harness-ledger/tests/opencost-promql.test.mjs`.
 
 ### Shadow upgrades
 
