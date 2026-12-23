@@ -360,7 +360,13 @@ export async function main(argv) {
     const ocPick = { model: o['opencost-model'] || null, namespace: o['opencost-namespace'] || null };
     if (o.opencost) {
       const src = String(o.opencost);
-      const j = /^https?:\/\//.test(src) ? await (await fetch(`${src.replace(/\/$/, '')}/inferenceCost/total?window=${o['opencost-window'] || '7d'}&aggregate=model_name,namespace&costBasis=allocation`)).json() : readJson(src);
+      let j;
+      if (/^https?:\/\//.test(src)) {
+        // the window is one query value: an RFC 3339 offset's "+" would read as a space, an "&" would start a parameter
+        const r = await fetch(`${src.replace(/\/$/, '')}/inferenceCost/total?window=${encodeURIComponent(o['opencost-window'] || '7d')}&aggregate=model_name,namespace&costBasis=allocation`);
+        if (!r.ok) throw new Error(`opencost: HTTP ${r.status}${r.statusText ? ` ${r.statusText}` : ''} from /inferenceCost/total`);
+        j = await r.json();
+      } else j = readJson(src);
       selfHostPrice = toSelfHostPrice(opencostRest(j, ocPick));
     } else if (o['opencost-prom']) selfHostPrice = toSelfHostPrice(await opencostProm(String(o['opencost-prom']), { ...ocPick, window: o['opencost-window'] || '24h' }));
     const E = economics(r.calls, r.report, { model: o['self-host-model'] || undefined, gpu: o.gpu || undefined, ttft: n('ttft'), tpot: n('tpot'), gpuRate: n('gpu-rate'),

@@ -1085,6 +1085,9 @@ Some `--json` output changed; see "Changed (`--json`)" below.
 - `shadow prom` takes `--plan` (prediction vs measurement, as `compare` does).
 - **Recovered:** the agent unit economics work (`harness-ledger economics`, `validate-economics`) had been merged into a
   feature branch instead of `main`; it is included here.
+### Fixed: `harness-ledger economics --opencost URL` sends `--opencost-window` as one value and reports HTTP errors
+
+- **`--opencost-window` now reaches OpenCost as given, and an HTTP error says its status.** The window went into the `/inferenceCost/total` query string unencoded, so an RFC 3339 range with a `+05:30` offset arrived with a space in place of the `+` and an `&` in it started a new query parameter; it is now percent-encoded. An error answer (a 503 or 404 page) was parsed as JSON and failed with "Unexpected token '<' … is not valid JSON"; it now fails with `opencost: HTTP 503 … from /inferenceCost/total`, as `--opencost-prom` already does for Prometheus. Regression tests in `harness-ledger/tests/opencost-rest-url.test.mjs`.
 ### Fixed: `fleetops calibrate serving --holdout` outside 0 to 1
 
 - **`--holdout` outside 0 up to (not including) 1 is now refused with a message that says what it takes, instead of a crash or a check of the fit against its own records.** `--holdout 25` (meant as 25%) indexed past each pool's serving records and stopped with "Cannot read properties of undefined (reading 't')"; `--holdout 1` fitted on every record and then reported the same records as held out; a negative or non-numeric share was silently ignored. Regression tests in `fleetops/tests/calibrate-holdout.test.mjs`.
