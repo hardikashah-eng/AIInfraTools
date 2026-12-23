@@ -8,7 +8,7 @@ node tools/gpu-health.mjs flakiness --state /var/lib/gpu-health --json        # 
 node tools/gpu-health.mjs demo                                               # also writes gpu-health-demo/flakiness.html from 60 days of demo history
 ```
 
-The approval page (`serve`) has a **Flakiness** button. It opens the same page, behind the same token; the API is `GET /api/flakiness[?days=N][&format=html]`.
+The approval page (`serve`) has a **Flakiness** button. It opens the same page, behind the same token; the API is `GET /api/flakiness[?days=N][&format=html]`, where N is whole days from 1 to 3650 (without it, `flakiness.windowDays`); any other `days` is a 400 that says so.
 
 ## Where the history comes from
 
