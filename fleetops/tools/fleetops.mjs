@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { openStore, SCHEMA } from '../src/store.mjs';
 import * as Retention from '../src/retention.mjs';
 import { storeStatus, statusNote } from '../src/migrate.mjs';
-import { args, J, OUT, setJson } from './cmd/common.mjs';
+import { args, J, OUT, setJson, hdrs } from './cmd/common.mjs';
 import { HELP } from './cmd/help.mjs';
 import { sendCmd, demo, procureCmd, dataCmd } from './cmd/data.mjs';
 import { calibrate } from './cmd/calibrate.mjs';
@@ -43,6 +43,7 @@ async function main() {
   setJson(!!o.json);
   const [area, cmd, ...rest] = o._;
   if (!area || o.help || area === 'help') return console.log(HELP);
+  hdrs(o);   // a malformed --header is a usage error before anything is read or pulled
   if (o['on-prem'] && process.env.FLEETOPS_EGRESS_ALLOW == null) process.env.FLEETOPS_EGRESS_ALLOW = typeof o['on-prem'] === 'string' ? o['on-prem'] : '';
   if (area === 'token') return tokenCmd(cmd, o);
   if (area === 'proof') return proofCmd(cmd, rest, o);   // ClusterProof evidence bundles: no store
@@ -104,5 +105,5 @@ const self = fileURLToPath(import.meta.url);
 // realpath: npm installs bins as symlinks, so argv[1] is the link, not this file
 if (process.argv[1] && fs.realpathSync(path.resolve(process.argv[1])) === fs.realpathSync(self)) {
   main().then(() => { if (J && Object.keys(OUT).length) console.log(JSON.stringify(OUT, null, 1)); })
-    .catch(e => { if (J) console.log(JSON.stringify({ error: e.message })); else console.error('error: ' + e.message); process.exit(1); });
+    .catch(e => { if (J) console.log(JSON.stringify({ error: e.message })); else console.error('error: ' + e.message); process.exit(e.exitCode === 2 ? 2 : 1); });
 }
