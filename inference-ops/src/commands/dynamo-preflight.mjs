@@ -15,8 +15,8 @@ aiinfra inference dynamo-preflight --profile FILE [--profile FILE…] --target 1
               Kubernetes workload whose containers run python -m dynamo.<component> (or a kubectl List of them), Helm
               values for the operator or platform chart, Router policy YAML, or a command line
               (DYN_X=1 python3 -m dynamo.frontend --router-mode kv …).
-  --target    the Dynamo version to upgrade to: 1.6 or later. v1.6.0 and v1.7.0 are released; v1.8.0 and v1.9.0
-              entries come from the ledger's Upcoming sections and are marked upcoming.
+  --target    the Dynamo version to upgrade to: 1.6 or later. v1.6.0, v1.7.0 and v1.8.0 (17 December 2026) are
+              released; v1.9.0 entries come from the ledger's Upcoming section and are marked upcoming.
   --from      the version the components run today, for all of them (default: per component from an ai-dynamo
               image tag such as nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.6.2; unknown means every release up to the
               target). Deprecations apply whatever the version; removals and changes only past it.

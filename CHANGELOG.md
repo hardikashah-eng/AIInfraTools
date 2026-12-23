@@ -54,6 +54,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
   import keeps every `Compute` subcategory and prints GPU-hours per subcategory. No `--json` output of an existing
   command changes; `import focus --json` adds a `summary`.
 
+### Changed: `aiinfra inference dynamo-preflight` checks NVIDIA Dynamo v1.8.0 as released (GA 17 December 2026)
+
+- **Dynamo v1.8.0 is GA, so its ledger entries are no longer marked upcoming, and the preflight now checks what the GA [release notes](https://docs.nvidia.com/dynamo/latest/reference/releases/v1-8-0) and [ledger](https://docs.nvidia.com/dynamo/reference/releases/deprecations) added:** SGLang workers that still pass `--enable-dp-attention` (SGLang 1.0.0 removed it; error), `--connector kvbm` and a vLLM `DynamoConnector` in `--kv-transfer-config` (KVBM removed; error), `mistral` tool-call and reasoning parsers that now map to `mistral_4` and reject pre-v11 tokenizers, a frontend's `--default-chat-template-kwargs` that now reaches every backend, a standalone KV indexer without `--idempotent-stores` next to SGLang event sources (repeated stores are refcounted by default), the KV router's new 0.75 host-cache weight, the frontend's request-encoding defaults with the switches that restore them, and graphs whose crash-looping components now report `failed` instead of `pending`. The lowercase-hex `worker_id` labels moved to v1.9.0, where the ledger lists them. `--json` output keeps its shape; `upcoming` is now true only for v1.9.0. See `inference-ops/docs/dynamo-preflight.md`.
+
 ### New: Huawei Ascend and Hygon DCU nodes recognized across the tools
 
 - **The accelerator registry now knows Huawei Ascend (910, 910B, 910C, 950, 310P) and Hygon DCUs (Z100, BW1100): vendor, kind, Kubernetes resource (`huawei.com/Ascend910`, HAMi's `hygon.com/dcunum`), node labels, telemetry tools and, for Ascend, the vllm-ascend image.** Fleet inventory, power and bills that see these SKUs now name the vendor instead of dropping them. They are recognized, not sized: no complete spec sheet is recorded, so the Inference Sizer and FleetScope don't offer them yet. See `inference-sizer/src/accelerators.js`.
