@@ -35,12 +35,14 @@ test('outcomes CLI: a quoted task name with a comma keeps its cost and outcome',
   assert.equal(run.calls.failure.mean, 10);
 });
 
-test('tasksFromCsv: quoted cells, doubled quotes, CRLF, padding and an empty file', () => {
+test('tasksFromCsv: quoted cells, doubled quotes, CRLF, padding, blank lines and an empty file', () => {
   assert.equal(typeof O.tasksFromCsv, 'function');
   const ts = O.tasksFromCsv('task, cost ,calls,outcome\r\n"say ""hi"", then stop", 0.25 ,3, success \r\nplain,1,2,failure\r\n', { run: 'csv' });
   assert.deepEqual(ts, [
     { task: 'say "hi", then stop', run: 'csv', model: null, cost: 0.25, calls: 3, outcome: 'success' },
     { task: 'plain', run: 'csv', model: null, cost: 1, calls: 2, outcome: 'failure' }]);
+  // a blank line between rows is no task (it read as one more failed task with no name)
+  assert.equal(O.tasksFromCsv('task,cost,calls,outcome\na,1,2,success\n\n  \nb,1,2,success\n').length, 2);
   assert.deepEqual(O.tasksFromCsv('', { run: 'x' }), []);
   assert.deepEqual(O.tasksFromCsv('task,cost,calls,outcome\n', { run: 'x' }), []);
 });
