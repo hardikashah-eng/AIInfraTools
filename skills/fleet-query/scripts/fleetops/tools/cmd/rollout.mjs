@@ -7,14 +7,28 @@ import { toFleetScopeTrace } from '../../src/export.mjs';
 import * as Opt from '../../src/optimize.mjs';
 import * as RO from '../../src/rollout.mjs';
 import { loadConfig as ghConfig } from '../../../gpu-health/src/config.mjs';
-import { FSIN, J, OUT, say, read, time, pc, money } from './common.mjs';
+import { FSIN, J, OUT, say, read, time, pc, money, dur } from './common.mjs';
 import { HELP } from './help.mjs';
 import { baselineWeekly } from './capacity.mjs';
+
+// --bake and --price, checked before anything is planned or priced. A value that is not a duration or a price used to
+// go through as NaN with exit 0: a NaN bake is written to the plan file as null, and `advance` compares
+// `now - appliedAt < null`, which is false, so every stage or wave was judged the moment it was applied, with no bake.
+// `--price abc` priced every candidate and the fleet at $NaN. Now each is a usage error, exit 2.
+const got = (o, k) => (o[k] === true ? 'no value' : `got ${JSON.stringify(String(o[k]))}`);
+export function bakeFlagError(o) {
+  if (o.bake !== undefined && (o.bake === true || dur(o.bake) === undefined)) return `--bake takes a duration such as 1800 (seconds), 90s, 30m, 6h or 2d (${got(o, 'bake')})`;
+  return null;
+}
+export function priceFlagError(o) {
+  if (o.price !== undefined && (o.price === true || !/^\d+(?:\.\d+)?$/.test(String(o.price)) || !(+o.price > 0))) return `--price takes a price per GPU-hour above 0, such as 4 or 2.49 (${got(o, 'price')})`;
+  return null;
+}
+function usage(cmd, msg) { const m = `fleetops ${cmd}: ${msg}`; if (J) console.log(JSON.stringify({ error: m })); else console.error(m); process.exitCode = 2; }
 
 export async function rolloutCmd(store, cmd, o) {
   const opt = k => (o[k] && o[k] !== true ? o[k] : undefined), now = o.now ? +o.now : Math.floor(Date.now() / 1000), json = k => (opt(k) ? JSON.parse(read(opt(k))) : undefined);
   const state = opt('state') || path.join(store.dir, 'rollouts', 'state'), cfg = ghConfig(json('config'));
-  const hours = s => (s == null ? undefined : /h$/.test(s) ? parseFloat(s) * 3600 : /m$/.test(s) ? parseFloat(s) * 60 : +s);
   if (cmd === 'demo') {
     const d = RO.synth({ bad: !o.good }); for (const [k, rs] of Object.entries(d.records)) store.append(k, rs);
     if (J) { OUT.demo = { canary: d.canary, canaryAt: d.canaryAt, end: d.end, old: d.old, new: d.neu, bad: !o.good }; return; }
@@ -31,9 +45,10 @@ export async function rolloutCmd(store, cmd, o) {
     return;
   }
   if (cmd === 'plan') {
+    const bad = bakeFlagError(o); if (bad) return usage('rollout plan', bad);
     if (!opt('out')) throw new Error('--out rollout.json');
     const tmpl = k => (opt(k) ? [opt(k).split(' ').filter(Boolean)] : undefined);   // "ansible-playbook driver.yml -l {node} -e v={version}"
-    const p = RO.plan(store, { field: opt('field'), version: opt('version'), nodes: opt('nodes'), sku: opt('sku'), canary: opt('canary') ?? 2, waves: opt('waves') ? opt('waves').split(',') : undefined, bakeS: hours(opt('bake')), apply: tmpl('apply'), rollback: tmpl('rollback'), id: opt('id'), now, policy: json('policy') });
+    const p = RO.plan(store, { field: opt('field'), version: opt('version'), nodes: opt('nodes'), sku: opt('sku'), canary: opt('canary') ?? 2, waves: opt('waves') ? opt('waves').split(',') : undefined, bakeS: o.bake !== undefined ? dur(o.bake) : undefined, apply: tmpl('apply'), rollback: tmpl('rollback'), id: opt('id'), now, policy: json('policy') });
     p.state = state; const ids = RO.enqueue(p, state, now); fs.writeFileSync(opt('out'), JSON.stringify(p, null, 1));
     if (J) { OUT.plan = p; OUT.queued = ids; return; }
     say(`${p.id}: ${p.field} ${p.from} → ${p.version} on ${p.stages.reduce((a, s) => a + s.nodes.length, 0)} node(s), ${p.stages.length} wave(s), each queued for approval in ${state}:`);
@@ -61,6 +76,7 @@ export async function optimize(store, cmd, o) {
   const state = opt('state') || path.join(store.dir, 'rollouts', 'state');
   const cfg = ghConfig(json('config'));
   if (cmd === 'candidates') {
+    const bad = priceFlagError(o); if (bad) return usage('optimize candidates', bad);
     const from = time(o.from), to = time(o.to);
     const cands = [...Opt.fromGpuHealth(store, { from, to, cfg }), ...Opt.fromRetryStorms(store, { from, to, price, maxAttempts: o['max-attempts'] ? +o['max-attempts'] : 2 })];
     if (opt('graph')) {
@@ -80,9 +96,10 @@ export async function optimize(store, cmd, o) {
     return;
   }
   if (cmd === 'plan') {
+    const bad = bakeFlagError(o); if (bad) return usage('optimize plan', bad);
     const c = json('candidates'); if (!c || !opt('out')) throw new Error('--candidates FILE --out plan.json');
     const sel = Opt.select(c.candidates, { savePct: o['save-pct'] ? +o['save-pct'] : undefined, baselineWeekly: o['baseline-weekly'] ? +o['baseline-weekly'] : c.baselineWeekly, maxRisk: opt('max-risk') || 'medium' });
-    const plan = Opt.planRollout(sel, { guards: json('guards') || {}, deployments: json('deployments') || {}, bakeS: o.bake ? +o.bake : 1800, cfg });
+    const plan = Opt.planRollout(sel, { guards: json('guards') || {}, deployments: json('deployments') || {}, bakeS: o.bake !== undefined ? dur(o.bake) : 1800, cfg });
     plan.goal = { savePct: o['save-pct'] ? +o['save-pct'] : null, baselineWeekly: sel.baselineWeekly, savedPct: sel.savedPct, meetsGoal: sel.meetsGoal }; plan.skipped = sel.skipped; plan.state = state;
     const ids = Opt.enqueue(plan, state, now);
     Opt.savePlan(o.out, plan);

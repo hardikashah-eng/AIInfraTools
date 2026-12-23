@@ -553,6 +553,8 @@ New record kind `flow` in the fleetops store. No `--json` changes to existing co
   `prev` and `hash`, and lines written before the chain stay valid. `gpu-health audit verify [--head HASH]` finds
   edited, removed or reordered lines (exit 3). `gpu-health audit export` writes a window of the log for an auditor or
   an evidence pack. Existing audit entries keep their fields.
+### Fixed: `fleetops rollout plan` and `fleetops optimize plan` dropped the bake time for a `--bake` they could not read
+- **A `--bake` that is not seconds or a duration (`90s`, `30m`, `6h`, `2d`) is now a usage error in `fleetops rollout plan` and `fleetops optimize plan`, and so is a `--price` that is not a price above 0 in `fleetops optimize candidates`: exit 2, `fleetops rollout plan: --bake …` on stderr, nothing on stdout and no plan written or queued (`{"error": …}` with `--json`).** Before, `--bake abc` (or `-1h`) went into every stage as NaN, which the plan file stores as `null`; `advance` compares `now - appliedAt < null`, which is false, so each wave or stage was judged the moment it was applied, with no bake at all. `rollout plan --bake 6h30m` baked 6 minutes, a bare `optimize plan --bake` baked 1 second, and `--price abc` priced the fleet at $NaN/week. Usable values read as before; `rollout plan` now also takes `s` and `d`, and `optimize plan` `m`, `h` and `d`. No `--json` shape changes. Regression tests in `fleetops/tests/rollout-bake-price-flags.test.mjs`; design in [docs/design/2026-12-23-rollout-bake-flags.md](docs/design/2026-12-23-rollout-bake-flags.md).
 
 ### Hybrid Path Doctor
 

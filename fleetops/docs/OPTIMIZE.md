@@ -46,6 +46,8 @@ candidates ──► select (goal, risk, protection, one change per resource) �
   deployments; without a mapping a stage becomes a webhook message to whoever runs that pool.
 - **A guard** is `{ pool, metric, limit }` or `{ pool, metric, maxRegression }`, read from `serving` records after the
   stage's bake time. `--guards` keys guards by resource (`job:NAME`, `pool:ID`) with `default` as a fallback.
+- **`--bake`** is the bake time: seconds (`1800`, the default) or a duration (`90s`, `30m`, `6h`, `2d`). A value that
+  is neither, and `--price` that is not a price above 0, is a usage error (exit 2) before anything is planned.
 
 ## Rollout
 
