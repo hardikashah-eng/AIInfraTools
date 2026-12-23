@@ -14,7 +14,7 @@ export function analyze({ samples, jobs = [], steps = [], probes = [], results =
   const window = { from: now - windowDays * 86400, to: now };
   const health = assessHealth({ samples, probes, results, jobs, prev, cfg, now });
   const jobStats = analyzeJobs(samples, jobs, cfg, window);
-  const stragglers = [...stragglersFromSteps(steps, jobs)];
+  const stragglers = [...stragglersFromSteps(steps, jobs, { from: window.from, to: window.to })];
   for (const s of stragglersFromUtil(jobStats)) if (!stragglers.some(x => x.job === s.job)) stragglers.push(s);
   const recommendations = recommend(jobStats, stragglers, cfg, window);
   const risk = rankRisk(health, cfg);
