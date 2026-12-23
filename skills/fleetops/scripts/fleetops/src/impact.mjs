@@ -138,7 +138,7 @@ function decideWork({ resolved, ev, affected, poolView, r }) {
     do: `${stranded.map(p => p.pool).join(', ')} has no replica outside ${where}: shift its traffic first (plan it with \`aiinfra inference shift\`), then cordon and drain through gpu-health's approvals (gpu-health analyze, gpu-health actions approve).${tail}` };
   if (serving.length) return { verdict: 'drain', why,
     do: `cordon and drain ${where} through gpu-health's approvals (gpu-health analyze, gpu-health actions approve): ${serving.map(p => `${p.pool} keeps ${p.remaining} of ${p.replicas} replica(s)`).join(', ')}.${tail}` };
-  if (batch.length) return { verdict: 'checkpoint-requeue', why, do: `checkpoint and requeue ${batch.map(w => w.job).join(', ')} off ${where}, then drain it through gpu-health's approvals` };
+  if (batch.length) return { verdict: 'checkpoint-requeue', why, do: `checkpoint and requeue ${[...new Set(batch.map(w => w.job))].join(', ')} off ${where}, then drain it through gpu-health's approvals` };
   if (affected.length) return { verdict: 'drain', why, do: `cordon and drain ${where} through gpu-health's approvals: ${affected.length} workload(s) move` };
   return { verdict: 'quarantine', why, do: `nothing runs on ${where}: quarantine it now through gpu-health's approvals; no workload moves` };
 }
