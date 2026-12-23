@@ -63,9 +63,12 @@ export function measure(store, scope, { from, to }) {
   return out;
 }
 
+// The GPUs the job or pool holds at `at`. A job's placements may be its attempts, "NAME#n" (fleetops goodput, the Philly
+// adapter), while its steps carry NAME: both count, and only the newest record per pod (or per job, across attempts).
+const baseJob = j => String(j).split('#')[0];
 function gpusOf(store, type, name, at) {
-  const live = safe(store, 'placement', { to: at }).filter(p => (p.start ?? p.t) <= at && (p.end == null || p.end > at) && (p.job === name || p.pool === name));
-  const latest = new Map(); for (const p of live) { const k = p.pod || p.job; const q = latest.get(k); if (!q || q.t < p.t) latest.set(k, p); }
+  const live = safe(store, 'placement', { to: at }).filter(p => (p.start ?? p.t) <= at && (p.end == null || p.end > at) && (p.job === name || (type === 'job' && baseJob(p.job) === name) || p.pool === name));
+  const latest = new Map(); for (const p of live) { const k = p.pod || baseJob(p.job); const q = latest.get(k); if (!q || q.t < p.t) latest.set(k, p); }
   const n = [...latest.values()].reduce((a, p) => a + (p.devices?.length || p.gpuCount || 0), 0);
   return n || undefined;
 }
