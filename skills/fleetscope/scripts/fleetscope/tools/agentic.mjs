@@ -65,7 +65,7 @@ function settings(o) {
   const m = C.MODELS.find(x => x.id === (o.model || 'qwen3-coder-480b')), g = C.GPUS.find(x => x.id === (o.gpu || 'B200'));
   if (!m) throw new Error(`unknown model ${o.model}; one of ${C.MODELS.map(x => x.id).join(', ')}`);
   if (!g) throw new Error(`unknown GPU ${o.gpu}; one of ${C.GPUS.map(x => x.id).join(', ')}`);
-  return Object.assign({}, M.SETTINGS, m, g, { ttft: +(o.ttft || 2000), tpot: +(o.tpot || 30), ctx: m.maxCtx || M.SETTINGS.ctx, modelId: m.id, gpuId: g.id });
+  return Object.assign({}, M.SETTINGS, m, g, { ttft: o.ttft ?? 2000, tpot: o.tpot ?? 30, ctx: m.maxCtx || M.SETTINGS.ctx, modelId: m.id, gpuId: g.id });
 }
 // requests longer than the model's context can't be served by it: cap them (and say how many)
 function capped(rows, ctx) { let n = 0; const out = rows.map(r => (r.isl + r.osl > ctx ? (n++, Object.assign({}, r, { isl: Math.max(1, ctx - r.osl), cached: r.cached != null ? Math.min(r.cached, ctx - r.osl - 1) : r.cached })) : r)); return { rows: out, over: n }; }
@@ -99,20 +99,50 @@ export function validationMarkdown(V, sz, meta) {
   return L.join('\n');
 }
 
+// The numeric flags, read once; a value the tool cannot use stops it (exit 2, naming the flag). Before, each went through
+// unary plus and a `|| default`: --cache-ttl abc counted a KV working set of 0 tokens and fitted a profile with no
+// long-gap reuse, --sessions-per-hour abc (or 0) synthesized the 600/hour default, --seed abc ran seed 1, --kv-offload
+// --cpu-kv-gb abc printed "NaN GB", --tpot -3 sized "null GPUs" and --hours -1 wrote an empty trace, all with exit 0.
+// A flag left out keeps its default; a flag given with no value is an error, not 1.
+const SEED_MAX = 4294967295; // A.rng keeps a 32-bit state (seed >>> 0): a larger seed wraps onto a smaller one
+export const NUMBER_FLAGS = {
+  hours: [n => n > 0, 'hours, more than 0'],
+  'cache-ttl': [n => n > 0, 'seconds a cached prefix lives, more than 0'],
+  'sessions-per-hour': [n => n > 0, 'sessions per hour, more than 0'],
+  seed: [n => Number.isInteger(n) && n >= 1 && n <= SEED_MAX, `a whole number from 1 to ${SEED_MAX}`],
+  seeds: [n => Number.isInteger(n) && n >= 1, 'a whole number of seeds, 1 or more'],
+  holdout: [n => n > 0 && n < 1, 'the share of sessions held out, between 0 and 1'],
+  ttft: [n => n > 0, 'a TTFT target in ms, more than 0'],
+  tpot: [n => n > 0, 'a TPOT target in ms, more than 0'],
+  'cpu-kv-gb': [n => n > 0, 'GB of host memory per GPU for offloaded KV, more than 0'],
+  'pcie-gbs': [n => n > 0, 'PCIe GB/s per GPU, more than 0'],
+};
+export function numberFlags(o) {
+  const v = {};
+  for (const [k, [ok, what]] of Object.entries(NUMBER_FLAGS)) {
+    if (o[k] === undefined) continue;
+    if (o[k] === true) throw new Error(`--${k} needs a value (${what})`);
+    const n = String(o[k]).trim() === '' ? NaN : Number(o[k]);
+    if (!Number.isFinite(n) || !ok(n)) throw new Error(`--${k} takes ${what} (got ${o[k]})`);
+    v[k] = n;
+  }
+  return v;
+}
+
 function args(argv) { const o = { _: [] }; for (let i = 0; i < argv.length; i++) { const a = argv[i]; if (a === '-o') o.out = argv[++i]; else if (a.startsWith('--')) { const n = argv[i + 1]; if (n !== undefined && !n.startsWith('--')) { o[a.slice(2)] = n; i++; } else o[a.slice(2)] = true; } else o._.push(a); } return o; }
 
 export async function main(argv) {
   const o = args(argv), [cmd] = o._, out = (obj, txt) => console.log(o.json ? JSON.stringify(obj, null, 1) : txt);
-  const ttl = +(o['cache-ttl'] || 300), horizonS = +(o.hours || 1) * 3600, sph = +(o['sessions-per-hour'] || 0);
   if (!cmd || o.help) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 13).map(l => l.replace(/^\/\/ ?/, '')).join('\n')); return 0; }
+  const nf = numberFlags(o), ttl = nf['cache-ttl'] ?? 300, horizonS = (nf.hours ?? 1) * 3600, sph = nf['sessions-per-hour'] ?? 0, seedArg = nf.seed ?? 1;
   // "tracelab" stands for the public TraceLab trace, fetched at a pinned release and checked
   const file = o._[1] === 'tracelab' ? await tracelabFile(o.file) : o._[1];
   if (!file) throw new Error(`${cmd}: give a trace or profile file (or "tracelab")`);
   const prof = isProfile(file);
   const workload = async () => {
-    if (prof) { if (!sph) throw new Error('a profile needs --sessions-per-hour'); return A.synthesize(prof, { sessionsPerHour: sph, horizonS, seed: +(o.seed || 1) }); }
+    if (prof) { if (!sph) throw new Error('a profile needs --sessions-per-hour'); return A.synthesize(prof, { sessionsPerHour: sph, horizonS, seed: seedArg }); }
     const { rows } = await loadRows(file);
-    return sph ? A.replay(rows, { sessionsPerHour: sph, horizonS, seed: +(o.seed || 1) }) : rows;
+    return sph ? A.replay(rows, { sessionsPerHour: sph, horizonS, seed: seedArg }) : rows;
   };
   if (cmd === 'fit') {
     const { rows, format } = await loadRows(file), p = A.fitProfile(rows, { cacheTtlS: ttl, source: `${format}: ${file.replace(/^.*[\\/]/, '')}` });
@@ -123,7 +153,7 @@ export async function main(argv) {
   }
   if (cmd === 'synth') {
     if (!prof) throw new Error('synth needs a profile (from "fit")');
-    const rows = A.synthesize(prof, { sessionsPerHour: sph || 600, horizonS, seed: +(o.seed || 1) });
+    const rows = A.synthesize(prof, { sessionsPerHour: sph || 600, horizonS, seed: seedArg });
     const body = o.out && o.out.endsWith('.csv') ? IN.toCSV(rows) : rows.map(r => JSON.stringify(r)).join('\n') + '\n';
     if (o.out) fs.writeFileSync(o.out, body); else process.stdout.write(body);
     if (o.out) console.error(`${rows.length} calls in ${new Set(rows.map(r => r.session)).size} sessions → ${o.out}`);
@@ -135,8 +165,8 @@ export async function main(argv) {
     return 0;
   }
   if (cmd === 'size') {
-    const sizeOpts = { kvOffload: !!o['kv-offload'], offload: Object.fromEntries([['cpuGBPerGpu', o['cpu-kv-gb']], ['pcieGBs', o['pcie-gbs']]].filter(([, v]) => v != null && v !== true).map(([k, v]) => [k, +v])) };
-    const s = settings(o), rep = sizeReport(await workload(), s, { cacheTtlS: ttl, sizeOpts }), a = rep.agentic, f = a.offload;
+    const sizeOpts = { kvOffload: !!o['kv-offload'], offload: Object.fromEntries([['cpuGBPerGpu', nf['cpu-kv-gb']], ['pcieGBs', nf['pcie-gbs']]].filter(([, v]) => v != null)) };
+    const s = settings({ model: o.model, gpu: o.gpu, ttft: nf.ttft, tpot: nf.tpot }), rep = sizeReport(await workload(), s, { cacheTtlS: ttl, sizeOpts }), a = rep.agentic, f = a.offload;
     out(rep, `${rep.model} on ${rep.gpu}: agentic ${a.gpus} GPUs (compute ${a.compute}, KV working set ${a.kvGpus} → bound by ${a.bound}); flat ISL/OSL sizing would say ${rep.flat.gpus ?? 'no layout meets the targets'}${rep.overContext ? `; ${rep.overContext} calls capped at the model's context` : ''}`
       + `\n  KV offload ${a.kvOffloadUsed ? 'used' : !f.usable ? 'not usable here' : f.gpus < a.gpus ? 'would bring it to ' + f.gpus + ' GPUs (--kv-offload)' : 'not needed: compute sets the count'}: ${f.cpuGBPerGpu} GB host memory per GPU, ${(100 * f.offloadedShare).toFixed(0)}% of the working set off the GPUs, reload ${f.reloadMs.toFixed(0)} ms, PCIe ${(100 * (f.pcieUtil || 0)).toFixed(0)}% busy`
       + (a.power && a.power.tokensPerSecPerMW != null ? `\n  ${Math.round(a.power.tokensPerSecPerMW).toLocaleString('en-US')} output tokens/s per MW at the peak minute (${a.power.kw.toFixed(0)} kW, ${a.power.basis})` : ''));
@@ -144,8 +174,8 @@ export async function main(argv) {
   }
   if (cmd === 'validate') {
     const { rows, format } = await loadRows(file);
-    const V = A.validate(rows, { sessionsPerHour: sph || 600, horizonS, holdout: +(o.holdout || 0.3), cacheTtlS: ttl, source: format, seeds: Array.from({ length: +(o.seeds || 5) }, (_, i) => i + 1) });
-    const s = settings(o), r0 = V.runs[0], seed = r0.seed, starts = A.arrivals(0, V.settings.sessionsPerHour, horizonS, A.rng(seed * 7919));
+    const V = A.validate(rows, { sessionsPerHour: sph || 600, horizonS, holdout: nf.holdout ?? 0.3, cacheTtlS: ttl, source: format, seeds: Array.from({ length: nf.seeds ?? 5 }, (_, i) => i + 1) });
+    const s = settings({ model: o.model, gpu: o.gpu, ttft: nf.ttft, tpot: nf.tpot }), r0 = V.runs[0], seed = r0.seed, starts = A.arrivals(0, V.settings.sessionsPerHour, horizonS, A.rng(seed * 7919));
     const real = A.replay(V.testRows, { seed, starts, horizonS });
     const sz = { real: sizeReport(real, s, { cacheTtlS: ttl }), synth: sizeReport(A.synthesize(V.profile, { seed, starts, horizonS }), s, { cacheTtlS: ttl }) };
     // flat sizing usually can't meet the TTFT at all (it prefills the whole prompt each call): what it asks for with 10 s
