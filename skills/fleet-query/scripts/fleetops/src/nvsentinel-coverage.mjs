@@ -72,9 +72,17 @@ export function dcgmOfImage(image) {
 
 // ---- nodes ----------------------------------------------------------------------------------------------------------
 const intOf = v => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
+// GPUs on a node: the device plugin's capacity, else GPU Feature Discovery's nvidia.com/gpu.count. A capacity of 0 is
+// not "no GPUs": while the device plugin is paused (the GPU Operator pauses it with the rest of its operands for a
+// driver upgrade) the kubelet keeps nvidia.com/gpu in capacity at 0, and a node whose GPUs are all MIG-partitioned
+// under the mixed strategy advertises them as nvidia.com/mig-* instead. GFD's count is NVML's, so it still counts them.
+function gpuCount(cap, labels) {
+  const fromCapacity = intOf(cap['nvidia.com/gpu']), fromLabel = intOf(labels[LABELS.count]);
+  return fromCapacity > 0 ? fromCapacity : fromLabel > 0 ? fromLabel : fromCapacity ?? fromLabel;
+}
 function gpuNode(n) {
   const labels = (n.metadata || {}).labels || {}, cap = (n.status || {}).capacity || {};
-  const gpus = intOf(cap['nvidia.com/gpu']) ?? intOf(labels[LABELS.count]);
+  const gpus = gpuCount(cap, labels);
   if (!(labels[LABELS.present] === 'true' || gpus > 0)) return null;
   return { name: (n.metadata || {}).name, labels, gpus, product: labels[LABELS.product] || null, unschedulable: !!(n.spec || {}).unschedulable };
 }

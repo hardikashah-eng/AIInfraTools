@@ -31,7 +31,9 @@ The example in [examples/nvsentinel](../examples/nvsentinel) has six GPU nodes. 
 `partial` for NVLink without BER checks, or a GPU Operator DCGM operand that is paused; `watched` when the pods confirm
 the monitor runs; and `unverified` when nothing is wrong but no pods were given. A GPU node has
 `nvidia.com/gpu.present=true`, an `nvidia.com/gpu` capacity, or the `nvidia.com/gpu.count` label. Its GPU count comes
-from the capacity or that label.
+from the capacity, or from that label when the capacity is missing or 0: a device plugin paused for a driver upgrade
+leaves `nvidia.com/gpu` at 0, and MIG's mixed strategy advertises `nvidia.com/mig-*` instead, so a paused node's GPUs
+are still counted as blind.
 
 ## Output
 
