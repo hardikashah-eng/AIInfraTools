@@ -6,10 +6,11 @@
 // nvidia-smi "utilization" is the share of time a kernel was running. It is the only activity metric in the trace,
 // so it fills `sm` and stands in for `tensor` (flagged `utilSource: "nvidia-smi"`): an upper bound on real use.
 import { toEpoch } from './time.mjs';
+import { csvRecords } from './openrca.mjs';
 
 export function machines(text, { t = 0 } = {}) {
-  return String(text).split(/\r?\n/).slice(1).filter(l => l.trim()).map(l => {
-    const [node, n, mem] = l.split(',').map(s => s.trim());
+  return [...csvRecords([String(text)])].slice(1).map(r => {
+    const [node, n, mem] = r.map(s => s.trim());
     const gb = parseFloat(mem);
     return { t, node, vendor: 'nvidia', kind: 'gpu', sku: `${gb}GB GPU`, devices: +n, deviceMemGB: gb, source: 'philly' };
   });
