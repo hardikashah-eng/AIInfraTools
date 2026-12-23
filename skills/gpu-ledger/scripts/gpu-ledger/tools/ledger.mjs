@@ -15,6 +15,7 @@ import { rateCard } from '../src/core.mjs';
 import { demo } from '../src/demo.mjs';
 import * as FR from '../src/focus-reconcile.mjs';
 import * as FT from '../src/focus-tokens.mjs';
+import * as FI from '../src/focus-import.mjs';
 
 const HELP = `gpu-ledger: who used which GPUs, what it cost, how much of it was useful, and where to save.
 
@@ -26,6 +27,8 @@ Bring usage in (appends to --out, JSON lines):
   gpu-ledger import csv FILE [--map start=Start,end=End,gpus=GPUs,user=Owner,...] --out usage.jsonl
   gpu-ledger import aws-cur cur.csv[.gz] [--cluster C] --out usage.jsonl          (AWS CUR 2.0 or legacy CUR, with resource IDs)
   gpu-ledger import gcp-billing export.json[l] [--cluster C] --out usage.jsonl    (Cloud Billing export to BigQuery, as JSON)
+  gpu-ledger import focus --bill FILE[,FILE] [--cost billed|effective] [--gpu-type H100 | INSTANCE=TYPE,…] [--cluster C] --out usage.jsonl
+        (any provider's FOCUS cost-and-usage export: Azure, OCI, neoclouds; Virtual Machines and FOCUS 1.5 Bare Metal)
   gpu-ledger import acme acme_trace_kalos.csv --out usage.jsonl                    (public trace)
   gpu-ledger import maas instance_daily.csv [--origin 2026-01-01] --out usage.jsonl  (public trace: Alibaba MaaS 2026, as CSV)
   gpu-ledger import philly --jobs cluster_job_log --util cluster_gpu_util --machines cluster_machine_list [--from T --to T] [--capacity-out cap.json] --out usage.jsonl
@@ -81,11 +84,11 @@ const time = s => (s == null ? undefined : /^\d+(\.\d+)?$/.test(s) ? +s : Math.f
 const say = s => { if (!J) process.stdout.write(s.endsWith('\n') ? s : s + '\n'); };
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-function writeUsage(recs) {
+function writeUsage(recs, extra = {}) {
   const out = opt('out'); if (!out) throw new Error('--out usage.jsonl');
   fs.appendFileSync(out, recs.map(r => JSON.stringify(r)).join('\n') + (recs.length ? '\n' : ''));
   const gh = recs.reduce((a, r) => a + r.gpus * (((r.end ?? r.start) - r.start) / 3600), 0);
-  if (J) console.log(JSON.stringify({ records: recs.length, gpuHours: gh, out })); else say(`${recs.length} usage record(s), ${Math.round(gh).toLocaleString('en-US')} GPU-h → ${out}`);
+  if (J) console.log(JSON.stringify({ records: recs.length, gpuHours: gh, out, ...extra })); else say(`${recs.length} usage record(s), ${Math.round(gh).toLocaleString('en-US')} GPU-h → ${out}`);
 }
 function loadUsage() {
   const files = (opt('usage') || '').split(',').filter(Boolean); if (!files.length) throw new Error('--usage usage.jsonl (gpu-ledger import … first, or gpu-ledger demo)');
@@ -128,10 +131,18 @@ async function main() {
     if (sub === 'csv') return writeUsage(A.csv(text(), Object.assign({ map: Object.fromEntries((opt('map') || '').split(',').filter(Boolean).map(x => x.split('='))) }, common)));
     if (sub === 'aws-cur') { const recs = Cloud.awsCur(f.endsWith('.gz') ? zlib.gunzipSync(fs.readFileSync(f)).toString() : text(), common); if (!J) process.stderr.write(`aws-cur: ${recs.length} GPU instance line(s); skipped ${JSON.stringify(recs.skipped)}${recs.unknownTypes.length ? `; GPU-like instance types not in the registry: ${recs.unknownTypes.join(', ')}` : ''}\n`); return writeUsage(recs); }
     if (sub === 'gcp-billing') { const recs = Cloud.gcpBilling(text(), common); if (!J) process.stderr.write(`gcp-billing: ${recs.length} GPU/TPU line(s); skipped ${JSON.stringify(recs.skipped)}${recs.unknownSkus.length ? `; GPU SKUs not in the registry: ${recs.unknownSkus.join('; ')}` : ''}\n`); return writeUsage(recs); }
+    if (sub === 'focus') {
+      const files = [...(opt('bill') || '').split(','), ...(f ? [f] : [])].map(x => x.trim()).filter(Boolean);
+      if (!files.length) throw new Error('import focus needs --bill FILE[,FILE] (FOCUS cost-and-usage exports: CSV, JSON or JSON lines)');
+      if (!opt('out')) throw new Error('--out usage.jsonl');
+      const recs = FI.importFocus(files.map(x => ({ name: path.basename(x), text: x.endsWith('.gz') ? zlib.gunzipSync(fs.readFileSync(x)).toString() : read(x) })), { cluster: opt('cluster'), cost: opt('cost') || 'effective', gpuType: opt('gpu-type') });
+      if (!J) process.stderr.write(FI.summaryText(recs.summary) + '\n');
+      return writeUsage(recs, { summary: recs.summary });
+    }
     if (sub === 'acme') return writeUsage(A.acme(text(), { cluster: opt('cluster') || 'kalos' }));
     if (sub === 'maas') { const recs = A.maas(text(), { origin: opt('origin') != null ? time(opt('origin')) : 0 }); if (!J && (recs.skipped.noGpus || recs.skipped.noTime)) process.stderr.write(`maas: skipped ${recs.skipped.noGpus} row(s) with no GPUs or GPU-hours, ${recs.skipped.noTime} with no day\n`); return writeUsage(recs); }
     if (sub === 'philly') { const recs = await A.philly({ jobs: json(opt('jobs')), utilPath: opt('util'), machines: opt('machines') ? A.phillyMachines(read(opt('machines'))) : [], from: time(opt('from')), to: time(opt('to')) }); if (opt('capacity-out')) { fs.writeFileSync(opt('capacity-out'), JSON.stringify(recs.inventory, null, 1)); say(`capacity (GPUs reporting utilization) → ${opt('capacity-out')}`); } return writeUsage(recs); }
-    throw new Error('import k8s | slurm | opencost | csv | aws-cur | gcp-billing | acme | maas | philly');
+    throw new Error('import k8s | slurm | opencost | csv | aws-cur | gcp-billing | focus | acme | maas | philly');
   }
   if (cmd === 'demo') {
     const dir = opt('out') || 'ledger-demo', d = demo(); fs.mkdirSync(dir, { recursive: true });
