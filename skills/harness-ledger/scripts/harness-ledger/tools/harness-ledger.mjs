@@ -199,7 +199,17 @@ function classMapOf(o) {
 }
 async function engineMetrics(src) {
   if (!src) return null;
-  const s = String(src), txt = /^https?:\/\//.test(s) ? await (await fetch(/\/metrics\/?$/.test(s) ? s : `${s.replace(/\/$/, '')}/metrics`)).text() : read(s);
+  const s = String(src);
+  let txt;
+  if (/^https?:\/\//.test(s)) {
+    const url = /\/metrics\/?$/.test(s) ? s : `${s.replace(/\/$/, '')}/metrics`;
+    // an error page (a 503 from a proxy in front of the engine, a 404 from the wrong port) is not metrics: say its status,
+    // not "no metrics"; the URL is shown without user:password or query, which can carry credentials
+    const shown = URL.canParse(url) ? (u => `${u.origin}${u.pathname}`)(new URL(url)) : 'the URL given';
+    const r = await fetch(url).catch(e => { throw new Error(`--engine-metrics: cannot reach ${shown} (${(e.cause && (e.cause.code || e.cause.message)) || String(e.message).split(url).join(shown)})`); });
+    if (!r.ok) throw new Error(`--engine-metrics: HTTP ${r.status}${r.statusText ? ` ${r.statusText}` : ''} from ${shown}`);
+    txt = await r.text();
+  } else txt = read(s);
   const m = prefixCacheFromProm(txt);
   if (!m) throw new Error(`--engine-metrics: no prefix-cache metrics in ${s}`);
   return m;
@@ -360,7 +370,13 @@ export async function main(argv) {
     const ocPick = { model: o['opencost-model'] || null, namespace: o['opencost-namespace'] || null };
     if (o.opencost) {
       const src = String(o.opencost);
-      const j = /^https?:\/\//.test(src) ? await (await fetch(`${src.replace(/\/$/, '')}/inferenceCost/total?window=${o['opencost-window'] || '7d'}&aggregate=model_name,namespace&costBasis=allocation`)).json() : readJson(src);
+      let j;
+      if (/^https?:\/\//.test(src)) {
+        // the window is one query value: an RFC 3339 offset's "+" would read as a space, an "&" would start a parameter
+        const r = await fetch(`${src.replace(/\/$/, '')}/inferenceCost/total?window=${encodeURIComponent(o['opencost-window'] || '7d')}&aggregate=model_name,namespace&costBasis=allocation`);
+        if (!r.ok) throw new Error(`opencost: HTTP ${r.status}${r.statusText ? ` ${r.statusText}` : ''} from /inferenceCost/total`);
+        j = await r.json();
+      } else j = readJson(src);
       selfHostPrice = toSelfHostPrice(opencostRest(j, ocPick));
     } else if (o['opencost-prom']) selfHostPrice = toSelfHostPrice(await opencostProm(String(o['opencost-prom']), { ...ocPick, window: o['opencost-window'] || '24h' }));
     const E = economics(r.calls, r.report, { model: o['self-host-model'] || undefined, gpu: o.gpu || undefined, ttft: n('ttft'), tpot: n('tpot'), gpuRate: n('gpu-rate'),

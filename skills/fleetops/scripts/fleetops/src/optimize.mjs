@@ -205,11 +205,28 @@ async function exec(stageCmd, cfg, { live, runner, poster, label }) {
   return runAction({ kind, reason: label, params: {} }, c, { dryRun: !(live && cfg.policy.dryRun === false), runner, poster });
 }
 
+// Prometheus' instant-query API: the parsed answer, or an error naming the HTTP status and Prometheus' own
+// errorType/error (https://prometheus.io/docs/prometheus/latest/querying/api/#format-overview: a bad query is HTTP 400
+// with status "error"). A proxy's HTML error page is not parsed as JSON. 10 s timeout, as gpu-health's exporter scrape.
+async function promFetch(u) {
+  let r;
+  try { r = await fetch(u, { signal: AbortSignal.timeout(10000) }); } catch (e) { throw new Error(`could not reach Prometheus: ${(e.cause && (e.cause.code || e.cause.message)) || e.message}`); }
+  const text = await r.text();
+  let j = null; try { j = JSON.parse(text); } catch { /* not JSON: a proxy or load balancer page */ }
+  if (!r.ok) throw new Error(`Prometheus answered HTTP ${r.status}${j && j.error ? ` (${j.errorType ? `${j.errorType}: ` : ''}${j.error})` : ''}`);
+  if (!j) throw new Error(`Prometheus answered HTTP ${r.status} with no JSON`);
+  return j;
+}
+
 // A Prometheus guard, read at check time: { prometheus: URL, query: PromQL, limit } (the value must stay ≤ limit).
+// A guard that cannot be read (HTTP error, bad query, Prometheus down) is { ok: null, error }: it neither passes nor
+// rolls back, and is told apart from "no data yet".
 export async function promGuard(guard, { fetcher } = {}) {
   const url = `${guard.prometheus.replace(/\/$/, '')}/api/v1/query?query=${encodeURIComponent(guard.query)}`;
   checkEgress(url);
-  const j = await (fetcher || (u => fetch(u).then(r => r.json())))(url);
+  let j;
+  try { j = await (fetcher || promFetch)(url); } catch (e) { return { ok: null, error: e.message, note: `guard ${guard.query} could not be read: ${e.message}` }; }
+  if (j && j.status === 'error') { const m = `Prometheus answered ${j.errorType ? `${j.errorType}: ` : ''}${j.error || 'an error'}`; return { ok: null, error: m, note: `guard ${guard.query} could not be read: ${m}` }; }
   const v = Number(((((j || {}).data || {}).result || [])[0] || {}).value?.[1]);
   if (!Number.isFinite(v)) return { ok: null, note: `no value from Prometheus for ${guard.query}` };
   return { ok: !(v > guard.limit), value: v, limit: guard.limit, note: `${guard.query} = ${v.toFixed(3)} vs limit ${guard.limit} (Prometheus, now)` };
@@ -249,7 +266,7 @@ export async function advance(plan, { store, stateDir, cfg = ghLoad(), live = fa
       plan.status = 'rolled-back'; plan.rollbackReason = g.note; st.save();
       return { plan, log: [`guard failed after stage ${last.n}: ${g.note}`, ...log] };
     }
-    if (g.ok === null) return { plan, log: [`stage ${last.n}: ${g.note}; waiting for data before going on`] };
+    if (g.ok === null) return { plan, log: [`stage ${last.n}: ${g.note}; ${g.error ? 'fix the guard or Prometheus, then advance again' : 'waiting for data before going on'}`] };
     last.status = 'verified'; log.push(`stage ${last.n} verified: ${g.note}`);
   }
   const next = plan.stages.find(s => s.status === 'pending');

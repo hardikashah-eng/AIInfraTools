@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../src/config.mjs';
 import { loadPlatformNodes } from '../src/platforms.mjs';
 import { readSamples, samplesFromExporter, samplesFromCloudMonitoring } from '../src/ingest.mjs';
+import { scrapeExporter, ScrapeError, urlLabel, badScrapeUrls } from '../src/scrape.mjs';
 import { analyze } from '../src/analyze.mjs';
 import { persistable } from '../src/health.mjs';
 import { Store } from '../src/actions.mjs';
@@ -291,17 +292,27 @@ async function main() {
   if (cmd === 'watch') {
     const urls = list(o.scrape), every = +(o.interval || 60) * 1000, dir = stateDir(o), keepDays = +(o.days || 7);
     if (!urls.length) throw new Error('give --scrape with exporter URLs');
+    const bad = badScrapeUrls(urls);
+    if (bad.length) throw new UsageError(`--scrape takes http(s) URLs; entry ${bad.join(', ')} of ${urls.length} is not one`);
     fs.mkdirSync(dir, { recursive: true });
     const sf = path.join(dir, 'samples.jsonl');
     const tick = async () => {
       const t = Math.floor(Date.now() / 1000);
       const got = [];
-      for (const u of urls) { try { const r = await fetch(u, { signal: AbortSignal.timeout(10000) }); got.push(...samplesFromExporter(await r.text(), { t, vendor: o.vendor && o.vendor !== true ? o.vendor : undefined, vendors: config(o).vendors, mappings: config(o).ingest.mappings })); } catch (e) { console.error(`scrape ${u}: ${e.message}`); } }
+      let failed = 0;
+      for (const u of urls) {
+        try {
+          const before = got.length;
+          got.push(...samplesFromExporter(await scrapeExporter(u), { t, vendor: o.vendor && o.vendor !== true ? o.vendor : undefined, vendors: config(o).vendors, mappings: config(o).ingest.mappings }));
+          if (got.length === before) console.error(`scrape ${urlLabel(u)}: answered, but with no GPU metrics gpu-health reads (a GPU exporter's /metrics? --vendor forces one)`);
+        } catch (e) { failed++; console.error(e instanceof ScrapeError ? e.message : `scrape ${urlLabel(u)}: ${e.message}`); }
+      }
       fs.appendFileSync(sf, toJsonl(got));
       const all = readSamples(read(sf)).filter(s => s.t > t - keepDays * 86400);
+      if (!all.length) throw new Error(`no samples: ${failed ? `${failed} of ${urls.length} scrapes failed (above)` : 'the exporters answered with no GPU metrics gpu-health reads'}`);
       if (all.length > got.length * 50) fs.writeFileSync(sf, toJsonl(all)); // trim old samples now and then
       const { a, store, cfg } = runAnalysis(o, { samples: all, jobs: o.jobs ? readJson(o.jobs) : [], cluster: o.cluster ? readJson(o.cluster) : null, now: t });
-      console.log(`${new Date().toISOString()} ${got.length} samples · ${Object.entries(a.summary.states).map(([k, v]) => `${k} ${v}`).join(', ')} · ${store.list('open').length} open actions`);
+      console.log(`${new Date().toISOString()} ${got.length} samples${failed ? ` (${failed} of ${urls.length} scrapes failed)` : ''} · ${Object.entries(a.summary.states).map(([k, v]) => `${k} ${v}`).join(', ')} · ${store.list('open').length} open actions`);
       if (o.execute) await execApproved(store, cfg, o, a.summary.gpus, store.list('approved').filter(x => x.approvedBy === 'policy').map(x => x.id), t);
     };
     await tick();

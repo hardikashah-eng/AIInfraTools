@@ -2,7 +2,7 @@
 
 Finds unhealthy and wasted GPUs, suggests what to do about each one, and runs the fix once it's approved.
 
-It reads the accelerator telemetry you already collect (NVIDIA dcgm-exporter, AMD device-metrics-exporter, Intel's Gaudi metric exporter, SambaNova's hardware-monitoring exporter, AWS neuron-monitor (Trainium, Inferentia), Cloud TPU metrics from libtpu, or normalized JSON lines) and answers four questions. Fleets can mix vendors: see [VENDORS.md](VENDORS.md).
+It reads the accelerator telemetry you already collect (NVIDIA dcgm-exporter, AMD device-metrics-exporter, Intel's Gaudi metric exporter, SambaNova's hardware-monitoring exporter, AWS neuron-monitor (Trainium, Inferentia), Huawei Ascend's NPU-Exporter, Cloud TPU metrics from libtpu, or normalized JSON lines) and answers four questions. Fleets can mix vendors: see [VENDORS.md](VENDORS.md).
 
 1. **Is this GPU healthy enough for the next job?** Each GPU has a lifecycle state, and only `serving` GPUs take new work. Missing data counts as unhealthy (fail-closed).
 2. **Is the allocation used?** It compares what each job was given with what it used (compute, memory bandwidth, and peak memory) and works out the savings in $/week.
