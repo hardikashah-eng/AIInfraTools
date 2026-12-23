@@ -14,7 +14,7 @@
 //   spread    every adapter on every replica (round-robin routing);
 //   affinity  each adapter on as few replicas as its load needs (adapter-aware routing, as llm-d's scheduler and
 //             LoRA-aware gateways do), packed by load: the hottest adapters get several replicas, the cold ones share.
-import { require } from './cli.mjs';
+import { require, UsageError } from './cli.mjs';
 import { cell } from './cells.mjs';
 
 const VOCAB = 128256; // for the FFN width estimate when the catalog has no intermediate size
@@ -35,19 +35,33 @@ export function loraBytes(md, r, { modules = 'all', bytes = 2 } = {}) {
   return md.layers * mods.reduce((s, [i, o]) => s + r * (i + o), 0) * bytes;
 }
 
-export function normalizeAdapters(rows) {
-  const out = rows.map(r => {
-    const rps = cell(r, ['rps']), day = cell(r, ['requests_per_day']), hour = cell(r, ['requests_per_hour']);
-    return { name: String(cell(r, ['name', 'adapter', 'id'], '')), rank: Number(cell(r, ['rank', 'r'], 16)),
-      rps: rps !== undefined ? Number(rps) : day !== undefined ? Number(day) / 86400 : hour !== undefined ? Number(hour) / 3600 : 0 };
-  }).filter(a => a.name && a.rank > 0 && a.rps >= 0);
-  if (!out.length) throw new Error('no adapters (rows need name, rank, and rps, requests_per_hour or requests_per_day)');
+// Adapter rows → { name, rank, rps }. A row the plan can't use is a usage error naming it, not a row left out: an
+// adapter dropped here is traffic and slots the plan never sizes. A row with every cell blank is skipped.
+export function normalizeAdapters(rows, file = 'adapters') {
+  if (!Array.isArray(rows)) throw new UsageError(`${file}: expected rows { name, rank, rps | requests_per_hour | requests_per_day }`);
+  const out = [];
+  rows.forEach((r, i) => {
+    const at = `${file} row ${i + 1}`;
+    if (r === null || typeof r !== 'object' || Array.isArray(r)) throw new UsageError(`${at}: expected a row { name, rank, rps }`);
+    if (!Object.keys(r).some(k => cell(r, [k]) !== undefined)) return;
+    const name = String(cell(r, ['name', 'adapter', 'id'], ''));
+    if (!name) throw new UsageError(`${at}: needs a name (column name, adapter or id)`);
+    const rankIn = cell(r, ['rank', 'r'], 16), rank = Number(rankIn);
+    if (!(Number.isInteger(rank) && rank > 0)) throw new UsageError(`${at} (${name}): rank takes a whole number above 0 (got ${rankIn})`);
+    if (rank > RANKS[RANKS.length - 1]) throw new UsageError(`${at} (${name}): rank ${rank} is above ${RANKS[RANKS.length - 1]}, the largest --max-lora-rank vLLM accepts`);
+    const [col, per] = [['rps', 1], ['requests_per_day', 86400], ['requests_per_hour', 3600]].find(([c]) => cell(r, [c]) !== undefined) || [null, 1];
+    const rateIn = col ? cell(r, [col]) : 0, rate = Number(rateIn);
+    if (!(Number.isFinite(rate) && rate >= 0)) throw new UsageError(`${at} (${name}): ${col} takes a number 0 or above (got ${rateIn})`);
+    out.push({ name, rank, rps: rate / per });
+  });
+  if (!out.length) throw new UsageError('no adapters (rows need name, rank, and rps, requests_per_hour or requests_per_day)');
   const dup = out.find((a, i) => out.findIndex(b => b.name === a.name) !== i);
-  if (dup) throw new Error(`adapter ${dup.name} is listed twice`);
+  if (dup) throw new UsageError(`adapter ${dup.name} is listed twice`);
   return out.sort((a, b) => b.rps - a.rps);
 }
 
-// vLLM accepts these max_lora_rank values; a pool's slots are sized at the next one up from its largest adapter
+// vLLM accepts these max_lora_rank values (docs/lora.md); a pool's slots are sized at the next one up from its largest
+// adapter. normalizeAdapters refuses a rank above the last, so there is always one.
 export const RANKS = [8, 16, 32, 64, 128, 256, 320, 512];
 export const slotRank = r => RANKS.find(x => x >= r) ?? r;
 
