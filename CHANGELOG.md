@@ -1135,6 +1135,8 @@ Some `--json` output changed; see "Changed (`--json`)" below.
   - Half the calls exceed the open models' 128k context.
 ### Fixed: `--opencost-prom` escapes label values and checks `--opencost-window`
 - **`harness-ledger economics --opencost-prom` now asks Prometheus for the model and namespace it was given.** A quote in `--opencost-model` or `--opencost-namespace` was dropped, so another model was asked for, and a backslash was left as it was, so a value ending in one ended the PromQL string early and the query could not be parsed. Values are now escaped as Prometheus reads a double-quoted string (Go's escaping rules, [querying basics](https://prometheus.io/docs/prometheus/latest/querying/basics/)), and `--opencost-window` must be a Prometheus duration (`24h`, `7d`, `1h30m`) before any query is sent, instead of going into the range selector unchecked. Regression tests in `harness-ledger/tests/opencost-promql.test.mjs`.
+### Fixed: `--opencost-model` averaged in another org's model with the same last name part
+- **`harness-ledger economics --opencost FILE|URL --opencost-model NAME` prices the model it was given.** A row whose model name only ended in the same last path part (`acme/Llama-3.1-8B-Instruct` for `meta-llama/Llama-3.1-8B-Instruct`) was matched too, and the two different deployments were token-weighted into one price, so the self-hosting cost could be off by any factor without a word. The exact name now wins; the last path part is used only when no row has the exact name, and when it fits two models the run stops and names both. Regression tests in `harness-ledger/tests/opencost-model-match.test.mjs`.
 
 ### Shadow upgrades
 
