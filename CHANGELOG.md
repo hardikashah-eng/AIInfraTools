@@ -104,6 +104,8 @@ format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as f
 ### New: AMD parity audit, and AMD telemetry kept on fleetops' live and pull paths
 
 - **Every neocloud feature is now checked on MI300X and MI355X fixtures** ([docs/AMD-PARITY.md](docs/AMD-PARITY.md), enforced by `tests/amd-parity.test.mjs`, with a check that fails on any new NVIDIA-only source). The audit found that `fleetops serve` (remote_write, OTLP) and `fleetops pull` dropped most AMD series (socket power, thermal violations, ECC, total VRAM, clocks), so an MI355X with an uncorrectable ECC error looked healthy there; series are now routed by every metric the vendor profiles map, the pull query is built from those profiles (SambaNova, Gaudi and Neuron too), and the straggler diagnosis names amd-smi and rvs on AMD. Fixtures only; no AMD hardware was used.
+### Fixed: `fleetops pull` sent a `--header` without a colon under a cut-off name, and kept only the last `--header`
+- **A `--header` for `--prom`/`--loki` (`pull`, `backtest`, `gameday`, `agent`, `serve --agent`) with no colon, no name before it, a name that is not an HTTP token ([RFC 9110 §5.6.2](https://www.rfc-editor.org/rfc/rfc9110#section-5.6.2)) or no argument at all is now a usage error (exit 2) before anything is pulled, and `--header` may repeat.** `--header Authorization` became the header `Authorizatio: Authorization`, since the name was cut at `indexOf(':')` = -1; a repeated `--header` (say `Authorization` plus Loki's `X-Scope-OrgID`) kept only the last one. A value still keeps its colons (`Bearer a:b`). No `--json` changes. Regression tests in `fleetops/tests/header-flag.test.mjs`. ([design](docs/design/2026-12-23-fleetops-header-flag.md))
 
 ### New: one trace on every vendor's chip
 

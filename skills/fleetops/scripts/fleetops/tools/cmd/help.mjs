@@ -162,7 +162,7 @@ Incidents (lifecycle as incident_event records; paging is a dry run unless --liv
   rca bench --from-incidents    score root-cause analysis on resolved incidents' confirmed causes
 
 Real labels from a real fleet:
-  fleetops pull --from T [--to T] --prom URL [--loki URL] [--loki-query Q]… [--step 60] [--header 'Authorization: Bearer X']
+  fleetops pull --from T [--to T] --prom URL [--loki URL] [--loki-query Q]… [--step 60] [--header 'Authorization: Bearer X']…
         a window of DCGM/AMD/vLLM/NCCL-Inspector series and kernel/NCCL logs from the fleet's own monitoring
         inside a cluster, "pull k8s [--every S]" reads its nodes, pods, events and DRA objects once (or every S seconds)
   fleetops backtest --labels postmortems.jsonl --prom URL [--loki URL] [--lookback 26h] [--weights W]
