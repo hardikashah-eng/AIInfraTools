@@ -7,8 +7,20 @@ const pc = v => (Number.isFinite(v) ? `${v.toFixed(0)}%` : '–');
 const ctxLine = c => [c.nodes?.length ? `on ${c.gpus?.length ? c.gpus.join(', ') : c.nodes.join(', ')}` : 'node unknown (import with --node, or placements for the job)',
   c.clockMHz ? `clock ${Math.round(c.clockMHz)} MHz${c.fleetClockMHz ? ` (fleet ${Math.round(c.fleetClockMHz)})` : ''}` : null, c.throttled ? 'throttled' : null].filter(Boolean).join(', ');
 
+// --top, checked before anything is read. It went straight into slice(0, top), so a value that is not a count gave a
+// wrong list with exit 0: --top -3 dropped the last 3 ops of the list (furthest below roofline first), --top abc and
+// --top 0 dropped every one (with no other finding: "every large op is near its roofline"), --top 2.5 kept 2 and a
+// bare --top kept 1.
+export function kernelsFlagError(o) {
+  if (o.top === undefined) return null;
+  if (o.top === true || !/^\d+$/.test(String(o.top)) || +o.top < 1) return `--top takes a whole number of ops, 1 or more (${o.top === true ? 'no value' : `got ${JSON.stringify(String(o.top))}`})`;
+  return null;
+}
+
 // fleetops kernels [PROFILE] [--vs PROFILE] [--top 5]: a TraceLens profile with its fleet context, or two compared
 export function kernelsCmd(store, profile, o) {
+  const bad = kernelsFlagError(o);
+  if (bad) { const msg = `fleetops kernels: ${bad}`; if (J) console.log(JSON.stringify({ error: msg })); else console.error(msg); process.exitCode = 2; return; }
   if (!profile) {
     const ps = profiles(store);
     if (J) { OUT.profiles = ps; return; }
@@ -29,7 +41,7 @@ export function kernelsCmd(store, profile, o) {
     for (const c of r.causes) say(`  ${c.kind.toUpperCase().padEnd(13)} ${ms(c.ms)}  ${c.what}\n                → ${c.do}`);
     return;
   }
-  const r = kernelReport(store, profile, { top: o.top ? +o.top : undefined });
+  const r = kernelReport(store, profile, { top: o.top !== undefined ? +o.top : undefined });
   if (J) { OUT.kernels = r; return; }
   say(`${profile}: ${r.job || 'job unknown'}, ${fmt(r.t)}, ${ms(r.total)} of GPU time; ${ctxLine(r.context)}`);
   const share = k => r.timeline[k]?.pct;
