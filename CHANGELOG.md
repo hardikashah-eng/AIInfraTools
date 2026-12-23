@@ -1155,6 +1155,9 @@ Some `--json` output changed; see "Changed (`--json`)" below.
 ### Fixed: `fleetops calibrate serving --every` that a timer can't keep re-fitted every millisecond
 
 - **`--every` now takes 1 to 2147483 seconds (about 24.8 days) and anything else is a usage error (exit 2) before the first fit, instead of a loop that re-fits and appends calibration records about a thousand times a second until the disk fills.** `--every 0`, `--every abc`, `--every 0.0001` and `--every 3000000` all went to `setInterval` unchecked, and [Node.js runs a delay that is NaN, under 1 ms or over 2^31 − 1 ms every 1 ms](https://nodejs.org/api/timers.html#settimeoutcallback-delay-args); a bare `--every` ran every second as "every true s". Regression tests in `fleetops/tests/calibrate-every.test.mjs`; design in [docs/design/2026-12-23-calibrate-every-range.md](docs/design/2026-12-23-calibrate-every-range.md).
+### Fixed: `fleetops calibrate --now` with no value or a date dated the profile 1970 or null
+
+- **`--now` now takes epoch seconds and `--isl` a token count above 0; anything else is a usage error (exit 2) before any fit or write, instead of exit 0 with a wrong date.** A bare `--now` was read as 1, so the profile's `generatedAt` and every calibration and drift record said 1970-01-01T00:00:01Z; `--now 2026-12-01` was NaN, so `generatedAt` was `null` and the store dropped every calibration record without a word; `--isl abc` sized at "NaN tokens" and "Infinity" GPUs. Regression tests in `fleetops/tests/calibrate-now-flag.test.mjs`; design in [docs/design/2026-12-23-calibrate-now-flag.md](docs/design/2026-12-23-calibrate-now-flag.md).
 
 ### Shadow upgrades inside the rollout tools
 
