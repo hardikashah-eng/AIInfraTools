@@ -54,6 +54,10 @@ change the `--json` output, and when it does the change is listed here (see [sch
   import keeps every `Compute` subcategory and prints GPU-hours per subcategory. No `--json` output of an existing
   command changes; `import focus --json` adds a `summary`.
 
+### Fixed: gpu-ledger unallocated capacity counts only the work inside each capacity entry's own from–to
+
+- **A capacity file whose entries carry `from`/`to` (a cluster that grew from 8 to 16 H100s on the 16th) now reports each period's own unallocated GPU-hours.** Every allocation in the ledger's window was counted against every entry, whatever its period: with 8 GPUs busy only before the 16th, the 16 GPUs after it showed 50% allocated (2,880 of 5,760 GPU-h free, not 5,760), the insight halved the unallocated cost, and a job that ran all month against capacity listed only for the second half was flagged as 2× "the capacity given". Each entry now takes only the GPU-seconds of each row inside its own period, as commitments already did; entries without `from`/`to` read as before. No `--json` shape changes. Regression tests in `gpu-ledger/tests/capacity-window.test.mjs`; design in [docs/design/2026-12-24-ledger-capacity-window.md](docs/design/2026-12-24-ledger-capacity-window.md).
+
 ### New: Huawei Ascend and Hygon DCU nodes recognized across the tools
 
 - **The accelerator registry now knows Huawei Ascend (910, 910B, 910C, 950, 310P) and Hygon DCUs (Z100, BW1100): vendor, kind, Kubernetes resource (`huawei.com/Ascend910`, HAMi's `hygon.com/dcunum`), node labels, telemetry tools and, for Ascend, the vllm-ascend image.** Fleet inventory, power and bills that see these SKUs now name the vendor instead of dropping them. They are recognized, not sized: no complete spec sheet is recorded, so the Inference Sizer and FleetScope don't offer them yet. See `inference-sizer/src/accelerators.js`.
