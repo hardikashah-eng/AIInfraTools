@@ -156,17 +156,43 @@ export async function backtest(store, o) {
   if (sum.misses.length) say('A miss usually means a signal the store didn\'t get (no logs for that window, no topology) or a rule gap: check `fleetops data node` for the component and the window.');
 }
 
+// The waits of a game day and of one injection, checked before anything runs. Each went straight into setTimeout, which
+// treats NaN or a negative as 1 ms: --cooldown abc, --cooldown -5 or a plan "cooldownS": "15m" ran the next fault
+// right after the last one was reverted ("cooling down NaN s"), so two faults overlapped in the window the score
+// reads; a bare --cooldown waited 1 s. A step "forS": "abc" or inject --for abc reverted the fault a few ms after
+// applying it, and the label still said the fault was held. Now each is a usage error, exit 2, naming the value.
+// --cooldown and --for take seconds or a duration (90s, 15m, 1h); plan fields are seconds, as their names say (a
+// number, or a string of digits as a converted YAML plan may have, which setTimeout read the same way before).
+const gotV = v => (v === true ? 'no value' : `got ${JSON.stringify(typeof v === 'string' ? v : JSON.stringify(v))}`);
+const secs = v => (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v));
+export function gamedayFlagError(o, plan) {
+  if (o.cooldown !== undefined && (o.cooldown === true || dur(o.cooldown) === undefined)) return `--cooldown takes seconds or a duration such as 900, 15m or 1h, 0 for none (${gotV(o.cooldown)})`;
+  if (plan === undefined) return null;
+  if (plan && !Array.isArray(plan) && plan.cooldownS != null && !(secs(plan.cooldownS) && +plan.cooldownS >= 0)) return `the plan's cooldownS takes a number of seconds, 0 or more (${gotV(plan.cooldownS)})`;
+  const steps = plan && (plan.steps || plan);
+  if (!Array.isArray(steps)) return 'the plan is a list of steps, or { "steps": [...] }';
+  for (const [i, st] of steps.entries()) if (st && st.forS != null && !(secs(st.forS) && +st.forS > 0)) return `step ${i + 1}'s forS takes a number of seconds, more than 0 (${gotV(st.forS)})`;
+  return null;
+}
+export function injectFlagError(o) {
+  if (o.for !== undefined && (o.for === true || !(dur(o.for) > 0))) return `--for takes seconds or a duration such as 300, 5m or 1h, more than 0 (${gotV(o.for)})`;
+  return null;
+}
+const usage2 = (what, bad) => { const msg = `fleetops ${what}: ${bad}`; if (J) console.log(JSON.stringify({ error: msg })); else console.error(msg); process.exitCode = 2; };
+
 // Game day: run a plan of injections on a test cluster one after another, then score them.
 export async function gameday(store, cmd, o) {
   const planFile = cmd && cmd !== true ? cmd : o.plan;
   if (!planFile) throw new Error('gameday PLAN.json --allow FILE [--live] [--cooldown 900] [--prom URL --loki URL]');
+  let bad = gamedayFlagError(o); if (bad) return usage2('gameday', bad);
   const plan = JSON.parse(read(planFile)), allow = Inject.loadAllow(o.allow && o.allow !== true ? o.allow : process.env.FLEETOPS_INJECT_ALLOW);
-  const steps = plan.steps || plan, cool = o.cooldown ? +o.cooldown : plan.cooldownS ?? 900, live = !!o.live;
+  bad = gamedayFlagError(o, plan); if (bad) return usage2('gameday', bad);
+  const steps = plan.steps || plan, cool = o.cooldown !== undefined ? dur(o.cooldown) : plan.cooldownS != null ? +plan.cooldownS : 900, live = !!o.live;
   const preps = steps.map(st => { const { fault, forS: _forS, ...params } = st; return { st, prep: Inject.prepare(fault, params, { allow }) }; }); // check every step before running any
   const done = [];
   for (const [i, { st, prep }] of preps.entries()) {
-    if (!J) say(`step ${i + 1}/${preps.length}: ${prep.fault} on ${prep.nodes.join(', ') || prep.params.release || prep.params.host} for ${st.forS || 300} s (expect ${prep.expect || 'detection only'})`);
-    const r = await Inject.run(prep, { live, forS: st.forS || 300, store, log: J ? () => {} : l => say('  ' + l.trim()) });
+    if (!J) say(`step ${i + 1}/${preps.length}: ${prep.fault} on ${prep.nodes.join(', ') || prep.params.release || prep.params.host} for ${+st.forS || 300} s (expect ${prep.expect || 'detection only'})`);
+    const r = await Inject.run(prep, { live, forS: +st.forS || 300, store, log: J ? () => {} : l => say('  ' + l.trim()) });
     done.push(r);
     if (live && i < preps.length - 1) { if (!J) say(`  cooling down ${cool} s`); await new Promise(res => setTimeout(res, cool * 1000)); }
   }
@@ -237,10 +263,11 @@ export async function inject(store, cmd, o) {
     for (const [k, f] of Object.entries(Inject.FAULTS)) say(`  ${k.padEnd(13)} ${f.what}\n                --${Object.keys(f.params).join(' --')}${f.revert ? ' [--for S]' : ''}   expect: ${f.expect || 'detection only'}${f.note ? `\n                ${f.note}` : ''}`);
     return;
   }
+  const bad = injectFlagError(o); if (bad) return usage2(`inject ${cmd}`, bad);
   const allowFile = o.allow && o.allow !== true ? o.allow : process.env.FLEETOPS_INJECT_ALLOW;
   if (!allowFile) throw new Error('--allow FILE (or FLEETOPS_INJECT_ALLOW): the test-cluster targets injection may touch, one per line');
   const params = Object.fromEntries(Object.entries(o).filter(([k]) => !['_', 'where', 'store', 'allow', 'live', 'for', 'json'].includes(k)));
   const prep = Inject.prepare(cmd, params, { allow: Inject.loadAllow(allowFile) });
-  const r = await Inject.run(prep, { live: !!o.live, forS: o.for ? +o.for : 300, store, log: J ? () => {} : console.log });
+  const r = await Inject.run(prep, { live: !!o.live, forS: o.for !== undefined ? dur(o.for) : 300, store, log: J ? () => {} : console.log });
   if (J) OUT.injection = r; else if (!r.dryRun) say(`${r.id}: ${r.applied ? 'applied' : 'FAILED to apply'}${r.reverted != null ? `, reverted ${r.reverted ? 'ok' : 'with errors'}` : ''}; label written to the store (expect ${r.expect || 'detection only'})`);
 }
