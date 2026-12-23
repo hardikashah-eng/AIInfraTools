@@ -19,6 +19,7 @@ export const CATALOG = {
   'fleetops data migrate': RUN, // the plan only: --apply (the one way it writes) is refused by RUN_FORBIDDEN
   'fleetops send': ex('sends the store to another fleetops server'), 'fleetops serve': SERVER, 'fleetops token create': ex('creates credentials'), 'fleetops token list': ex('lists credentials'),
   'fleetops procure aws-blocks': RUN, 'fleetops procure gcp-calendar': RUN, 'fleetops demo': RUN, 'fleetops evidence': RUN, 'fleetops dra': RUN, 'fleetops dra-health': RUN, 'fleetops disagg': RUN, 'fleetops nvsentinel-coverage': RUN,
+  'fleetops recovery': RUN, // LeaderWorkerSet and Dynamo objects as kubectl writes them; reads files, never annotates
   'fleetops calibrate benchmarks': RUN, 'fleetops calibrate serving': RUN, 'fleetops calibrate drift': RUN, 'fleetops calibrate apply': RUN,
   'fleetops rca detect': 'rca_detect', 'fleetops logs': RUN, 'fleetops rca diagnose': 'rca_diagnose', 'fleetops rca eval': RUN, 'fleetops rca bench': RUN,
   'fleetops rca localize': RUN, // which component changed, from metric records (read-only)
