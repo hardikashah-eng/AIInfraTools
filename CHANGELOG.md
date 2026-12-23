@@ -996,6 +996,8 @@ open-weight models and the attention they use, and Vera Rubin, MI455X and RTX PR
   and the instance table now has Azure's ND H100/H200/MI300X v5, ND GB200 v6 and ND A100 v4 sizes.
 - CI lints and renders the chart for every platform, validates the Terraform, and installs a hub and a second site on
   kind to check that records arrive tagged by site. See [docs/DEPLOY.md](docs/DEPLOY.md).
+### Fixed: `fleetops pull k8s --every` and `serve --watch-k8s` read the cluster back to back for a value a timer can't keep
+- **A `--every` (or `--watch-k8s`, or `FLEETOPS_WATCH_K8S`) that is not a number of seconds above 0 and at most 2147483 (about 24.8 days) is now a usage error (exit 2) before anything is read or served, instead of a watch that lists every node, pod and event from the API server with no pause.** Node.js runs a timer whose delay is NaN or above 2^31 - 1 ms after 1 ms ([timers](https://nodejs.org/api/timers.html)), so `pull k8s --every 2m` made about 1,800 API requests in half a second on a fake API server, and `--watch-k8s 3000000` did the same; `serve --watch-k8s abc` used to fall back to 120 s without a word. Values under 15 s still read as 15 s, `--watch-k8s` with no value is still 120 s, and `false` or `0` still turns it off; no `--json` changes. Regression tests in `fleetops/tests/k8s-watch-every.test.mjs`; design in [docs/design/2026-12-23-k8s-watch-every.md](docs/design/2026-12-23-k8s-watch-every.md).
 
 ### New: models and hardware, current as of November 2026
 

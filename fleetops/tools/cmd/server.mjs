@@ -9,7 +9,7 @@ import * as Pull from '../../src/pull.mjs';
 import * as Agent from '../../src/agent.mjs';
 import * as Bundle from '../../src/bundle.mjs';
 import * as LiveView from '../../src/live.mjs';
-import { J, OUT, say, read, time, hdrs, lokiQueries, dur } from './common.mjs';
+import { J, OUT, say, read, time, hdrs, lokiQueries, dur, usageError } from './common.mjs';
 import { importBundle, importSource } from './data.mjs';
 import * as K8s from '../../src/k8s-watch.mjs';
 import * as Cors from '../../src/query/cors.mjs';
@@ -105,6 +105,12 @@ export function builtPages(root = path.join(path.dirname(fileURLToPath(import.me
 }
 
 export async function serve(store, o) {
+  // --watch-k8s [SECONDS] (or FLEETOPS_WATCH_K8S): nodes, pods, events and DRA objects from this cluster's API, every
+  // SECONDS (default 120; false or 0 is off). A value it can't use is a usage error (exit 2) before anything starts.
+  const wk = o['watch-k8s'] ?? process.env.FLEETOPS_WATCH_K8S;
+  const watchK8s = !wk || wk === 'false' || wk === '0' ? null : wk === true || wk === 'true' ? { seconds: 120 }
+    : K8s.everySeconds(wk, o['watch-k8s'] !== undefined ? '--watch-k8s' : 'FLEETOPS_WATCH_K8S');
+  if (watchK8s && watchK8s.error) throw usageError(watchK8s.error);
   const port = o.port ? +o.port : 9400, host = o.host && o.host !== true ? o.host : '127.0.0.1';
   const tokens = o.tokens && o.tokens !== true ? Sec.loadTokens(o.tokens) : null;
   // --oidc FILE (or FLEETOPS_OIDC_CONFIG / FLEETOPS_OIDC_ISSUER …): people sign in with the identity provider
@@ -138,10 +144,8 @@ export async function serve(store, o) {
     extra = async (req, res, who, send) => (await bundleRoute(req, res, who, send)) || live(req, res, who, send);
     agentRun = Agent.start(store, ao, { onTick: r => console.log(agentLine(r)), before: ao.before });
   }
-  // --watch-k8s [SECONDS]: nodes, pods, events and DRA objects from this cluster's API, every SECONDS (default 120)
-  const wk = o['watch-k8s'] ?? process.env.FLEETOPS_WATCH_K8S;
-  if (wk && wk !== 'false' && wk !== '0') {
-    if (K8s.inCluster()) K8s.watch(store, importSource, { everyS: wk === true || wk === 'true' ? 120 : Math.max(15, +wk || 120) });
+  if (watchK8s) {
+    if (K8s.inCluster()) K8s.watch(store, importSource, { everyS: watchK8s.seconds });
     else console.error('note: --watch-k8s needs to run inside the cluster (a service account token); skipped');
   }
   const llm = llmConfig(o, { useEnv: true });   // the model fallback for the query page's Ask (off unless given)
