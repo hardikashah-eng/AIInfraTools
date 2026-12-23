@@ -7,9 +7,9 @@
 //   node tools/live-twin.mjs --sample --hours 6 --band hi                                          # synthetic week, sample graph
 //
 // Options: --prom URL, --history FILE, --sample, --graph FILE (from "Copy graph JSON"; default: the Hybrid chat burst template),
-//   --hours N (1–12, default 4), --band mid|hi (forecast or its 80% upper band), --now ISO (forecast from this time; actuals after it
-//   are scored), --utc-offset H (clock for messages, default 0), --webhook URL, --webhook-kind slack|lark, --export FILE (save the pulled
-//   history), --query-requests/--query-prompt/--query-generation PROMQL, --days N (history to pull, default 8), --json (machine output).
+//   --hours N (1–12, default 4), --band mid|hi (forecast or its 80% upper band), --now ISO (forecast from this time, UTC unless
+//   it names a zone, or epoch seconds; actuals after it are scored), --utc-offset H (clock for messages, -12 to 14, default 0),
+//   --webhook URL, --webhook-kind slack|lark, --export FILE (save the pulled history), --query-requests/--query-prompt/--query-generation PROMQL, --days N (history to pull, default 8), --json (machine output).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -18,7 +18,40 @@ const E = require('../src/engine.js'), TP = require('../src/templates.js'), F = 
 
 const args = process.argv.slice(2), opt = {};
 for (let i = 0; i < args.length; i++) { const a = args[i]; if (!a.startsWith('--')) continue; const k = a.slice(2); const n = args[i + 1]; if (n === undefined || n.startsWith('--')) opt[k] = true; else { opt[k] = n; i++; } }
-const hours = Math.max(1, Math.min(12, +(opt.hours || 4))), offset = +(opt['utc-offset'] || 0), fmt = t => F.clock(t, offset);
+// --now, --hours, --utc-offset and --days, read once; a value that cannot be used is exit 2 naming the flag. Before,
+// --now went through Date.parse, which reads a date-time without a zone as the machine's local time: the same backtest
+// forecast from 17:00 UTC on a UTC server and from 01:00 UTC the next day on one in Pacific time, and printed that hour
+// on the --utc-offset clock. A time without a zone is UTC here, as that clock (default 0) and fleetops' --from/--to
+// read it; epoch seconds are taken as they are. Also before: an unreadable --now failed as "not enough history", --hours abc
+// crashed on an empty forecast, --utc-offset abc stamped every alert (the ones sent to --webhook too) on the UTC clock
+// with exit 0, and --days abc asked Prometheus for a NaN start.
+function parseTime(v) {
+  const s = String(v).trim();
+  if (/^\d+(\.\d+)?$/.test(s)) return +s;
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/);
+  const t = Date.parse(m ? `${m[1]}T${m[2]}Z` : s);
+  return Number.isNaN(t) ? null : t / 1000;
+}
+const valueOf = k => { if (opt[k] === true) throw new Error(`--${k} needs a value`); return opt[k]; };
+function numberFlag(k, dflt, ok, what) {
+  if (opt[k] === undefined) return dflt;
+  const v = valueOf(k), n = String(v).trim() === '' ? NaN : Number(v);
+  if (!Number.isFinite(n) || !ok(n)) throw new Error(`--${k} takes ${what} (got ${v})`);
+  return n;
+}
+let hours, offset, nowOpt, days;
+try {
+  // 1 to 12 hours ahead, as before: a positive value outside that range is still clamped to it
+  hours = Math.max(1, Math.min(12, numberFlag('hours', 4, n => n > 0, 'hours ahead, 1 to 12')));
+  // civil UTC offsets run from -12 to +14: Etc/GMT+12 and Pacific/Kiritimati in the IANA time zone database
+  offset = numberFlag('utc-offset', 0, n => n >= -12 && n <= 14, 'a UTC offset in hours, -12 to 14');
+  days = numberFlag('days', 8, n => n > 0, 'days of history, more than 0');
+  if (opt.now !== undefined) {
+    const v = valueOf('now'); nowOpt = parseTime(v);
+    if (nowOpt == null) throw new Error(`--now takes an ISO time (UTC when it names no zone) or epoch seconds (got ${v})`);
+  }
+} catch (e) { console.error('live-twin: ' + e.message); process.exit(2); }
+const fmt = t => F.clock(t, offset);
 const Q = {
   requests: opt['query-requests'] || 'sum(rate(vllm:request_success_total[5m]))',
   prompt: opt['query-prompt'] || 'sum(rate(vllm:prompt_tokens_total[5m]))',
@@ -41,11 +74,11 @@ async function main() {
   let bundle;
   if (opt.sample) bundle = { requests: F.sampleHistory({ base: 15 }), prompt: null, generation: null, meta: { source: 'synthetic week' } };
   else if (opt.history) bundle = F.bundleFrom(readFileSync(opt.history, 'utf8'));
-  else if (opt.prom) { const raw = await pull(opt.prom, +(opt.days || 8)); if (opt.export) writeFileSync(opt.export, JSON.stringify(raw)); bundle = F.bundleFrom(raw); }
+  else if (opt.prom) { const raw = await pull(opt.prom, days); if (opt.export) writeFileSync(opt.export, JSON.stringify(raw)); bundle = F.bundleFrom(raw); }
   else { console.error('Give --prom URL, --history FILE or --sample'); process.exit(2); }
   const all = bundle.requests;
   if (all.length < 20) throw new Error('Not enough history (' + all.length + ' points)');
-  const now = opt.now ? Date.parse(opt.now) / 1000 : all[all.length - 1].t;
+  const now = nowOpt ?? all[all.length - 1].t;
   const hist = all.filter(p => p.t <= now);
   const mean = s => (s && s.length ? s.slice(-12).reduce((a, p) => a + p.v, 0) / Math.min(12, s.length) : NaN);
   const reqRate = mean(bundle.requests.filter(p => p.t <= now));
