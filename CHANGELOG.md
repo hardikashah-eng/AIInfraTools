@@ -1208,6 +1208,8 @@ Some `--json` output changed; see "Changed (`--json`)" below.
 - **Sizer against AgentX** (`inference-sizer/tools/validate-agentx.mjs`): scores and calibrates the sizer on AgentX
   agentic results. It needs the results downloaded from InferenceX.
 - Fix: price prefixes match only at a version boundary (`gpt-5` no longer prices `gpt-5.5`).
+### Fixed: FleetScope `agentic` sized from numeric flags it could not read, with exit 0
+- **`fleetscope/tools/agentic.mjs` (`aiinfra agentic`) now stops with exit 2 naming the flag when `--hours`, `--sessions-per-hour`, `--cache-ttl`, `--seed`, `--seeds`, `--holdout`, `--ttft`, `--tpot`, `--cpu-kv-gb` or `--pcie-gbs` is not a number it can use.** Each was read as `+(value || default)`: `stats --cache-ttl abc` counted a KV working set of 0 tokens (452.5k at the default on the same trace) and `validate` compared held-out and synthetic working sets of 0, `fit --cache-ttl abc` wrote a profile with no long-gap reuse, `synth --sessions-per-hour abc` or `0` used the 600/hour default and `--seed abc` ran seed 1, `--hours -1` wrote an empty trace, `size --tpot -3` printed "null GPUs" and `--cpu-kv-gb abc` "NaN GB", all with exit 0; `validate --seeds 0` or `--holdout 2` crashed without naming the flag. Ranges: more than 0, except `--seed` (a whole number from 1 to 4294967295, the generator's 32-bit state; `--seed 0` ran seed 1 and is now refused), `--seeds` (a whole number, 1 or more) and `--holdout` (between 0 and 1). Flags left out keep their defaults; no `--json` changes. Regression tests in `fleetscope/tests/agentic-flag-values.test.mjs`; design in [docs/design/2026-12-23-agentic-flag-values.md](docs/design/2026-12-23-agentic-flag-values.md).
 
 ### New tool: harness-ledger
 
