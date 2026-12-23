@@ -1227,6 +1227,8 @@ Vendor-neutral: the tools no longer assume NVIDIA.
   - `amd-smi-static` and `amd-smi-topology` importers (inventory, IFWI, PCI → GPU map; XGMI links);
   - `collect.sh` and `admit-node.sh` on AMD nodes (amd-smi, ROCm Validation Suite, rccl-tests);
   - RCCL version and HIP error lines in job logs.
+### Fixed: `fleetops data import app-log` dropped NCCL lines saved with `kubectl logs --timestamps`
+- **Job output with a time in front of each line now keeps the line's `host:pid:tid [rank]` prefix, so each record has the node and rank the line names.** The importer read "time word rest" as journalctl's time, host and message and threw the word away; for NCCL that word is the prefix that names the node. Without `--node` every timestamped NCCL line was dropped; with `--node N` each was filed under N with no rank, whichever host wrote it; a PyTorch `[rankN]:` line lost its rank. Untimestamped lines, dmesg, syslog and kernel logs read as before; no `--json` shape changes. Regression tests in `fleetops/tests/app-log-kubectl-timestamps.test.mjs`; design in [docs/design/2026-12-22-app-log-kubectl-timestamps.md](docs/design/2026-12-22-app-log-kubectl-timestamps.md).
 
 ### Changed (`--json`)
 
