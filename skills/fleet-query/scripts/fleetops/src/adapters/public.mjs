@@ -3,20 +3,24 @@
 //   MLPerf Inference results (mlcommons/inference_results_v*): mlperf_log_summary.txt from a Server run → benchmark
 //   AcmeTrace (InternLM/AcmeTrace, CC BY 4.0): Shanghai AI Lab LLM-development job traces → job
 import { toEpoch } from './time.mjs';
+import { csvRecords, csvRows as csvObjects } from './openrca.mjs';
 
 export function azureLlm(text, { pool = 'azure', limit = Infinity } = {}) {
-  const lines = String(text).split(/\r?\n/), head = lines[0].split(',').map(s => s.trim().toLowerCase());
-  const it = head.indexOf('timestamp'), ii = head.indexOf('contexttokens'), io = head.indexOf('generatedtokens');
-  if (it < 0 || ii < 0 || io < 0) throw new Error('expected TIMESTAMP, ContextTokens, GeneratedTokens columns');
   const out = [];
-  for (const l of lines.slice(1)) {
-    if (!l.trim()) continue;
-    const c = l.split(',');
-    const t = toEpoch(c[it].replace(/(\.\d{3})\d+/, '$1'));
+  let it, ii, io;
+  for (const c of csvRecords([String(text)])) {
+    if (it === undefined) {
+      const head = c.map(s => s.trim().toLowerCase());
+      it = head.indexOf('timestamp'); ii = head.indexOf('contexttokens'); io = head.indexOf('generatedtokens');
+      if (it < 0 || ii < 0 || io < 0) throw new Error('expected TIMESTAMP, ContextTokens, GeneratedTokens columns');
+      continue;
+    }
+    const t = toEpoch(String(c[it] ?? '').replace(/(\.\d{3})\d+/, '$1'));
     if (t == null) continue;
     out.push({ t, pool, isl: +c[ii], osl: +c[io], source: 'azure-llm' });
     if (out.length >= limit) break;
   }
+  if (it === undefined) throw new Error('expected TIMESTAMP, ContextTokens, GeneratedTokens columns');
   return out;
 }
 
@@ -45,11 +49,11 @@ export function mlperfSummary(text, { path = '', t = 0, meta = {} } = {}) {
 
 const ACME_STATUS = { COMPLETED: 'ok', FAILED: 'failed', CANCELLED: 'cancelled', TIMEOUT: 'timeout', NODE_FAIL: 'failed' };
 export function acme(text, { cluster = 'acme', limit = Infinity } = {}) {
-  const lines = String(text).split(/\r?\n/), h = lines[0].split(',');
-  const ix = k => h.indexOf(k), out = [];
-  for (const l of lines.slice(1)) {
-    if (!l.trim()) continue;
-    const c = l.split(',');
+  const out = [];
+  let h = null;
+  const ix = k => h.indexOf(k);
+  for (const c of csvRecords([String(text)])) {
+    if (!h) { h = c.map(s => s.trim()); continue; }
     const status = ACME_STATUS[c[ix('state')]];
     const end = toEpoch(c[ix('end_time')]);
     if (!status || end == null) continue;
@@ -73,11 +77,7 @@ export function acme(text, { cluster = 'acme', limit = Infinity } = {}) {
 export const GENTD26_FILES = ['qps.csv', 'pipeline_inference_data_anon.csv', 'model_predict_data_anon.csv', 'queue_rt_raw_anon.csv', 'queue_size_raw_anon.csv',
   'pipeline_update_latency_anon.csv', 'basemodel_update_latency_anon.csv', 'lora_update_latency_anon.csv', 'controlnet_latency_data_anon.csv',
   'pod_gpu_duty_cycle_anon.csv', 'pod_gpu_memory_used_bytes_anon.csv', 'lora_request_trace.csv'];
-function csvRows(text) {
-  if (text == null) return [];
-  const lines = String(text).split(/\r?\n/), h = lines[0].split(',').map(s => s.trim());
-  return lines.slice(1).filter(l => l.trim()).map(l => { const c = l.split(','); return Object.fromEntries(h.map((k, i) => [k, c[i] ?? ''])); });
-}
+const csvRows = text => (text == null ? [] : [...csvObjects([String(text)])]);
 const quant = (xs, p) => { if (!xs.length) return undefined; const s = xs.slice().sort((a, b) => a - b), i = (s.length - 1) * p, lo = Math.floor(i); return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo); };
 const r4 = x => (x == null || !Number.isFinite(x) ? undefined : +x.toFixed(4));
 export function gentd26(read, { appWindowS = 3600 } = {}) {
