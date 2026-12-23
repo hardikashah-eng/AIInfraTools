@@ -66,5 +66,5 @@ task with no name and no cost (on main, two successes with a blank line between 
 
 - the CLI's `outcomes --json` on the file above: one run, 2 tasks, 1 success, cost 3, `costPerSuccess` 3,
   `failShare` 2/3, nothing skipped;
-- `tasksFromCsv` with doubled quotes, CRLF line ends, padded cells and an empty file;
+- `tasksFromCsv` with doubled quotes, CRLF line ends, padded cells, blank lines and an empty file;
 - `loadOutcomes` with a quoted session id holding a comma.
