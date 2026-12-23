@@ -126,8 +126,8 @@ and Hybrid Path Doctor pages make none either.
 | `fleetscope/tools/live-twin.mjs` | fetch ×2 | `live-twin --prom` and `--webhook` | your Prometheus; the webhook you give | PromQL queries; predicted breaches | you name both |
 | `fleetscope/tools/tracelab-data.mjs` | fetch ×1 | TraceLab replay without a local file | `https://github.com` (TraceLab v0.0.2 release) | nothing of yours | SHA-256 pinned; `TRACELAB_FILE` skips it |
 | `gpu-health/src/executors.mjs` | fetch ×1, subprocess ×1 | an approved action runs (live) | the webhook you configure; argv templates on nodes | the action and its reason | approval queue, `--live` and `policy.dryRun: false` |
+| `gpu-health/src/scrape.mjs` | fetch ×1 | `gpu-health watch --scrape URL` | the exporters you list | GET requests (Basic auth when the URL carries `user:password@`) | read-only |
 | `gpu-health/src/server.mjs` | fetch ×2, listen ×1 | `gpu-health serve` and its page | accepts reads and approvals; the page calls the same server | (inbound); the user's token | tokens |
-| `gpu-health/tools/gpu-health.mjs` | fetch ×1 | `gpu-health watch --scrape URL` | the exporters you list | GET requests | read-only |
 | `harness-ledger/src/opencost.mjs` | fetch ×1 | cost from OpenCost's Prometheus metrics | your Prometheus | PromQL queries | you name it |
 | `harness-ledger/src/suggest.mjs` | fetch ×2 | suggestions sent to Langfuse (`--live`) | the Langfuse host you configure | suggestion text, Langfuse keys | `--live` |
 | `harness-ledger/tools/harness-ledger.mjs` | fetch ×2 | engine metrics or OpenCost given as a URL | the URL you give | GET requests | you name it |
