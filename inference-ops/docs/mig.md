@@ -13,7 +13,10 @@ aiinfra inference mig --workloads workloads.csv --gpu H100 --price 2.49 --mig-pa
 ## Input
 
 `workloads.csv`: `name, replicas, gpu_share`, and either `memory_gb` or a sizer catalog `model` with `concurrency` and
-`ctx` (memory = weights + KV for that many sequences of that length + 2 GB).
+`ctx` (memory = weights + KV for that many sequences of that length + 2 GB). A blank `concurrency`, `ctx` or `kv_prec`
+is 8 sequences of 4,096 tokens in bf16; `kv_prec` is `bf16` (also for fp16, the same 2 bytes) or `fp8`, the two
+precisions the sizer models. A value the command can't read (`32k`, `abc`, `0`, `fp9`) stops the run with exit 2,
+naming the workload, row and column, rather than planning on a default.
 
 `gpu_share` is the share of a whole GPU's compute the workload needs at its peak. Read it from DCGM
 (`DCGM_FI_PROF_SM_ACTIVE` at the busiest hour, on the whole GPU it runs on today), and round up.
