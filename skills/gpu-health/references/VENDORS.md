@@ -1,6 +1,6 @@
 # Vendors
 
-gpu-health works on NVIDIA and AMD GPUs, Intel Gaudi devices, SambaNova RDUs, AWS Trainium and Inferentia (Neuron devices) and Google Cloud TPUs, and in a mixed fleet of them. Everything after ingest runs on normalized samples and vendor-neutral fault classes. A vendor is a profile in `src/vendors.mjs`, and you can add or change one in the config file without touching the code.
+gpu-health works on NVIDIA and AMD GPUs, Intel Gaudi devices, SambaNova RDUs, AWS Trainium and Inferentia (Neuron devices), Huawei Ascend NPUs and Google Cloud TPUs, and in a mixed fleet of them. Everything after ingest runs on normalized samples and vendor-neutral fault classes. A vendor is a profile in `src/vendors.mjs`, and you can add or change one in the config file without touching the code.
 
 Try it: `node tools/gpu-health.mjs demo --mixed` builds an AMD, SambaNova and Cloud TPU fleet with one planted fault on each.
 
@@ -23,6 +23,7 @@ The health checks that need a field a vendor doesn't report don't run for its de
 - **SambaNova:** per-tile activity and clocks only, plus a node-level fault count. No per-RDU temperature, power, ECC or memory use.
 - **Intel Gaudi:** one utilization figure (no matrix-engine and TPC split), so `tensor` is device activity. No throttle reasons. PCIe link width but no max width, so a device is compared with its same-SKU peers (below). NIC ports report up or down, not error counters, so `interconnect` is blind; send port-down events as `gaudi_nic_port_down` fault results.
 - **AWS Neuron:** NeuronCore utilization, runtime memory, ECC events (HBM and SRAM, corrected and uncorrected) and hardware execution errors. No temperature, power, clocks, PCIe or NeuronLink counters.
+- **Huawei Ascend:** AI Core utilization (so `tensor` is that figure), HBM use and total on 910-class chips, temperature, power and the chip's error code. No ECC counters, throttle reasons, PCIe width or HCCS/RoCE link counters are read yet, and 310P cards (DDR, not HBM) have no memory figures. Error codes are not classified: each one is a soft fault of the default class until your config's `faults` names it.
 - **Cloud TPU:** libtpu reports TensorCore utilization, duty cycle and HBM use. No temperature, power, ECC or link counters.
 
 Cover the blind spots with what does work everywhere: fault events, silent-data-corruption checks from the training loop, benchmark probes (`--probes`) and regular diags. Missing telemetry is still fail-closed for every vendor: a device that stops reporting is quarantined, and a field that used to report and stops is a `telemetry` signal.
@@ -116,6 +117,14 @@ Profile fields:
 | `executors` | Action kind → argv templates, `"webhook"`, or `{ "webhook": "what a person should do" }`. Kinds not listed use the global `executors` |
 | `unsupported` | Action kinds this platform can't do. They are never proposed and are skipped on the repair ladder |
 | `ladder` | Repair steps by fault class, overriding the global `ladder`; `default` applies to every class |
+
+**Huawei Ascend (910, 910B, 910C; 310P).** Deploy MindCluster's NPU-Exporter (a DaemonSet on Kubernetes, container port 8082 by default) and scrape it; on Huawei Cloud CCE, turn it on in the CCE AI Suite (Ascend NPU) add-on. Series starting `npu_chip_info_` mark the text as Ascend. The chip is the `id` label, the SKU is `model_name` (e.g. `910B3`) and the pod is `pod_name`. Memory comes in MB. `npu_chip_info_error_code` above 0 becomes the fault `ascend_err_<code>`; name the codes you see in `faults` to give them a class and severity:
+
+```json
+{ "faults": { "ascend_err_2149842945": { "class": "ecc", "severity": "hard" } } }
+```
+
+Sources: [MindCluster Prometheus Metrics API](https://www.hiascend.com/document/detail/en/mindcluster/730/clustersched/schedulingug/dlug_api_004.html), [Huawei Cloud CCE NPU Metrics](https://support.huaweicloud.com/intl/en-us/usermanual-cce/cce_10_0970.html). Check the names against the NPU-Exporter version you run.
 
 ## Not covered yet
 

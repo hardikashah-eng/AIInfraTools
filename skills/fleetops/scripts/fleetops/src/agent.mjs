@@ -240,6 +240,25 @@ export function stillThere(store, inc, since, now, acfg) {
   return null;
 }
 
+// Page a person about an incident. Inc.page answers a provider's non-2xx status with ok: false instead of throwing; such
+// a page reached no one, so it is logged as page-failed with the HTTP status (never the URL or the key), is not
+// remembered as sent, and is tried again: intervalS after the first refusal, the wait doubling up to windowS (both
+// AGENT_DEFAULTS above). A page that throws (no key, egress not allowed) is logged as before and not retried on a clock.
+async function pagePerson(store, stateDir, rec, id, acfg, { live, pagePoster, now, escalated = false }) {
+  const to = acfg.page.to;
+  let r;
+  try { r = await Inc.page(store, id, to, 'trigger', { live, key: acfg.page.key, url: acfg.page.url, by: BY, poster: pagePoster, now }); } catch (e) { log(stateDir, { t: now, incident: id, decision: 'page-failed', to, error: e.message }); return; }
+  if (!r.dryRun && !r.ok) {
+    const n = (rec.pageRetry ? rec.pageRetry.n : 0) + 1, wait = Math.min(acfg.intervalS * 2 ** (n - 1), acfg.windowS);
+    rec.pageRetry = { n, next: now + wait, status: r.status, escalated };
+    log(stateDir, { t: now, incident: id, decision: 'page-failed', to, status: r.status, note: `${to} answered HTTP ${r.status}: no one was paged; trying again in ${wait} s` });
+    return;
+  }
+  delete rec.pageRetry;
+  rec.paged = escalated ? { t: now, dryRun: r.dryRun, escalated: true } : { t: now, dryRun: r.dryRun };
+  log(stateDir, { t: now, incident: id, decision: 'paged', dryRun: r.dryRun, to, ...(escalated ? { escalated: true } : {}) });
+}
+
 // One tick. Returns what it saw and did.
 export async function tick(store, { stateDir, ghConfig, agent = {}, live = false, now = Math.floor(Date.now() / 1000), runner, poster, pagePoster } = {}) {
   const acfg = Object.assign({}, AGENT_DEFAULTS, agent), cfg = loadConfig(ghConfig);
@@ -291,7 +310,7 @@ export async function tick(store, { stateDir, ghConfig, agent = {}, live = false
       // page a person when the agent can't act, or the incident is severe
       const s = Inc.state(store, d.id);
       if (acfg.page && !rec.paged && (decision === 'escalate' || decision === 'frozen' || (SEV[s && s.severity] || 9) <= (SEV[acfg.page.minSeverity] || 2))) {
-        try { const r = await Inc.page(store, d.id, acfg.page.to, 'trigger', { live: report.live, key: acfg.page.key, url: acfg.page.url, by: BY, poster: pagePoster, now }); rec.paged = { t: now, dryRun: r.dryRun }; log(stateDir, { t: now, incident: d.id, decision: 'paged', dryRun: r.dryRun, to: acfg.page.to }); } catch (e) { log(stateDir, { t: now, incident: d.id, decision: 'page-failed', error: e.message }); }
+        await pagePerson(store, stateDir, rec, d.id, acfg, { live: report.live, pagePoster, now });
       }
     }
     report.incidents.push({ id: d.id, symptom: inc.symptom, pool: inc.pool, job: inc.job, decision, rule: rec.rule, confidence: d.confidence, title: rec.title, actions: acts.map(a => ({ id: a.id, kind: a.kind, mode: a.mode, lowered: a.lowered })) });
@@ -358,9 +377,16 @@ export async function tick(store, { stateDir, ghConfig, agent = {}, live = false
       else Inc.transition(store, id, 'note', { by: BY, note, now });
     } catch { /* already mitigated or resolved by a person */ }
     if (persists !== false && acfg.page && !(rec.paged && rec.paged.escalated)) {
-      try { const r = await Inc.page(store, id, acfg.page.to, 'trigger', { live: report.live, key: acfg.page.key, url: acfg.page.url, by: BY, poster: pagePoster, now }); rec.paged = { t: now, dryRun: r.dryRun, escalated: true }; } catch (e) { log(stateDir, { t: now, incident: id, decision: 'page-failed', error: e.message }); }
+      await pagePerson(store, stateDir, rec, id, acfg, { live: report.live, pagePoster, now, escalated: true });
     }
     report.verified.push(Object.assign({ id }, rec.verified));
+  }
+  // 6. pages the provider refused: try again on their backoff until one lands or a person resolves the incident
+  if (acfg.page) for (const [id, rec] of Object.entries(st.incidents)) {
+    if (!rec.pageRetry || now < rec.pageRetry.next) continue;
+    const s = Inc.state(store, id);
+    if (!s || s.status === 'resolved') { delete rec.pageRetry; continue; }
+    await pagePerson(store, stateDir, rec, id, acfg, { live: report.live, pagePoster, now, escalated: rec.pageRetry.escalated });
   }
   // forget incidents a day after they were last seen
   for (const [id, rec] of Object.entries(st.incidents)) if (now - rec.lastSeen > 86400) delete st.incidents[id];
