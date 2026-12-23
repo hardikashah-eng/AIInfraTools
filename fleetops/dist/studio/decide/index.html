@@ -108,6 +108,23 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
       name: 'SambaNova', kind: 'rdu', k8sResource: null, productLabels: [],
       smi: 'SNFM (SambaNova Fault Management)', exporter: 'SambaNova hardware-monitoring exporter', collectives: 'SambaNova runtime', images: {},
     },
+    // Huawei Ascend NPUs (910B, 910C, the A3 SuperPoD, 950): MindCluster's Ascend Device Plugin reports chips as
+    // huawei.com/Ascend910 and labels nodes accelerator=huawei-Ascend910 (huawei-Ascend310P for inference cards);
+    // NPU-Exporter publishes the metrics. vLLM runs through the vllm-ascend plugin from quay.io/ascend/vllm-ascend, whose
+    // tag suffix picks the series (none for A2, -a3 for A3, -a5 for 950DT). Sources: hiascend.com MindCluster docs
+    // (dlug_api_039, dlug_installation_038) and docs.vllm.ai/projects/ascend (installation, v0.30.0).
+    ascend: {
+      name: 'Huawei Ascend', kind: 'npu', k8sResource: 'huawei.com/Ascend910', productLabels: ['accelerator', 'servertype', 'accelerator-type'],
+      smi: 'npu-smi', exporter: 'NPU-Exporter', collectives: 'HCCL', images: { vllm: 'quay.io/ascend/vllm-ascend' },
+    },
+    // Hygon DCUs (Z100, BW1100): HAMi's DCU device plugin requests whole cards as hygon.com/dcunum (with hygon.com/dcumem
+    // and hygon.com/dcucores for shares) and needs hy-smi and the DTK driver; TKE ships a dcu-exporter DaemonSet. No
+    // validated vLLM image is recorded here, so serving manifests ask for --image. Sources: HAMi's Hygon DCU guide
+    // (project-hami.github.io/HAMi/docs/hygon-dcu-support.html) and Tencent Cloud TKE's DCU component page.
+    hygon: {
+      name: 'Hygon', kind: 'dcu', k8sResource: 'hygon.com/dcunum', productLabels: [],
+      smi: 'hy-smi', exporter: 'dcu-exporter', collectives: 'DTK collectives (not recorded here)', images: {},
+    },
     // Intel data-center GPUs (Crescent Island, Xe3P): Intel's GPU device plugin with the xe driver
     intel: {
       name: 'Intel', kind: 'gpu', k8sResource: 'gpu.intel.com/xe', productLabels: [],
@@ -230,6 +247,14 @@ textarea{width:100%;min-height:180px;margin-top:10px;font:12px ui-monospace,SFMo
     { id: 'MI350X', vendorKey: 'amd', kind: 'gpu', tdpW: 1000, match: 'MI350' },
     { id: 'MI250', vendorKey: 'amd', kind: 'gpu', tdpW: 560, match: 'MI250' },
     { id: 'TPU-v5e', vendorKey: 'tpu', kind: 'tpu', match: 'v5e|v5-?lite' },
+    // Ascend and Hygon chips are recognized (vendor, kind) but not sized: no complete spec sheet is recorded here
+    { id: 'Ascend-950', vendorKey: 'ascend', kind: 'npu', match: 'Ascend[- ]?950|\\b950(DT|PR)\\b' },
+    { id: 'Ascend-910C', vendorKey: 'ascend', kind: 'npu', match: 'Ascend[- ]?910C|\\b910C\\b' },
+    { id: 'Ascend-910B', vendorKey: 'ascend', kind: 'npu', match: 'Ascend[- ]?910B|\\b910B\\d?\\b' },
+    { id: 'Ascend-910', vendorKey: 'ascend', kind: 'npu', match: 'Ascend[- ]?910' },
+    { id: 'Ascend-310P', vendorKey: 'ascend', kind: 'npu', match: 'Ascend[- ]?310P' },
+    { id: 'Hygon-BW1100', vendorKey: 'hygon', kind: 'dcu', match: 'BW1100' },
+    { id: 'Hygon-Z100', vendorKey: 'hygon', kind: 'dcu', match: 'Hygon.*Z100|\\bZ100L?\\b' },
   ];
 
   // ---------- host CPUs ----------
