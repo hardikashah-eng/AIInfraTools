@@ -9,7 +9,7 @@
 // Exit code: 0 corrected (or nothing to do), 1 causality violations remain, 2 usage error.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { readRequests, fix } from '../src/skew.mjs';
+import { readRequests, fix, knownOffsets } from '../src/skew.mjs';
 import { generate } from '../src/synth.mjs';
 import { readJson } from '../src/read-json.mjs';
 
@@ -38,9 +38,10 @@ if (opt.demo) {
   if (!files.length) die(usage);
   try { requests = files.flatMap(f => readRequests(readFileSync(f, 'utf8'))); } catch (e) { die(e.message); }
 }
-// An unreadable --known file is a usage error (exit 2), not exit 1, which means violations remain.
+// An unreadable --known file, or an offset in it that is not a number, is a usage error (exit 2), not exit 1, which
+// means violations remain.
 let known = {};
-if (opt.known) try { known = readJson(opt.known); } catch (e) { die(`--known: ${e.message}`); }
+if (opt.known) try { known = knownOffsets(readJson(opt.known), opt.known); } catch (e) { die(`--known: ${e.message}`); }
 const { report } = fix(requests, {
   refSite: opt['ref-site'] || 'onprem', siteKey: opt['site-key'] || 'site', dryRun: !!opt['dry-run'], minCorrectionNs, known,
 });
