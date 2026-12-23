@@ -42,9 +42,10 @@ const SKILLS = {
     with: { 'gpu-health': ['src', 'tools', 'package.json'], 'fleetscope': ['src', 'package.json'], 'inference-sizer': ['src', 'package.json'], 'inference-ops': ['src/cli.mjs', 'src/drift.mjs', 'package.json'] },
     refs: { 'docs/QUERY.md': 'QUERY.md', 'docs/DATA-LAYER.md': 'DATA-LAYER.md' }, assets: {} },
   'gpu-ledger': { tool: 'gpu-ledger', code: ['src', 'tools', 'examples', 'package.json'], with: { 'inference-sizer': ['src', 'package.json'] }, refs: { 'README.md': 'OVERVIEW.md', 'docs/METHOD.md': 'METHOD.md', 'docs/FOCUS-RECONCILE.md': 'FOCUS-RECONCILE.md', 'docs/FOCUS-TOKENS.md': 'FOCUS-TOKENS.md' }, assets: { 'examples/ledger.example.json': 'ledger.example.json', 'examples/people.example.csv': 'people.example.csv' } },
-  // harness-ledger prices self-hosted calls with gpu-ledger's rate card, which reads the accelerator registry
+  // harness-ledger prices self-hosted calls with gpu-ledger's rate card, which reads the accelerator registry,
+  // and reads task and outcome CSVs with gpu-ledger's quote-aware CSV reader
   // economics sizes self-hosting with FleetScope's agentic path and the Inference Sizer
-  'harness-ledger': { tool: 'harness-ledger', code: ['src', 'tools', 'package.json'], with: { 'gpu-ledger': ['src/core.mjs', 'package.json'], 'inference-sizer': ['src/accelerators.js', 'src/catalog.js', 'src/model.js', 'package.json'], fleetscope: ['src/agentic.js', 'tools/tracelab-data.mjs', 'package.json'] }, refs: docRefs('harness-ledger'), assets: {} },
+  'harness-ledger': { tool: 'harness-ledger', code: ['src', 'tools', 'package.json'], with: { 'gpu-ledger': ['src/core.mjs', 'src/adapters.mjs', 'package.json'], 'inference-sizer': ['src/accelerators.js', 'src/catalog.js', 'src/model.js', 'package.json'], fleetscope: ['src/agentic.js', 'tools/tracelab-data.mjs', 'package.json'] }, refs: docRefs('harness-ledger'), assets: {} },
   // accept reads chips (GPUs per node, the scale-up ceiling) from the accelerator registry
   'gpu-health': { tool: 'gpu-health', code: ['src', 'tools', 'examples', 'deploy', 'package.json'], with: { 'inference-sizer': ['src/accelerators.js', 'package.json'] }, refs: { 'README.md': 'OVERVIEW.md', 'docs/CONFIG.md': 'CONFIG.md', 'docs/RISK-PREDICTION.md': 'RISK-PREDICTION.md', 'docs/VENDORS.md': 'VENDORS.md', 'docs/FLAKINESS.md': 'FLAKINESS.md', 'docs/METRICS-LINT.md': 'METRICS-LINT.md', 'docs/COLLECTORS.md': 'COLLECTORS.md', 'docs/FABRIC.md': 'FABRIC.md', 'docs/ACCEPTANCE.md': 'ACCEPTANCE.md' }, assets: {} },
 };

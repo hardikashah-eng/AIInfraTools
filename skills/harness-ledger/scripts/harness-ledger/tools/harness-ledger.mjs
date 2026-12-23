@@ -13,7 +13,7 @@ import { ledger, text, loadOutcomes } from '../src/ledger.mjs';
 import { DEFAULT_PRICES } from '../src/prices.mjs';
 import { html } from '../src/html.mjs';
 import { demoInputs } from '../src/demo.mjs';
-import { tasksFromSwebench, tasksFromRows, outcomeReport, outcomeText } from '../src/outcomes.mjs';
+import { tasksFromSwebench, tasksFromRows, tasksFromCsv, outcomeReport, outcomeText } from '../src/outcomes.mjs';
 import { economics, economicsText } from '../src/economics.mjs';
 import { fromRest as opencostRest, fromPrometheus as opencostProm, toSelfHostPrice } from '../src/opencost.mjs';
 import { profile, profileText, CLASSES } from '../src/profile.mjs';
@@ -418,7 +418,7 @@ export async function main(argv) {
     const tasks = [];
     for (const f of paths.flatMap(p => walk(p)).concat(paths.flatMap(p => (fs.statSync(p).isDirectory() ? fs.readdirSync(p).filter(x => x.endsWith('.csv')).map(x => path.join(p, x)) : p.endsWith('.csv') ? [p] : [])))) {
       const run = path.basename(f).replace(/\.(json|csv)(\.gz)?$/, '').replace(/^per_instance_details$/, path.basename(path.dirname(f)));
-      if (f.endsWith('.csv')) { const [h, ...ls] = read(f).trim().split(/\r?\n/); const ks = h.split(',').map(x => x.trim()); tasks.push(...tasksFromRows(ls.map(l => Object.fromEntries(l.split(',').map((v, i) => [ks[i], v.trim()]))), { run })); continue; }
+      if (f.endsWith('.csv')) { tasks.push(...tasksFromCsv(read(f), { run })); continue; }
       const j = readJson(f);
       if (Array.isArray(j)) { tasks.push(...tasksFromRows(j, { run })); continue; }
       // a sibling metadata.yaml (SWE-bench experiments layout) names the model
