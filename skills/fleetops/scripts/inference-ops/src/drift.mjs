@@ -105,8 +105,11 @@ export function fromMetrics(text) {
   return out;
 }
 
+// A scrape is told by its extension (.prom, .metrics) or by its content (Prometheus # HELP / # TYPE lines, or vllm:
+// series). A .txt name says nothing: `curl …/metrics > metrics.txt` and a command line saved as args.txt (the layout
+// docs/drift.md shows) both end in it, so a .txt is a scrape only when its content is one.
 export function fromFile(text, name) {
-  if (/\.(prom|metrics|txt)$/i.test(name) || /^# (HELP|TYPE) /m.test(text) || /^vllm:/m.test(text)) return { kind: 'metrics', perModel: fromMetrics(text) };
+  if (/\.(prom|metrics)$/i.test(name) || /^# (HELP|TYPE) /m.test(text) || /^vllm:/m.test(text)) return { kind: 'metrics', perModel: fromMetrics(text) };
   if (/\.(ya?ml|json)$/i.test(name)) {
     const docs = /\.json$/i.test(name) ? [JSON.parse(text)] : text.split(/^---\s*$/m).filter(d => d.trim()).map(parseYaml);
     const list = fromManifests(docs.length === 1 ? docs[0] : docs);
