@@ -112,7 +112,9 @@ fleetops rollout advance --plan rollout.json          # run it on a schedule: ap
 **The plan:**
 - **Who moves:** every node not yet on the version, filtered by `--nodes REGEX` and `--sku`.
 - **The canary:** spread round-robin over racks and SKUs, with nodes that had hard faults in the last week last.
-- **The waves:** fixed sizes or percentages of the nodes to move.
+- **The waves:** fixed sizes or percentages of the nodes to move, each a running total that counts the canary and
+  the waves before it (`25%,100%`: up to a quarter, then the rest). A wave that would not reach past the one before
+  it is left out, so no wave is empty and no node is in two.
 - **Each wave** is an action in gpu-health's approval queue.
 - **Commands:** `--apply` and `--rollback` are argv templates (no shell). `{node}`, `{version}` and `{field}` are
   filled in and checked. Without them, each wave posts what to do to the webhook, and a person does it.

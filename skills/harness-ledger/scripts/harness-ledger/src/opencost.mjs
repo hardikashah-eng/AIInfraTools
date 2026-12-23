@@ -21,11 +21,26 @@ export function fromRest(json, { model = null, namespace = null } = {}) {
   return pick(rows, { model, namespace });
 }
 
+// The model asked for: its exact name first. Only when no row has that name does the last path part match
+// ("Llama-3.1-8B-Instruct" for "meta-llama/Llama-3.1-8B-Instruct"), and then it must name one model, because two orgs'
+// models with the same last part are different deployments with different costs and are never averaged together.
+function candidates(rows, { model, namespace }) {
+  const inNs = rows.filter(r => !namespace || r.namespace === namespace);
+  if (!model) return inNs;
+  const exact = inNs.filter(r => r.model === model);
+  if (exact.length) return exact;
+  const tail = v => String(v).split('/').pop();
+  const loose = inNs.filter(r => tail(r.model) === tail(model));
+  const names = [...new Set(loose.map(r => r.model))];
+  if (names.length > 1) throw new Error(`OpenCost has several models named like ${model} (${names.join(', ')}): pass the full name to --opencost-model`);
+  return loose;
+}
+
 function pick(rows, { model, namespace }) {
-  const match = r => (!model || r.model === model || String(r.model).split('/').pop() === String(model).split('/').pop()) && (!namespace || r.namespace === namespace);
-  const ok = rows.filter(r => match(r) && Number.isFinite(r.input) && Number.isFinite(r.output) && (r.input > 0 || r.output > 0));
+  const cands = candidates(rows, { model, namespace });
+  const ok = cands.filter(r => Number.isFinite(r.input) && Number.isFinite(r.output) && (r.input > 0 || r.output > 0));
   if (!ok.length) {
-    const zero = rows.filter(match);
+    const zero = cands;
     throw new Error(zero.length ? `OpenCost has ${zero.map(r => r.key).join(', ')} but no cost on it (allocationMethod "${zero[0].allocationMethod}"): check the pod's model label matches vLLM's model_name` : `no OpenCost inference cost${model ? ` for ${model}` : ''}${namespace ? ` in ${namespace}` : ''}; have: ${rows.map(r => r.key).join(', ') || 'nothing'}`);
   }
   if (ok.length > 1 && !model) throw new Error(`OpenCost has several models (${ok.map(r => r.key).join(', ')}): pass --opencost-model`);

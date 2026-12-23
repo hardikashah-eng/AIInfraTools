@@ -24,14 +24,15 @@ test('registry: every chip is a valid sizer entry, ids are unique, every vendor 
     assert.ok(/^https:\/\//.test(a.source));
   }
   // vendors whose gpu-health profile lands separately: sizing works without one, health checks don't yet
-  const HEALTH_PENDING = { gaudi: 'Intel Gaudi profile: the vendor-kit health PR', neuron: 'AWS Neuron profile: the vendor-kit health PR', intel: 'Crescent Island: no exporter published yet' };
+  const HEALTH_PENDING = { gaudi: 'Intel Gaudi profile: the vendor-kit health PR', neuron: 'AWS Neuron profile: the vendor-kit health PR', intel: 'Crescent Island: no exporter published yet',
+    ascend: 'NPU-Exporter profile: the gpu-health Ascend PR (#315)', hygon: 'dcu-exporter metric names not sourced yet' };
   for (const a of R.ACCELERATORS.concat(R.OTHER_SKUS)) {
     assert.ok(R.VENDORS[a.vendorKey], `${a.id}: adapter for ${a.vendorKey}`);
     assert.ok(GH[a.vendorKey] || HEALTH_PENDING[a.vendorKey], `${a.id}: gpu-health profile for ${a.vendorKey}`);
   }
   for (const [k, v] of Object.entries(R.VENDORS)) {
     for (const f of ['productLabels', 'smi', 'collectives', 'images']) assert.ok(v[f], `${k}.${f}`);
-    assert.ok(v.k8sResource === null || /^[a-z0-9.-]+\/[a-z0-9.-]+$/.test(v.k8sResource), `${k}.k8sResource is a device plugin resource or null`);
+    assert.ok(v.k8sResource === null || /^[a-z0-9.-]+\/[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$/.test(v.k8sResource), `${k}.k8sResource is a device plugin resource or null`);
   }
 });
 
@@ -53,7 +54,7 @@ test('registry: telemetry SKU names resolve to the most specific chip (power fal
   assert.equal(tdpOf('AMD Instinct MI355X'), 1400);
   assert.equal(tdpOf(null), null);
   assert.equal(R.vendorKeyOf('AMD'), 'amd'); assert.equal(R.vendorKeyOf('NVIDIA H100 80GB HBM3'), 'nvidia'); assert.equal(R.vendorKeyOf({ id: 'MI355X' }), 'amd');
-  assert.throws(() => R.vendor('acme-npu'), /no vendor adapter for acme-npu; known: nvidia, amd, tpu, gaudi, neuron, sambanova, intel/);
+  assert.throws(() => R.vendor('acme-npu'), /no vendor adapter for acme-npu; known: nvidia, amd, tpu, gaudi, neuron, sambanova, ascend, hygon, intel/);
 });
 
 test('registry: the sizer catalog and FleetScope read it (same figures for the chips they had, plus the new ones)', () => {

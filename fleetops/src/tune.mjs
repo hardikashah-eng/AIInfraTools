@@ -387,20 +387,32 @@ export function holdout(store, { from, split, to, targets = {}, pools = {}, cfg 
 // Failed attempts (not the job's own code) blamed on the nodes they ran on, against each node's GPU-hours in [from, to).
 // A placement names its GPUs ({ devices: [{ node, gpu }] }) or only its node and how many GPUs it holds
 // ({ node, gpuCount }: Kubernetes pods); both count. tune and its holdout use the same counts.
+// A job on several nodes may be written as one placement per node (one pod per node under the job's name, or podless
+// { job, node, gpuCount } records from a scheduler export): each is a part of the job, not an older report of it, so
+// the latest record is kept per pod, or per job and node(s) when there is no pod, and a failed attempt is blamed on
+// the nodes of every part of its job that overlaps it.
 function nodeFailures(store, from, to) {
   const failed = store.query('job', { from, to, where: j => ['failed', 'timeout', 'retried'].includes(j.status) && j.cause !== 'app' });
-  const places = new Map(store.query('placement', { to, where: p => p.end == null || p.end > from }).map(p => [String(p.job), p]));
   const gpusOn = p => { // node → GPUs this placement holds there
     const m = new Map();
     for (const d of p.devices || []) if (d && d.node) m.set(d.node, (m.get(d.node) || 0) + 1);
     if (!m.size && p.node) m.set(p.node, p.gpuCount || p.gpus || 0);
     return m;
   };
+  const partOf = p => `${p.namespace || ''}/${p.pod ? `pod:${p.pod}` : `${p.job}@${[...gpusOn(p).keys()].sort().join(',')}`}`;
+  const parts = new Map(store.query('placement', { to, where: p => p.end == null || p.end > from }).map(p => [partOf(p), p]));
+  const places = new Map(); // job → its parts
+  for (const p of parts.values()) { const k = String(p.job); if (!places.has(k)) places.set(k, []); places.get(k).push(p); }
   const blame = new Map(), hours = new Map();
-  for (const p of places.values()) { const s = Math.max(p.start ?? p.t, from), e = Math.min(p.end ?? to, to); if (e <= s) continue; for (const [n, k] of gpusOn(p)) hours.set(n, (hours.get(n) || 0) + (e - s) * k / H); }
+  for (const p of parts.values()) { const s = Math.max(p.start ?? p.t, from), e = Math.min(p.end ?? to, to); if (e <= s) continue; for (const [n, k] of gpusOn(p)) hours.set(n, (hours.get(n) || 0) + (e - s) * k / H); }
+  const nodesOf = j => { // the nodes of the job's parts that overlap this attempt (all of them when none does)
+    const ps = places.get(String(j.job)) || [], a = j.start ?? j.t, b = j.end ?? j.t;
+    const over = ps.filter(p => { const s = p.start ?? p.t, e = p.end ?? Infinity; return a < b ? s < b && e > a : s <= a && e >= a; });
+    return (over.length ? over : ps).flatMap(p => [...gpusOn(p).keys()]);
+  };
   let attributed = 0;
   for (const j of failed) {
-    const p = places.get(String(j.job)), ns = j.node ? [j.node] : [...new Set([...(p ? gpusOn(p).keys() : []), ...(j.nodes || [])])];
+    const ns = j.node ? [j.node] : [...new Set([...nodesOf(j), ...(j.nodes || [])])];
     if (!ns.length) continue;
     attributed++;
     for (const n of ns) blame.set(n, (blame.get(n) || 0) + 1 / ns.length);
