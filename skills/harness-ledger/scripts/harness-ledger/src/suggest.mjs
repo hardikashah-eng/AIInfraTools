@@ -82,9 +82,10 @@ export function saveState(file, st) { fs.mkdirSync(path.dirname(file), { recursi
 
 // how strong a suggestion is: its largest relative effect on a goal (request-body findings: 0, raised once)
 const strength = s => Math.max(0, ...Object.entries(s.effects).map(([g, c]) => (GOALS[g].lower ? -c : c)));
-// → { fresh: raise now, silenced: dismissed/snoozed/accepted, open: everything still current }
+// → { fresh: raise now, silenced: dismissed/snoozed/accepted, open: everything still current }. Marks the fresh ones
+// raised in st; prior keeps what each had before, so unraise() can take that back when no sink delivered them.
 export function triage(list, st, { now = Date.now() / 1000, growth = DEFAULTS.growth } = {}) {
-  const fresh = [], silenced = [], open = [];
+  const fresh = [], silenced = [], open = [], prior = {};
   for (const s of list) {
     const it = st.items[s.id] || (st.items[s.id] = { change: s.change, scope: s.scope, status: 'open', firstSeen: now });
     it.lastSeen = now; it.title = s.title;
@@ -92,9 +93,22 @@ export function triage(list, st, { now = Date.now() / 1000, growth = DEFAULTS.gr
     if (it.status !== 'open') { silenced.push(Object.assign({}, s, { status: it.status })); continue; }
     open.push(Object.assign({}, s, { status: 'open' }));
     const k = strength(s);
-    if (it.raisedAt == null || (it.raisedStrength != null && k > it.raisedStrength * (1 + growth))) { fresh.push(Object.assign({}, s, { status: 'open', again: it.raisedAt != null })); it.raisedAt = now; it.raisedStrength = k; }
+    if (it.raisedAt == null || (it.raisedStrength != null && k > it.raisedStrength * (1 + growth))) {
+      fresh.push(Object.assign({}, s, { status: 'open', again: it.raisedAt != null }));
+      prior[s.id] = { raisedAt: it.raisedAt, raisedStrength: it.raisedStrength };
+      it.raisedAt = now; it.raisedStrength = k;
+    }
   }
-  return { fresh, silenced, open, why: list.why || null };
+  return { fresh, silenced, open, why: list.why || null, prior };
+}
+// Take back triage's raise of the fresh ones: a Slack, Lark or Langfuse sink that was a dry run or failed did not
+// deliver them, so the next run raises them again (with --live, or once the sink answers) instead of skipping them.
+export function unraise(st, T) {
+  for (const s of T.fresh) {
+    const it = st.items[s.id], p = (T.prior || {})[s.id];
+    if (!it || !p) continue;
+    for (const k of ['raisedAt', 'raisedStrength']) { if (p[k] == null) delete it[k]; else it[k] = p[k]; }
+  }
 }
 export function setStatus(st, id, status, { by = null, untilS = null, now = Date.now() / 1000, note = null } = {}) {
   const key = Object.keys(st.items).find(k => k === id || k.startsWith(id));

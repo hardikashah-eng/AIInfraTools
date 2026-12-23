@@ -25,7 +25,9 @@ aiinfra suggest accept 3f7d0f6616 --by "Hardik" · dismiss ID · snooze ID --for
 It runs `assess`, keeps the changes that move a goal by at least `--min-gain` (5%), adds the doctor's exact
 prompt-cache breaks from request bodies, and remembers each one in `~/.aiinfra/suggestions.json` (`--state`):
 
-- **raised once:** a suggestion is sent to the sinks when it first appears, and again only if its effect grows by half;
+- **raised once:** a suggestion is sent to the sinks when it first appears, and again only if its effect grows by half.
+  It counts as raised once Slack, Lark and Langfuse (those you asked for) have delivered it: after a dry run or a
+  failed send, the next run raises it again;
 - **silenced by people:** `dismiss` stops it for good, `snooze` until a date, `accept` records that it was taken (the
   feedback log keeps who and when);
 - **honest about where a number comes from:** `counted from your traces` when the effect on tokens and cost comes from
