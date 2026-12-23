@@ -8,9 +8,9 @@
 // Every option also reads from the environment: SKEW_PORT, SKEW_DOWNSTREAM, SKEW_REF_SITE, SKEW_SITE_KEY,
 // SKEW_RESOLVE_MS, SKEW_SAMPLE_TTL_MS, SKEW_KNOWN (path), SKEW_HEADERS ("Name: value; Name2: value2").
 // A flag wins over its variable. Exit code 2 is a usage error (unknown flag, missing value, bad number).
-import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { startServer } from '../src/service.mjs';
+import { readJson } from '../src/read-json.mjs';
 
 const usage = 'Usage: skew-corrector.mjs [--port 4318] [--downstream URL] [--ref-site onprem] [--site-key site]\n' +
   '                         [--resolve-ms 30000] [--sample-ttl-ms 900000] [--known offsets.json] [--header "Name: value"]…\n';
@@ -38,6 +38,9 @@ const num = (k, e, d, ok, what) => {
 const hdrs = {};
 for (const h of (opt.header || []).concat((env.SKEW_HEADERS || '').split(';').filter(Boolean))) { const i = h.indexOf(':'); if (i > 0) hdrs[h.slice(0, i).trim()] = h.slice(i + 1).trim(); }
 const knownPath = pick('known', 'SKEW_KNOWN', '');
+// An unreadable offsets file is a usage error (exit 2), not a stack trace.
+let known = {};
+if (knownPath) try { known = readJson(knownPath); } catch (e) { die(`--known (or SKEW_KNOWN): ${e.message}\n${usage}`); }
 const cfg = {
   // 0 asks the OS for a free port; the startup line prints the one it got
   port: num('port', 'SKEW_PORT', 4318, v => Number.isInteger(v) && v >= 0 && v <= 65535, 'a TCP port, 0 to 65535'),
@@ -47,7 +50,7 @@ const cfg = {
   // setInterval's ceiling is 2^31-1 ms (Node docs, timers): a larger delay is set to 1 ms, the same busy loop as NaN
   resolveMs: num('resolve-ms', 'SKEW_RESOLVE_MS', 30000, v => Number.isFinite(v) && v >= 1 && v <= 2147483647, 'milliseconds, 1 to 2147483647'),
   sampleTtlMs: num('sample-ttl-ms', 'SKEW_SAMPLE_TTL_MS', 900000, v => Number.isFinite(v) && v >= 1, 'milliseconds, 1 or more'),
-  known: knownPath ? JSON.parse(readFileSync(knownPath, 'utf8')) : {},
+  known,
   headers: hdrs,
 };
 if (!cfg.downstream) console.error('No --downstream set: spans are corrected and dropped (useful for watching /offsets only).');

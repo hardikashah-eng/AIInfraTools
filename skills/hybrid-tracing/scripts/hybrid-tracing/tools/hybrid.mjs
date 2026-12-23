@@ -14,6 +14,7 @@ import { requestsFromRows, readLimitsConfig, replayLimits, patchLimitsYaml } fro
 import { readRequestTrace, joinDynamo, readMetrics } from '../src/dynamo.mjs';
 import { readRequests } from '../src/skew.mjs';
 import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
+import { readJson, readText } from '../src/read-json.mjs';
 
 const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid dynamo --dynamo REQUEST_TRACE_JSONL[.gz] [--otlp OTLP_JSON ...] [--metrics [SITE=]FILE ...] [--known OFFSETS_JSON]\n      [--site-key K] [--ref-site S] [--dynamo-site S] [--one-way-bounds] [--no-skew] [--request KEY] [--limit N] [--segments] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
 
@@ -91,7 +92,7 @@ function lintCmd(args) {
   const { values } = parseArgs({ args, options: { input: { type: 'string' }, rules: { type: 'string' }, 'allow-content': { type: 'boolean' }, fail: { type: 'boolean' }, strict: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return process.stdout.write(usage + '\nlint: trace conformance (resource, GenAI semantic conventions, schemaUrl, clocks) and privacy (content capture, PII,\ncredentials) of an OTLP/JSON export. --rules sets site_keys, allow_content, pii, secrets, ignore_keys. See docs/LINT.md.\n');
   if (!values.input) throw new Error('--input is required');
-  const rules = values.rules ? JSON.parse(fs.readFileSync(values.rules, 'utf8')) : {};
+  const rules = values.rules ? readJson(values.rules) : {};
   if (values['allow-content']) rules.allow_content = true;
   const r = lintText(fs.readFileSync(values.input, 'utf8'), rules);
   if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
@@ -115,11 +116,11 @@ function ttftCmd(args) {
   if (values.help) return process.stdout.write(usage + '\nttft-timeout: replay LiteLLM\'s stream_ttft_timeout on recorded traffic (a LiteLLM OTLP/JSON export with --sites, or attempts\nas JSON, JSON lines or CSV: request, deployment, firstContentMs, elapsedMs, outcome) and recommend a value per deployment.\nWith --config, replay the configured values and check them. --fail exits 3 on an error finding. See docs/TTFT-TIMEOUT.md.\n');
   if (!values.input) throw new Error('--input is required');
   const number = (k, def) => { if (values[k] === undefined) return def; const n = Number(values[k]); if (values[k].trim() === '' || !Number.isFinite(n)) throw new Error(`--${k} takes a number (got ${values[k]})`); return n; };
-  const raw = fs.readFileSync(values.input, 'utf8');
+  const raw = readText(values.input);
   let data = null;
   try { data = JSON.parse(raw); } catch { data = null; }
   const otlp = d => d && typeof d === 'object' && (Array.isArray(d.resourceSpans) || Array.isArray(d.otlp) || (Array.isArray(d) && d.length > 0 && d.every(x => x && Array.isArray(x.resourceSpans))));
-  const sites = values.sites ? JSON.parse(fs.readFileSync(values.sites, 'utf8')) : {};
+  const sites = values.sites ? readJson(values.sites) : {};
   let requests, source;
   if (otlp(data)) {
     const batches = Array.isArray(data) ? data : Array.isArray(data.otlp) ? data.otlp : [data];
@@ -129,7 +130,7 @@ function ttftCmd(args) {
     const rows = data && !Array.isArray(data) && Array.isArray(data.attempts) ? data.attempts : parseRecords(raw, values.input);
     requests = requestsFromRecords(rows); source = 'records';
   }
-  const config = values.config ? readConfig(/\.json$/i.test(values.config) ? JSON.parse(fs.readFileSync(values.config, 'utf8')) : parseYaml(fs.readFileSync(values.config, 'utf8')), { sites }) : null;
+  const config = values.config ? readConfig(/\.json$/i.test(values.config) ? readJson(values.config) : parseYaml(fs.readFileSync(values.config, 'utf8')), { sites }) : null;
   const sweep = values.sweep === undefined ? null : values.sweep.split(',').map(x => { const n = Number(x); if (x.trim() === '' || !Number.isFinite(n)) throw new Error(`--sweep takes seconds separated by commas (got ${values.sweep})`); return n; });
   const r = replayTtft({ requests, config, source }, { timeout: number('timeout', null), sweep, maxCutPct: number('max-cut', 1), minSamples: number('min-samples', 20) });
   if (values['patch-out']) { fs.writeFileSync(values['patch-out'], patchYaml(r, config)); r.patch = values['patch-out']; }
@@ -159,7 +160,7 @@ function tokenLimitsCmd(args) {
   const number = k => { if (values[k] === undefined) return undefined; const n = Number(values[k]); if (values[k].trim() === '' || !Number.isFinite(n)) throw new Error(`--${k} takes a number (got ${values[k]})`); return n; };
   const raw = fs.readFileSync(values.input, 'utf8');
   const requests = requestsFromRows(parseRecords(raw, values.input));
-  const config = values.config ? readLimitsConfig(/\.json$/i.test(values.config) ? JSON.parse(fs.readFileSync(values.config, 'utf8')) : parseYaml(fs.readFileSync(values.config, 'utf8'))) : null;
+  const config = values.config ? readLimitsConfig(/\.json$/i.test(values.config) ? readJson(values.config) : parseYaml(fs.readFileSync(values.config, 'utf8'))) : null;
   const r = replayLimits({ requests, config }, { itpm: number('itpm'), otpm: number('otpm'), maxOutput: number('max-output'), reserveFraction: number('reserve-fraction'),
     windowS: number('window'), maxRejectPct: number('max-reject'), headroomPct: number('headroom'), minSamples: number('min-samples') });
   if (values['patch-out']) { fs.writeFileSync(values['patch-out'], patchLimitsYaml(r, config)); r.patch = values['patch-out']; }
@@ -192,7 +193,7 @@ function dynamoCmd(args) {
   const metrics = metricFiles.length ? { families: metricFiles.flatMap(m => m.families), otherDynamoFamilies: metricFiles.reduce((n, m) => n + m.otherDynamoFamilies, 0) } : null;
   const r = joinDynamo({ rows: files.flatMap(f => f.rows), requests: (values.otlp || []).flatMap(f => readRequests(fs.readFileSync(f, 'utf8'))), metrics }, {
     siteKey, refSite: values['ref-site'], dynamoSite: values['dynamo-site'], oneWayBounds: values['one-way-bounds'], noSkew: values['no-skew'],
-    known: values.known ? JSON.parse(fs.readFileSync(values.known, 'utf8')) : undefined });
+    known: values.known ? readJson(values.known) : undefined });
   r.input = files.map(({ file, counts }) => ({ file, ...counts }));
   if (values.request !== undefined) { r.requests = r.requests.filter(q => q.key === values.request); if (!r.requests.length) throw new Error(`no request with key ${values.request}`); }
   if (values.json) return process.stdout.write(JSON.stringify(r, null, 2) + '\n');
@@ -236,10 +237,10 @@ function main() {
   } });
   if (values.help) return process.stdout.write(usage);
   if (!values.input) throw new Error('--input is required');
-  const data = JSON.parse(fs.readFileSync(values.input, 'utf8'));
+  const data = readJson(values.input);
   if (values.preset && values.preset !== 'litellm-v2') throw new Error('unknown import preset');
   if (command === 'doctor' || values.preset) {
-    const options = {service: values.service, sites: values.sites ? JSON.parse(fs.readFileSync(values.sites, 'utf8')) : {}};
+    const options = {service: values.service, sites: values.sites ? readJson(values.sites) : {}};
     const batches = Array.isArray(data) ? data : Array.isArray(data?.otlp) ? data.otlp : [data];
     const {requests, checks, next} = importLiteLLM(batches, options);
     const paths = diagnosePaths(requests, data?.pathOptions);

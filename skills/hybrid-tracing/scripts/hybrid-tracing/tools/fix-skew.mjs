@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { readRequests, fix } from '../src/skew.mjs';
 import { generate } from '../src/synth.mjs';
+import { readJson } from '../src/read-json.mjs';
 
 const usage = 'Usage: fix-skew.mjs <traces.json|jsonl>… [-o out.jsonl] [--ref-site onprem] [--site-key site] [--known offsets.json]\n' +
   '                   [--min-correction-ns N] [--dry-run] [--json], or --demo [N]\n';
@@ -37,9 +38,11 @@ if (opt.demo) {
   if (!files.length) die(usage);
   try { requests = files.flatMap(f => readRequests(readFileSync(f, 'utf8'))); } catch (e) { die(e.message); }
 }
+// An unreadable --known file is a usage error (exit 2), not exit 1, which means violations remain.
+let known = {};
+if (opt.known) try { known = readJson(opt.known); } catch (e) { die(`--known: ${e.message}`); }
 const { report } = fix(requests, {
-  refSite: opt['ref-site'] || 'onprem', siteKey: opt['site-key'] || 'site', dryRun: !!opt['dry-run'],
-  minCorrectionNs, known: opt.known ? JSON.parse(readFileSync(opt.known, 'utf8')) : {},
+  refSite: opt['ref-site'] || 'onprem', siteKey: opt['site-key'] || 'site', dryRun: !!opt['dry-run'], minCorrectionNs, known,
 });
 if (opt.out) writeFileSync(opt.out, requests.map(r => JSON.stringify(r)).join('\n') + '\n');
 if (opt.json) { console.log(JSON.stringify(Object.assign({}, report, { edges: undefined }), null, 2)); }
