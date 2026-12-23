@@ -117,6 +117,7 @@ npx aiinfra-tools up                                                            
 npx aiinfra-tools doctor                                                          # is every signal arriving?
 npx aiinfra-tools preflight --namespace ai                                        # before up k8s: can this cluster take it, per GPU vendor
 npx aiinfra-tools airgap --registry registry.corp.example/aiinfra --out airgap/   # air-gapped: mirror script, values, security sheet
+npx aiinfra-tools kube-preflight --file kube-apiserver.yaml --file jobs.yaml --target 1.38  # before Kubernetes 1.38: removed gates and APIs, strict IPs, dropped gangs
 deploy/cloud/up.sh gcp | aws | azure | k8s | vm                                   # a hub
 deploy/cloud/up.sh k8s --site onprem-sd --hub https://fleetops.example.com          # a site joining it
 ```
