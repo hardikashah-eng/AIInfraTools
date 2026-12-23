@@ -167,8 +167,9 @@ export function costs({ model, gpu, tp = 1, kvprec = 'bf16', ctx = 8192, memUtil
   const F = ({ fp4: g.tfFp4 || g.tfFp8 || g.tfBf16, fp8: g.tfFp8 || g.tfBf16 }[md.wprec] || g.tfBf16) * 1e12 * tp * M.SETTINGS.effPrefill;
   const prefillS = (2 * md.active * 1e9 + 2 * md.qHeads * md.headDim * md.layers * ctx) / F; // seconds per prompt token
   const hbmKv = Math.max(0, g.hbmGB * 1e9 * tp * memUtil - W - M.SETTINGS.reserveGB * 1e9 * tp);
-  // load bandwidth into the replica's GPUs, bytes/s: PCIe for host DRAM (per GPU), NVMe drives, the network
-  const B = Object.assign({ cpu: 25e9 * tp, nvme: 12e9, shared: 12.5e9 }, bw);
+  // load bandwidth into the replica's GPUs, bytes/s: PCIe for host DRAM (per GPU: each GPU has its own link, so bw.cpu,
+  // given or the 25 GB/s default, is one GPU's and the replica loads at tp times it), NVMe drives, the network (per replica)
+  const B = { cpu: (bw.cpu ?? 25e9) * tp, nvme: bw.nvme ?? 12e9, shared: bw.shared ?? 12.5e9 };
   return { model: md.id, gpu: g.id, tp, kvprec, kvBytesPerToken: kv, weightBytes: W, hbmKvBytes: hbmKv, prefillS, loadS: { gpu: 0, cpu: kv / B.cpu, nvme: kv / B.nvme, shared: kv / B.shared }, bw: B };
 }
 
