@@ -1111,6 +1111,9 @@ Some `--json` output changed; see "Changed (`--json`)" below.
 ### Fixed: `fleetops calibrate serving --holdout` outside 0 to 1
 
 - **`--holdout` outside 0 up to (not including) 1 is now refused with a message that says what it takes, instead of a crash or a check of the fit against its own records.** `--holdout 25` (meant as 25%) indexed past each pool's serving records and stopped with "Cannot read properties of undefined (reading 't')"; `--holdout 1` fitted on every record and then reported the same records as held out; a negative or non-numeric share was silently ignored. Regression tests in `fleetops/tests/calibrate-holdout.test.mjs`.
+### Fixed: `fleetops calibrate serving --every` that a timer can't keep re-fitted every millisecond
+
+- **`--every` now takes 1 to 2147483 seconds (about 24.8 days) and anything else is a usage error (exit 2) before the first fit, instead of a loop that re-fits and appends calibration records about a thousand times a second until the disk fills.** `--every 0`, `--every abc`, `--every 0.0001` and `--every 3000000` all went to `setInterval` unchecked, and [Node.js runs a delay that is NaN, under 1 ms or over 2^31 − 1 ms every 1 ms](https://nodejs.org/api/timers.html#settimeoutcallback-delay-args); a bare `--every` ran every second as "every true s". Regression tests in `fleetops/tests/calibrate-every.test.mjs`; design in [docs/design/2026-12-23-calibrate-every-range.md](docs/design/2026-12-23-calibrate-every-range.md).
 
 ### Shadow upgrades inside the rollout tools
 

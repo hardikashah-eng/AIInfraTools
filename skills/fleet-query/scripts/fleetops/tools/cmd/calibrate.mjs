@@ -4,6 +4,20 @@ import * as Calib from '../../src/calibrate.mjs';
 import { J, OUT, say, read, time, pc, errs } from './common.mjs';
 import { HELP } from './help.mjs';
 
+// --every SECONDS for `calibrate serving`. Node.js runs an interval whose delay is NaN, below 1 ms or above
+// 2,147,483,647 ms (2^31 - 1) every 1 ms instead (nodejs.org/api/timers.html, setTimeout: "When delay is larger than
+// 2147483647 or less than 1 or NaN, the delay will be set to 1"), so `--every 0`, `--every abc` or `--every 3000000`
+// re-fitted and appended calibration records about a thousand times a second until the disk filled. The window is
+// taken in whole seconds (Math.floor(Date.now() / 1000)), so a re-fit sooner than 1 s fits the same window again:
+// 1 s is the floor. The ceiling is 2,147,483 s (about 24.8 days), the longest whole-second delay Node.js keeps.
+export const EVERY_MIN_S = 1;
+export const EVERY_MAX_S = Math.floor((2 ** 31 - 1) / 1000);
+export function everySeconds(v) {
+  const s = v === true ? NaN : Number(v);
+  if (Number.isFinite(s) && s >= EVERY_MIN_S && s <= EVERY_MAX_S) return { seconds: s };
+  return { error: `--every takes the seconds between re-fits, from ${EVERY_MIN_S} to ${EVERY_MAX_S} (about 24.8 days), such as 3600 for hourly; got ${v === true ? 'no value' : JSON.stringify(String(v))}` };
+}
+
 export async function calibrate(store, cmd, o) {
   const now = o.now ? +o.now : Math.floor(Date.now() / 1000);
   const writeProfile = p => { if (o.profile && o.profile !== true) { fs.writeFileSync(o.profile, JSON.stringify(p, null, 1)); say(`profile written to ${o.profile}`); } };
@@ -29,8 +43,11 @@ export async function calibrate(store, cmd, o) {
   if (!graphFile) throw new Error('--graph FILE (a FleetScope graph: "Copy graph JSON" in the editor)');
   const graph = JSON.parse(read(graphFile));
   if (cmd === 'serving') {
+    // a usage error (exit 2) before the first fit, so no calibration record is written
+    const every = o.every === undefined ? null : everySeconds(o.every);
+    if (every && every.error) { if (J) console.log(JSON.stringify({ error: every.error })); else console.error('error: ' + every.error); process.exitCode = 2; return; }
     const run = () => {
-      const t = Math.floor(Date.now() / 1000), to = time(o.to) ?? (o.every ? t : undefined), from = time(o.from) ?? (o.every ? t - 86400 : undefined);
+      const t = Math.floor(Date.now() / 1000), to = time(o.to) ?? (every ? t : undefined), from = time(o.from) ?? (every ? t - 86400 : undefined);
       const r = Calib.calibrateServing(store, graph, { from, to, holdout: o.holdout ? +o.holdout : 0, now: o.now ? +o.now : t });
       store.append('calibration', r.records);
       writeProfile(r.profile);
@@ -39,7 +56,7 @@ export async function calibrate(store, cmd, o) {
       for (const p of r.pools) say(p.skipped ? `  ${p.name}: ${p.skipped}` : `  ${p.name}: prefill ×${p.calib.prefill}, decode ×${p.calib.decode} — ${p.pass ? 'within the bar' : `not within the bar (${p.diagnosis})`}\n    fit: ${errs(p.after)}${p.heldOut ? `\n    held out: ${errs(p.heldOut.rows)} — ${p.heldOut.pass ? 'pass' : 'fail'}` : ''}`);
     };
     run();
-    if (o.every) { const every = +o.every * 1000; say(`re-fitting every ${o.every} s`); setInterval(() => { try { run(); } catch (e) { console.error(e.message); } }, every); }
+    if (every) { say(`re-fitting every ${every.seconds} s`); setInterval(() => { try { run(); } catch (e) { console.error(e.message); } }, every.seconds * 1000); }
     return;
   }
   if (cmd === 'drift') {
