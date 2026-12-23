@@ -41,7 +41,22 @@ export function pciMap(store) {
   for (const r of store.scan('inventory', { where: r => Array.isArray(r.gpus) })) { m[r.node] = m[r.node] || {}; for (const g of r.gpus) if (g.pci) m[r.node][g.pci] = g.gpu; }
   return m;
 }
+// Count flags of data import that cut how many rows are stored, checked before anything is written. Each went straight
+// into its adapter: tracelens --top into slice(0, top) of the op, kernel and roofline rows (--top abc and 0 kept none,
+// -3 dropped the last 3 of each, 2.5 kept 2, a bare --top 1), and azure-llm and acme --limit into `out.length >= limit`
+// after each row (--limit abc stored the whole file, 0, -3 and a bare --limit stored 1 row, 2.5 stored 3).
+const COUNT_FLAGS = { tracelens: { top: 'rows per level' }, 'azure-llm': { limit: 'rows' }, acme: { limit: 'rows' } };
+export function importFlagError(src, o) {
+  for (const [k, what] of Object.entries(COUNT_FLAGS[src] || {})) {
+    const v = o[k];
+    if (v === undefined) continue;
+    if (v === true || !/^\d+$/.test(String(v)) || +v < 1) return `--${k} takes a whole number of ${what}, 1 or more (${v === true ? 'no value' : `got ${JSON.stringify(String(v))}`})`;
+  }
+  return null;
+}
 export function importSource(store, src, files, o) {
+  const bad = importFlagError(src, o);
+  if (bad) throw new Error(`data import ${src}: ${bad}`);
   const from = time(o.from), to = time(o.to), res = [];
   const put = (kind, recs) => { const r = store.append(kind, recs, { dedupe: true }); res.push(r); return r; };
   const tOf = f => (o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000));
@@ -365,6 +380,8 @@ export async function dataCmd(store, cmd, rest, o) {
   if (cmd === 'import') {
     const [src, ...files] = rest;
     if (!src || !files.length) throw new Error('give a SOURCE and at least one FILE');
+    const bad = importFlagError(src, o);
+    if (bad) { const msg = `fleetops data import ${src}: ${bad}`; if (J) console.log(JSON.stringify({ error: msg })); else console.error(msg); process.exitCode = 2; return; }
     const by = importSource(store, src, files, o);
     if (J) { OUT.imported = by; return; }
     for (const [k, b] of Object.entries(by)) {
