@@ -34,6 +34,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### Fixed: `fleetops kernels --top` listed the wrong ops, exit 0, for a count it could not read
 - **A `--top` that is not a whole number of 1 or more is now a usage error: exit 2, `fleetops kernels: --top …` on stderr, nothing on stdout (`{"error": …}` with `--json`).** Before, the value went straight into the cut of the ops furthest below roofline: `--top -3` dropped the 3 smallest of them from the end of the list, `--top abc` and `--top 0` dropped every one (with no other finding, the report said "every large op is near its roofline"), `--top 2.5` kept 2 and a bare `--top` kept 1. Usable values read as before. No `--json` shape changes. Regression tests in `fleetops/tests/kernels-top.test.mjs`; design in [docs/design/2026-12-23-kernels-top.md](docs/design/2026-12-23-kernels-top.md).
 
+### New: `gpu-ledger import focus` reads GPU-hours from any provider's FOCUS export, bare metal included
+
+- **GPU servers rented from Azure, OCI, a neocloud or through a FinOps platform now land in the ledger from their FOCUS
+  cost-and-usage export, priced at what the bill says.** gpu-ledger read only AWS's CUR and Google Cloud's billing
+  export. `gpu-ledger import focus --bill FILE[,FILE] --out usage.jsonl` keeps `Usage` rows in `Compute`, finds the GPU
+  from `SkuPriceDetails.InstanceType` through the shared accelerator registry (or any registry-known instance type in
+  `SkuPriceDetails`, Azure's `x_SkuDetails`, `ResourceType`, `SkuMeter`, `x_SkuMeterName`), counts `GpuCount` GPUs
+  when the registry doesn't know the name (`--gpu-type INSTANCE=TYPE` types them), reads hour and GPU-hour units,
+  prices at `EffectiveCost` (or `--cost billed`), and classes commitments and `Dynamic` pricing. The records feed
+  `gpu-ledger report`, `insights`, `showback` and `focus` unchanged. See
+  [gpu-ledger/docs/FOCUS-IMPORT.md](gpu-ledger/docs/FOCUS-IMPORT.md).
+- **FOCUS 1.5's `Bare Metal` subcategory is counted, and shown apart.** FOCUS 1.5 (ratified 2026-12-03) moves
+  bare-metal servers out of `Virtual Machines`, so a GPU-spend query filtered on `Virtual Machines` drops them; the
+  import keeps every `Compute` subcategory and prints GPU-hours per subcategory. No `--json` output of an existing
+  command changes; `import focus --json` adds a `summary`.
+
 ### New: Huawei Ascend and Hygon DCU nodes recognized across the tools
 
 - **The accelerator registry now knows Huawei Ascend (910, 910B, 910C, 950, 310P) and Hygon DCUs (Z100, BW1100): vendor, kind, Kubernetes resource (`huawei.com/Ascend910`, HAMi's `hygon.com/dcunum`), node labels, telemetry tools and, for Ascend, the vllm-ascend image.** Fleet inventory, power and bills that see these SKUs now name the vendor instead of dropping them. They are recognized, not sized: no complete spec sheet is recorded, so the Inference Sizer and FleetScope don't offer them yet. See `inference-sizer/src/accelerators.js`.
