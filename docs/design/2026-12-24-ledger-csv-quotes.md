@@ -49,6 +49,9 @@ already has. The npm package already ships all of `gpu-ledger/`, so nothing new 
 - **fleetops' `csvRows`** (openrca/tracelens adapters) is a streaming generator over chunks, built for large traces.
 - **A new reader in harness-ledger** would be a fourth copy of the same twenty lines.
 
+A side effect, from `parseCsv` skipping blank lines: a blank line inside a task CSV no longer counts as one more failed
+task with no name and no cost (on main, two successes with a blank line between them read as 3 tasks, 67% success).
+
 ## Not changed
 
 - A line break inside a quoted cell is still not supported: `gpu-ledger`'s reader splits lines first. Task CSVs written
