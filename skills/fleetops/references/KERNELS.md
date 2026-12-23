@@ -39,6 +39,9 @@ The findings, ranked by the time each one could recover:
 | memcpy | more than 5% is exposed memory copies |
 | hardware | its GPUs ran below 85% of the clock of same-SKU GPUs elsewhere at the time (device samples ±15 min), or the node had faults or hard log lines: the kernels are fine, the node is not |
 
+`--top N` (default 5) keeps the N kernel findings that could recover the most. N is a whole number, 1 or more: any other
+value (`--top 0`, `--top -3`, `--top 2.5`, a bare `--top`) is a usage error, exit 2.
+
 ## Two profiles
 
 `--vs` compares the GPU-time split and each kind of kernel, then attributes the difference:
