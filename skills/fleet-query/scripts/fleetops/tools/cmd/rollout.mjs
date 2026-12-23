@@ -24,6 +24,19 @@ export function priceFlagError(o) {
   if (o.price !== undefined && (o.price === true || !/^\d+(?:\.\d+)?$/.test(String(o.price)) || !(+o.price > 0))) return `--price takes a price per GPU-hour above 0, such as 4 or 2.49 (${got(o, 'price')})`;
   return null;
 }
+// --max-attempts and --target for `optimize candidates`, checked with --price before anything is read. Both went
+// through `+v` unchecked, with exit 0. The retry cap counts attempt i (from 0) as avoidable when `i >= maxAttempts`
+// (fleetops/src/optimize.mjs, fromRetryStorms), and docs/OPTIMIZE.md says "the first attempts still run", so a cap is
+// a whole number of attempts, 1 or more: `--max-attempts abc` (NaN) avoided nothing and wrote "capping at NaN
+// attempts" and `"maxAttempts": null` into the candidate; `0` or `-1` counted every attempt, the first included, as
+// savings (3× the default on a 3-attempt storm); `1.5` capped at 2 but said 1.5; a bare flag (`+true`) capped at 1.
+// --target is the SLO attainment FleetScope's optimizer must keep (`s.slo >= opt.target`, fleetscope/src/optimize.js),
+// a fraction: `abc` (NaN) or `99` (a percentage) can never be met, so every graph read as "misses target".
+export function candidateFlagError(o) {
+  if (o['max-attempts'] !== undefined && (o['max-attempts'] === true || !/^\d+$/.test(String(o['max-attempts'])) || !(+o['max-attempts'] >= 1))) return `--max-attempts takes the attempts each job keeps, a whole number of 1 or more, such as 2 (${got(o, 'max-attempts')})`;
+  if (o.target !== undefined && (o.target === true || !/^\d*\.?\d+$/.test(String(o.target)) || !(+o.target > 0 && +o.target <= 1))) return `--target takes the SLO attainment to keep, a fraction above 0 and at most 1, such as 0.99 (${got(o, 'target')})`;
+  return null;
+}
 function usage(cmd, msg) { const m = `fleetops ${cmd}: ${msg}`; if (J) console.log(JSON.stringify({ error: m })); else console.error(m); process.exitCode = 2; }
 
 export async function rolloutCmd(store, cmd, o) {
@@ -76,15 +89,15 @@ export async function optimize(store, cmd, o) {
   const state = opt('state') || path.join(store.dir, 'rollouts', 'state');
   const cfg = ghConfig(json('config'));
   if (cmd === 'candidates') {
-    const bad = priceFlagError(o); if (bad) return usage('optimize candidates', bad);
+    const bad = priceFlagError(o) || candidateFlagError(o); if (bad) return usage('optimize candidates', bad);
     const from = time(o.from), to = time(o.to);
-    const cands = [...Opt.fromGpuHealth(store, { from, to, cfg }), ...Opt.fromRetryStorms(store, { from, to, price, maxAttempts: o['max-attempts'] ? +o['max-attempts'] : 2 })];
+    const cands = [...Opt.fromGpuHealth(store, { from, to, cfg }), ...Opt.fromRetryStorms(store, { from, to, price, maxAttempts: o['max-attempts'] !== undefined ? +o['max-attempts'] : 2 })];
     if (opt('graph')) {
       // the store's requests go through the same CSV and parser as FleetScope's own --trace option
       const rows = opt('trace-pool') ? FSIN.parseTrace(toFleetScopeTrace(store, { pool: o['trace-pool'], from: time(o['trace-from']), to: time(o['trace-to']) })).trace : null;
       if (rows && !rows.length) throw new Error(`no request records for pool ${o['trace-pool']}`);
       if (rows) say(`replaying ${rows.length} requests of ${o['trace-pool']} through the graph`);
-      cands.push(...Opt.fromFleetScope(json('graph'), { target: o.target ? +o.target : 0.99, traceRows: rows }));
+      cands.push(...Opt.fromFleetScope(json('graph'), { target: o.target !== undefined ? +o.target : 0.99, traceRows: rows }));
     }
     const out = { from, to, price, baselineWeekly: baselineWeekly(store, from, to, price), candidates: cands.map(c => Object.assign({}, c, { graph: undefined })) };
     if (opt('out')) fs.writeFileSync(o.out, JSON.stringify(out, null, 1));
