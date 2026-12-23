@@ -55,6 +55,7 @@ export const CATALOG = {
   'agentic fit': RUN, 'agentic synth': RUN, 'agentic stats': RUN, 'agentic size': RUN, 'agentic validate': RUN,
   'hybrid diagnose': 'hybrid_diagnose', 'hybrid doctor': 'hybrid_doctor', 'hybrid lint': 'hybrid_lint', 'hybrid ttft-timeout': 'hybrid_ttft_timeout', 'hybrid token-limits': 'hybrid_token_limits', 'hybrid dynamo': RUN,
   'enterprise finops': RUN, 'enterprise maintenance': RUN,
+  'hybrid cache-scope': RUN, // replays recorded LiteLLM logs under per-key and per-team exact cache scope; reads files only
   'hybrid aiperf-receipt': ex('local-only processing of benchmark exports and an offered-arrival ledger'),
   'hybrid retry-amplification': ex('synthetic onboarding exercise, not an operational diagnostic'),
   'hybrid demo': ex('interactive onboarding with synthetic evidence, not an operational diagnostic'),
