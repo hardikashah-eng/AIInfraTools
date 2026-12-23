@@ -61,7 +61,16 @@ export function readNotices(rows, file = 'retire') {
   });
 }
 
-// usage rows → group → {requests, spend}; a row with site applies to that site only
+// A usage figure: a JSON number, or a string that reads as a plain decimal ("1200", "8400.50", "1e3"). A currency sign
+// or a thousands separator ("$12", "1,200") is refused, not stripped: the comma is the thousands separator in en-US
+// and the decimal mark in de-DE, so "1,200" is 1200 or 1.2, and a sign says nothing about which currency the rest is in.
+const PLAIN = /^\+?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
+const figure = v => (typeof v === 'number' ? v : typeof v === 'string' && PLAIN.test(v.trim()) ? Number(v.trim()) : NaN);
+const REQUESTS = ['requests', 'count', 'request_count'];
+
+// usage rows → group → {requests, spend}; a row with site applies to that site only. Every row states its request
+// count: a row without one would mark its group as one nobody calls (low priority), which only a 0 may say. spend is
+// optional (blank or left out: unknown), but a spend given must be readable, or the group's total leaves it out.
 export function readUsage(rows, file = 'usage') {
   if (!Array.isArray(rows)) throw new UsageError(`${file}: expected rows with model_group and requests`);
   const out = [];
@@ -69,9 +78,14 @@ export function readUsage(rows, file = 'usage') {
     if (!record(r)) return;
     const group = cell(r, ['model_group', 'model_name', 'model']);
     if (group === undefined) throw new UsageError(`${file} row ${i + 1}: needs model_group (or model_name, model)`);
-    const req = Number(cell(r, ['requests', 'count', 'request_count'], 0)), spend = r.spend === undefined || r.spend === '' ? null : Number(r.spend);
-    if (!Number.isFinite(req)) throw new UsageError(`${file} row ${i + 1}: requests must be a number`);
-    out.push({ group: String(group), site: r.site ? String(r.site) : null, requests: req, spend: Number.isFinite(spend) ? spend : null });
+    const where = `${file} row ${i + 1} (${group})`;
+    const col = REQUESTS.find(n => cell(r, [n]) !== undefined);
+    if (col === undefined) throw new UsageError(`${where}: needs requests (or count, request_count); write 0 for a group nobody called`);
+    const req = figure(r[col]);
+    if (!Number.isFinite(req) || req < 0) throw new UsageError(`${where}: ${col} must be a number, 0 or more, with no thousands separators (got ${JSON.stringify(r[col])})`);
+    const sv = cell(r, ['spend']), spend = sv === undefined ? null : figure(sv);
+    if (spend !== null && (!Number.isFinite(spend) || spend < 0)) throw new UsageError(`${where}: spend must be a number, 0 or more, with no currency sign or thousands separators (got ${JSON.stringify(sv)})`);
+    out.push({ group: String(group), site: r.site ? String(r.site) : null, requests: req, spend });
   });
   return out;
 }
