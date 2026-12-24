@@ -42,7 +42,8 @@ same cheap hours. It reports work it could not fit before a deadline instead of 
 Per job: where and when it runs, its cost and emissions, and the change against running now. In total: the cost and
 emissions both ways. With `blend`, cheap on-prem hours on a dirty grid can win over a clean cloud: the result says so,
 and `--objective carbon` shows the emissions-first schedule and what it costs. `--schedule-out` writes the hourly plan
-(job, site, hour, GPUs) for a batch scheduler (Kueue, Slurm, Ray) to follow.
+(job, site, hour, GPUs) for a batch scheduler (Kueue, Slurm, Ray) to follow. It is RFC 4180 CSV: a job or site name
+with a comma, a double quote or a line break is quoted, so `"evals, nightly"` stays one cell.
 
 ## Limits
 
