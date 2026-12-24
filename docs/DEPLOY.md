@@ -105,7 +105,7 @@ Docker which target fits. The plan lists:
 | Part | What it says |
 | --- | --- |
 | Steps | each step in order, marked `[changes]` or `[reads]`: create the cluster or use it, add a kubeconfig context, `helm upgrade --install` with every `--set` and `-f` |
-| Runs | each Deployment, CronJob and DaemonSet with its image and requests from `values.yaml`, the total, the per-GPU-node agent and the volume |
+| Runs | each Deployment, CronJob and DaemonSet with its image and requests from `values.yaml` with your `--values` files merged over it (Kubernetes targets, as helm merges them), the total, the per-GPU-node agent and the volume |
 | Kubernetes permissions | the chart's cluster-wide read-only rules |
 | Privileges, egress | the node agent's one capability and host network; which registries the nodes pull from; where a site sends |
 | Billed | what the cloud bills for what is created (a new cluster, the store's disk), without guessing a price |
