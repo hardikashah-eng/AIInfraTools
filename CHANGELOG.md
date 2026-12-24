@@ -703,6 +703,9 @@ Read-only: each command reads files or queries Prometheus and prints a plan. Met
   - `openai/…` deployments without an API key silently send everything to the fallback: use `hosted_vllm/…` for vLLM.
 - **Streaming path evidence:** `path-lab.mjs` records real loopback SSE timings for the Path Doctor.
 
+### Fixed: `aiinfra inference survive` dropped a failure that takes down deployments named like another's
+- **Two models that each name a deployment `primary`, `backup` or `api` now get every site, zone and provider down scenario.** Scenarios that take down the same deployments are merged, and that check compared deployment names across the whole fleet, so `site dc2 down` (chat's `backup`, embed's `primary`) was dropped as a copy of `site dc1 down` (chat's `primary`, embed's `backup`). A model short only in the dropped scenario was never reported or repaired, and `--fail` exited 0. Deployments are now told apart by their place in the fleet. Regression tests in `inference-ops/tests/survive-shared-names.test.mjs`.
+
 ### New: Hybrid Path Doctor (`aiinfra hybrid diagnose`)
 
 - **A read-only report for hybrid inference and GPU fabric incidents.** It takes exported observations with opaque
