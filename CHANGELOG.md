@@ -149,6 +149,8 @@ format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as f
 ### Fixed: an extra GPU when headroom lands on a whole batch (Inference Sizer)
 
 - **Peak load plus headroom no longer rounds up to one more instance when it lands exactly on what the instances hold.** 1,600 sessions with 12% headroom is 1,792 streams, seven B200s at 256 sequences each; the sizer computed `1600 × 1.12` = 1792.0000000000002 and sized eight GPUs, two nodes with the N+1 spare. Headroom is now applied as `× (100 + headroom) / 100`, exact for whole numbers.
+### Fixed: `fleetops serving capacity` and `fit` on part of a node kept a spare per serving GPU, not one spare instance (Inference Sizer)
+- **With `--gpus` below one node's worth, the production answer now keeps one spare instance of the largest layout, as the Sizer's N+1 does, instead of doubling every serving GPU.** 4 H100s for Llama 3.1 8B carried 2 one-GPU instances (27.8 req/s) and 7 carried 3 (41.8 req/s), while one node of 8 carries 7 and a spare (97.5 req/s); they now carry 3 (41.8 req/s) and 6 (83.5 req/s). One GPU says it needs 2 GPUs with the N+1 spare, not "1 node". The edge answer and `--nodes` are unchanged ([design](docs/design/2026-12-24-fit-part-node-spare.md)).
 
 ### Added: Forge in shadow mode
 
