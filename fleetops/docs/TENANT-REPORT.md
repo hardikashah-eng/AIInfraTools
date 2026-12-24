@@ -40,6 +40,8 @@ not as a recommendation. Its prices and bill are placeholders: put in your own.
   the page also gives availability with them counted, and says how many there were. Choose how the agreement treats
   them; the credit uses the provider's known losses only. The report gives availability to six decimals (0.0001 %);
   the target and the credit tiers are compared with the unrounded value, so 99.9451 % misses a 99.95 % target.
+  A value under 100 % is never rounded up to it (0.999999 at most in `--json`), and the page rounds down rather than
+  up onto a target it missed, so a sliver of provider loss reads 99.999 %, not 100.000 %.
 - **Incidents** are the fleet's `incident` records (from `rca detect --diagnose` or `incidents open`) that overlap one
   of the tenant's failed attempts. Only the id, symptom, severity, times and the cause category are shown: a diagnosis
   title names the namespace or nodes behind it, which may be another tenant's.

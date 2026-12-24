@@ -18,7 +18,10 @@ const r4 = v => (Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : null), r1 = v 
 // Availability is reported to 6 decimals (0.0001 %), finer than any SLA target's two decimals of a percent, and the
 // target and credit tiers are compared with the unrounded value: rounded to 4 decimals first, 99.9451 % read as
 // 99.95 % and met a 99.95 % target, so the credit owed was 0.
+// A value under 1 is never rounded up to 1: a tenant that lost 0.02 of 72,000 GPU-hours to the provider is at 0.999999,
+// not a perfect 1.
 const r6 = v => (Number.isFinite(v) ? Math.round(v * 1e6) / 1e6 : null);
+const avail6 = v => (v < 1 && r6(v) === 1 ? 0.999999 : r6(v));
 const whose = c => (PROVIDER.has(c) ? 'provider' : TENANT.has(c) ? 'tenant' : 'unknown');
 
 // A tenants file (JSON array or JSON lines): { name, scope | tenant, sla?, pricePerGpuHour?, bill?, currency? }.
@@ -77,7 +80,7 @@ function one(store, t, { from, to, now, incidents }) {
   }
   const alloc = g.fleet.totalGpuHours;
   const exact = alloc ? 1 - lost.provider / alloc : null;
-  const availability = r6(exact), floor = alloc ? r6(1 - (lost.provider + lost.unknown) / alloc) : null;
+  const availability = avail6(exact), floor = alloc ? avail6(1 - (lost.provider + lost.unknown) / alloc) : null;
   const hit = incidents.map(d => ({ d, n: fails.filter(e => e >= d.incident.from && e <= d.incident.to).length })).filter(x => x.n)
     .map(({ d, n }) => ({ id: d.id, symptom: d.incident.symptom, severity: severityOf(d), from: d.incident.from, to: d.incident.to, cause: (d.hypotheses && d.hypotheses[0] && d.hypotheses[0].cause) || 'unknown', failedAttempts: n }));
   const caveats = [];
@@ -104,16 +107,27 @@ function sla(t, availability, alloc) {
   return s;
 }
 
-const pct = v => (v == null ? '–' : `${(v * 100).toFixed(v >= 0.999 ? 3 : 2)}%`);
+// To `min` decimals (at most the 4 availability keeps) or the usual 3 at 99.9 % and up, 2 below. A value is rounded
+// down, not up, where rounding up would put it on 100 % or on a target it is under: 99.9997 % prints 99.999 %, not
+// 100.000 % beside GPU-hours lost to us, and 99.8996 % against a 99.9 % target prints 99.89 %, not 99.90 % and
+// missed. Every other value rounds as before. With the target's own decimals as `min`, a met target never prints
+// above the availability (99.9999 % is read against 99.9999 %, not 100.000 % or 99.999 %).
+const pct = (v, { min = 0, under = null } = {}) => {
+  if (v == null) return '–';
+  const d = Math.min(4, Math.max(min, v >= 0.999 ? 3 : 2)), near = (v * 100).toFixed(d);
+  const up = (v < 1 && +near >= 100) || (under != null && v * 100 < under - 1e-9 && +near >= under);
+  return `${up ? (Math.floor(v * 100 * 10 ** d) / 10 ** d).toFixed(d) : near}%`;
+};
+const decimals = x => (String(x).split('.')[1] || '').length;
 const day = x => new Date(x * 1000).toISOString().slice(0, 16).replace('T', ' ');
 const n0 = v => Math.round(v).toLocaleString('en-US');
 
 export function tenantMarkdown(t, w) {
   const L = [`# ${t.name}: GPU service report, ${day(w.from).slice(0, 10)} to ${day(w.to).slice(0, 10)} (UTC)`, ''];
   if (!t.gpuHours.allocated) return L.concat('No GPU allocations in this window.', '').join('\n');
-  const g = t.gpuHours, s = t.sla;
-  const unk = t.failedAttempts.unknown ? ` (${pct(t.availabilityIfUnknownIsProvider)} if the ${n0(t.failedAttempts.unknown)} failed attempts with no recorded cause were ours)` : '';
-  L.push(`**Availability ${pct(t.availability)}**${unk}${s ? ` against a ${s.target}% target: ${s.met ? 'met' : 'missed'}` : ''}. ${n0(g.allocated)} GPU-hours allocated over ${n0(t.jobs)} job(s) and ${n0(t.attempts)} attempt(s); ${pct(t.goodput)} of them went to kept training progress.`, '');
+  const g = t.gpuHours, s = t.sla, at = s ? { min: decimals(s.target), under: s.target } : {};
+  const unk = t.failedAttempts.unknown ? ` (${pct(t.availabilityIfUnknownIsProvider, at)} if the ${n0(t.failedAttempts.unknown)} failed attempts with no recorded cause were ours)` : '';
+  L.push(`**Availability ${pct(t.availability, at)}**${unk}${s ? ` against a ${s.target}% target: ${s.met ? 'met' : 'missed'}` : ''}. ${n0(g.allocated)} GPU-hours allocated over ${n0(t.jobs)} job(s) and ${n0(t.attempts)} attempt(s); ${pct(t.goodput)} of them went to kept training progress.`, '');
   L.push('| GPU-hours | |', '|---|---:|', `| Allocated | ${n0(g.allocated)} |`, `| Kept progress (goodput) | ${n0(g.productive)} |`,
     `| Lost to failures on our side (device, infrastructure) | ${n0(g.lost.provider)} |`, `| Lost to failures in your jobs (application) | ${n0(g.lost.tenant)} |`, `| Lost to failures with no recorded cause | ${n0(g.lost.unknown)} |`, '');
   if (s) L.push(s.creditPercent ? `**Service credit: ${s.creditPercent}%**${s.credit != null ? ` of ${s.currency} ${s.bill.toFixed(2)} = **${s.currency} ${s.credit.toFixed(2)}**` : ''} (${s.basis}).` : `No service credit is owed${s.met ? '' : ' at the tiers in the agreement'}.`, '');
