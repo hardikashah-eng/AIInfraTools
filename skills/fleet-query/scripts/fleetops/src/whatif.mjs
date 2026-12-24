@@ -30,9 +30,13 @@ export function parseSpeedups(v) {
   }));
 }
 
+// job:NAME or pool:NAME → [type, NAME], split at the first colon only: a pool named after a model id (llama3:70b,
+// meta.llama3-70b-instruct-v1:0) or a job name with a colon in it stays whole
+const splitScope = scope => { const s = String(scope), i = s.indexOf(':'); return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)]; };
+
 // The measured time split of a job's step or a pool's service time, in seconds
 export function measure(store, scope, { from, to }) {
-  const [type, name] = scope.split(':');
+  const [type, name] = splitScope(scope);
   if (!name || !['job', 'pool'].includes(type)) throw new Error('scope is job:NAME or pool:NAME');
   const parts = {}, out = { scope, type, name, from, to };
   if (type === 'job') {
@@ -127,7 +131,7 @@ export function verify(store, { now = Math.floor(Date.now() / 1000), windowS = 6
   const evs = safe(store, 'prediction', {}), verified = new Set(evs.filter(e => e.event === 'verified').map(e => e.id));
   const out = [];
   for (const p of evs.filter(e => e.event === 'predicted' && (!id || e.id === id) && !verified.has(e.id))) {
-    const [, name] = p.scope.split(':');
+    const [, name] = splitScope(p.scope);
     const at = p.at ?? safe(store, 'change', { from: p.t, to: now, where: c => c.target === name }).sort((a, b) => a.t - b.t)[0]?.t;
     if (at == null) { out.push({ id: p.id, scope: p.scope, status: 'waiting', why: `no ship time: record with --at, or a change record for ${name} after the prediction` }); continue; }
     if (now < at + windowS) { out.push({ id: p.id, scope: p.scope, status: 'waiting', why: `the window after the change ends at ${at + windowS}` }); continue; }
