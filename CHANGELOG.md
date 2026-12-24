@@ -797,6 +797,8 @@ Read-only: each command reads files or queries Prometheus and prints a plan. Met
     `usage-based-routing-v2`; measured spill 60.3% against 60.0% planned.
   - `openai/…` deployments without an API key silently send everything to the fallback: use `hosted_vllm/…` for vLLM.
 - **Streaming path evidence:** `path-lab.mjs` records real loopback SSE timings for the Path Doctor.
+### Fixed: `aiinfra inference survive` dropped the failure of a site, zone or provider with a colon in its name
+- **A site, zone or provider named with a colon (`colo:sjc1`, `aws:us-east-1a`) now gets its own down scenario, and a listed scenario can name it (`down: [zone:colo:sjc1/row-a]`).** A `kind:value` term was split at every colon and only the first two parts kept, so `site:colo:sjc1` compared each site with `colo`, took nothing down, was merged into "all up" and dropped: a fleet that loses 22 of 30 req/s when that site goes down was reported as carrying its peak in every scenario, and `--fail` exited 0. The term is now split at its first colon only. No `--json` fields change; such fleets now list the scenarios they were missing. See [docs/design/2026-12-24-survive-colon-names.md](docs/design/2026-12-24-survive-colon-names.md).
 
 ### New: Hybrid Path Doctor (`aiinfra hybrid diagnose`)
 
