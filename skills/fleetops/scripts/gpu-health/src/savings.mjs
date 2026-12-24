@@ -61,6 +61,11 @@ export function recommend(jobStats, stragglers, cfg, window) {
         text: `SMs are busy (${Math.round(js.st.smP50 * 100)}%) but tensor cores almost idle (${Math.round(js.st.tensorP50 * 100)}%). Check precision (FP32 math, missing fused kernels): the same work should need far less GPU time.` }));
       continue;
     }
+    // An inference service scales by whole replicas: kubectl scale --replicas=N gives it N × gpusPerReplica GPUs, so
+    // the target is rounded up to a whole replica. Rounding to the nearest replica would scale in below the peak.
+    const perReplica = cls === 'inference' && rs.target >= 1 ? Math.max(1, j.gpusPerReplica || 1) : null;
+    const replicas = perReplica ? Math.ceil(rs.target / perReplica - 1e-9) : undefined;
+    if (perReplica && replicas * perReplica !== rs.target) { rs.target = replicas * perReplica; rs.shape = `${rs.target} GPU`; }
     if (js.cls === 'memory-bound' || js.cls === 'compute-bound' || rs.target >= G) continue; // using what it has
     const freed = G - rs.target;
     if (freed < 0.25) continue;
@@ -76,9 +81,9 @@ export function recommend(jobStats, stragglers, cfg, window) {
       text = `Effective use ${Math.round(js.st.effP50 * 100)}% (p95 ${Math.round(js.st.effP95 * 100)}%), ${memTxt}. Fits a ${rs.target} GPU partition: move it there and free ${freed.toFixed(2)} GPU(s).`;
     } else {
       lever = 'fewer-gpus'; action = cls === 'inference' ? 'scale-in' : 'resize';
-      text = `Effective use ${Math.round(js.st.effP50 * 100)}% (p95 ${Math.round(js.st.effP95 * 100)}%), ${memTxt}. ${rs.target} GPU(s) cover the observed peak with ${Math.round((cfg.efficiency.headroom - 1) * 100)}% headroom.`;
+      text = `Effective use ${Math.round(js.st.effP50 * 100)}% (p95 ${Math.round(js.st.effP95 * 100)}%), ${memTxt}. ${perReplica > 1 ? `${replicas} replica(s) of ${perReplica} GPUs (${rs.target} GPUs)` : `${rs.target} GPU(s)`} cover the observed peak with ${Math.round((cfg.efficiency.headroom - 1) * 100)}% headroom.`;
     }
-    out.push(Object.assign(base, { lever, action, replicas: cls === 'inference' && rs.target >= 1 ? Math.max(1, Math.round(rs.target / Math.max(1, j.gpusPerReplica || 1))) : undefined, fraction: rs.target < 1 ? rs.target : undefined, gpusFreed: freed, weekly, text }));
+    out.push(Object.assign(base, { lever, action, replicas, fraction: rs.target < 1 ? rs.target : undefined, gpusFreed: freed, weekly, text }));
   }
   return out.sort((a, b) => b.weekly - a.weekly);
 }
