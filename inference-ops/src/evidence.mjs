@@ -64,7 +64,12 @@ export function classify(name, text) {
   if (k === 'aiinfra.inference.policy') return { kind: 'policy', summary: `${errs(v.counts)} errors, ${v.counts.warning} warnings`, findings: errs(v.counts) };
   if (k === 'aiinfra.inference.keys') return { kind: 'keys', summary: `${v.active} active keys; ${errs(v.counts)} errors, ${v.counts.warning} warnings`, findings: errs(v.counts) };
   if (k === 'aiinfra.inference.bom') return { kind: 'bom', summary: `${(v.counts && v.counts.skew) || 0} skews, ${(v.counts && v.counts.advisories) || 0} advisories`, findings: ((v.counts && v.counts.skew) || 0) + ((v.counts && v.counts.advisories) || 0) };
-  if (k === 'aiinfra.inference.exit') return { kind: 'exit', summary: `${(v.providers || []).filter(p => p.verdict === 'not-ready').length} providers not ready to exit`, findings: (v.providers || []).filter(p => p.verdict === 'not-ready').length };
+  // exit's --fail gates on not-ready and at-risk (adds slower than the notice: the fleet runs short for the gap), so
+  // both are open findings here too
+  if (k === 'aiinfra.inference.exit') {
+    const n = verdict => (v.providers || []).filter(p => p && p.verdict === verdict).length, notReady = n('not-ready'), atRisk = n('at-risk');
+    return { kind: 'exit', summary: `${notReady} providers not ready to exit, ${atRisk} at risk`, findings: notReady + atRisk };
+  }
   if (k === 'aiinfra.hybrid.lint') return { kind: 'trace-lint', summary: `${errs(v.counts)} errors, ${(v.counts && v.counts.warning) || 0} warnings`, findings: errs(v.counts) };
   if (v.version === '2.1.0' && Array.isArray(v.runs)) { const n = v.runs.flatMap(r => r.results || []).filter(r => r.level === 'error').length; return { kind: 'sarif', summary: `${n} error results`, findings: n }; }
   if (Array.isArray(v.rows) && v.counts && 'violation' in v.counts && Array.isArray(v.uncovered)) return { kind: 'residency', summary: `${v.counts.violation} violations, ${v.counts.unknown} unknown`, findings: v.counts.violation + (v.counts.missing || 0) };
