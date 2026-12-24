@@ -412,6 +412,8 @@ format manifest (`fleetops-store.json`); stores from 0.7.0 and earlier read as f
 ### Fixed: blank cells in `aiinfra inference shift` CSVs
 
 - **A blank cell in an optional column of `inference shift`'s slots or jobs CSV now takes the default, as a left-out column does.** A blank `max_gpus` or `speed` stopped the run with "bad job" or "bad slot row"; a blank `sites` let the job run nowhere, so all its work was reported late ("Not enough free GPUs") with GPUs free; a blank `pue` counted as 0, so that site's emissions read as zero. A blank required cell (`hour`, `site`, `name`) is now an error instead of hour 0 or a site named `undefined`.
+### Fixed: `aiinfra inference shift` ran a job with a list of sites nowhere
+- **A JSON or YAML jobs file's `sites: ["dc1", "neocloud-west"]` now allows those two sites.** The list was turned into the one pattern `dc1,neocloud-west`, which matches no site, so a job with two or more allowed sites ran nowhere: all its work was reported late ("Not enough free GPUs before the deadlines"), at $0 against a run-now baseline of $0, with GPUs free, exit 0. A one-item list and the CSV's `|`-separated cell were not affected. An empty list, or an item that is not a site name, is now a "bad job" error (exit 1) instead of a job that runs nowhere. No `--json` schema changes. Regression tests in `inference-ops/tests/shift-sites-list.test.mjs`; design in [docs/design/2026-12-24-shift-sites-list.md](docs/design/2026-12-24-shift-sites-list.md).
 
 ### Fixed: FleetScope's spill under cache-oblivious and KV-aware routing
 
