@@ -41,9 +41,10 @@ export function scenarios(models, extra = []) {
     if (!e || !e.down) throw new Error('a listed scenario needs down: [site:X | zone:Y | provider:Z, …]');
     s.push({ name: e.name || [].concat(e.down).join(' + '), down: [].concat(e.down) });
   }
-  // the same deployments down under two names (an API's site and its provider) is one scenario
+  // the same deployments down under two names (an API's site and its provider) is one scenario. A deployment is told
+  // apart by its place in the fleet, not its name: two models may each have a deployment called "primary" or "api".
   const seen = new Set();
-  return s.filter(sc => { const k = all.filter(d => isDown(d, sc)).map(d => d.name).sort().join(','); if (seen.has(k)) return false; seen.add(k); return true; });
+  return s.filter(sc => { const k = all.flatMap((d, i) => (isDown(d, sc) ? [i] : [])).join(','); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
 // A term is `kind:value`, split at the first colon only: the value may hold colons of its own (`site:aws:us-east-1`).

@@ -829,6 +829,9 @@ Read-only: each command reads files or queries Prometheus and prints a plan. Met
 ### Fixed: `aiinfra inference survive` dropped the failure of a site, zone or provider with a colon in its name
 - **A site, zone or provider named with a colon (`colo:sjc1`, `aws:us-east-1a`) now gets its own down scenario, and a listed scenario can name it (`down: [zone:colo:sjc1/row-a]`).** A `kind:value` term was split at every colon and only the first two parts kept, so `site:colo:sjc1` compared each site with `colo`, took nothing down, was merged into "all up" and dropped: a fleet that loses 22 of 30 req/s when that site goes down was reported as carrying its peak in every scenario, and `--fail` exited 0. The term is now split at its first colon only. No `--json` fields change; such fleets now list the scenarios they were missing. See [docs/design/2026-12-24-survive-colon-names.md](docs/design/2026-12-24-survive-colon-names.md).
 
+### Fixed: `aiinfra inference survive` dropped a failure that takes down deployments named like another's
+- **Two models that each name a deployment `primary`, `backup` or `api` now get every site, zone and provider down scenario.** Scenarios that take down the same deployments are merged, and that check compared deployment names across the whole fleet, so `site dc2 down` (chat's `backup`, embed's `primary`) was dropped as a copy of `site dc1 down` (chat's `primary`, embed's `backup`). A model short only in the dropped scenario was never reported or repaired, and `--fail` exited 0. Deployments are now told apart by their place in the fleet. Regression tests in `inference-ops/tests/survive-shared-names.test.mjs`.
+
 ### New: Hybrid Path Doctor (`aiinfra hybrid diagnose`)
 
 - **A read-only report for hybrid inference and GPU fabric incidents.** It takes exported observations with opaque
