@@ -7,7 +7,8 @@ const n0 = v => (v == null ? '–' : Math.round(v).toLocaleString('en-US'));
 const pct = v => (v == null ? '–' : `${Math.round(v * 100)}%`);
 
 export function html(L, { by = ['org', 'team'], ins = [], budgets = [], title = 'GPU ledger' } = {}) {
-  const t = L.totals, cur = L.currency === 'USD' ? '$' : L.currency + ' ', money = v => (v == null ? '–' : cur + n0(v));
+  // none: no GPU time in the window, where every share below would be 0/0 (it printed "NaN%")
+  const t = L.totals, none = !(t.alloc > 0), cur = L.currency === 'USD' ? '$' : L.currency + ' ', money = v => (v == null ? '–' : cur + n0(v));
   const groups = groupBy(L, by).slice(0, 20), people = groupBy(L, ['user', 'team']).sort((a, b) => b.wasted - a.wasted).slice(0, 12);
   const max = Math.max(1, ...groups.map(g => g.alloc));
   const label = g => by.map(k => g.key[k]).join(' · ');
@@ -40,7 +41,7 @@ ul{margin:6px 0;padding-left:18px}
 <div class="tiles">
 <div class="tile"><div class="k">GPU-hours allocated</div><div class="v">${n0(t.alloc / H)}</div></div>
 <div class="tile"><div class="k">Cost</div><div class="v">${money(t.cost)}</div></div>
-<div class="tile"><div class="k">Useful</div><div class="v">${pct(t.useful / t.alloc)}</div><div class="muted">idle ${pct(t.idle / t.alloc)} · lost ${pct(t.lost / t.alloc)}</div></div>
+<div class="tile"><div class="k">Useful</div>${none ? '<div class="v">–</div><div class="muted">no GPU time allocated in this window</div>' : `<div class="v">${pct(t.useful / t.alloc)}</div><div class="muted">idle ${pct(t.idle / t.alloc)} · lost ${pct(t.lost / t.alloc)}</div>`}</div>
 <div class="tile"><div class="k">Not buying work</div><div class="v">${money(t.wasted)}</div></div>
 <div class="tile"><div class="k">Largest saving, per month</div><div class="v">${ins.length ? money(Math.max(0, ...ins.map(i => i.savings.usdMonth || 0))) : '–'}</div><div class="muted">${ins.length} insight(s); they overlap, so don't add them up</div></div>
 </div>
@@ -54,6 +55,6 @@ ${bud ? `<h2>Budgets</h2><ul>${bud}</ul>` : ''}
 <h2>People with the most cost not buying work</h2>
 <table><thead><tr><th>Person</th><th>Team</th><th class="num">GPU-h</th><th class="num">Cost</th><th class="num">Useful</th><th class="num">Idle</th><th class="num">Lost</th><th class="num">Not buying work</th></tr></thead><tbody>${pplRows}</tbody></table>
 <h2>Coverage</h2>
-<div class="muted">Team or org known for ${pct(c.attributedOrg)} of GPU-hours, the person for ${pct(c.attributedUser)}; utilization measured for ${pct(c.utilization)} (idle time is invisible without it, so "useful" is an upper bound there); priced ${pct(c.priced)}. Lost work is an estimate: ${esc(Object.keys(L.lostBases).join('; ') || 'none')}. Savings overlap and don't add up exactly.</div>
+<div class="muted">${none ? 'No usage record overlaps this window, so no GPU-hours were allocated to attribute, measure or price.' : `Team or org known for ${pct(c.attributedOrg)} of GPU-hours, the person for ${pct(c.attributedUser)}; utilization measured for ${pct(c.utilization)} (idle time is invisible without it, so "useful" is an upper bound there); priced ${pct(c.priced)}. Lost work is an estimate: ${esc(Object.keys(L.lostBases).join('; ') || 'none')}. Savings overlap and don't add up exactly.`}</div>
 </div></body></html>`;
 }
