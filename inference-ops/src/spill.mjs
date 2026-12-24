@@ -45,7 +45,8 @@ export function simulate({ demand, dt, onpremRps, gpu = null, reserved = 0, api,
   const resHour = gpu ? (gpu.reservedPricePerGpuHour ?? gpu.pricePerGpuHour) * gpu.gpusPerReplica : 0;
   const startH = gpu ? (gpu.startupMin || 0) / 60 : 0, minH = gpu ? Math.max(dt, gpu.minHours ?? 1) : 0;
   const o = { reservedCost: 0, onDemandCost: 0, apiCost: 0, onpremReq: 0, reservedReq: 0, onDemandReq: 0, apiReq: 0, peakOverflow: 0, peakOnDemand: 0, overflowHours: 0, replicaStarts: 0 };
-  let until = []; // per running on-demand replica: the time its minimum run ends
+  // per running on-demand replica: when it started and when its minimum run ends
+  let up = [];
   demand.forEach((d, i) => {
     const now = i * dt, over = Math.max(0, d - cap);
     o.peakOverflow = Math.max(o.peakOverflow, over);
@@ -59,15 +60,16 @@ export function simulate({ demand, dt, onpremRps, gpu = null, reserved = 0, api,
       if (gpu.maxReplicas != null) want = Math.min(want, gpu.maxReplicas);
       // a replica inside its minimum run keeps running (and billing); one past it keeps running while still wanted,
       // rather than being stopped and started again with a fresh startup
-      const inRun = until.filter(u => u > now + 1e-9), past = until.filter(u => u <= now + 1e-9);
-      until = inRun.concat(past.slice(0, Math.max(0, want - inRun.length)));
-      const fresh = Math.max(0, want - until.length);
-      for (let k = 0; k < fresh; k++) until.push(now + minH);
+      const inRun = up.filter(u => u.until > now + 1e-9), past = up.filter(u => u.until <= now + 1e-9);
+      up = inRun.concat(past.slice(0, Math.max(0, want - inRun.length)));
+      const fresh = Math.max(0, want - up.length);
+      for (let k = 0; k < fresh; k++) up.push({ start: now, until: now + minH });
       o.replicaStarts += fresh;
-      const running = until.length;
+      const running = up.length;
       o.peakOnDemand = Math.max(o.peakOnDemand, running);
-      // replicas started now serve (1 − startup share) of the interval
-      const capacity = (running - fresh) * r + fresh * r * Math.max(0, 1 - startH / dt);
+      // a replica serves the part of the interval after its startup ends: a startup longer than the interval (an
+      // 8-minute startup at 5-minute points) also takes from the intervals after the one it began in
+      const capacity = up.reduce((a, u) => a + r * Math.min(1, Math.max(0, (now + dt - (u.start + startH)) / dt)), 0);
       const served = Math.min(rest, capacity);
       o.onDemandReq += served * 3600 * dt; o.onDemandCost += running * odHour * dt;
       rest -= served;
