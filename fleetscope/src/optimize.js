@@ -27,6 +27,12 @@
   const pools = g => g.nodes.filter(n => n.type === 'pool');
   const sizeOf = n => (n.cfg.autoscale ? n.cfg.max : n.cfg.instances);
   const setSize = (n, v) => { if (n.cfg.autoscale) { n.cfg.max = v; n.cfg.min = Math.min(n.cfg.min, v); } else n.cfg.instances = v; };
+  // Growth steps in a row that leave the outcome unchanged before the optimiser stops growing. Three
+  // steps of x1.25 roughly double the pool. Measured on the built-in templates
+  // (docs/design/2026-12-23-optimize-growth-stall.md): a flat outcome stayed flat as far as it was run, and
+  // every target that was met was met before any such flat run, including where the SLO first fell as the pool grew.
+  const FLAT_STEPS = 3;
+  const sameOutcome = (a, b) => a.slo === b.slo && a.n1 === b.n1 && a.breaches === b.breaches && (a.bottleneck && a.bottleneck.id) === (b.bottleneck && b.bottleneck.id);
 
   function* optimizeIter(graph0, opt) {
     opt = Object.assign({ target: 0.95, n1Floor: 0, maxEvals: 60, gpuChoices: null, policies: ['primary-first', 'least-wait'], residency: true }, opt || {});
@@ -37,8 +43,13 @@
     const start = clone(graph0), base = ev(start);
     let best = clone(start), bestR = base;
     yield { done: evals, total: opt.maxEvals, text: 'Starting point: ' + (base.ok ? 'meets the targets' : 'misses them') + ', $' + base.cost.toFixed(2) + '/h' };
-    // 1. feasibility: grow the pool that breaks first until the targets are met
-    let guard = 0;
+    // 1. feasibility: grow the pool that breaks first until the targets are met.
+    // The simulation is deterministic, so when growing the same pool leaves the outcome exactly as it was
+    // FLAT_STEPS times in a row (the pool is about 2x bigger), that pool no longer limits anything: growing it
+    // further only makes each simulation bigger (tens of thousands of instances, gigabytes, minutes). Stop there with
+    // status 'stalled' and keep the graph from before the flat run. (Another pool might still help, e.g. for an N-1
+    // floor once the grown pool is the one the N-1 check takes down; this search doesn't try that, as before.)
+    let guard = 0, flat = 0, flatFrom = null;
     while (!bestR.ok && evals < opt.maxEvals && guard++ < 40) {
       const g = clone(best);
       const b = bestR.bottleneck && pools(g).find(n => n.id === bestR.bottleneck.id);
@@ -46,8 +57,15 @@
       setSize(target, Math.max(sizeOf(target) + 1, Math.ceil(sizeOf(target) * 1.25)));
       if (b && b.cfg.autoscale && b.cfg.min === 0) b.cfg.min = 1;   // a cold pool that breaks first needs a warm instance
       const r = ev(g);
+      if (!r.ok && sameOutcome(r, bestR) && (!flatFrom || flatFrom.pool === target.id)) { if (!flat++) flatFrom = { graph: best, r: bestR, pool: target.id }; } else { flat = 0; flatFrom = null; }
       best = g; bestR = r;
       yield { done: evals, total: opt.maxEvals, text: 'Growing ' + target.cfg.name + ' to ' + sizeOf(target) + (r.ok ? ': targets met' : '') };
+      if (flat >= FLAT_STEPS) {
+        const p = pools(flatFrom.graph).find(n => n.id === flatFrom.pool);
+        best = flatFrom.graph; bestR = flatFrom.r;
+        yield { done: evals, total: opt.maxEvals, text: 'Growing ' + p.cfg.name + ' past ' + sizeOf(p) + ' changes nothing: stopping' };
+        return Object.assign(finish(start, base, best, bestR, evals, opt, 'stalled'), { stalled: { pool: p.id, name: p.cfg.name, size: sizeOf(p), slo: bestR.slo, n1: bestR.n1 } });
+      }
     }
     if (!bestR.ok) return finish(start, base, best, bestR, evals, opt, 'infeasible');
     // 2. trim: shrink each pool while the targets still hold, cheapest-first by $/instance-hour saved
