@@ -352,6 +352,14 @@ export async function main(argv) {
   }
   if (cmd === 'scan') {
     const home = os.homedir(), dirs = [o.claude || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'projects'), o.codex || path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')].filter(d => fs.existsSync(d));
+    // a folder named with --claude or --codex that is not there is an error, as a missing path is for report: dropping
+    // it would report on the other harness's logs alone, exit 0, as if the named folder had been read and was empty
+    const unread = ['claude', 'codex'].filter(k => o[k] != null && (typeof o[k] !== 'string' || !fs.existsSync(o[k])));
+    if (unread.length) {
+      process.stderr.write(`harness-ledger scan: ${unread.map(k => typeof o[k] === 'string' && o[k] ? `--${k} ${o[k]} does not exist` : `--${k} needs a folder`).join('; ')}.\n` +
+        '  Give a folder that exists, or leave the flag out to read the default (~/.claude/projects, ~/.codex/sessions).\n');
+      return 2;
+    }
     if (!dirs.length) { process.stderr.write('harness-ledger scan: no ~/.claude/projects or ~/.codex/sessions here; pass --claude DIR or --codex DIR, or use "report PATH"\n'); return 1; }
     const { calls, files, skipped } = await load(dirs, { ...o, since: o.since || '30d' });
     process.stderr.write(`scanned ${files} files in ${dirs.join(', ')}${skipped.length ? `; ${skipped.length} not recognised` : ''}\n`);
