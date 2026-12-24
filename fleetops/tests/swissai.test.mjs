@@ -137,7 +137,7 @@ test('availability: exact counts, SLO as % or ratio, never-served and low-volume
   const r = availability(recs, { slo: 99.5, minRequests: 200 });
   const a = r.models.find(m => m.model === 'a');
   assert.deepEqual([a.requests, a.failed, a.met, a.exact], [48000, 447, false, true]);
-  assert.equal(a.availability, Math.round((1 - 447 / 48000) * 1e4) / 1e4);
+  assert.equal(a.availability, Math.round((1 - 447 / 48000) * 1e6) / 1e6);
   assert.equal(a.errorBudget, 240); assert.ok(Math.abs(a.budgetSpent - 447 / 240) < 0.001);
   assert.equal(a.periods.length, 2); assert.equal(a.worst.length, 1); assert.equal(a.worst[0].t, day0 + D, 'the second day spent the budget');
   assert.deepEqual(r.neverServed.map(x => x.model), ['typo']);

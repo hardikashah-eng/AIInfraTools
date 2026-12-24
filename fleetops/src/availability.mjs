@@ -15,8 +15,13 @@
 // A period (day or hour) whose records counted no requests (an idle hour written as rate 0 or requests 0) spent no
 // budget and has no availability: it stays in `periods` with `idle: true` and null availability and burn rate, and is
 // never one of the `worst`. A model with no requests at all is low volume, whatever `minRequests` says.
+//
+// Availabilities are kept to six decimals (0.0001%) and compared with the SLO before rounding: at four, a model with 4
+// failures in 100,000 requests read 1 (100%), a breached model read exactly its 99.99% SLO, and a day just below a
+// 99.99% SLO rounded up to it and was never one of the `worst`.
 
 const round = (v, d = 4) => (Number.isFinite(v) ? Math.round(v * 10 ** d) / 10 ** d : null);
+const ratio = v => round(v, 6);
 const DAY = 86400;
 
 function countsOf(r) {
@@ -57,14 +62,17 @@ export function availability(records, { slo = 0.995, minRequests = 200, by = 'da
   for (const p of pools.values()) {
     const base = { pool: p.pool, gateway: p.gateway, model: p.model, requests: round(p.n, 1), failed: round(p.f, 1), exact: p.exact, from: p.from, to: p.to };
     if (p.n > 0 && p.f >= p.n - 1e-9) { neverServed.push(base); continue; }
-    if (p.n < minRequests || !(p.n > 0)) { lowVolume.push(Object.assign(base, { availability: round(1 - p.f / p.n) })); continue; }
+    if (p.n < minRequests || !(p.n > 0)) { lowVolume.push(Object.assign(base, { availability: ratio(1 - p.f / p.n) })); continue; }
     const avail = 1 - p.f / p.n, allowed = (1 - target) * p.n;
-    const periods = [...p.buckets.entries()].sort((a, b) => a[0] - b[0]).map(([t, x]) => x.n > 0
-      ? { t, requests: round(x.n, 1), failed: round(x.f, 1), availability: round(1 - x.f / x.n), budgetSpent: round(x.f / allowed), burnRate: round((x.f / x.n) / (1 - target), 2) }
+    const buckets = [...p.buckets.entries()].sort((a, b) => a[0] - b[0]);
+    const periods = buckets.map(([t, x]) => x.n > 0
+      ? { t, requests: round(x.n, 1), failed: round(x.f, 1), availability: ratio(1 - x.f / x.n), budgetSpent: round(x.f / allowed), burnRate: round((x.f / x.n) / (1 - target), 2) }
       : { t, requests: 0, failed: round(x.f, 1), availability: null, budgetSpent: 0, burnRate: null, idle: true });
-    judged.push(Object.assign(base, { availability: round(avail), slo: target, met: avail >= target, errorBudget: round(allowed, 1),
+    // below the SLO before rounding, so a period just under it is not rounded up over it
+    const below = periods.filter((x, i) => buckets[i][1].n > 0 && 1 - buckets[i][1].f / buckets[i][1].n < target);
+    judged.push(Object.assign(base, { availability: ratio(avail), slo: target, met: avail >= target, errorBudget: round(allowed, 1),
       budgetSpent: round(p.f / allowed, 3), periods,
-      worst: periods.filter(x => !x.idle && x.availability < target).sort((a, b) => b.failed - a.failed).slice(0, 5) }));
+      worst: below.sort((a, b) => b.failed - a.failed).slice(0, 5) }));
   }
   judged.sort((a, b) => b.requests - a.requests);
   neverServed.sort((a, b) => b.requests - a.requests);
@@ -73,8 +81,8 @@ export function availability(records, { slo = 0.995, minRequests = 200, by = 'da
   const n = sum(judged, 'requests'), f = sum(judged, 'failed');
   return {
     slo: target, by: bucketS ? by : null, minRequests,
-    fleet: { models: judged.length, requests: round(n, 1), failed: round(f, 1), availability: n ? round(1 - f / n) : null, met: judged.filter(x => x.met).length, breached: judged.filter(x => !x.met).length,
-      withAll: (() => { const N = n + sum(neverServed, 'requests') + sum(lowVolume, 'requests'), F = f + sum(neverServed, 'failed') + sum(lowVolume, 'failed'); return { requests: round(N, 1), failed: round(F, 1), availability: N ? round(1 - F / N) : null }; })() },
+    fleet: { models: judged.length, requests: round(n, 1), failed: round(f, 1), availability: n ? ratio(1 - f / n) : null, met: judged.filter(x => x.met).length, breached: judged.filter(x => !x.met).length,
+      withAll: (() => { const N = n + sum(neverServed, 'requests') + sum(lowVolume, 'requests'), F = f + sum(neverServed, 'failed') + sum(lowVolume, 'failed'); return { requests: round(N, 1), failed: round(F, 1), availability: N ? ratio(1 - F / N) : null }; })() },
     models: judged, neverServed, lowVolume, skipped, exact: judged.every(x => x.exact) && neverServed.every(x => x.exact),
   };
 }
