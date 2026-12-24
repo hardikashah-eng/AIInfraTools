@@ -981,6 +981,8 @@ No existing output changed.
 - **Inference Sizer**: the operating point (used by `fleetops shadow plan` and the validations) now counts prefix-cache
   hits. Only the uncached part of a prompt is prefilled, as the sizing already assumed. Predictions for workloads with a
   cache hit rate give a shorter TTFT than before.
+### Fixed: the GitHub Action's `args` with `\` line continuations passed a stray newline argument
+- **A backslash before a line break in `args` now joins the two lines, as a shell does, so a command copied from a terminal into a YAML `args: |` block runs as written.** Before, `scripts/shell-words.mjs` kept the backslash-newline as a word of its own (or glued a newline into the next word), and the tool read it as another argument: `command: prompt-lint` with `args: |` `prompts/ \` / `--fail` exited 1 with `ENOENT: … stat '\n'` and an empty job summary instead of reporting the lint and its gate (exit 3). Inside double quotes the line break is dropped too; inside single quotes it is kept, as in bash. Checked against bash in `tests/action-line-continuation.test.mjs`; design in [docs/design/2026-12-24-shell-words-line-continuation.md](docs/design/2026-12-24-shell-words-line-continuation.md).
 
 ### Fixed
 
