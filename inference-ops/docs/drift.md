@@ -26,7 +26,10 @@ aiinfra inference drift … --fail     # exit 3 when a behavior setting differs:
 - a **`/metrics` scrape**: vLLM reports its effective cache config as the labels of `vllm:cache_config_info` (KV cache
   dtype, prefix caching, block size, memory utilization, served model name).
 
-A site can have several files (`NAME=args.txt,metrics.prom`): the command line wins where both say something. A site
+A site can have several files (`NAME=args.txt,metrics.prom`): the command line wins where both say something. A file is a
+scrape when it ends in `.prom` or `.metrics` or its content has `# HELP` / `# TYPE` lines or `vllm:` series (so
+`metrics.txt` from `curl …/metrics` is one and `args.txt` is not), a manifest when it ends in `.yaml`, `.yml` or `.json`,
+and a command line otherwise. A file nothing is read from is exit 2 naming the site and the file. A site
 can serve several models: each is compared with the same model at the other sites (by served name, or by `--model`),
 and a scrape joins the deployment with its served model name. Flags and
 metric labels are put on one name (`--kv-cache-dtype` and `cache_dtype` are the same setting), and so are vLLM's
