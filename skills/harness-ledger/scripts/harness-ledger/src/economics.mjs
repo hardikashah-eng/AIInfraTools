@@ -124,7 +124,9 @@ export function breakEvenVolume(stats, s, { apiMonthly, gpuRate, q = 1, unit = 1
 }
 
 export function economics(calls, report, opt = {}) {
-  const P = period(calls, opt.days), scale = opt.tasksPerDay ? opt.tasksPerDay / (report.totals.sessions / P.days) : opt.scale || 1;
+  // --tasks-per-day counts tasks: a subagent's session is part of its parent's task (tasksOf), not a task of its own,
+  // so the trace's own volume is its tasks a day, not its sessions a day
+  const P = period(calls, opt.days), scale = opt.tasksPerDay ? opt.tasksPerDay / (tasksOf(calls).length / P.days) : opt.scale || 1;
   const monthly = report.totals.cost / P.days * 30.4 * scale, units = report.pricing && report.pricing.currency === 'units';
   const tok = k => sum(calls, k) / P.days * 30.4 * scale;
   const volume = { days: P.days, measured: P.measured, short: P.short, scale, sessionsPerDay: report.totals.sessions / P.days * scale, callsPerDay: calls.length / P.days * scale,
