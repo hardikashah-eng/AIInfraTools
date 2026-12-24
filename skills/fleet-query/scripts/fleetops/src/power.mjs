@@ -125,7 +125,11 @@ export function plan(store, { from, to, budgets = {}, saveKw = null, opts = {}, 
   const O = Object.assign({}, POWER_DEFAULTS, opts), rep = report(store, { from, to, budgets, opts: O }), js = jobs(store, { from, to, opts: O });
   const targets = rep.groups.filter(g => g.budgetKw != null && g.headroomKw < 0).map(g => ({ group: g.group, needKw: -g.headroomKw, g }));
   if (saveKw) targets.push({ group: 'fleet:all', needKw: +saveKw, g: rep.groups.find(x => x.group === 'fleet:all') });
-  const { g: gm } = groupsOf(store, to), inGroup = (j, key) => { const [dim, name] = key.split(':'); return key === 'fleet:all' || j.nodes.some(n => (gm.get(n) || {})[dim] === name); };
+  const { g: gm } = groupsOf(store, to), inGroup = (j, key) => {
+    // rack:NAME, split at the first colon only, so a rack or PDU named sjc1:r12 stays whole
+    const i = key.indexOf(':'), dim = key.slice(0, i), name = key.slice(i + 1);
+    return key === 'fleet:all' || (i > 0 && j.nodes.some(n => (gm.get(n) || {})[dim] === name));
+  };
   const chosen = new Map(), results = [];
   for (const t of targets) {
     let need = t.needKw;
