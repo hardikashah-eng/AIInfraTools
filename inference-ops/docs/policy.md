@@ -50,7 +50,7 @@ workloads:
 | `workload/forbidden-arg` | error | A container runs with a forbidden argument |
 | `workload/missing-label` | warning | A workload lacks a required label |
 | `workload/region` | error | A workload carrying a class is pinned (node selector or required node affinity) to a region the class does not allow |
-| `workload/region-unpinned` | warning | A workload carrying a class can be scheduled in any region |
+| `workload/region-unpinned` | warning | A workload carrying a class can be scheduled in any region: no region node selector, or a required node affinity term without a region `In` (terms are alternatives, so one such term admits every region) |
 | `workload/unknown-class` | error | A workload names a class the policy does not define |
 
 Manifests are Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, Pods, LeaderWorkerSets and KServe
