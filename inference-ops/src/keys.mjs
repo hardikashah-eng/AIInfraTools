@@ -14,7 +14,18 @@ const ALL = new Set(['all-proxy-models', '*']);
 const TEAM = 'all-team-models';
 
 export const label = k => k.key_alias || k.key_name || (k.token ? `…${String(k.token).slice(-6)}` : '(unnamed key)');
-const time = v => { if (v == null || v === '') return null; const t = Date.parse(v); return Number.isFinite(t) ? t : null; };
+// A time in an export or --now, as epoch ms (null when absent or unreadable). A date-time with no zone
+// ("2026-12-06 01:00:00", "2026-12-06T01:00:00.766000") is UTC, as a date alone already is: Date.parse would read it in
+// the machine's local time, so an expiry or a last use moved by hours with where the tool ran. LiteLLM keeps these in
+// Prisma DateTime columns, which hold UTC (from memory), so an export that drops the zone still means UTC.
+const NO_ZONE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+export function parseTime(v) {
+  if (v == null || v === '') return null;
+  const s = String(v).trim(), m = NO_ZONE.exec(s);
+  const t = Date.parse(m ? `${m[1]}T${m[2]}Z` : s);
+  return Number.isFinite(t) ? t : null;
+}
+const time = parseTime;
 
 // the arrays inside an export: an array, { keys | teams | data | items }, or a /key/info { key, info }
 export function listOf(v, field) {
