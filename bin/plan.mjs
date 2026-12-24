@@ -16,6 +16,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readChart, rbac, ports } from './airgap.mjs';
 import { detect, probe as upProbe, TARGETS } from './up.mjs';
+import { qty } from './preflight.mjs';
+import { parseYaml } from '../inference-ops/src/cli.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHART = path.join(ROOT, 'deploy', 'helm', 'aiinfratools');
@@ -80,7 +82,35 @@ export function requests(valuesText) {
   return out;
 }
 const cores = c => (c == null ? 0 : /m$/.test(c) ? parseFloat(c) / 1000 : parseFloat(c));
-const gib = m => { if (m == null) return 0; const x = parseFloat(m); return /Gi$/.test(m) ? x : /Mi$/.test(m) ? x / 1024 : /Ki$/.test(m) ? x / 1048576 : x / 2 ** 30; };
+// a Kubernetes quantity in GiB: binary (Mi, Gi, Ti) and decimal (M, G, T) suffixes alike, as the API server reads them
+const gib = m => (m == null ? 0 : qty(m) / 2 ** 30);
+
+// your --values files over the chart's values, as helm merges them: later files win, a map merges key by key. The plan
+// reads the chart as dotted scalars (readChart) and the requests per section (requests()); both take your overrides,
+// so the volume, its class, the requests and the images in the plan are the ones that would be installed.
+const flatten = (o, pre = '', out = {}) => {
+  for (const [k, x] of Object.entries(o || {})) {
+    if (x && typeof x === 'object' && !Array.isArray(x)) flatten(x, `${pre}${k}.`, out);
+    else if (!Array.isArray(x)) out[`${pre}${k}`] = x == null ? '' : String(x);
+  }
+  return out;
+};
+// files: [[name, text]], in the order given on the command line
+export function withValues(values, req, files) {
+  const v = { ...values }, r = Object.fromEntries(Object.entries(req).map(([k, x]) => [k, { ...x }]));
+  for (const [name, text] of files) {
+    const doc = parseYaml(String(text));
+    if (doc == null) continue;
+    if (typeof doc !== 'object' || Array.isArray(doc)) throw new Error(`values file ${name} is not a YAML mapping`);
+    const f = flatten(doc);
+    Object.assign(v, f);
+    for (const [k, x] of Object.entries(f)) {
+      const m = k.match(/^([A-Za-z]\w*)\.resources\.requests\.(cpu|memory)$/);
+      if (m) (r[m[1]] = r[m[1]] || {})[m[2]] = x;
+    }
+  }
+  return { values: v, requests: r };
+}
 const round = (x, d = 2) => Math.round(x * 10 ** d) / 10 ** d;
 
 // sha256 of every file under the chart, in a fixed order, and of each values file: what --from-plan compares
@@ -119,10 +149,11 @@ const NEW_CLUSTER = {
   azure: 'a new AKS cluster (free tier: no control-plane fee) bills its one Standard_D4s_v5 VM',
 };
 const DISK = { gcp: 'a persistent disk', aws: 'a gp3 volume', azure: 'a managed disk', k8s: 'a volume of the cluster\'s default class' };
-function billing(target, o, hub, size) {
+function billing(target, o, hub, size, storageClass) {
   if (target === 'vm') return 'nothing new: containers on this machine';
   const parts = [o['--use-existing'] || target === 'k8s' ? 'nothing new for the cluster: the pods run on its nodes' : NEW_CLUSTER[target]];
-  if (hub) parts.push(`${DISK[target]} of ${size} for the store`);
+  // a storageClass in your values replaces the default (and, on eks, the gp3 class the chart would make)
+  if (hub) parts.push(storageClass ? `a ${size} volume of class ${storageClass} for the store` : `${DISK[target]} of ${size} for the store`);
   return parts.join('; ');
 }
 
@@ -155,8 +186,9 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
   const autopilot = target === 'gcp';
   const nodeAgent = !o['--no-node-agent'] && !autopilot;
   const expose = o['--expose'] || 'private';
-  const v = chart.values, req = requests(fs.readFileSync(path.join(chart.dir, 'values.yaml'), 'utf8'));
-  const tag = o['--image-tag'] || chart.chart.appVersion;
+  // up.sh hands --values files to helm only (a Kubernetes target); the single-machine targets do not read them
+  const { values: v, requests: req } = withValues(chart.values, requests(fs.readFileSync(path.join(chart.dir, 'values.yaml'), 'utf8')), kube ? p.values.map(f => [f, readFile(f)]) : []);
+  const tag = o['--image-tag'] || (kube && v['image.tag']) || chart.chart.appVersion;
   const warnings = [];
 
   // ---- steps ----
@@ -202,7 +234,7 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
   const totals = {
     cpu: round(steady.reduce((n, w) => n + cores(w.requests.cpu), 0)), memoryGiB: round(steady.reduce((n, w) => n + gib(w.requests.memory), 0)),
     perGpuNode: nodeAgent ? { cpu: cores(req.nodeAgent && req.nodeAgent.cpu), memoryGiB: round(gib(req.nodeAgent && req.nodeAgent.memory), 3) } : null,
-    storageGiB: siteMode || !kube ? 0 : gib(v['fleetops.persistence.size']),
+    storageGiB: siteMode || !kube ? 0 : round(gib(v['fleetops.persistence.size'])),
   };
   const storage = kube && !siteMode ? [{ name: 'fleetops', size: v['fleetops.persistence.size'], storageClass: v['fleetops.persistence.storageClass'] || (target === 'aws' ? 'gp3 (made by the chart)' : 'the cluster default'), keptOnUninstall: v['fleetops.persistence.keep'] === 'true' }] : [];
   const privileges = [];
@@ -220,7 +252,7 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
     kind: KIND, version: 1, aiinfra: version, createdAt: now.toISOString(), target, why,
     role: siteMode ? 'site' : 'hub', site, namespace: kube ? c.namespace : null, context, expose: kube && !siteMode ? expose : null,
     command, steps, workloads, totals, storage, rbac: roles, ports: kube ? ports(chart.templates).filter(x => !siteMode || x.component === 'collector') : [],
-    egress, privileges, billing: billing(target, o, !siteMode, v['fleetops.persistence.size']),
+    egress, privileges, billing: billing(target, o, !siteMode, v['fleetops.persistence.size'], v['fleetops.persistence.storageClass']),
     undo: undo(target, o, kube),
     warnings,
     fingerprint: { chart: chartDigest(chartDir), chartVersion: chart.chart.version, values: valuesFiles },
@@ -262,7 +294,7 @@ export function render(p) {
   if (sets) L.push(`     --set ${Object.entries(sets).map(([k, x]) => `${k}=${x}`).join(' ')}${(p.steps.find(s => s.id === 'helm').values || []).map(f => ` -f ${f}`).join('')}`);
   L.push('', 'Runs');
   for (const w of p.workloads) L.push(`  ${w.component.padEnd(19)} ${w.kind.padEnd(10)} ${String(w.requests.cpu || '-').padStart(5)} CPU ${String(w.requests.memory || '-').padStart(6)}  ${w.image}${w.perNode ? `  (${w.perNode})` : w.when ? `  (${w.when})` : ''}`);
-  L.push(`  requests: ${p.totals.cpu} CPU and ${p.totals.memoryGiB} GiB${p.totals.perGpuNode ? `, plus ${p.totals.perGpuNode.cpu} CPU and ${p.totals.perGpuNode.memoryGiB} GiB per GPU node` : ''}${p.totals.storageGiB ? `; a ${p.storage[0].size} volume (${p.storage[0].storageClass}${p.storage[0].keptOnUninstall ? ', kept on uninstall' : ''})` : ''}`);
+  L.push(`  requests: ${p.totals.cpu} CPU and ${p.totals.memoryGiB} GiB${p.totals.perGpuNode ? `, plus ${p.totals.perGpuNode.cpu} CPU and ${p.totals.perGpuNode.memoryGiB} GiB per GPU node` : ''}${p.storage.length ? `; a ${p.storage[0].size} volume (${p.storage[0].storageClass}${p.storage[0].keptOnUninstall ? ', kept on uninstall' : ''})` : ''}`);
   if (p.rbac.length) { L.push('', 'Kubernetes permissions (cluster-wide, read-only)'); for (const r of p.rbac) L.push(`  ${r.role.padEnd(10)} ${r.verbs.join(',').padEnd(15)} ${r.resources.join(', ')} (${r.apiGroups.join(', ')})`); }
   L.push('', 'Privileges', ...p.privileges.map(x => `  ${x}`), '', 'Egress', ...p.egress.map(x => `  ${x}`), '', `Billed: ${p.billing}`, `Undo: ${p.undo}`);
   if (p.warnings.length) L.push('', 'Read first', ...p.warnings.map(x => `  ! ${x}`));
@@ -280,7 +312,8 @@ export function main(argv, { probe, log = s => process.stdout.write(s), err = s 
   const out = take('--out');
   if (out === '') { err('aiinfra plan: --out needs a file name\n'); return 2; }
   let p;
-  try { p = makePlan(a, { probe, version: version() }); } catch (e) { err(`aiinfra plan: ${e.message}\n`); return e.code || 2; }
+  // e.code is an exit code only when makePlan set one (2: no target); a missing values file's is the string ENOENT
+  try { p = makePlan(a, { probe, version: version() }); } catch (e) { err(`aiinfra plan: ${e.message}\n`); return Number.isInteger(e.code) ? e.code : 2; }
   if (out) write(out, JSON.stringify(p, null, 2) + '\n');
   log(json ? JSON.stringify(p, null, 2) + '\n' : render(p) + (out ? `\nWritten to ${out}. Review it, then: aiinfra up --from-plan ${out}\n` : '\nTo keep it and run exactly this: aiinfra up --plan plan.json, then aiinfra up --from-plan plan.json\n'));
   return 0;
