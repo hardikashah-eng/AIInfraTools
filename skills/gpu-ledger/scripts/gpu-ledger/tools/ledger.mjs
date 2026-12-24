@@ -107,15 +107,31 @@ function sizer() {
   const p = opt('sizer') || path.join(here, '..', '..', 'inference-sizer', 'src');
   try { const req = createRequire(import.meta.url); const SC = req(path.join(p, 'catalog.js')), SM = req(path.join(p, 'model.js')), FIT = req(path.join(p, 'fit.js')); return sizerFrom(FIT, SC, SM); } catch { return null; }
 }
+// A time flag (--from, --to, --now, --origin): ISO date or epoch seconds, else an error naming the flag. Before, a
+// value it couldn't read reached the ledger as NaN and stopped on "Invalid time value", naming no flag, and a date
+// that doesn't exist (2026-02-30) rolled over into the next month and billed another window.
+function timeOf(k) {
+  const s = opt(k); if (s == null) return undefined;
+  const t = time(s), d = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  const real = !d || new Date(Date.UTC(+d[1], +d[2] - 1, +d[3])).toISOString().slice(0, 10) === d[0];
+  if (!Number.isFinite(t) || !real) throw new Error(`--${k} takes an ISO date or epoch seconds (got ${s})`);
+  return t;
+}
+// --top: a whole number of 1 or more. Before, `--top abc` or `--top 0` cut every group row and every saving from the
+// report and `insights`, exit 0, so it read as "nothing to save"; `--top 2.5` printed "… 10.5 more".
+function topOr(d) {
+  const s = opt('top'); if (s == null) return d;
+  const n = Number(s); if (!s.trim() || !Number.isInteger(n) || n < 1) throw new Error(`--top takes a whole number of 1 or more, e.g. ${d} (got ${s})`);
+  return n;
+}
+const FORMATS = ['text', 'md', 'json', 'html'];
 // A record still running (end null) is counted up to now: the clock, or --now (when the usage was exported). Without
 // it the ledger cut such a record at the latest end in the file, and dropped it when it started after that.
 function asOf() {
-  if (opt('now') == null) return Math.floor(Date.now() / 1000);
-  const t = time(opt('now')); if (!Number.isFinite(t)) throw new Error(`--now takes an ISO date or epoch seconds (got ${opt('now')})`);
-  return t;
+  return opt('now') == null ? Math.floor(Date.now() / 1000) : timeOf('now');
 }
 function build() {
-  const c = loadConfig(), L = ledger(loadUsage(), { from: time(opt('from')), to: time(opt('to')), now: asOf(), prices: c.prices, attribution: c.attribution, capacity: c.capacity, policy: c.policy });
+  const c = loadConfig(), L = ledger(loadUsage(), { from: timeOf('from'), to: timeOf('to'), now: asOf(), prices: c.prices, attribution: c.attribution, capacity: c.capacity, policy: c.policy });
   return { c, L };
 }
 
@@ -140,8 +156,8 @@ async function main() {
       return writeUsage(recs, { summary: recs.summary });
     }
     if (sub === 'acme') return writeUsage(A.acme(text(), { cluster: opt('cluster') || 'kalos' }));
-    if (sub === 'maas') { const recs = A.maas(text(), { origin: opt('origin') != null ? time(opt('origin')) : 0 }); if (!J && (recs.skipped.noGpus || recs.skipped.noTime)) process.stderr.write(`maas: skipped ${recs.skipped.noGpus} row(s) with no GPUs or GPU-hours, ${recs.skipped.noTime} with no day\n`); return writeUsage(recs); }
-    if (sub === 'philly') { const recs = await A.philly({ jobs: json(opt('jobs')), utilPath: opt('util'), machines: opt('machines') ? A.phillyMachines(read(opt('machines'))) : [], from: time(opt('from')), to: time(opt('to')) }); if (opt('capacity-out')) { fs.writeFileSync(opt('capacity-out'), JSON.stringify(recs.inventory, null, 1)); say(`capacity (GPUs reporting utilization) → ${opt('capacity-out')}`); } return writeUsage(recs); }
+    if (sub === 'maas') { const recs = A.maas(text(), { origin: timeOf('origin') ?? 0 }); if (!J && (recs.skipped.noGpus || recs.skipped.noTime)) process.stderr.write(`maas: skipped ${recs.skipped.noGpus} row(s) with no GPUs or GPU-hours, ${recs.skipped.noTime} with no day\n`); return writeUsage(recs); }
+    if (sub === 'philly') { const recs = await A.philly({ jobs: json(opt('jobs')), utilPath: opt('util'), machines: opt('machines') ? A.phillyMachines(read(opt('machines'))) : [], from: timeOf('from'), to: timeOf('to') }); if (opt('capacity-out')) { fs.writeFileSync(opt('capacity-out'), JSON.stringify(recs.inventory, null, 1)); say(`capacity (GPUs reporting utilization) → ${opt('capacity-out')}`); } return writeUsage(recs); }
     throw new Error('import k8s | slurm | opencost | csv | aws-cur | gcp-billing | focus | acme | maas | philly');
   }
   if (cmd === 'demo') {
@@ -159,12 +175,14 @@ async function main() {
   }
   if (cmd === 'focus-reconcile') return focusReconcile();
   if (cmd === 'focus-tokens') return focusTokens();
+  const top = topOr(cmd === 'insights' ? 20 : 10), fmt = opt('format') || (J ? 'json' : 'text');
+  if (cmd === 'report' && !FORMATS.includes(fmt)) throw new Error(`--format text, md, json or html (got ${fmt})`);
   const { c, L } = build();
   const ins = () => insights(L, { opts: c.thresholds, sizer: sizer(), models: c.models || {} });
   const bud = budgetsOf(L, c.budgets || {});
-  const by = (opt('by') || 'org,team').split(','), top = +(opt('top') || 10);
+  const by = (opt('by') || 'org,team').split(',');
   if (cmd === 'report') {
-    const fmt = opt('format') || (J ? 'json' : 'text'), I = ins();
+    const I = ins();
     let s;
     if (fmt === 'json') s = JSON.stringify({ from: L.from, to: L.to, currency: L.currency, totals: L.totals, coverage: L.coverage, unallocated: L.unallocated, lostBases: L.lostBases, groups: loaded(L, groupBy(L, by)), budgets: bud, insights: I }, null, 1);
     else if (fmt === 'html') s = html(L, { by, ins: I, budgets: bud });
@@ -172,7 +190,7 @@ async function main() {
     if (opt('out')) { fs.writeFileSync(opt('out'), s); if (!J) say(`wrote ${opt('out')}`); } else process.stdout.write(s.endsWith('\n') ? s : s + '\n');
     return;
   }
-  if (cmd === 'insights') { const I = ins(); if (J) return console.log(JSON.stringify({ insights: I })); return say(reportText(L, { by, ins: I, top: +(opt('top') || 20) }).split(/\n(?=Where to save)/)[1] || 'nothing above the thresholds'); }
+  if (cmd === 'insights') { const I = ins(); if (J) return console.log(JSON.stringify({ insights: I })); return say(reportText(L, { by, ins: I, top }).split(/\n(?=Where to save)/)[1] || 'nothing above the thresholds'); }
   if (cmd === 'showback') { const s = showbackCsv(L, { by: opt('by') ? by : undefined, period: opt('period') || 'month' }); if (opt('out')) { fs.writeFileSync(opt('out'), s); say(`wrote ${opt('out')}`); } else process.stdout.write(s); return; }
   if (cmd === 'focus') { const s = focusCsv(L, { account: opt('account') || 'gpu-ledger', provider: opt('provider-name') || 'On-premises' }); if (opt('out')) { fs.writeFileSync(opt('out'), s); say(`wrote ${opt('out')} (${s.split('\n').length - 2} rows)`); } else process.stdout.write(s); return; }
   throw new Error(`unknown command: ${cmd} (gpu-ledger --help)`);
