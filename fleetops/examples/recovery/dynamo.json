@@ -1,0 +1,113 @@
+{
+ "apiVersion": "v1",
+ "kind": "List",
+ "items": [
+  {
+   "apiVersion": "nvidia.com/v1alpha1",
+   "kind": "DynamoGraphDeployment",
+   "metadata": {
+    "namespace": "dynamo",
+    "name": "kimi-disagg"
+   },
+   "spec": {
+    "services": {
+     "Frontend": {
+      "replicas": 1
+     },
+     "VllmDecodeWorker": {
+      "replicas": 2,
+      "resources": {
+       "limits": {
+        "gpu": "4"
+       }
+      }
+     },
+     "VllmPrefillWorker": {
+      "replicas": 1,
+      "resources": {
+       "limits": {
+        "gpu": "4"
+       }
+      }
+     }
+    }
+   },
+   "status": {
+    "state": "failed",
+    "conditions": [
+     {
+      "type": "Ready",
+      "status": "False",
+      "reason": "component_crash_looping",
+      "message": "Pod kimi-disagg-vllmdecodeworker-0, container main, exit code 137"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "nvidia.com/v1alpha1",
+   "kind": "DynamoComponentDeployment",
+   "metadata": {
+    "namespace": "dynamo",
+    "name": "kimi-disagg-vllmdecodeworker",
+    "ownerReferences": [
+     {
+      "apiVersion": "nvidia.com/v1alpha1",
+      "kind": "DynamoGraphDeployment",
+      "name": "kimi-disagg"
+     }
+    ]
+   },
+   "spec": {
+    "replicas": 2,
+    "resources": {
+     "limits": {
+      "gpu": "4"
+     }
+    }
+   },
+   "status": {
+    "conditions": [
+     {
+      "type": "Available",
+      "status": "False",
+      "reason": "ContainerCrashLooping",
+      "message": "container main in Pod kimi-disagg-vllmdecodeworker-0 exited with code 137"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "nvidia.com/v1alpha1",
+   "kind": "DynamoGraphDeployment",
+   "metadata": {
+    "namespace": "dynamo",
+    "name": "llama-agg"
+   },
+   "spec": {
+    "services": {
+     "Frontend": {
+      "replicas": 1
+     },
+     "VllmWorker": {
+      "replicas": 2,
+      "resources": {
+       "limits": {
+        "gpu": "1"
+       }
+      }
+     }
+    }
+   },
+   "status": {
+    "state": "successful",
+    "conditions": [
+     {
+      "type": "Ready",
+      "status": "True"
+     }
+    ]
+   }
+  }
+ ]
+}

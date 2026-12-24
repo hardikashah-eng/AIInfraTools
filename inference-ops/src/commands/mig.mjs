@@ -18,18 +18,47 @@ aiinfra inference mig --workloads workloads.csv --gpu H100 [--price 2.49] [--mig
   --mig-parted-out  write the layouts as an NVIDIA mig-parted config (GPU Operator MIG manager)`,
 };
 
+// The first named column that holds a value, and that value: a blank cell counts as left out (cells.mjs).
+function given(r, names) {
+  for (const n of names) {
+    const v = cell(r, [n]);
+    if (v !== undefined) return { col: n, v };
+  }
+  return null;
+}
+
+// A cell's number: a JSON number, or a string that reads as one; anything else is NaN, never a default.
+const asNumber = v => (typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim()) : NaN);
+
+// The sizer model's KV cache precisions (inference-sizer/src/model.js: bf16 2 bytes, fp8 1 byte per element).
+const KV_PRECS = ['bf16', 'fp8'];
+
 export function workloads(rows) {
-  return rows.map(r => {
+  return rows.map((r, i) => {
     const name = String(cell(r, ['name'], ''));
-    if (!name) throw new UsageError('every workload needs a name');
-    let memGB = Number(cell(r, ['memory_gb', 'memGB']));
-    if (!(memGB > 0) && r.model) {
-      const f = modelFacts(String(r.model), { kvprec: r.kv_prec || 'bf16', ctx: Number(r.ctx) || 4096 });
-      memGB = (f.weightBytes + f.kvBytesPerToken * (Number(r.ctx) || 4096) * (Number(r.concurrency) || 8)) / 1e9 + 2;
+    if (!name) throw new UsageError(`row ${i + 1}: every workload needs a name`);
+    const at = `workload "${name}" (row ${i + 1})`;
+    // a value in a named column must read as one; a blank or missing one takes the default
+    const read = (names, dflt, ok, what) => {
+      const g = given(r, names);
+      if (!g) return dflt;
+      const x = asNumber(g.v);
+      if (!ok(x)) throw new UsageError(`${at}: ${g.col} must be ${what} (got "${g.v}")`);
+      return x;
+    };
+    const whole = x => Number.isInteger(x) && x >= 1;
+    let memGB = read(['memory_gb', 'memGB'], undefined, x => x > 0 && Number.isFinite(x), 'a number of GB above 0');
+    if (memGB === undefined && cell(r, ['model']) !== undefined) {
+      const ctx = read(['ctx'], 4096, whole, 'a whole number of tokens of 1 or more');
+      const concurrency = read(['concurrency'], 8, whole, 'a whole number of sequences of 1 or more');
+      const kvprec = String(cell(r, ['kv_prec'], 'bf16')).trim().toLowerCase();
+      if (!KV_PRECS.includes(kvprec)) throw new UsageError(`${at}: kv_prec must be ${KV_PRECS.join(' or ')} (got "${cell(r, ['kv_prec'])}")`);
+      const f = modelFacts(String(cell(r, ['model'])), { kvprec, ctx });
+      memGB = (f.weightBytes + f.kvBytesPerToken * ctx * concurrency) / 1e9 + 2;
     }
-    if (!(memGB > 0)) throw new UsageError(`${name}: give memory_gb, or a model`);
-    const gpuShare = Number(cell(r, ['gpu_share', 'gpuShare'], 0.1)), replicas = Number(cell(r, ['replicas'], 1));
-    if (!(gpuShare > 0) || !(replicas >= 1) || !Number.isInteger(replicas)) throw new UsageError(`${name}: gpu_share must be positive and replicas a whole number`);
+    if (memGB === undefined) throw new UsageError(`${at}: give memory_gb, or a model`);
+    const gpuShare = read(['gpu_share', 'gpuShare'], 0.1, x => x > 0 && Number.isFinite(x), 'a share of a GPU above 0 (0.25 for a quarter, 2 for two GPUs)');
+    const replicas = read(['replicas'], 1, whole, 'a whole number of 1 or more');
     return { name, memGB, gpuShare, replicas };
   });
 }

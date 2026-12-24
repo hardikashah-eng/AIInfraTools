@@ -15,7 +15,9 @@ export function availabilityCmd(store, o) {
   if (!recs.length) throw new Error('no gateway records in the range: import some (fleetops data import swissai FILE, gentd26 DIR, or stream LiteLLM)');
   const r = availability(recs, { slo, minRequests, by, gateway: opt('gateway') });
   if (J) { OUT.availability = r; return; }
-  const pct = v => (v == null ? '–' : (100 * v).toFixed(v >= 0.999 ? 3 : 2) + '%');
+  // rounded down, never up: a breached 99.986% prints 99.986%, not its 99.99% SLO, and 4 failures in 100,000 print
+  // 99.996%, not 100.000% (the 1e-6 keeps a value that is exactly 99.95% from printing as 99.94% after float error)
+  const pct = v => { if (v == null) return '–'; const d = v >= 0.999 ? 3 : 2; return (Math.floor(100 * v * 10 ** d + 1e-6) / 10 ** d).toFixed(d) + '%'; };
   say(`Availability against a ${pct(r.slo)} SLO${r.exact ? '' : ' (some counts estimated from rate × window)'}: ${r.fleet.models} models, ${r.fleet.met} met, ${r.fleet.breached} breached; fleet ${pct(r.fleet.availability)} over ${Math.round(r.fleet.requests)} requests`);
   say('');
   for (const m of r.models) {

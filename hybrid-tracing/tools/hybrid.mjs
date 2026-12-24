@@ -11,12 +11,13 @@ import { analyzeFallback } from '../src/path-fallback.mjs';
 import { lintText } from '../src/lint.mjs';
 import { requestsFromRecords, requestsFromLiteLLM, readConfig, replayTtft, patchYaml } from '../src/ttft-timeout.mjs';
 import { requestsFromRows, readLimitsConfig, replayLimits, patchLimitsYaml } from '../src/token-limits.mjs';
+import { requestsFromRows as cacheRows, readCacheConfig, replayScopes } from '../src/cache-scope.mjs';
 import { readRequestTrace, joinDynamo, readMetrics } from '../src/dynamo.mjs';
-import { readRequests } from '../src/skew.mjs';
+import { readRequests, knownOffsets } from '../src/skew.mjs';
 import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
 import { readJson, readText } from '../src/read-json.mjs';
 
-const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid dynamo --dynamo REQUEST_TRACE_JSONL[.gz] [--otlp OTLP_JSON ...] [--metrics [SITE=]FILE ...] [--known OFFSETS_JSON]\n      [--site-key K] [--ref-site S] [--dynamo-site S] [--one-way-bounds] [--no-skew] [--request KEY] [--limit N] [--segments] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
+const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid cache-scope --input FILE [--config LITELLM_YAML] [--scope key|team] [--max-lost PCT] [--top N] [--fail] [--json]\n  aiinfra hybrid dynamo --dynamo REQUEST_TRACE_JSONL[.gz] [--otlp OTLP_JSON ...] [--metrics [SITE=]FILE ...] [--known OFFSETS_JSON]\n      [--site-key K] [--ref-site S] [--dynamo-site S] [--one-way-bounds] [--no-skew] [--request KEY] [--limit N] [--segments] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
 
 function aiperfCmd(args) {
   const { values } = parseArgs({ args, options: {
@@ -180,6 +181,36 @@ function tokenLimitsCmd(args) {
   if (values.fail && r.counts.error) process.exitCode = 3;
 }
 
+function cacheScopeCmd(args) {
+  const { values } = parseArgs({ args, options: { input: { type: 'string' }, config: { type: 'string' }, scope: { type: 'string' }, 'max-lost': { type: 'string' },
+    top: { type: 'string' }, fail: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(usage + '\ncache-scope: replay recorded LiteLLM requests (StandardLoggingPayload JSON lines, spend logs, or rows: t, key, team, cacheKey,\ncacheHit, cost, group) under the per-key exact response cache of v1.114.0 (and v1.108.32, v1.112.8, v1.113.6) and\nexact_cache_scope: team, and say which cache hits become provider calls and what they cost. --fail exits 3 when more than\n--max-lost percent (default 5) of the requests would become provider calls. See docs/CACHE-SCOPE.md.\n');
+  if (!values.input) throw new Error('--input is required');
+  const number = k => { if (values[k] === undefined) return undefined; const n = Number(values[k]); if (values[k].trim() === '' || !Number.isFinite(n)) throw new Error(`--${k} takes a number (got ${values[k]})`); return n; };
+  const requests = cacheRows(parseRecords(fs.readFileSync(values.input, 'utf8'), values.input));
+  const config = values.config ? readCacheConfig(/\.json$/i.test(values.config) ? readJson(values.config) : parseYaml(fs.readFileSync(values.config, 'utf8'))) : null;
+  const r = replayScopes({ requests, config }, { scope: values.scope, maxLostPct: number('max-lost'), top: number('top') });
+  if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  else {
+    const pad = (v, n) => String(v ?? '–').padEnd(n);
+    const money = v => (v ? `$${v}` : '–');
+    process.stdout.write([
+      `Exact cache scope replay: ${r.input.replayed} of ${r.input.rows} requests with a cache key, ${r.input.hits} cache hits, ${r.input.callers} callers in ${r.input.teams} teams${r.input.from ? `, ${r.input.from} to ${r.input.to}` : ''}`,
+      `${r.config ? `config: cache ${r.config.cache ? 'on' : 'off'}, type ${r.config.type ?? '(default)'} (${r.config.kind}), exact_cache_scope ${r.config.scope ?? '(unset: key)'}` : 'config: not given (exact cache, default scope key)'}`,
+      '',
+      ...r.scopes.map(s => `${pad(`scope ${s.scope}`, 12)} hits kept ${pad(`${s.kept}/${s.hits}`, 11)} lost ${pad(`${s.lost} (${s.lostPctOfHits}%)`, 14)} +${s.extraCalls} provider calls (${s.lostPctOfRequests}% of requests), ${money(s.extraCost)}${s.unpriced ? ` + ${s.unpriced} unpriced` : ''}`),
+      `recommended: exact_cache_scope ${r.recommendation.scope} (${r.recommendation.reason})`,
+      '',
+      `${pad('model group', 24)}${pad('requests', 10)}${pad('hits', 7)}${pad('lost key', 10)}${pad('lost team', 11)}extra cost (key)`,
+      ...r.groups.map(g => `${pad(g.group, 24)}${pad(g.requests, 10)}${pad(g.hits, 7)}${pad(g.key.lost, 10)}${pad(g.team.lost, 11)}${money(g.key.extraCost)}`),
+      ...(r.callers.some(c => c.lostKey) ? ['', `${pad('caller', 20)}${pad('team', 14)}${pad('hits', 7)}${pad('lost key', 10)}lost team`,
+        ...r.callers.filter(c => c.lostKey).map(c => `${pad(c.caller.slice(0, 18), 20)}${pad(c.team, 14)}${pad(c.hits, 7)}${pad(c.lostKey, 10)}${c.lostTeam}`)] : []),
+      ...(r.findings.length ? ['', ...r.findings.map(f => `${f.severity.padEnd(8)}${f.id}: ${f.message}\n        → ${f.advice}`)] : []),
+    ].join('\n') + '\n');
+  }
+  if (values.fail && r.counts.error) process.exitCode = 3;
+}
+
 function dynamoCmd(args) {
   const { values } = parseArgs({ args, options: { dynamo: { type: 'string', multiple: true }, otlp: { type: 'string', multiple: true }, metrics: { type: 'string', multiple: true },
     known: { type: 'string' }, 'site-key': { type: 'string' }, 'ref-site': { type: 'string' }, 'dynamo-site': { type: 'string' }, 'one-way-bounds': { type: 'boolean' },
@@ -193,7 +224,7 @@ function dynamoCmd(args) {
   const metrics = metricFiles.length ? { families: metricFiles.flatMap(m => m.families), otherDynamoFamilies: metricFiles.reduce((n, m) => n + m.otherDynamoFamilies, 0) } : null;
   const r = joinDynamo({ rows: files.flatMap(f => f.rows), requests: (values.otlp || []).flatMap(f => readRequests(fs.readFileSync(f, 'utf8'))), metrics }, {
     siteKey, refSite: values['ref-site'], dynamoSite: values['dynamo-site'], oneWayBounds: values['one-way-bounds'], noSkew: values['no-skew'],
-    known: values.known ? readJson(values.known) : undefined });
+    known: values.known ? knownOffsets(readJson(values.known), `--known ${values.known}`) : undefined });
   r.input = files.map(({ file, counts }) => ({ file, ...counts }));
   if (values.request !== undefined) { r.requests = r.requests.filter(q => q.key === values.request); if (!r.requests.length) throw new Error(`no request with key ${values.request}`); }
   if (values.json) return process.stdout.write(JSON.stringify(r, null, 2) + '\n');
@@ -230,6 +261,7 @@ function main() {
   if (command === 'lint') return lintCmd(args);
   if (command === 'ttft-timeout') return ttftCmd(args);
   if (command === 'token-limits') return tokenLimitsCmd(args);
+  if (command === 'cache-scope') return cacheScopeCmd(args);
   if (command === 'dynamo') return dynamoCmd(args);
   if (command !== 'diagnose' && command !== 'doctor') throw new Error(`unknown command: ${command}`);
   const { values } = parseArgs({ args, options: {
@@ -258,6 +290,6 @@ function main() {
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 try { main(); } catch (e) {
-  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout', 'token-limits', 'dynamo', 'aiperf-receipt', 'retry-amplification'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
+  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout', 'token-limits', 'cache-scope', 'dynamo', 'aiperf-receipt', 'retry-amplification'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
   process.exitCode = 1;
 }

@@ -120,10 +120,14 @@ test('CLI: suggest (state, sinks as dry runs and live, store), list, accept, sno
   let p = await runCli(['suggest', '--demo', '--state', state, '--jsonl', jl, '--store', store, '--slack', 'http://example.invalid/hook', '--langfuse']);
   assert.equal(p.status, 0, p.stderr); assert.match(p.stdout, /• \[[0-9a-f]{10}\] /); assert.match(p.stdout, /dry run: would send \d+ suggestions to slack/);
   assert.match(p.stdout, /dry run: would post \d+ comments on Langfuse sessions/); assert.match(p.stdout, /records → fleetops store/);
+  assert.match(p.stdout, /not marked as raised: the next run raises these again/);
   const raised = fs.readFileSync(jl, 'utf8').trim().split('\n').length; assert.ok(raised >= 5);
+  // Slack and Langfuse were dry runs, so nothing was delivered: this run (no remote sinks) raises the same ones again
+  p = await runCli(['suggest', '--demo', '--state', state, '--jsonl', jl, '--json']);
+  assert.equal(JSON.parse(p.stdout).fresh.length, raised);
   p = await runCli(['suggest', '--demo', '--state', state, '--jsonl', jl, '--json']);
   const J = JSON.parse(p.stdout); assert.equal(J.fresh.length, 0); assert.equal(J.open.length, raised);
-  assert.equal(fs.readFileSync(jl, 'utf8').trim().split('\n').length, raised, 'nothing new appended');
+  assert.equal(fs.readFileSync(jl, 'utf8').trim().split('\n').length, 2 * raised, 'nothing new appended');
   const id = J.open[0].id;
   p = await runCli(['suggest', 'accept', id.slice(0, 7), '--state', state, '--by', 'hs']); assert.equal(p.stdout.trim(), `${id}: accepted`);
   p = await runCli(['suggest', 'snooze', J.open[1].id, '--for', '2d', '--state', state]); assert.equal(p.status, 0);

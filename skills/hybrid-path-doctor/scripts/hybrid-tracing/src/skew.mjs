@@ -150,6 +150,22 @@ export function solve(domains, edges, opts = {}) {
   return { x, info };
 }
 
+// Measured offsets (--known: chrony's, per machine) as { machine: offset in ns }, the machine's clock minus the reference
+// site's, the same sign and unit as the estimate. A value that is not a number used to go through: null, "", false and []
+// became a measured offset of 0 (the machine left as recorded, reported as measured), and "3ms" became NaN, which crashed
+// the correction with a BigInt RangeError. A non-blank numeric string ("3000000", as OTLP writes intValue) is read.
+export function knownOffsets(known, what = '--known') {
+  if (known == null) return {};
+  if (typeof known !== 'object' || Array.isArray(known)) throw new TypeError(`${what} takes a JSON object of machine name → offset in nanoseconds (got ${Array.isArray(known) ? 'an array' : JSON.stringify(known)})`);
+  const out = {}, bad = [];
+  for (const [d, v] of Object.entries(known)) {
+    const ns = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
+    if (Number.isFinite(ns)) out[d] = ns; else bad.push(`${JSON.stringify(d)}: ${JSON.stringify(v)}`);
+  }
+  if (bad.length) throw new TypeError(`${what}: each offset is a number of nanoseconds (that machine's clock minus the reference site's); ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` and ${bad.length - 3} more` : ''} ${bad.length === 1 ? 'is' : 'are'} not`);
+  return out;
+}
+
 // Full estimate from span records: pairwise two-way exchanges, then one-way bounds, then measured offsets (known).
 export function estimate(spans, opts = {}) {
   const { two, one } = pairSamples(spans);
@@ -187,9 +203,9 @@ export function estimateFromSamples(domainSites, two, one, opts = {}) {
     const n = (upper.get(d) || []).length + (lower.get(d) || []).length;
     x.set(d, v); info.set(d, { method: 'bound', anchored: true, err: u != null && l != null && u >= l ? (u - l) / 2 : null, samples: n });
   }
-  for (const [d, ns] of Object.entries(opts.known || {})) {
+  for (const [d, ns] of Object.entries(knownOffsets(opts.known))) {
     if (!domains.has(d) || anchored(d) && info.get(d).method !== 'bound') continue;
-    x.set(d, Number(ns)); info.set(d, { method: 'measured', anchored: true, err: null, samples: 0 });
+    x.set(d, ns); info.set(d, { method: 'measured', anchored: true, err: null, samples: 0 });
   }
   // one-way bounds that the solution still breaks
   let boundViolations = 0;

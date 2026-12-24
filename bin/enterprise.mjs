@@ -14,6 +14,14 @@ const help = 'aiinfra enterprise finops --input manifest.json [--baseline manife
   'aiinfra enterprise maintenance --snapshots manifest.json --now EPOCH [--nccl events.jsonl]\n' +
   'Both commands output JSON; --out FILE writes the report. No actions or cloud requests.';
 const json = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+// --now is the report's end, in epoch seconds. parseArgs hands it over as a string, and Number() reads a string of
+// only white space as 0 and also takes hex, binary, exponent and signed forms (ECMA-262, StringToNumber:
+// tc39.es/ecma262/#sec-stringtonumber), so `--now ' '` gave a 1970 report (from -86400, to 0) with exit 0 and every
+// sample left out. Only plain decimal seconds are taken now; anything else is an error before any file is read.
+function epochSeconds(v) {
+  if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v)) return Number(v);
+  throw new Error(`--now takes epoch seconds as plain digits, such as 1700086400; got ${JSON.stringify(v)}`);
+}
 const lines = f => fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l));
 function manifest(f) {
   const m = json(f), dir = path.dirname(path.resolve(f));
@@ -44,6 +52,7 @@ function main() {
       { matchedCohort: o['matched-cohort'] === true, sloPassed: o['slo-passed'] === true });
   } else if (p[0] === 'maintenance') {
     if (!!o.samples === !!o.snapshots || !o.now) throw new Error('one of --samples or --snapshots and explicit --now required');
+    const now = epochSeconds(o.now);
     let samples;
     if (o.samples) samples = lines(o.samples);
     else {
@@ -76,11 +85,11 @@ function main() {
         return records;
       });
     }
-    report = maintenance(samples, o.nccl ? lines(o.nccl) : [], { ...(o.config ? json(o.config) : {}), now: Number(o.now) });
+    report = maintenance(samples, o.nccl ? lines(o.nccl) : [], { ...(o.config ? json(o.config) : {}), now });
     if (o.state) {
       if (!fs.existsSync(path.join(o.state, 'analysis.json')) && !fs.existsSync(path.join(o.state, 'events.jsonl'))) throw new Error('GPU Health state has no analysis or event history');
       report.lifecycleFlakiness = flakinessDigest(flakinessFromState(o.state,
-        loadConfig(o['health-config'] ? json(o['health-config']) : {}), { now: Number(o.now) }));
+        loadConfig(o['health-config'] ? json(o['health-config']) : {}), { now }));
       report.lifecycleNote = 'Separate lifecycle evidence uses existing GPU Health node/slot identity; do not automatically join replacement hardware or duplicate site names.';
     }
   } else throw new Error(help);

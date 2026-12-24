@@ -11,6 +11,7 @@ It searches for the cheapest graph (serving $/hour) that:
 
 The search, within a simulation budget:
 1. **Feasibility:** grows the pool that breaks first (by 25%, and gives a cold autoscaled pool one warm instance) until the targets are met.
+   If three growth steps of the same pool leave the outcome (SLO, N-1 SLO, residency breaches, first bottleneck) exactly as it was, more of that pool can't help: the search stops, names the pool and the size, and shows the setup from before those steps. It doesn't then try growing a different pool (which can matter for an N-1 floor once the grown pool is the one taken down).
 2. **Trim:** shrinks each pool by about 15% at a time while the targets still hold.
 3. **GPU types:** optionally tries H100, H200 and B200 for each pool, re-trimming after each swap.
 4. **Router policies:** tries primary-first and least-wait.

@@ -19,6 +19,7 @@ export const CATALOG = {
   'fleetops data migrate': RUN, // the plan only: --apply (the one way it writes) is refused by RUN_FORBIDDEN
   'fleetops send': ex('sends the store to another fleetops server'), 'fleetops serve': SERVER, 'fleetops token create': ex('creates credentials'), 'fleetops token list': ex('lists credentials'),
   'fleetops procure aws-blocks': RUN, 'fleetops procure gcp-calendar': RUN, 'fleetops demo': RUN, 'fleetops evidence': RUN, 'fleetops dra': RUN, 'fleetops dra-health': RUN, 'fleetops disagg': RUN, 'fleetops nvsentinel-coverage': RUN,
+  'fleetops recovery': RUN, // LeaderWorkerSet and Dynamo objects as kubectl writes them; reads files, never annotates
   'fleetops calibrate benchmarks': RUN, 'fleetops calibrate serving': RUN, 'fleetops calibrate drift': RUN, 'fleetops calibrate apply': RUN,
   'fleetops rca detect': 'rca_detect', 'fleetops logs': RUN, 'fleetops rca diagnose': 'rca_diagnose', 'fleetops rca eval': RUN, 'fleetops rca bench': RUN,
   'fleetops rca localize': RUN, // which component changed, from metric records (read-only)
@@ -55,6 +56,7 @@ export const CATALOG = {
   'agentic fit': RUN, 'agentic synth': RUN, 'agentic stats': RUN, 'agentic size': RUN, 'agentic validate': RUN,
   'hybrid diagnose': 'hybrid_diagnose', 'hybrid doctor': 'hybrid_doctor', 'hybrid lint': 'hybrid_lint', 'hybrid ttft-timeout': 'hybrid_ttft_timeout', 'hybrid token-limits': 'hybrid_token_limits', 'hybrid dynamo': RUN,
   'enterprise finops': RUN, 'enterprise maintenance': RUN,
+  'hybrid cache-scope': RUN, // replays recorded LiteLLM logs under per-key and per-team exact cache scope; reads files only
   'hybrid aiperf-receipt': ex('local-only processing of benchmark exports and an offered-arrival ledger'),
   'hybrid retry-amplification': ex('synthetic onboarding exercise, not an operational diagnostic'),
   'hybrid demo': ex('interactive onboarding with synthetic evidence, not an operational diagnostic'),

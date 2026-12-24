@@ -32,11 +32,12 @@ export function need(o, ...keys) {
   if (miss.length) throw new UsageError(`missing ${miss.map(k => '--' + k).join(', ')}`);
 }
 
-// a number argument: a default when absent, a usage error when not a finite number
+// a number argument: a default when absent, a usage error when not a finite number. Number('') and Number(' ') are 0
+// (ECMA-262 StringToNumber reads an empty or blank string as 0), so a blank value is refused before Number reads it.
 export function num(o, k, def) {
   if (o[k] === undefined) return def;
   const v = Number(o[k]);
-  if (o[k] === true || !Number.isFinite(v)) throw new UsageError(`--${k} takes a number (got ${o[k]})`);
+  if (o[k] === true || String(o[k]).trim() === '' || !Number.isFinite(v)) throw new UsageError(`--${k} takes a number (got ${JSON.stringify(o[k])})`);
   return v;
 }
 

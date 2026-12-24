@@ -120,11 +120,13 @@ export function breakEvenVolume(stats, s, { apiMonthly, gpuRate, q = 1, unit = 1
   const pts = []; for (let x = lo; x <= hi * 1.0001; x *= Math.SQRT2) pts.push(x);
   const at = x => { const r = gpusFor(stats, s, base * x, sizeOpts); return { x, gpus: r.gpus, api: apiMonthly * unit * x, self: r.gpus == null ? null : r.gpus * gpuRate * HOURS_PER_MONTH / q }; };
   const curve = pts.map(at), first = curve.find(p => p.self != null && p.self < p.api);
-  return { curve, from: first ? first.x : null, note: first ? null : `not cheaper anywhere up to ${hi / base >= 1 ? Math.round(hi / base) : hi}× today's volume` };
+  return { curve, from: first ? first.x : null, note: first ? null : `not cheaper anywhere up to ${hi}× today's volume` }; // x is × today's volume (base is only the sizer's scale)
 }
 
 export function economics(calls, report, opt = {}) {
-  const P = period(calls, opt.days), scale = opt.tasksPerDay ? opt.tasksPerDay / (report.totals.sessions / P.days) : opt.scale || 1;
+  // --tasks-per-day counts tasks: a subagent's session is part of its parent's task (tasksOf), not a task of its own,
+  // so the trace's own volume is its tasks a day, not its sessions a day
+  const P = period(calls, opt.days), scale = opt.tasksPerDay ? opt.tasksPerDay / (tasksOf(calls).length / P.days) : opt.scale || 1;
   const monthly = report.totals.cost / P.days * 30.4 * scale, units = report.pricing && report.pricing.currency === 'units';
   const tok = k => sum(calls, k) / P.days * 30.4 * scale;
   const volume = { days: P.days, measured: P.measured, short: P.short, scale, sessionsPerDay: report.totals.sessions / P.days * scale, callsPerDay: calls.length / P.days * scale,

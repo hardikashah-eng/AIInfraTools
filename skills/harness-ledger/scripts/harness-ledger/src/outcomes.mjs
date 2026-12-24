@@ -5,6 +5,7 @@
 // A task: { task, run, model, cost, calls, outcome: 'success'|'failure' }.
 // Inputs: SWE-bench per_instance_details.json ({ instance: { cost, api_calls, resolved } }, as in the SWE-bench
 // experiments repository), or a JSON array / CSV of tasks.
+import { parseCsv } from '../../gpu-ledger/src/adapters.mjs';
 
 export function tasksFromSwebench(json, { run = 'run', model = null } = {}) {
   return Object.entries(json || {}).filter(([, v]) => v && typeof v === 'object').map(([task, v]) => ({
@@ -13,6 +14,13 @@ export function tasksFromSwebench(json, { run = 'run', model = null } = {}) {
 export function tasksFromRows(rows, { run = 'run' } = {}) {
   return rows.map(r => ({ task: String(r.task ?? r.session ?? r.instance ?? r.id), run: r.run || run, model: r.model || null, cost: Number(r.cost ?? r.costUSD ?? 0) || 0,
     calls: Number(r.calls ?? r.api_calls ?? r.steps ?? 0) || 0, outcome: /^(1|true|success|resolved|pass(ed)?)$/i.test(String(r.outcome ?? r.resolved)) ? 'success' : 'failure' }));
+}
+// A CSV of tasks with a header row. Quote-aware (gpu-ledger's reader): a quoted task name holding a comma,
+// "refactor, then test", is one cell, not a shifted row whose cost and outcome land in the wrong columns.
+export function tasksFromCsv(text, { run = 'run' } = {}) {
+  const s = String(text ?? '').trim();
+  if (!s) return [];
+  return tasksFromRows(parseCsv(s).map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]))), { run });
 }
 
 const sum = (xs, f) => xs.reduce((a, x) => a + (f(x) || 0), 0);

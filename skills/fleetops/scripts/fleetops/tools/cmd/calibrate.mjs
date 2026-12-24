@@ -1,7 +1,7 @@
 // fleetops CLI: calibrate (see ../fleetops.mjs for the entry point and dispatch)
 import fs from 'node:fs';
 import * as Calib from '../../src/calibrate.mjs';
-import { J, OUT, say, read, time, pc, errs } from './common.mjs';
+import { J, OUT, say, read, time, pc, errs, usageError } from './common.mjs';
 import { HELP } from './help.mjs';
 
 // --every SECONDS for `calibrate serving`. Node.js runs an interval whose delay is NaN, below 1 ms or above
@@ -18,7 +18,24 @@ export function everySeconds(v) {
   return { error: `--every takes the seconds between re-fits, from ${EVERY_MIN_S} to ${EVERY_MAX_S} (about 24.8 days), such as 3600 for hourly; got ${v === true ? 'no value' : JSON.stringify(String(v))}` };
 }
 
+// --now and --isl for every calibrate command, checked before anything is fitted, written or appended. Each went
+// through `+v` unchecked with exit 0: a bare `--now` was `+true`, 1, so the profile's generatedAt and every calibration
+// and drift record's t was 1970-01-01T00:00:01Z (filed under calibration/1970-01-01.jsonl); `--now 2026-12-01` was
+// NaN, written as generatedAt null, and the store refused each record (t not a number) without a word, so the profile
+// file was written and nothing was recorded. A bare `--isl` assumed a mean input of 1 token; `--isl abc` sized every
+// benchmark at "mean input NaN tokens" and "Infinity" GPUs. --now takes epoch seconds, as `fleetops power --now` does.
+const NUM = /^\d+(?:\.\d+)?$/, got = v => (v === true ? 'no value' : `got ${JSON.stringify(String(v))}`);
+const CALIBRATE_FLAGS = [
+  ['now', v => NUM.test(v), 'epoch seconds, such as 1795154400'],
+  ['isl', v => NUM.test(v) && +v > 0, 'the mean input length in tokens, above 0, such as 300'],
+];
+export function calibrateFlagError(o) {
+  for (const [k, ok, want] of CALIBRATE_FLAGS) if (o[k] !== undefined && (o[k] === true || !ok(String(o[k])))) return `--${k} takes ${want} (${got(o[k])})`;
+  return null;
+}
+
 export async function calibrate(store, cmd, o) {
+  const bad = calibrateFlagError(o); if (bad) throw usageError(`fleetops calibrate${cmd ? ` ${cmd}` : ''}: ${bad}`);
   const now = o.now ? +o.now : Math.floor(Date.now() / 1000);
   const writeProfile = p => { if (o.profile && o.profile !== true) { fs.writeFileSync(o.profile, JSON.stringify(p, null, 1)); say(`profile written to ${o.profile}`); } };
   if (cmd === 'benchmarks') {

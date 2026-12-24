@@ -9,7 +9,7 @@
 //   GET /offsets   current offsets as JSON      GET /metrics   Prometheus text      GET /healthz
 import http from 'node:http';
 import zlib from 'node:zlib';
-import { collect, sampleOf, estimateFromSamples, apply, violations } from './skew.mjs';
+import { collect, sampleOf, estimateFromSamples, apply, violations, knownOffsets } from './skew.mjs';
 
 // A label value in the Prometheus text format escapes backslash, double quote and line feed as \\, \" and \n
 // (https://prometheus.io/docs/instrumenting/exposition_formats/#text-format-details). Domains and sites are resource
@@ -21,7 +21,8 @@ export function createCorrector(opts = {}) {
   const traces = new Map();        // traceId -> { seen, spans: Map(spanId -> span) }   recent spans, as recorded
   const pairs = new Map();         // "a\0b" -> [{t, sample}]
   const domainSite = new Map();
-  let offsets = Object.assign({}, o.known || {}), last = null;
+  const known = knownOffsets(o.known); // a bad offset fails here, at start-up, not on every request
+  let offsets = Object.assign({}, known), last = null;
   const m = { requests: 0, spans: 0, corrected: 0, forwardErrors: 0, rejected: 0, violationsBefore: 0, violationsAfter: 0, solves: 0 };
 
   function remember(sp, now) {
@@ -49,7 +50,7 @@ export function createCorrector(opts = {}) {
     const two = [], one = [];
     for (const arr of pairs.values()) for (const x of arr) (x.s.two ? two : one).push(x.s);
     last = estimateFromSamples([...domainSite.entries()], two, one, o);
-    offsets = Object.assign({}, o.known || {}, last.offsets);
+    offsets = Object.assign({}, known, last.offsets);
     m.solves++;
     return last;
   }

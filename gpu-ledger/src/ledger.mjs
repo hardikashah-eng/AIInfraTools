@@ -39,12 +39,16 @@ export function ledger(records, opts = {}) {
     if (c) rows.push(c);
   }
   const totals = sum(rows);
-  // capacity nobody was allocated, per cluster and GPU type
+  // capacity nobody was allocated, per cluster and GPU type. Only the GPU-seconds inside the entry's own from–to fill
+  // it: a capacity file that says 8 GPUs until the 15th and 16 after counted every allocation of the window against
+  // each entry, so the second half showed the first half's work and half its GPUs allocated when nobody used them.
+  // A row's span in the window starts at max(start, from) and lasts alloc / gpus seconds.
+  const inSpan = (x, s, e) => { const a = Math.max(x.r.start, from), b = a + x.alloc / x.r.gpus; return a >= s && b <= e ? x.alloc : x.r.gpus * Math.max(0, Math.min(b, e) - Math.max(a, s)); };
   const unallocated = [];
   for (const cap of capacity) {
     const t = gpuKey(cap.gpuType), s = Math.max(from, cap.from ?? from), e = Math.min(to, cap.to ?? to);
     if (!(e > s)) continue;
-    const have = cap.gpus * (e - s), used = rows.filter(x => x.r.gpuType === t && (cap.cluster == null || x.r.cluster === cap.cluster)).reduce((a, x) => a + x.alloc, 0);
+    const have = cap.gpus * (e - s), used = rows.filter(x => x.r.gpuType === t && (cap.cluster == null || x.r.cluster === cap.cluster)).reduce((a, x) => a + inSpan(x, s, e), 0);
     const p = priceOf(card, prices, t, cap.provider), free = Math.max(0, have - used);
     unallocated.push({ cluster: cap.cluster || null, gpuType: t, capacity: have, allocated: Math.min(have, used), unallocated: free, share: have ? free / have : 0, overcommitted: used > have * 1.01 ? used / have : null,
       cost: p ? p.rate * free / 3600 : null, powerCost: p && p.parts ? p.parts.power * free / 3600 : null, rate: p ? p.rate : null, rateBasis: p ? p.basis : null });
@@ -79,11 +83,15 @@ export function sum(rows) {
   return t;
 }
 
+// One grouping field's value on a row: model is the serving model, label:NAME a record label, any other the record's
+// own field; '–' when absent. groupBy and budgets both read fields through it, so a budget names what a group shows.
+export const fieldOf = k => (k === 'model' ? x => (x.r.serving || {}).model || '–' : k.startsWith('label:') ? x => (x.r.labels || {})[k.slice(6)] ?? '–' : x => x.r[k] ?? '–');
+
 // Group rows by any record fields (org, team, user, project, useCase, gpuType, cluster, model, status, …) or a label
 // (label:pdRole), and an
 // optional period (day | week | month). A period splits each allocation at the boundaries.
 export function groupBy(L, keys = ['org'], period = null) {
-  const keyOf = x => keys.map(k => (k === 'model' ? (x.r.serving || {}).model || '–' : k.startsWith('label:') ? (x.r.labels || {})[k.slice(6)] ?? '–' : x.r[k] ?? '–'));
+  const get = keys.map(fieldOf), keyOf = x => get.map(f => f(x));
   const out = new Map();
   const add = (pk, x) => { const kk = keyOf(x), id = JSON.stringify([pk, ...kk]); if (!out.has(id)) out.set(id, { period: pk, key: Object.fromEntries(keys.map((k, i) => [k, kk[i]])), rows: [] }); out.get(id).rows.push(x); };
   if (!period) for (const x of L.rows) add(null, x);
@@ -111,20 +119,36 @@ export function periods(from, to, period) {
 }
 
 // Shared costs (records marked shared, unallocated capacity) spread over the rest in proportion to direct cost.
-export function loaded(L, groups) {
+// A group's direct cost is its cost minus its own shared records' cost: `g.key` holds only the grouping fields, never
+// `shared`, so filtering on it kept every shared record's cost in its group and spread it a second time on top.
+// `period` is the one the groups were made with (groupBy's third argument), so each group finds its own shared part.
+export function loaded(L, groups, period = null) {
   const shared = L.rows.filter(x => x.r.shared).reduce((a, x) => a + (x.cost || 0), 0) + L.unallocated.reduce((a, u) => a + (u.cost || 0), 0);
-  const direct = groups.filter(g => !g.key.shared).reduce((a, g) => a + g.cost, 0) || 1;
-  return groups.map(g => Object.assign({}, g, { loadedCost: g.cost + shared * g.cost / direct }));
+  const id = g => JSON.stringify([g.period, g.key]), own = new Map();
+  if (groups.length && L.rows.some(x => x.r.shared)) for (const g of groupBy({ ...L, rows: L.rows.filter(x => x.r.shared) }, Object.keys(groups[0].key), period)) own.set(id(g), g.cost);
+  const dir = groups.map(g => g.cost - (own.get(id(g)) || 0)), direct = dir.reduce((a, c) => a + c, 0) || 1;
+  return groups.map((g, i) => Object.assign({}, g, { loadedCost: dir[i] + shared * dir[i] / direct }));
 }
 
 // Budgets: { "org:research": 50000, "team:vision": 8000 } per month → spend in the window, run rate, forecast.
 export function budgets(L, b = {}) {
   const out = [], monthS = 30 * DAY;
   for (const [k, budget] of Object.entries(b)) {
-    const [field, value] = k.split(':');
-    const spend = L.rows.filter(x => String(x.r[field]) === value).reduce((a, x) => a + (x.cost || 0), 0);
+    const { field, value } = budgetKey(k), get = fieldOf(field);
+    const spend = L.rows.filter(x => String(get(x)) === value).reduce((a, x) => a + (x.cost || 0), 0);
     const perMonth = spend * monthS / Math.max(1, L.to - L.from);
     out.push({ key: k, budget, spend, perMonth, share: perMonth / budget, over: perMonth > budget });
   }
   return out.sort((a, b) => b.share - a.share);
+}
+
+// A budget key is FIELD:VALUE, or label:NAME:VALUE; the value is everything after that colon, so it may hold colons
+// itself. Split on every colon, "label:app:chat" read as field "label", value "app", and "model:x" read r.model where
+// groupBy reads the serving model: both budgeted nothing and reported $0 spent. A key that names no field and value
+// is an error, not a budget that matches nothing.
+function budgetKey(k) {
+  const lab = k.startsWith('label:'), j = k.indexOf(':', lab ? 6 : 0);
+  if (j < 1 || (lab && j === 6) || j === k.length - 1)
+    throw new Error(`budget "${k}": write FIELD:VALUE or label:NAME:VALUE (org:research, model:llama33-70b, label:app:chat)`);
+  return { field: k.slice(0, j), value: k.slice(j + 1) };
 }

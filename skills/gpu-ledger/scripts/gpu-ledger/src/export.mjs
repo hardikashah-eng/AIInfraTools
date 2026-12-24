@@ -14,10 +14,17 @@ export function reportText(L, { by = ['org'], ins = [], top = 10, budgets: b = [
   const d0 = new Date(L.from * 1000).toISOString().slice(0, 16).replace('T', ' '), d1 = new Date(L.to * 1000).toISOString().slice(0, 16).replace('T', ' ');
   line(`${md ? '# ' : ''}GPU ledger ${d0} → ${d1} UTC (${L.days.toFixed(1)} days)`);
   line('');
-  line(`${md ? '- ' : '  '}allocated ${n1(t.alloc / H)} GPU-h, ${money(t.cost, cur)}${t.priced < t.alloc ? ` (${pct(t.priced / t.alloc)} priced)` : ''}`);
-  line(`${md ? '- ' : '  '}useful ${pct(t.useful / t.alloc)} · idle ${pct(t.idle / t.alloc)} · lost to failures ${pct(t.lost / t.alloc)} → ${money(t.wasted, cur)} not buying work`);
+  // No GPU time in the window (an empty usage file, or a --from/--to no record overlaps): the shares below would be 0/0,
+  // which printed "useful NaN% · idle NaN%", and every coverage share 0%. Say so plainly and print only what is known.
+  const none = !(t.alloc > 0);
+  if (none) line(`${md ? '- ' : '  '}no GPU time allocated in this window: no usage record overlaps it, so there is nothing to split into useful, idle and lost`);
+  else {
+    line(`${md ? '- ' : '  '}allocated ${n1(t.alloc / H)} GPU-h, ${money(t.cost, cur)}${t.priced < t.alloc ? ` (${pct(t.priced / t.alloc)} priced)` : ''}`);
+    line(`${md ? '- ' : '  '}useful ${pct(t.useful / t.alloc)} · idle ${pct(t.idle / t.alloc)} · lost to failures ${pct(t.lost / t.alloc)} → ${money(t.wasted, cur)} not buying work`);
+  }
   if (t.sm != null) line(`${md ? '- ' : '  '}SM active while busy: ${pct(t.sm)}`);
   for (const u of L.unallocated) line(`${md ? '- ' : '  '}unallocated ${u.cluster ? u.cluster + ' ' : ''}${u.gpuType}: ${pct(u.share)} of capacity (${n1(u.unallocated / H)} GPU-h${u.cost != null ? `, ${money(u.cost, cur)}` : ''})${u.overcommitted ? ` — allocations are ${u.overcommitted.toFixed(1)}× the capacity given: check the capacity file` : ''}`);
+  if (none) return tail(line, out, { ins, top, b, md, cur });
   const c = L.coverage;
   line(`${md ? '- ' : '  '}coverage: org known for ${pct(c.attributedOrg)}, person for ${pct(c.attributedUser)}, utilization measured for ${pct(c.utilization)}, priced ${pct(c.priced)} of GPU-hours`);
   if (c.utilization < 0.5) line(`${md ? '- ' : '  '}  without utilization, idle time can't be seen: everything not lost counts as useful (an upper bound)`);
@@ -33,6 +40,10 @@ export function reportText(L, { by = ['org'], ins = [], top = 10, budgets: b = [
   if (md) { line(`## By ${by.join(', ')}`); line(''); line(`| ${head.join(' | ')} |`); line(`|${head.map(() => '---').join('|')}|`); for (const r of rows) line(`| ${r.join(' | ')} |`); }
   else { const w = head.map((h, i) => Math.max(h.length, ...rows.map(r => r[i].length))); line(head.map((h, i) => h.padEnd(w[i])).join('  ')); for (const r of rows) line(r.map((v, i) => (i < by.length ? v.padEnd(w[i]) : v.padStart(w[i]))).join('  ')); }
   if (gs.length > rows.length) line(`… ${gs.length - rows.length} more`);
+  return tail(line, out, { ins, top, b, md, cur });
+}
+// Budgets and where to save: printed whether or not the window has any allocated GPU time.
+function tail(line, out, { ins, top, b, md, cur }) {
   if (b.length) { line(''); line(md ? '## Budgets' : 'Budgets (per month):'); for (const x of b) line(`${md ? '- ' : '  '}${x.over ? 'OVER ' : ''}${x.key}: run rate ${money(x.perMonth, cur)} of ${money(x.budget, cur)} (${pct(x.share)})`); }
   if (ins.length) {
     line(''); line(md ? '## Where to save' : 'Where to save (per month):');
@@ -88,7 +99,7 @@ export function focusRows(L, { account = 'gpu-ledger', accountName, provider = '
     const [bs, be] = month(L.from);
     out.push({ BilledCost: r2(u.cost || 0), BillingAccountId: account, BillingAccountName: accountName || account, BillingCurrency: L.currency, BillingPeriodStart: iso(bs), BillingPeriodEnd: iso(be), ChargeCategory: 'Usage', ChargeClass: null,
       ChargeDescription: `Unallocated ${u.gpuType} capacity${u.cluster ? ` on ${u.cluster}` : ''}`, ChargeFrequency: 'Usage-Based', ChargePeriodStart: iso(L.from), ChargePeriodEnd: iso(L.to), ConsumedQuantity: r3(u.unallocated / H), ConsumedUnit: 'GPU-Hours',
-      ContractedCost: r2(u.cost || 0), ContractedUnitPrice: u.rate, EffectiveCost: r2(u.cost || 0), HostProviderName: provider, InvoiceIssuerName: provider, ListCost: r2(u.cost || 0), ListUnitPrice: u.rate, PricingCategory: 'Standard',
+      ContractedCost: r2(u.cost || 0), ContractedUnitPrice: u.rate == null ? null : r3(u.rate), EffectiveCost: r2(u.cost || 0), HostProviderName: provider, InvoiceIssuerName: provider, ListCost: r2(u.cost || 0), ListUnitPrice: u.rate == null ? null : r3(u.rate), PricingCategory: 'Standard',
       PricingQuantity: r3(u.unallocated / H), PricingUnit: 'GPU-Hours', RegionId: u.cluster, RegionName: u.cluster, ResourceId: [u.cluster, u.gpuType].filter(Boolean).join('/'), ResourceName: `${u.gpuType} GPUs`, ResourceType: 'GPU',
       ServiceCategory: 'Compute', ServiceName: 'GPU Compute', ServiceProviderName: provider, SubAccountId: null, SubAccountName: null, AllocatedMethodId: null, AllocatedResourceId: null, AllocatedResourceName: null, AllocatedTags: null,
       Tags: { unallocated: true }, x_UseCase: 'unallocated', x_UsefulGpuHours: 0, x_IdleGpuHours: r3(u.unallocated / H), x_LostGpuHours: 0, x_WastedCost: r2(u.cost || 0), x_SmActive: null, x_OutputTokens: 0, x_RateBasis: u.rateBasis });

@@ -28,7 +28,8 @@ test('data: summary, query, a node\'s story, requests from spans, rollups, compa
   assert.equal(JSON.parse(ok(['data', 'node', 'node-07', '--to', TO, '--json', ...st])).node.node, 'node-07');
   assert.match(ok(['data', 'requests', ...st]), /spans → \d+ requests/);
   assert.match(ok(['data', 'rollup', ...st]), /s: |nothing new to roll up/);
-  assert.match(ok(['data', 'rollup', ...st]), /nothing new to roll up/, 'a second rollup has nothing new');
+  const again = ok(['data', 'rollup', ...st]).trim().split('\n').map(l => l.trim().split(' ')[0]);
+  assert.deepEqual(again, [again[0], again[0]], 'a second rollup rolls up only the newest day again, once per step (it may have been rolled up before it ended)');
   assert.match(ok(['data', 'compact', '--raw-days', '1', ...st]), /dry run: --apply/);
   assert.match(ok(['data', 'migrate', ...st]), /nothing to do|schema/);
   const d = tmp();

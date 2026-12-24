@@ -10,6 +10,7 @@
 // A flag wins over its variable. Exit code 2 is a usage error (unknown flag, missing value, bad number).
 import { parseArgs } from 'node:util';
 import { startServer } from '../src/service.mjs';
+import { knownOffsets } from '../src/skew.mjs';
 import { readJson } from '../src/read-json.mjs';
 
 const usage = 'Usage: skew-corrector.mjs [--port 4318] [--downstream URL] [--ref-site onprem] [--site-key site]\n' +
@@ -40,7 +41,7 @@ for (const h of (opt.header || []).concat((env.SKEW_HEADERS || '').split(';').fi
 const knownPath = pick('known', 'SKEW_KNOWN', '');
 // An unreadable offsets file is a usage error (exit 2), not a stack trace.
 let known = {};
-if (knownPath) try { known = readJson(knownPath); } catch (e) { die(`--known (or SKEW_KNOWN): ${e.message}\n${usage}`); }
+if (knownPath) try { known = knownOffsets(readJson(knownPath), knownPath); } catch (e) { die(`--known (or SKEW_KNOWN): ${e.message}\n${usage}`); }
 const cfg = {
   // 0 asks the OS for a free port; the startup line prints the one it got
   port: num('port', 'SKEW_PORT', 4318, v => Number.isInteger(v) && v >= 0 && v <= 65535, 'a TCP port, 0 to 65535'),

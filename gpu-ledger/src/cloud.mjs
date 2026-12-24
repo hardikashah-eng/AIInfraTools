@@ -8,9 +8,12 @@
 import { createRequire } from 'node:module';
 import { parseCsv } from './adapters.mjs';
 import { gpuKey } from './core.mjs';
+import { epochOf } from './focus-import.mjs';
 
 const REG = createRequire(import.meta.url)('../../inference-sizer/src/accelerators.js');
-const t = s => (s == null || s === '' ? null : Math.floor(Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : String(s).replace(' ', 'T') + 'Z') / 1000));
+// usage start/end → epoch s: ISO with Z or an offset, "2026-11-20 10:00:00 UTC" (how BigQuery writes a TIMESTAMP in a
+// JSON export or a saved result), "2026-11-20 10:00:00" (read as UTC); null when blank or unreadable (row skipped)
+const t = epochOf;
 const map = v => { if (!v) return {}; if (typeof v === 'object') return v; try { const o = JSON.parse(v); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
 const num = v => (v == null || v === '' ? null : +v);
 

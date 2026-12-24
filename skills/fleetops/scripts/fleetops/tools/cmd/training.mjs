@@ -8,6 +8,37 @@ import { goodputMarkdown, goodputHtml } from '../../src/goodput-report.mjs';
 import { createRequire } from 'node:module';
 import { J, OUT, say, read, time, fmt, dur } from './common.mjs';
 
+// The flags, checked before anything is read. A value these commands could not read used to give a report with exit
+// 0: --days abc made the window start at NaN, so goodput, sdc and tune --json reported an empty window (no jobs, no
+// evidence, no recommendations; the markdown reports died on "Invalid time value"); --days 0 or -3 gave an empty or
+// backwards window; --from or --to junk read as no bound, so the default window was reported; tune holdout --split
+// junk split at the midpoint, tune verify --before abc measured 7 days, and tune apply --at junk failed on "t must be
+// epoch seconds" without naming the flag. A bare flag fell back to its default. Now each is a usage error, exit 2.
+const got = (o, k) => (o[k] === true ? 'no value' : `got ${JSON.stringify(String(o[k]))}`);
+const TIME = 'a time such as 2026-12-09T03:00:00Z, a date or epoch seconds';
+const badTime = (o, k) => o[k] !== undefined && (o[k] === true || time(o[k]) == null);
+// area: goodput, sdc or tune; sub: tune's subcommand (run when none)
+export function trainingFlagError(o, area, sub) {
+  const windowed = area !== 'tune' || !['verify', 'list', 'models'].includes(sub || 'run');
+  if (windowed) {
+    if (o.days !== undefined && (o.days === true || !/^\d+(?:\.\d+)?$/.test(String(o.days)) || !(+o.days > 0))) return `--days takes a number of days above 0, such as 7 (${got(o, 'days')})`;
+    for (const k of ['from', 'to']) if (badTime(o, k)) return `--${k} takes ${TIME} (${got(o, k)})`;
+  }
+  if (area === 'tune' && sub === 'holdout' && badTime(o, 'split')) return `--split takes ${TIME} (${got(o, 'split')})`;
+  if (area === 'tune' && sub === 'apply' && badTime(o, 'at')) return `--at takes ${TIME} (${got(o, 'at')})`;
+  if (area === 'tune' && (sub === 'verify' || sub === 'list')) {
+    for (const k of ['before', 'after']) if (o[k] !== undefined && (o[k] === true || !(dur(o[k]) > 0))) return `--${k} takes a duration above 0, such as 7d, 36h or 604800 (seconds) (${got(o, k)})`;
+  }
+  return null;
+}
+// The report window: --from (or --to minus --days, 7 by default) to --to (or defaultTo). Its start must come before its
+// end: --from after --to, or after the newest data when --to is not given, is an empty window.
+function trainingWindow(store, o) {
+  const to = time(o.to) ?? defaultTo(store), from = time(o.from) ?? to - (o.days !== undefined ? +o.days : 7) * 86400;
+  return { from, to, error: from < to ? null : `--from ${fmt(from)} is not before the window's end ${fmt(to)} (give --to, or an earlier --from)` };
+}
+const usage = (area, msg) => { const m = `fleetops ${area}: ${msg}`; if (J) console.log(JSON.stringify({ error: m })); else console.error(m); process.exitCode = 2; };
+
 // Streaming ingestion: remote_write and OTLP/HTTP (JSON) into the store.
 // The default window ends now, unless the store's newest record is more than a day old (a historical trace, a bundle
 // from last month): then it ends at that record, so a report on old data isn't an empty week.
@@ -18,8 +49,9 @@ export function defaultTo(store, now = Math.floor(Date.now() / 1000)) {
 }
 // ---------- goodput ----------
 export function goodputCmd(store, o) {
+  const bad = trainingFlagError(o, 'goodput'); if (bad) return usage('goodput', bad);
   const opt = k => (o[k] && o[k] !== true ? o[k] : undefined);
-  const to = time(opt('to')) ?? defaultTo(store), from = time(opt('from')) ?? to - (opt('days') ? +opt('days') : 7) * 86400;
+  const { from, to, error } = trainingWindow(store, o); if (error) return usage('goodput', error);
   const g = Goodput.goodput(store, { from, to, now: Math.min(to, Math.floor(Date.now() / 1000)), job: opt('job'), targets: opt('targets') ? JSON.parse(read(opt('targets'))) : {} });
   const fmt = opt('format');
   if (fmt === 'html' || fmt === 'md') { const text = fmt === 'html' ? goodputHtml(g) : goodputMarkdown(g); if (opt('out')) { fs.writeFileSync(opt('out'), text); say(`wrote ${opt('out')}`); if (J) OUT.wrote = opt('out'); } else process.stdout.write(text); return; }
@@ -28,8 +60,10 @@ export function goodputCmd(store, o) {
 }
 
 export function tuneCmd(store, cmd, o) {
+  const bad = trainingFlagError(o, 'tune', cmd); if (bad) return usage(`tune${cmd ? ' ' + cmd : ''}`, bad);
   const opt = k => (o[k] && o[k] !== true ? o[k] : undefined), json = f => JSON.parse(read(f));
-  const to = time(opt('to')) ?? defaultTo(store), from = time(opt('from')) ?? to - (opt('days') ? +opt('days') : 7) * 86400;
+  const { from, to, error } = trainingWindow(store, o);
+  if (error && !['verify', 'list', 'models'].includes(cmd)) return usage(`tune${cmd ? ' ' + cmd : ''}`, error);
   // pools deployed with `fleetops serving deploy` are known without --pools / --targets
   const reg = f => { const p = path.join(store.dir, 'serving', f); return fs.existsSync(p) ? JSON.parse(read(p)) : {}; };
   const args = { from, to, now: Math.min(to, Math.floor(Date.now() / 1000)), targets: Object.assign(reg('targets.json'), opt('targets') ? json(opt('targets')) : {}), pools: Object.assign(reg('pools.json'), opt('pools') ? json(opt('pools')) : {}) };
@@ -57,6 +91,8 @@ export function tuneCmd(store, cmd, o) {
   }
   if (cmd === 'holdout') {
     const split = time(opt('split')) ?? Math.round((from + to) / 2);
+    // recommend on [from, split), check on [split, to): a split outside the window leaves one side empty
+    if (!(from < split && split < to)) return usage('tune holdout', `--split ${fmt(split)} is not inside the window ${fmt(from)} → ${fmt(to)}`);
     const h = Tune.holdout(store, Object.assign({}, args, { from, split, to }));
     if (J) { OUT.holdout = h; return; }
     say(`recommendations from ${fmt(from)} → ${fmt(split)}, checked on ${fmt(split)} → ${fmt(to)}:`);
@@ -78,8 +114,8 @@ export function tuneCmd(store, cmd, o) {
 }
 
 export function sdcCmd(store, o) {
-  const opt = k => (o[k] && o[k] !== true ? o[k] : undefined);
-  const to = time(opt('to')) ?? defaultTo(store), from = time(opt('from')) ?? to - (opt('days') ? +opt('days') : 7) * 86400;
+  const bad = trainingFlagError(o, 'sdc'); if (bad) return usage('sdc', bad);
+  const { from, to, error } = trainingWindow(store, o); if (error) return usage('sdc', error);
   const r = Sdc.findSdc(store, { from, to });
   if (J) { OUT.sdc = r; return; }
   process.stdout.write(Sdc.sdcMarkdown(r));

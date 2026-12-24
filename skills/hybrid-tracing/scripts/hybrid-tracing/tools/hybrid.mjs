@@ -12,7 +12,7 @@ import { lintText } from '../src/lint.mjs';
 import { requestsFromRecords, requestsFromLiteLLM, readConfig, replayTtft, patchYaml } from '../src/ttft-timeout.mjs';
 import { requestsFromRows, readLimitsConfig, replayLimits, patchLimitsYaml } from '../src/token-limits.mjs';
 import { readRequestTrace, joinDynamo, readMetrics } from '../src/dynamo.mjs';
-import { readRequests } from '../src/skew.mjs';
+import { readRequests, knownOffsets } from '../src/skew.mjs';
 import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
 import { readJson, readText } from '../src/read-json.mjs';
 
@@ -193,7 +193,7 @@ function dynamoCmd(args) {
   const metrics = metricFiles.length ? { families: metricFiles.flatMap(m => m.families), otherDynamoFamilies: metricFiles.reduce((n, m) => n + m.otherDynamoFamilies, 0) } : null;
   const r = joinDynamo({ rows: files.flatMap(f => f.rows), requests: (values.otlp || []).flatMap(f => readRequests(fs.readFileSync(f, 'utf8'))), metrics }, {
     siteKey, refSite: values['ref-site'], dynamoSite: values['dynamo-site'], oneWayBounds: values['one-way-bounds'], noSkew: values['no-skew'],
-    known: values.known ? readJson(values.known) : undefined });
+    known: values.known ? knownOffsets(readJson(values.known), `--known ${values.known}`) : undefined });
   r.input = files.map(({ file, counts }) => ({ file, ...counts }));
   if (values.request !== undefined) { r.requests = r.requests.filter(q => q.key === values.request); if (!r.requests.length) throw new Error(`no request with key ${values.request}`); }
   if (values.json) return process.stdout.write(JSON.stringify(r, null, 2) + '\n');

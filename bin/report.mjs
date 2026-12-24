@@ -115,6 +115,9 @@ export function gather(o) {
 // ---- render ---------------------------------------------------------------------------------------------------------
 const pct = x => (x == null || !Number.isFinite(x) ? '–' : `${x >= 0 ? '+' : ''}${(100 * x).toFixed(1)}%`);
 const money = x => (x == null || !Number.isFinite(x) ? '–' : x > 0 && x < 0.005 ? 'under $0.01' : x >= 100 ? '$' + Math.round(x).toLocaleString('en-US') : '$' + x.toFixed(2));
+// a break-even GPU-hour price under half a cent: its own digits (as harness-ledger economics prints it), not money()'s
+// "under $0.01", which read "below under $0.01" and named no price
+const rate = x => (x != null && x > 0 && x < 0.005 ? '$' + x.toPrecision(2) : money(x));
 const when = t => (Number.isFinite(t) ? new Date(t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : '');
 
 export function render(r, { md = false } = {}) {
@@ -155,7 +158,7 @@ export function render(r, { md = false } = {}) {
     li(`${money(A.perResolvedTask)} per resolved task at the API${A.successRate != null ? ` (${(100 * A.successRate).toFixed(0)}% resolved)` : ''}${A.monthly != null ? `, ${money(A.monthly)} a month` : ''}`);
     const S = A.selfHost;
     if (S) {
-      li(`self-hosting ${S.model} on ${S.gpu}: ${S.gpus ?? '–'} GPUs (bound by ${S.bound})${S.calibrated ? ', sized with the measured efficiencies' : ''}; cheaper per resolved task below ${money(S.breakEvenGpuRate)} a GPU-hour${S.cheaper ? ` (at the given rate: ${S.cheaper})` : ''}`);
+      li(`self-hosting ${S.model} on ${S.gpu}: ${S.gpus ?? '–'} GPUs (bound by ${S.bound})${S.calibrated ? ', sized with the measured efficiencies' : ''}; cheaper per resolved task below ${rate(S.breakEvenGpuRate)} a GPU-hour${S.cheaper ? ` (at the given rate: ${S.cheaper})` : ''}`);
       if (S.kvOffload && S.kvOffload.usable && S.kvOffload.gpus != null && S.gpus != null && S.kvOffload.gpus < S.gpus) li(`KV offload to host memory would bring it to ${S.kvOffload.gpus} GPUs (reload ${S.kvOffload.reloadMs.toFixed(0)} ms)`);
       if (S.tokensPerSecPerMW != null) li(`${Math.round(S.tokensPerSecPerMW).toLocaleString('en-US')} output tokens/s per MW at the peak minute (${S.powerKW.toFixed(0)} kW)`);
     }

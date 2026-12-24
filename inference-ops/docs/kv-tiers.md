@@ -42,7 +42,8 @@ million (`--max-reads`) it asks for a coarser cache block rather than run out of
 S seconds before this one arrives, or to be still in flight (its request will write it). That is the lifetime of a
 provider's prompt cache (often 5 minutes) or an engine's eviction timer, and the rule the FreeInference release's own
 cache replay uses. `--ttls 1,60,300,none` tabulates the hit rate per lifetime, at the tiers given and with every tier
-unlimited (the reuse the trace allows at that lifetime).
+unlimited (the reuse the trace allows at that lifetime). Each entry of `--ttls` and of `--sizes` must be a number of
+0 or more (`none` or `inf` for no lifetime in `--ttls`); an empty, unreadable or negative entry exits 2.
 
 **Models.** Identical prefixes are one block by default. `--by-model` keeps each model's blocks apart, since KV isn't
 shared across models (on FreeInference, prefixes reused across models are 0.3% of the reads).
@@ -73,7 +74,8 @@ once per stream with Mattson's algorithm and a Fenwick tree, O(*N* log *N*), so 
 HBM left for KV per replica is HBM × 0.9 − weights − the sizer's reserve, from the Inference Sizer's catalog (override
 with `--gpu-kv-gb`). Per token, the KV bytes come from the model's shape; prefill time from the active parameters and
 attention at the mean prompt length, at the sizer's achieved prefill efficiency; load time from each tier's
-bandwidth into the replica (defaults: 25 GB/s per GPU over PCIe, 12 GB/s NVMe, 12.5 GB/s network; `--bw-*` in GB/s).
+bandwidth into the replica (defaults: 25 GB/s per GPU over PCIe, 12 GB/s NVMe, 12.5 GB/s network; `--bw-*` in GB/s,
+`--bw-cpu` per GPU like its default, so the replica loads from DRAM at `--tp` times it).
 
 ## Reading the result
 

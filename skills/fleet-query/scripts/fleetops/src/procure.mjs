@@ -28,9 +28,12 @@ export function awsCapacityBlocks({ chip, instanceType, gpus, days, from = Math.
   const pick = options.find(o => o.gpus >= 8) || options[0];
   if (!pick || !pick.gpus) throw new Error(`no AWS instance type known for ${instanceType || chip}; known: ${[...new Set(Object.values(REG.INSTANCES).filter(v => v.cloud === 'aws').map(v => v.chip))].join(', ')}`);
   const notes = [];
+  // cap first, then step: 182 is itself a 7-day step, so a request over it gets one note, not a 7-day rounding to a
+  // length it then doesn't ask for. Each note names the days as asked (14.5, not the 15 it was rounded to).
   let d = Math.ceil(days);
-  if (d > 14) { const r = Math.ceil(d / 7) * 7; if (r !== d) notes.push(`Capacity Blocks longer than 14 days come in 7-day steps: asking for ${r} days instead of ${d}.`); d = r; }
-  if (d > 182) { notes.push('Capacity Blocks run at most 182 days: asking for 182.'); d = 182; }
+  if (d > 182) { notes.push(`Capacity Blocks run at most 182 days: asking for 182 of the ${days} days asked; the rest needs another block.`); d = 182; }
+  else if (d > 14 && d % 7) { d = Math.ceil(d / 7) * 7; notes.push(`Capacity Blocks longer than 14 days come in 7-day steps: asking for ${d} days instead of ${days}.`); }
+  else if (d !== days) notes.push(`Capacity Blocks come in whole days: asking for ${d} instead of ${days}.`);
   const instances = Math.ceil(gpus / pick.gpus);
   if (instances * pick.gpus > gpus) notes.push(`${instances} × ${pick.type} is ${instances * pick.gpus} GPUs (asked for ${gpus}).`);
   if (/p6e-gb200/.test(pick.type)) notes.push('P6e-GB200 is sold as UltraServers: use --ultraserver-type u-p6e-gb200x36 or u-p6e-gb200x72 with --ultraserver-count instead.');

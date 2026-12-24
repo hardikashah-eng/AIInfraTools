@@ -1,0 +1,18 @@
+# Synthetic LiteLLM proxy config for aiinfra hybrid cache-scope: an exact-match Redis response cache, scope unset
+# (so per key from v1.114.0, v1.108.32, v1.112.8 and v1.113.6).
+model_list:
+  - model_name: chat
+    litellm_params:
+      model: hosted_vllm/llama-3.3-70b
+      api_base: http://vllm-a.onprem.internal:8000/v1
+  - model_name: embed
+    litellm_params:
+      model: hosted_vllm/bge-m3
+      api_base: http://vllm-e.onprem.internal:8000/v1
+litellm_settings:
+  cache: true
+  cache_params:
+    type: redis
+    host: redis.gateway.internal
+    port: "6379"
+    ttl: 600

@@ -138,7 +138,10 @@ resource: `site` (or `--site-key`), then `service.instance.id`, then `service.na
    another machine, its four timestamps are an NTP exchange, so it counts as SERVER for the estimate only. Machines
    placed by a two-way exchange, the reference site or `--known` are corrected. A machine with only a one-way bound
    stays as recorded, because a bound puts a span as early as its parent allows. That suits a message hop, but not a
-   decode worker whose span starts after prefill. `--one-way-bounds` applies them anyway.
+   decode worker whose span starts after prefill. `--one-way-bounds` applies them anyway. A `--known` file is a JSON
+   object of machine name → offset in nanoseconds (that machine's clock minus the reference site's), as in
+   `examples/dynamo-synthetic-known-offsets.json`; a number or a numeric string. Any other value (`null`, `""`, `"3ms"`)
+   is an error naming the entry, in `fix-skew` and the skew-corrector too (exit 2 there).
 3. **Rows onto the clock.** A request trace row has no host and no trace id. Its times are moved by the offset of the
    frontend host whose `http-request` span carries the same `request_id` (or, failing that, the same `x_request_id`).
    Without that span, the row stays on the frontend's own clock, and the output says so.

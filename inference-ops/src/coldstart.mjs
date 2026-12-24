@@ -22,6 +22,53 @@ export const SITE_DEFAULTS = {
   nvmeGbps: 6, pcieGbps: 25, streaming: true, initS: 60, wakeS: 3, storagePerGbMonth: 0.08,
 };
 
+// What each site field may hold. A value the plan can't read used to flow straight into the arithmetic: a quoted
+// "240" concatenated into the stage sum (ready in "–"), image_cached: "false" or no read as true, kind: on-prem was
+// labelled on-prem but planned as a cloud site, and a 0 bandwidth or 0 GPUs made a stage take forever, all exit 0.
+// Bounds: bandwidths divide (more than 0); peer_gbps 0 is the documented "no peer path"; gpus is a count of GPUs.
+const POSITIVE = ['registryGbps', 'objectStoreGbps', 'nvmeGbps', 'pcieGbps'];
+const NON_NEGATIVE = ['gpuHour', 'nodeReadyS', 'imageGb', 'peerGbps', 'initS', 'wakeS', 'storagePerGbMonth'];
+const BOOLEAN = ['imageCached', 'streaming'];
+const KINDS = ['onprem', 'cloud'];
+// YAML 1.1 spells booleans these ways too; the YAML reader here only turns true/false into booleans
+const WORDS = { true: true, yes: true, on: true, false: false, no: false, off: false };
+const snake = k => k.replace(/[A-Z]/g, c => '_' + c.toLowerCase());
+
+// a site as read from --sites (camelCased keys) → the same site with every known field checked and typed. A field left
+// out, blank or null takes its default (as a left-out field always did); one it can't read is a UsageError naming it.
+export function readSite(site, fail = msg => { throw new Error(msg); }) {
+  const out = Object.assign({}, site), where = `site ${site.name}`;
+  const blank = v => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+  for (const k of Object.keys(out)) if (blank(out[k]) && k !== 'name') delete out[k];
+  const number = k => {
+    const v = out[k];
+    const n = typeof v === 'number' ? v : typeof v === 'string' && /^\s*[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?\s*$/i.test(v) ? Number(v) : NaN;
+    if (!Number.isFinite(n)) fail(`${where}: ${snake(k)} takes a number (got ${JSON.stringify(v)})`);
+    return n;
+  };
+  for (const k of [...POSITIVE, ...NON_NEGATIVE]) {
+    if (!(k in out)) continue;
+    const n = number(k);
+    if (POSITIVE.includes(k) ? !(n > 0) : !(n >= 0)) fail(`${where}: ${snake(k)} must be ${POSITIVE.includes(k) ? 'more than 0' : '0 or more'} (got ${n})`);
+    out[k] = n;
+  }
+  if ('gpus' in out) {
+    const n = number('gpus');
+    if (!Number.isInteger(n) || n < 1) fail(`${where}: gpus is the GPUs per replica, a whole number of 1 or more (got ${n})`);
+    out.gpus = n;
+  }
+  for (const k of BOOLEAN) {
+    if (!(k in out)) continue;
+    const v = out[k], w = typeof v === 'string' ? WORDS[v.trim().toLowerCase()] : undefined;
+    if (typeof v !== 'boolean' && w === undefined) fail(`${where}: ${snake(k)} takes true or false (got ${JSON.stringify(v)})`);
+    out[k] = typeof v === 'boolean' ? v : w;
+  }
+  if ('kind' in out) {
+    if (!KINDS.includes(out.kind)) fail(`${where}: kind takes ${KINDS.join(' or ')} (got ${JSON.stringify(out.kind)})`);
+  }
+  return out;
+}
+
 // seconds for each stage of one option at one site (GB/s and GB; weights in bytes)
 export function stages(site, option, weightBytes) {
   const s = Object.assign({}, SITE_DEFAULTS, site), W = weightBytes / 1e9;

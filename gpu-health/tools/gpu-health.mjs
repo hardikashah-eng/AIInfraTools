@@ -12,7 +12,7 @@ import { persistable } from '../src/health.mjs';
 import { Store } from '../src/actions.mjs';
 import { verify as verifyAudit, exportLog as exportAudit } from '../src/audit.mjs';
 import { markdown, html, receipt } from '../src/report.mjs';
-import { createServer } from '../src/server.mjs';
+import { createServer, windowDays, MAX_WINDOW_DAYS } from '../src/server.mjs';
 import { demoSamples, demoJobs, demoSteps, demoProbes, demoCluster, demoResults, demoMixed, demoHistory, toJsonl } from '../src/synth.mjs';
 import { flakinessFromState, flakinessHtml, flakinessMarkdown, flakinessDigest, recordTransitions, recordResults } from '../src/flakiness.mjs';
 import { metricsLint, metricsLintText, UsageError } from '../src/metrics-lint.mjs';
@@ -88,6 +88,35 @@ function args(argv) {
   if (bad.length) o.bad = bad;
   return o;
 }
+// The number flags, checked before any command reads a file or writes state. They used to go through `+v` unchecked:
+// `analyze --now abc` analysed at NaN, so every GPU read as serving and the summary said 32 of 32 serving on the demo
+// fleet that has 5 suspect and 1 quarantined; `--days abc` gave a window from null with effectiveUtil null and $0 of
+// savings; `flakiness --days 0.5` crashed with "Cannot read properties of undefined"; `serve --port abc` stopped with
+// Node.js's own message that does not name the flag; and `watch --interval abc` scraped and re-analysed back to back,
+// since Node.js runs a timer whose delay is NaN, below 1 ms or above 2^31 - 1 ms after 1 ms
+// (nodejs.org/api/timers.html, setInterval/setTimeout: "When delay is larger than 2147483647 or less than 1 or NaN, the
+// delay will be set to 1"). All exited 0 except the last two. Each is now a usage error (exit 2) that names the flag.
+//   --now       epoch seconds as plain digits (the wording `aiinfra enterprise` and `fleetops calibrate` use)
+//   --days      flakiness: whole days 1..MAX_WINDOW_DAYS, as GET /api/flakiness?days= takes them (src/server.mjs);
+//               analyze and watch: more than 0 days, at most MAX_WINDOW_DAYS (a fraction such as 0.5 still works there)
+//   --interval  seconds from 1 to INTERVAL_MAX_S, the longest whole-second delay a Node.js timer keeps
+//               (floor((2^31 - 1) / 1000)); the 1 s floor is this tool's own choice: a scrape loop faster than that
+//               rereads the same exporter values
+//   --port      a TCP port, 1..65535 (RFC 793's 16-bit port field; 0 would print an address nobody can open)
+export const INTERVAL_MAX_S = Math.floor((2 ** 31 - 1) / 1000);
+const DECIMAL = /^\d+(\.\d+)?$/;
+export function numberFlagError(o, cmd) {
+  const got = k => JSON.stringify(String(o[k]).slice(0, 32));
+  if (o.now != null && !DECIMAL.test(o.now)) return `--now takes epoch seconds as plain digits, such as 1798030800 (got ${got('now')})`;
+  if (o.days != null) {
+    if (cmd === 'flakiness') { const d = windowDays(String(o.days)); if (d instanceof Error) return `--${d.message}`; }
+    else if (!DECIMAL.test(o.days) || !(+o.days > 0) || +o.days > MAX_WINDOW_DAYS) return `--days takes a number of days more than 0 and at most ${MAX_WINDOW_DAYS}, such as 7 (got ${got('days')})`;
+  }
+  if (o.interval != null && (!DECIMAL.test(o.interval) || !(+o.interval >= 1) || +o.interval > INTERVAL_MAX_S)) return `--interval takes the seconds between scrapes, from 1 to ${INTERVAL_MAX_S} (about 24.8 days), such as 60 (got ${got('interval')})`;
+  if (o.port != null && (!/^\d+$/.test(o.port) || !(+o.port >= 1 && +o.port <= 65535))) return `--port takes a TCP port from 1 to 65535, such as 8787 (got ${got('port')})`;
+  return null;
+}
+
 let J = false;            // --json: print one JSON object at the end instead of text
 const OUT = {};
 const say = (...a) => { if (!J) console.log(...a); };
@@ -156,6 +185,8 @@ async function main() {
   const cmd = o._[0];
   if (!cmd || o.help || cmd === 'help') return console.log(HELP);
   if (o.bad) throw new UsageError(`${o.bad.join('; ')} (gpu-health --help)`);
+  const numErr = numberFlagError(o, cmd);
+  if (numErr) throw new UsageError(`${numErr} (gpu-health --help)`);
 
   if (cmd === 'demo') {
     const out = path.resolve(o.out && o.out !== true ? o.out : 'gpu-health-demo');
