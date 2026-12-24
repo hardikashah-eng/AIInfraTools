@@ -74,7 +74,8 @@ once per stream with Mattson's algorithm and a Fenwick tree, O(*N* log *N*), so 
 HBM left for KV per replica is HBM × 0.9 − weights − the sizer's reserve, from the Inference Sizer's catalog (override
 with `--gpu-kv-gb`). Per token, the KV bytes come from the model's shape; prefill time from the active parameters and
 attention at the mean prompt length, at the sizer's achieved prefill efficiency; load time from each tier's
-bandwidth into the replica (defaults: 25 GB/s per GPU over PCIe, 12 GB/s NVMe, 12.5 GB/s network; `--bw-*` in GB/s).
+bandwidth into the replica (defaults: 25 GB/s per GPU over PCIe, 12 GB/s NVMe, 12.5 GB/s network; `--bw-*` in GB/s,
+`--bw-cpu` per GPU like its default, so the replica loads from DRAM at `--tp` times it).
 
 ## Reading the result
 
