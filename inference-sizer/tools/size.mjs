@@ -12,7 +12,8 @@
 // --input takes a JSON object of inputs ({ "model": "...", "gpu": "...", "conc": 800, "tpot": 25, ... }; "-" reads stdin).
 // --set takes any input name from the page (see docs/METHOD.md) and wins over --input. Percentages are whole numbers
 // except the engine efficiencies, which are fractions (effPrefill=0.4). A number input takes a number of 0 or more and
-// nPlus1 takes true or false; any other value is a usage error. --catalog adds or overrides GPUs and models
+// nPlus1 takes true or false; wprec, kvprec, mode, kvPolicy, concSource and attn take one of their options (any case) and
+// hostCpu a host CPU id; any other value is a usage error. --catalog adds or overrides GPUs and models
 // from a spec sheet or a Hugging Face config.json. --calibration applies measured engine efficiencies for the GPU and
 // model from a calibration profile (fleetops calibrate benchmarks); --input and --set still win over it.
 // Every plan also sizes the host CPUs (docs/HOST-CPU.md): --host-cpu ID picks the CPU (default: the chip's platform),
@@ -67,6 +68,13 @@ if (opt.input) {
 const modelId = opt.model || input.model || 'llama33-70b';
 const m = models.find(x => x.id === modelId) || die(`Unknown model "${modelId}". Use --list.`);
 const META = ['weightOmissions', 'id', 'name', 'label', 'source', 'vendor', 'builtin', 'custom'];
+// Inputs that take one of a few words. src/model.js looks each up in a fixed table and reads any other word as one of
+// them (an unknown wprec is 1 byte a weight at the BF16 rate, an unknown kvprec 1 byte, an unknown mode auto, kvPolicy
+// paged, concSource max), so `wprec=BF16` or `kvprec=fp4` sized a plan on figures nobody asked for, with exit 0.
+// wprec and attn take the catalog's own options (MODEL_FIELDS, which reads a spec sheet's "BF16" as bf16); the others
+// take the page's options (GROUPS in src/ui.js, which tests/cli-set-choices.test.mjs holds this list to).
+const CHOICES = Object.assign(Object.fromEntries(C.MODEL_FIELDS.filter(f => f.type === 'enum').map(f => [f.k, f.opts])),
+  { kvprec: ['bf16', 'fp8'], mode: ['auto', 'disagg', 'agg'], kvPolicy: ['paged', 'reserve'], concSource: ['max', 'conc', 'dau'] });
 const coerce = v => (v === 'true' ? true : v === 'false' ? false : typeof v === 'string' && v !== '' && isFinite(+v) ? +v : v);
 
 let calibration = null;
@@ -89,6 +97,18 @@ function settingsFor(g) {
   const apply = (k, v, from) => {
     if (!(k in s)) die(`Unknown input "${k}". Inputs: ${Object.keys(s).filter(x => !META.includes(x)).join(', ')}`);
     const c = coerce(v), shown = typeof v === 'string' ? `"${v}"` : JSON.stringify(v);
+    // a word input takes one of its options, in any case (as a spec sheet's are read); anything else is a usage error
+    if (CHOICES[k]) {
+      const o = typeof v === 'string' && CHOICES[k].find(x => x === v.toLowerCase());
+      if (!o) die(`${from} ${k} takes one of ${CHOICES[k].join(', ')} (got ${shown})`);
+      s[k] = o; return;
+    }
+    // hostCpu: a HOST_CPUS id, as --host-cpu takes, or '' for the chip's platform; an unknown id fell back to the platform
+    if (k === 'hostCpu') {
+      const cpu = typeof v === 'string' && (v === '' ? { id: '' } : A.hostCpuOf(v));
+      if (!cpu) die(`${from} hostCpu takes a host CPU id or nothing (got ${shown}). Known: ${A.HOST_CPUS.map(x => x.id).join(', ')}`);
+      s[k] = cpu.id; return;
+    }
     if (typeof s[k] === 'number' && !(typeof c === 'number' && Number.isFinite(c) && c >= 0)) die(`${from} ${k} takes a number, 0 or more (got ${shown})`);
     if (typeof s[k] === 'boolean' && typeof c !== 'boolean') die(`${from} ${k} takes true or false (got ${shown})`);
     s[k] = c;
