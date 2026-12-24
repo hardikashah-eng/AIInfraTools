@@ -68,9 +68,25 @@ export function importSnapshot(store, snap, importSource, { t = Math.floor(Date.
   return { written, missing, errors: snap.errors || [] };
 }
 
+// The seconds between rounds, as `pull k8s --every` and `serve --watch-k8s` take them. Node.js runs a timer whose
+// delay is NaN, below 1 ms or above 2,147,483,647 ms (2^31 - 1) after 1 ms instead (nodejs.org/api/timers.html,
+// setTimeout: "When delay is larger than 2147483647 or less than 1 or NaN, the delay will be set to 1"), so `--every 2m`
+// or `--every 3000000` listed every node, pod and event from the API server back to back, thousands of times a
+// second. The ceiling is 2,147,483 s (about 24.8 days), the longest whole-second delay Node.js keeps. Rounds closer
+// than 15 s are raised to 15 s, as these commands always did (this file's own floor, not an upstream number).
+export const EVERY_MIN_S = 15;
+export const EVERY_MAX_S = Math.floor((2 ** 31 - 1) / 1000);
+export function everySeconds(v, flag = '--every') {
+  const s = v === true ? NaN : Number(v);
+  if (Number.isFinite(s) && s > 0 && s <= EVERY_MAX_S) return { seconds: Math.max(EVERY_MIN_S, s) };
+  return { error: `${flag} takes the seconds between reads of the cluster, more than 0 and at most ${EVERY_MAX_S} (about 24.8 days; under ${EVERY_MIN_S} reads as ${EVERY_MIN_S}), such as 120; got ${v === true ? 'no value' : JSON.stringify(String(v))}` };
+}
+
 // Every `everyS` seconds until stopped; one failed round is logged, not fatal. Records already held are dropped
 // (imports dedupe), so a round writes what changed plus a fresh node inventory sample.
 export function watch(store, importSource, { everyS = 120, get = apiClient(), log = console.log } = {}) {
+  // a delay a timer can't keep would run the next round after 1 ms (see everySeconds), so refuse it here too
+  if (!(everyS > 0 && everyS <= EVERY_MAX_S)) throw new RangeError(`k8s watch: every ${everyS} s is not a delay a timer can keep (more than 0, at most ${EVERY_MAX_S} s)`);
   let stopped = false, timer = null;
   const round = async () => {
     try {
