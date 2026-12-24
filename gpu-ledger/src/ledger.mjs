@@ -115,10 +115,15 @@ export function periods(from, to, period) {
 }
 
 // Shared costs (records marked shared, unallocated capacity) spread over the rest in proportion to direct cost.
-export function loaded(L, groups) {
+// A group's direct cost is its cost minus its own shared records' cost: `g.key` holds only the grouping fields, never
+// `shared`, so filtering on it kept every shared record's cost in its group and spread it a second time on top.
+// `period` is the one the groups were made with (groupBy's third argument), so each group finds its own shared part.
+export function loaded(L, groups, period = null) {
   const shared = L.rows.filter(x => x.r.shared).reduce((a, x) => a + (x.cost || 0), 0) + L.unallocated.reduce((a, u) => a + (u.cost || 0), 0);
-  const direct = groups.filter(g => !g.key.shared).reduce((a, g) => a + g.cost, 0) || 1;
-  return groups.map(g => Object.assign({}, g, { loadedCost: g.cost + shared * g.cost / direct }));
+  const id = g => JSON.stringify([g.period, g.key]), own = new Map();
+  if (groups.length && L.rows.some(x => x.r.shared)) for (const g of groupBy({ ...L, rows: L.rows.filter(x => x.r.shared) }, Object.keys(groups[0].key), period)) own.set(id(g), g.cost);
+  const dir = groups.map(g => g.cost - (own.get(id(g)) || 0)), direct = dir.reduce((a, c) => a + c, 0) || 1;
+  return groups.map((g, i) => Object.assign({}, g, { loadedCost: dir[i] + shared * dir[i] / direct }));
 }
 
 // Budgets: { "org:research": 50000, "team:vision": 8000 } per month → spend in the window, run rate, forecast.
