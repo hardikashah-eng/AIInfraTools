@@ -34,6 +34,7 @@ import { HELP } from './help.mjs';
 import * as Mem from '../../src/adapters/memtier.mjs';
 import * as Findings from '../../src/query/findings.mjs';
 import * as GenAI from '../../src/genai-metrics.mjs';
+import { maxOf } from '../../src/stats.mjs';
 
 // PCI address → GPU index per node, from the latest nvidia-smi -q or amd-smi static inventory in the store (for kernel logs).
 export function pciMap(store) {
@@ -225,7 +226,8 @@ export function importSource(store, src, files, o) {
       case 'requests': {
         const parsed = FSIN.parseTrace(read(f), { maxRows: 5000000, maxSeconds: Number.MAX_SAFE_INTEGER });
         const pool = o.pool && o.pool !== true ? o.pool : path.basename(f).replace(/\.(jsonl?|csv|txt)$/, '');
-        const t0 = time(o.start) ?? tOf(f) - Math.max(0, ...parsed.trace.map(r => +r.t || 0));
+        // the last offset by a loop (maxOf), not Math.max(...): a spread throws past ~125,000 rows, a day of gateway logs
+        const t0 = time(o.start) ?? tOf(f) - Math.max(0, maxOf(parsed.trace.map(r => +r.t || 0)));
         put('request', parsed.trace.filter(r => +r.isl > 0 && +r.osl > 0).map(r => ({ t: r.abs != null ? r.abs : t0 + +r.t, pool, isl: +r.isl, osl: +r.osl, cached: r.cached != null ? +r.cached : undefined, ttft: r.ttft != null ? +r.ttft : undefined, e2e: r.e2e != null ? +r.e2e : undefined, source: 'requests' })));
         break;
       }

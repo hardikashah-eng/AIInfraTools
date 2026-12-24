@@ -41,7 +41,12 @@ export function num(o, k, def) {
   return v;
 }
 
-export const readText = f => (f === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(f, 'utf8'));
+// A UTF-8 byte order mark at the start of a file is not part of its content: RFC 8259 section 8.1 lets a JSON parser ignore
+// it, and YAML 1.2 section 5.2 allows one at the start of a stream (both from memory). Windows PowerShell 5.1's
+// -Encoding UTF8 and Notepad's "UTF-8 with BOM" write one; Node keeps it as U+FEFF, which JSON.parse rejects and which
+// shifts the first YAML line one column right. One leading U+FEFF is dropped; anything else is left to the parser.
+export const stripBom = t => (typeof t === 'string' && t.charCodeAt(0) === 0xfeff ? t.slice(1) : t);
+export const readText = f => stripBom(f === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(f, 'utf8'));
 
 const numeric = s => (s !== '' && /^-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s.trim()) ? Number(s) : s);
 
@@ -172,7 +177,7 @@ function keyValue(s) {
 }
 
 export function parseYaml(text) {
-  const raw = text.replace(/\t/g, '  ').split(/\r?\n/);
+  const raw = stripBom(text).replace(/\t/g, '  ').split(/\r?\n/);
   const lines = [];
   for (let n = 0; n < raw.length; n++) {
     const l = raw[n];

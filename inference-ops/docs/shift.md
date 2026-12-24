@@ -21,7 +21,8 @@ region and hour comes from the grid operator or a carbon-data service (Electrici
 the days ahead.
 
 **Jobs** (`--jobs`): `name, gpu_hours, release, deadline` in the slots' hours, and optionally `max_gpus` (how wide it
-can run) and `sites` (allowed site patterns, `|`-separated: data residency).
+can run) and `sites` (allowed site patterns, `|`-separated, or a list in a JSON or YAML jobs file such as
+`["dc1", "neocloud-*"]`: data residency). An empty list is an error, not a job that runs nowhere.
 
 In a CSV, a blank cell in an optional column takes its default, as a left-out column does (no `max_gpus`: no cap;
 no `sites`: every site). A blank required cell is an error.
@@ -41,7 +42,8 @@ same cheap hours. It reports work it could not fit before a deadline instead of 
 Per job: where and when it runs, its cost and emissions, and the change against running now. In total: the cost and
 emissions both ways. With `blend`, cheap on-prem hours on a dirty grid can win over a clean cloud: the result says so,
 and `--objective carbon` shows the emissions-first schedule and what it costs. `--schedule-out` writes the hourly plan
-(job, site, hour, GPUs) for a batch scheduler (Kueue, Slurm, Ray) to follow.
+(job, site, hour, GPUs) for a batch scheduler (Kueue, Slurm, Ray) to follow. It is RFC 4180 CSV: a job or site name
+with a comma, a double quote or a line break is quoted, so `"evals, nightly"` stays one cell.
 
 ## Limits
 

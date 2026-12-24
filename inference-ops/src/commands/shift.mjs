@@ -17,12 +17,17 @@ aiinfra inference shift --slots slots.csv --jobs jobs.csv [--objective blend|cos
   --gpu-kw  power per GPU at the wall before PUE, kW (default 1.0: an H100 SXM and its share of the server)`,
 };
 
+// RFC 4180: a cell holding a comma, a double quote or a line break is quoted, with its quotes doubled, so a job or
+// site name such as "evals, nightly" stays one cell for parseCsv (cli.mjs), spreadsheets and other CSV readers
+const csvCell = v => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+const scheduleCsv = rows => ['job,site,hour,gpus', ...rows.map(r => [r.job, r.site, r.hour, r.gpus].map(csvCell).join(','))].join('\n') + '\n';
+
 export async function run(o) {
   need(o, 'slots', 'jobs');
   const objective = o.objective && o.objective !== true ? o.objective : 'blend';
   if (!['cost', 'carbon', 'blend'].includes(objective)) throw new UsageError('--objective: cost, carbon or blend');
   const p = plan({ slots: normalizeSlots(readRecords(o.slots)), jobs: normalizeJobs(readRecords(o.jobs)), objective, gpuKw: num(o, 'gpu-kw', 1.0), carbonPrice: num(o, 'carbon-price', 100) });
-  if (o['schedule-out'] && o['schedule-out'] !== true) fs.writeFileSync(o['schedule-out'], 'job,site,hour,gpus\n' + p.schedule.map(r => `${r.job},${r.site},${r.hour},${r.gpus}`).join('\n') + '\n');
+  if (o['schedule-out'] && o['schedule-out'] !== true) fs.writeFileSync(o['schedule-out'], scheduleCsv(p.schedule));
   const pctOf = (a, b) => (b > 0 ? ` (${fmt.pct(Math.abs(a) / b)})` : '');
   const signed = (v, f, d = 2) => { const r = Math.round(v * 10 ** d) / 10 ** d; return (r > 0 ? '+' : r < 0 ? '−' : '') + f(Math.abs(r)); };
   const change = (saved, base, f, unit) => (Math.abs(saved) < 1e-9 ? `no change in ${unit}` : saved > 0 ? `saves ${f(saved)}${pctOf(saved, base)}` : `adds ${f(-saved)}${pctOf(saved, base)}`);

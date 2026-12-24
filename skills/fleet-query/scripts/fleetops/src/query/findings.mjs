@@ -3,7 +3,7 @@
 //   { t, severity: critical|high|warning|note, command, entity: { type, id }, title, action, evidence: [...], source }
 //
 // The commands keep their own --json output; these normalizers read it. Known shapes: fleetops qos, disagg, impact,
-// dra and nvsentinel-coverage, and aiinfra inference vllm-preflight, sglang-preflight, keys, policy, bom, drift,
+// dra, nvsentinel-coverage and recovery, and aiinfra inference vllm-preflight, sglang-preflight, keys, policy, bom, drift,
 // survive and exit. Any other JSON with a `findings` array whose items carry a severity (or level), a message (or
 // summary, title, reason) and an action (or fix, advice, do) is read the same way, so a new command's findings import
 // without a change here.
@@ -91,6 +91,7 @@ export function detect(x) {
   if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
   for (const k of ['qos', 'disagg', 'impact', 'dra']) if (Object.hasOwn(x, k) && x[k] && typeof x[k] === 'object') return { command: `fleetops ${k}`, body: x[k], shape: k };
   if (Object.hasOwn(x, 'nvsentinelCoverage') && x.nvsentinelCoverage && typeof x.nvsentinelCoverage === 'object') return { command: 'fleetops nvsentinel-coverage', body: x.nvsentinelCoverage, shape: 'generic' };
+  if (Object.hasOwn(x, 'recovery') && x.recovery && typeof x.recovery === 'object') return { command: 'fleetops recovery', body: x.recovery, shape: 'generic' };
   if (typeof x.kind === 'string' && x.kind.startsWith('aiinfra.inference.')) return { command: `aiinfra inference ${x.kind.slice('aiinfra.inference.'.length)}`, body: x, shape: x.kind.slice('aiinfra.inference.'.length) };
   if (Array.isArray(x.models) && x.models.some(m => Array.isArray(m && m.diffs))) return { command: 'aiinfra inference drift', body: x, shape: 'drift' };
   if (Array.isArray(x.worst) && Array.isArray(x.scenarios)) return { command: 'aiinfra inference survive', body: x, shape: 'survive' };

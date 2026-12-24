@@ -119,7 +119,10 @@ test('pod specs of every workload kind, and region pins from node selectors and 
   assert.equal(podOf({ kind: 'ConfigMap' }), null);
   assert.deepEqual(pinnedRegions({ nodeSelector: { r: 'eu-1' } }, 'r'), ['eu-1']);
   const aff = { affinity: { nodeAffinity: { requiredDuringSchedulingIgnoredDuringExecution: { nodeSelectorTerms: [{ matchExpressions: [{ key: 'r', operator: 'In', values: ['eu-1', 'us-1'] }, { key: 'z', operator: 'In', values: ['q'] }] }, { matchExpressions: [{ key: 'r', operator: 'NotIn', values: ['x'] }] }] } } } };
-  assert.deepEqual(pinnedRegions(aff, 'r'), ['eu-1', 'us-1']);
+  // the second term (NotIn only) is an alternative that admits any other region: not pinned
+  assert.equal(pinnedRegions(aff, 'r'), null);
+  aff.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[1].matchExpressions.push({ key: 'r', operator: 'In', values: ['eu-2'] });
+  assert.deepEqual(pinnedRegions(aff, 'r'), ['eu-1', 'us-1', 'eu-2']);
   assert.equal(pinnedRegions({}, 'r'), null);
 });
 

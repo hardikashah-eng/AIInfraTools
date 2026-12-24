@@ -257,8 +257,19 @@ async function main() {
     if (sub === 'execute') {
       const f = path.join(stateDir(o), 'analysis.json');
       const fleet = fs.existsSync(f) ? JSON.parse(read(f)).summary.gpus : 0;
-      const res = await execApproved(store, cfg, o, fleet, o._.length > 2 ? o._.slice(2) : null, o.now ? +o.now : undefined);
-      process.exitCode = res.some(r => !r.ok && !r.skipped) ? 1 : 0;
+      const ids = o._.length > 2 ? o._.slice(2).map(String) : null;
+      const res = await execApproved(store, cfg, o, fleet, ids, o.now ? +o.now : undefined);
+      // An ID that ran nothing used to exit 0 like a run that worked, so a typo in a script's `actions execute ID`
+      // read as success. Each such ID is now named, with why, and the command exits 1: the exit `actions approve` and
+      // `actions reject` give for an ID with no action, and the refusal POST /api/actions/ID/execute already gives
+      // (409) for an action that is not approved (src/server.mjs). An ID counts as having run when a result's id is
+      // it or begins with it, which covers every action Store.execute picks for it.
+      const unmatched = (ids || []).filter(i => !res.some(r => r.id === i || r.id.startsWith(i))).map(i => {
+        const a = store.get(i);
+        return { id: i, reason: !a ? 'no action has that id' : `${a.id} is ${a.status}, not approved` };
+      });
+      if (unmatched.length) { if (J) OUT.unmatched = unmatched; else for (const u of unmatched) console.error(`error: nothing ran for ${u.id}: ${u.reason}`); }
+      process.exitCode = unmatched.length || res.some(r => !r.ok && !r.skipped) ? 1 : 0;
       return;
     }
     throw new Error(`unknown: actions ${sub}`);

@@ -195,6 +195,14 @@ tolerates, evictions that do not finish, faulty GPUs with no taint to keep new c
 taint nobody cleared. `--emit` writes a DeviceTaintRule for each faulty untainted GPU, as a dry run. It applies nothing.
 See [docs/DRA-HEALTH.md](DRA-HEALTH.md).
 
+## Serving groups that stopped recovering
+
+`fleetops recovery lws.json dynamo.json` finds the serving groups their controllers have given up on: LeaderWorkerSet
+v1.0 groups that used up `maxGroupRestarts` (Degraded, `ReplicaRestartBudgetExceeded`), which stay down until someone
+sets `leaderworkerset.sigs.k8s.io/recover=true` on the retained leader pod, groups LWS cannot reschedule
+(`GroupUnschedulable`), and Dynamo 1.8 graphs failed with `component_crash_looping`. You get the GPUs each one leaves
+idle and one action, with the annotate command per leader pod. See [docs/RECOVERY.md](RECOVERY.md).
+
 ## NVSentinel coverage
 
 `fleetops nvsentinel-coverage nodes.json [pods.json]` says which GPU nodes NVSentinel's GPU health monitor actually
@@ -294,6 +302,7 @@ src/adapters/time.mjs    timestamps with zones and US Pacific daylight saving
 src/adapters/disagg.mjs  DisaggregatedSet (LeaderWorkerSet P/D) → per-role health, stranded GPUs, pairing checks
 src/dra-health.mjs       DRA device taints, DeviceTaintRules and pod-reported health against the store's fault evidence
 src/nvsentinel-coverage.mjs  which GPU nodes NVSentinel's GPU health monitor watches (labels, monitor pods, DCGM)
+src/recovery.mjs         LeaderWorkerSet restart budgets and unschedulable groups, Dynamo crash-looping graphs → GPUs idle
 src/clusterproof/        ClusterProof contracts: load, validate with line numbers (locate.mjs), normalize, explain
 src/export.mjs           store → gpu-health inputs, FleetScope trace CSV
 src/calibrate.mjs        FleetScope pool and Inference Sizer fits, held-out checks, drift, profiles

@@ -73,6 +73,9 @@ export function classify(calls, { classMap = null } = {}) {
 // what the class's calls ask of a server: the bottleneck it is most likely to hit
 function bound(st) {
   if (st.cachedShare >= 0.7 && st.context.p90 >= 32000) return { bound: 'kv-cache', why: `${pct(st.cachedShare)} of input re-read from cache at p90 contexts of ${n(st.context.p90)} tokens: the KV cache (its size and where it lives) sets throughput` };
+  // no output tokens recorded (a Mooncake trace without output_length, a log without usage): there is no ratio to
+  // read. Before, null passed `null <= 1` as "decode" and the message crashed on null.toFixed.
+  if (st.freshPerOutput == null) return { bound: 'unknown', why: `no output tokens recorded in ${st.calls} call${st.calls === 1 ? '' : 's'}: the prefill/decode balance can't be read (a prefill-only workload, such as embeddings, is prefill-bound)` };
   if (st.freshPerOutput >= 8) return { bound: 'prefill', why: `${st.freshPerOutput.toFixed(0)} fresh input tokens prefilled for every output token` };
   if (st.freshPerOutput <= 1) return { bound: 'decode', why: `${st.freshPerOutput.toFixed(2)} fresh input tokens per output token: decode time dominates` };
   return { bound: 'mixed', why: `${st.freshPerOutput.toFixed(1)} fresh input tokens per output token: both phases matter` };

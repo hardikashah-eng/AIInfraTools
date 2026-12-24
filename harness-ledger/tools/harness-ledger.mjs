@@ -8,7 +8,7 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { importText, importAll, detect, IMPORTERS, tracelabCall } from '../src/importers.mjs';
 import { rows as mooncakeRows, reuseCurve, routing, toMooncake } from '../src/mooncake.mjs';
-import { dedupe } from '../src/record.mjs';
+import { dedupe, parseTime } from '../src/record.mjs';
 import { ledger, text, loadOutcomes } from '../src/ledger.mjs';
 import { DEFAULT_PRICES } from '../src/prices.mjs';
 import { html } from '../src/html.mjs';
@@ -147,7 +147,7 @@ function walk(p, out = []) {
 function since(v) {
   if (!v) return -Infinity;
   const m = String(v).match(/^(\d+(?:\.\d+)?)([hdw])$/); if (m) return Date.now() / 1000 - Number(m[1]) * { h: 3600, d: 86400, w: 604800 }[m[2]];
-  const t = Date.parse(v); if (!Number.isFinite(t)) throw new Error(`--since: can't read ${v}`); return t / 1000;
+  const t = parseTime(v); if (!Number.isFinite(t)) throw new Error(`--since: can't read ${v}`); return t / 1000; // no zone: UTC
 }
 
 // Large line-per-call traces (TraceLab is 650 MB inflated) are streamed instead of read whole.
@@ -355,6 +355,13 @@ export async function main(argv) {
     return report(calls, o, { engine: d.engine, replicas: d.replicas, outcomes: new Map(Object.entries(d.outcomes)) });
   }
   if (cmd === 'scan') {
+    // scan reads only its own two folders: a path given to it would be dropped and the report be about ~/.claude/projects
+    // instead, exit 0, so refuse it and name the commands that do take a path
+    if (rawPaths.length) {
+      process.stderr.write(`harness-ledger scan: takes no paths (got ${rawPaths.join(' ')}); it reads ~/.claude/projects and ~/.codex/sessions.\n` +
+        '  For other logs: harness-ledger report PATH…, or scan --claude DIR / --codex DIR\n');
+      return 2;
+    }
     const home = os.homedir(), dirs = [o.claude || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'projects'), o.codex || path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')].filter(d => fs.existsSync(d));
     if (!dirs.length) { process.stderr.write('harness-ledger scan: no ~/.claude/projects or ~/.codex/sessions here; pass --claude DIR or --codex DIR, or use "report PATH"\n'); return 1; }
     const { calls, files, skipped } = await load(dirs, { ...o, since: o.since || '30d' });

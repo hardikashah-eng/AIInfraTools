@@ -195,7 +195,9 @@ export function flakinessMarkdown(f) {
   if (!f.repairTable.length) L.push('| – | | | | no repairs executed in the window |');
   L.push('', '## Where failures cluster', '');
   if (f.hotCohorts.length) for (const c of f.hotCohorts) L.push(`- **${c.dimension} ${c.value}**: ${c.exits} exits on ${c.devicesWithExits} of ${c.devices} GPUs, ${c.ratio.toFixed(1)}× the fleet rate`);
-  else L.push('No group fails at twice the fleet rate or more: failures look like individual parts, not a shared cause.');
+  // The threshold is the configured one (cohortRatio, cohortMinDevices), as the page's lede says: this line used to read
+  // "twice the fleet rate" whatever cohortRatio was, and left out the GPU floor that a fast-failing pair falls under.
+  else L.push(`No group fails at ${f.settings.cohortRatio}× the fleet rate or more with failures on at least ${f.settings.cohortMinDevices} GPUs: failures look like individual parts, not a shared cause.`);
   if (f.badput.length) {
     L.push('', '## Cost of device-caused job failures', '', '| Job | Failures | Lost GPU-hours | Cost | GPUs |', '|---|---|---|---|---|');
     for (const b of f.badput) L.push(`| ${b.job} | ${b.failures} | ${Math.round(b.lostGpuHours)}${b.estimated ? '*' : ''} | ${$(b.cost)} | ${b.devices.join(', ')} |`);

@@ -41,12 +41,14 @@ export function scenarios(models, extra = []) {
     if (!e || !e.down) throw new Error('a listed scenario needs down: [site:X | zone:Y | provider:Z, …]');
     s.push({ name: e.name || [].concat(e.down).join(' + '), down: [].concat(e.down) });
   }
-  // the same deployments down under two names (an API's site and its provider) is one scenario
+  // the same deployments down under two names (an API's site and its provider) is one scenario. A deployment is told
+  // apart by its place in the fleet, not its name: two models may each have a deployment called "primary" or "api".
   const seen = new Set();
-  return s.filter(sc => { const k = all.filter(d => isDown(d, sc)).map(d => d.name).sort().join(','); if (seen.has(k)) return false; seen.add(k); return true; });
+  return s.filter(sc => { const k = all.flatMap((d, i) => (isDown(d, sc) ? [i] : [])).join(','); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-const isDown = (d, sc) => sc.down.some(t => { const [k, v] = t.split(':'); return d[k] === v; });
+// A term is `kind:value`, split at the first colon only: the value may hold colons of its own (`site:aws:us-east-1`).
+const isDown = (d, sc) => sc.down.some(t => { const s = String(t), i = s.indexOf(':'); return i > 0 && d[s.slice(0, i)] === s.slice(i + 1); });
 
 export function evaluate(models, scs) {
   const rows = [];
@@ -69,9 +71,9 @@ export function repair(models, scs, maxAdds = 500) {
     if (!cand.length) { unfixable.push({ model: worst.model, scenario: worst.scenario, shortfall: worst.shortfall }); continue; }
     const d = cand[0];
     d.replicas += 1;
-    const k = `${m.name}\u0000${d.name}`;
-    if (!adds.has(k)) adds.set(k, { model: m.name, deployment: d.name, site: d.site, replicas: 0, costPerHour: 0 });
-    const a = adds.get(k);
+    // keyed by the deployment itself, not its name: one model may list two deployments with the same name at two sites
+    if (!adds.has(d)) adds.set(d, { model: m.name, deployment: d.name, site: d.site, replicas: 0, costPerHour: 0 });
+    const a = adds.get(d);
     a.replicas += 1; a.costPerHour += d.costPerHour || 0;
   }
   return { adds: [...adds.values()], unfixable, after: evaluate(ms, scs) };

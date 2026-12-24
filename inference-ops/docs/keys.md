@@ -46,7 +46,8 @@ keys:
 | `keys/unused` | warning | No `last_active`, created more than `stale_after_days` ago, and no spend |
 
 Blocked and expired keys are listed but not checked. `--now` evaluates as of a fixed time, so a CI run is
-reproducible. `--fail` exits 3 on an error finding; with `--strict`, on a warning too.
+reproducible. A time with no zone (`2026-12-06 01:00:00`, in `expires`, `created_at`, `last_active` or `--now`) is
+read as UTC, like a date alone, so the result does not depend on the time zone of the machine that runs it. `--fail` exits 3 on an error finding; with `--strict`, on a warning too.
 
 ## Limits
 

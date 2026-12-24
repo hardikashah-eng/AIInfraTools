@@ -25,7 +25,7 @@ export async function run(o) {
     table(x.worst, [['model', w => w.model], ['peak req/s', w => fmt.n(w.demand, 1), 'r'], ['worst case', w => w.worstScenario], ['left', w => fmt.n(w.capacityLeft, 1), 'r'], ['short', w => (w.shortfall > 0 ? fmt.n(w.shortfall, 1) : ''), 'r']]),
     short.length ? '\nShort:' : null,
     ...short.map(s => `  ${s.scenario}: ${s.model} has ${fmt.n(s.capacity, 1)} of ${fmt.n(s.demand, 1)} req/s (${fmt.pct(s.shortfall / s.demand)} would queue, spill or fail)`),
-    x.repair.adds.length ? `\nCheapest fix: ${x.repair.adds.map(a => `+${a.replicas} ${a.model} at ${a.deployment}`).join(', ')}` + (x.addedPerMonth ? ` (${fmt.usd(x.addedPerMonth)} a month)` : '') + '.' : null,
+    x.repair.adds.length ? `\nCheapest fix: ${x.repair.adds.map(a => `+${a.replicas} ${a.model} at ${a.deployment}${x.repair.adds.filter(b => b.model === a.model && b.deployment === a.deployment).length > 1 ? ` (${a.site})` : ''}`).join(', ')}` + (x.addedPerMonth ? ` (${fmt.usd(x.addedPerMonth)} a month)` : '') + '.' : null,
     ...x.repair.unfixable.map(u => `  can't fix ${u.model} for "${u.scenario}": no deployment you can add replicas to survives it; add one in another failure domain.`),
   ].filter(l => l !== null).join('\n'));
   return o.fail && r.failing ? 3 : 0;

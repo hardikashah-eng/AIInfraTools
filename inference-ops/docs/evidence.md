@@ -55,7 +55,8 @@ Each kind of report maps to control families:
 | approval queue, audit log | | CC8.1 | MANAGE | Art. 12 (log), Art. 14 |
 
 A control is *evidence* when some report supports it, *evidence with findings* when a supporting report has open
-error findings, and *no evidence* otherwise. Replace or extend the map with `--controls`:
+error findings (for an exit report, a provider that is not-ready or at-risk: what `exit --fail` exits 3 on), and *no
+evidence* otherwise. Replace or extend the map with `--controls`:
 
 ```yaml
 controls:
