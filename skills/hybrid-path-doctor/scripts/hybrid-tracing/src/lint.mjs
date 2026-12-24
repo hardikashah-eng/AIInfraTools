@@ -114,7 +114,8 @@ export function lint(requests, rules = {}) {
       if (service === '(no service.name)') add('resource/no-service-name', service, { service, message: 'A resource has no service.name', fix: 'Set OTEL_SERVICE_NAME or service.name in the resource.' });
       else if (/^unknown_service/.test(service)) add('resource/unknown-service', service, { service, message: `${service} is the SDK default name`, fix: 'Set OTEL_SERVICE_NAME.' });
       if (!cfg.site_keys.some(k => ra[k] != null && ra[k] !== '')) add('resource/no-site', service, { service, message: `${service} names none of ${cfg.site_keys.join(', ')}`, fix: 'Add a site attribute in the resource (OTEL_RESOURCE_ATTRIBUTES or the collector\'s resource processor).' });
-      for (const a of flat(rlist)) { if (USER_KEYS.has(a.key)) add('privacy/user-id', `${service}|${a.key}`, { service, attribute: a.key, message: `${service}: the resource records ${a.key}`, fix: 'Drop it, or replace it with a pseudonymous id.' }); checkValue(a.key, a.value, 'resource', service); }
+      // ignore_keys holds for resource attributes as for span attributes: the user-id check too, not only the value scan
+      for (const a of flat(rlist)) { if (ignore.has(a.key)) continue; if (USER_KEYS.has(a.key)) add('privacy/user-id', `${service}|${a.key}`, { service, attribute: a.key, message: `${service}: the resource records ${a.key}`, fix: 'Drop it, or replace it with a pseudonymous id.' }); checkValue(a.key, a.value, 'resource', service); }
       for (const ss of rs.scopeSpans || rs.instrumentationLibrarySpans || []) {
         const ver = versionOf(ss.schemaUrl) || versionOf(rs.schemaUrl);
         if (!schemas.has(service)) schemas.set(service, new Set());
