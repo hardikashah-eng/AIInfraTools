@@ -564,6 +564,9 @@ New record kind `flow` in the fleetops store. No `--json` changes to existing co
   exits 3. Also as the MCP tool `hybrid_lint`. New `--json` kind `aiinfra.hybrid.lint`; no changes to existing
   commands' `--json`.
 
+### Fixed: `aiinfra inference exit` merged same-named deployments into one add, with the first one's site and lead time
+- **Each deployment and alternative of a model is now its own add in the exit plan, even when two share a name.** The plan kept its adds by deployment name, so a deployment and an alternative called `vllm` (at sites `b` and `c`, or two deployments at two sites) became one add that kept the first one's site, provider, alternative flag and lead time: with `vllm`@b capped at 5 replicas with a 5-day lead time and an alternative `vllm`@c at 90 days against a 30-day notice, the report said `add +10 × vllm (5 d)` and `ready-with-adds`, and `--fail` exited 0, though half the replicas take 90 days (`at-risk`, 60 days short, exit 3). The merge could only hide a slower or unknown lead time, never add one, and it misnamed where the replicas go (an alternative's replicas shown as `+` on an existing deployment, or the reverse). Adds now carry their own site, provider and lead time, and the text names repeated names by site (`+5 × vllm@b (5 d), new 5 × vllm@c (90 d)`), as does the unknown-lead-time reason. Fleets whose names are unique within each model read as before; the `--json` shape is unchanged (a model's `adds` can now hold two entries with one `deployment` name). Regression tests in `inference-ops/tests/exit-shared-names.test.mjs`; design in [docs/design/2026-12-24-exit-shared-names.md](docs/design/2026-12-24-exit-shared-names.md).
+
 ### New: governance for hybrid inference
 
 - **Governance for hybrid inference (`aiinfra inference policy`, `keys`, `evidence`):** `policy` checks a LiteLLM
