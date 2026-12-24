@@ -2289,10 +2289,13 @@ function readTime(text, notes) {
   take(/\b(?:in|over|during|for|within)?\s*(?:the\s+)?(?:last|past|previous|recent)\s+(\d+(?:\.\d+)?)?\s*(minutes?|mins?|hours?|hrs?|days?|weeks?|[mhdw])\b/, m => ({ since: Math.round((m[1] ? +m[1] : 1) * UNIT[m[2]]), text: m[0].trim() }));
   take(/\b(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?|days?|weeks?|[mhdw])\s+(?:ago|back)\b/, m => ({ since: Math.round(+m[1] * UNIT[m[2]]), text: m[0].trim() }));
   take(/\b(?:in|over|for)\s+(?:the\s+)?(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?|days?|weeks?|[hdw])\b/, m => ({ since: Math.round(+m[1] * UNIT[m[2]]), text: m[0].trim() }));
-  take(/\bsince\s+(\d{4}-\d{2}-\d{2}(?:[t ]\d{2}:\d{2}(?::\d{2})?z?)?)/, m => ({ since_iso: m[1].replace(' ', 't').toUpperCase().replace(/(\d{2}:\d{2})$/, '$1:00').replace(/(T\d{2}:\d{2}:\d{2})$/, '$1Z').replace(/^(\d{4}-\d{2}-\d{2})$/, '$1T00:00:00Z'), text: m[0] }));
+  take(/\bsince\s+(\d{4}-\d{2}-\d{2})(?:[t ](\d{2}:\d{2})(:\d{2})?z?)?/, m => ({ since_iso: `${m[1]}T${m[2] ?? '00:00'}${m[3] ?? ':00'}Z`, text: m[0] }));
   take(/\byesterday\b/, () => ({ day: -1, text: 'yesterday' }));
   take(/\btoday\b/, () => ({ day: 0, text: 'today' }));
   if (time && time.since !== undefined && !(time.since > 0 && time.since <= 400 * 86400)) { notes.push(`"${time.text}" is outside what a query covers (up to 400 days): using the last 24 h`); time = null; }
+  // a time of day with seconds (since 2026-12-01 02:00:30) once read as 02:00:30:00, no time at all, and the answer
+  // silently covered the last 24 h; a date and time that still does not parse says so instead
+  if (time && time.since_iso !== undefined && !Number.isFinite(Date.parse(time.since_iso))) { notes.push(`"${time.text.trim()}" is not a date and time this reads (YYYY-MM-DD, optionally THH:MM or THH:MM:SS, UTC): using the last 24 h`); time = null; }
   return { rest: t, time };
 }
 
