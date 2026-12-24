@@ -45,13 +45,16 @@ export async function rollupStore(store, step) {
   return store instanceof DataStore ? new DataStore(dir) : openStore(dir, { backend: 'parquet' });
 }
 
-// Roll up the raw device days that have no rollup yet (or `days`), for each step.
+// Roll up the raw device days that have no rollup yet (or `days`), for each step. The newest day already rolled up is
+// rolled up again: a run rolls up the day it runs in, so that day's rollup may hold only the hours before the run (the
+// nightly CronJob in deploy/fleetops.yaml runs at 03:17). Without this, the rest of that day never reached the rollup,
+// and `compact` later dropped the raw day, losing it. Every older day was over when it was rolled up.
 export async function rollup(store, { steps = [60, 3600], days } = {}) {
   const out = [];
   for (const step of steps) {
-    const rs = await rollupStore(store, step), done = new Set(rs.days('device'));
+    const rs = await rollupStore(store, step), doneDays = rs.days('device').sort(), done = new Set(doneDays), newest = doneDays[doneDays.length - 1];
     for (const d of days || store.days('device')) {
-      if (!days && done.has(d)) continue;
+      if (!days && done.has(d) && d !== newest) continue;
       if (done.has(d)) rs.dropDay('device', d);
       if (store.rollupDay) { out.push({ step, day: d, rolled: store.rollupDay('device', d, step, rs.dir) }); continue; } // in DuckDB
       const from = dayStart(d);
