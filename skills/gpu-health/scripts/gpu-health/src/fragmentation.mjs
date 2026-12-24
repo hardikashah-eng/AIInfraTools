@@ -28,7 +28,10 @@ export function fragmentation(cluster, health) {
 }
 
 // Pack fractional shapes onto the fewest GPUs (first-fit decreasing). Each shape keeps one partition size.
+// sizes is the config's `partitions` list. A size of 0 or less would never use up the free part of a GPU in the fill
+// below, so the loop would never end: refuse such a list here, on every analysis, before anything is packed.
 export function partitionPlan(recs, sizes) {
+  checkPartitions(sizes);
   const items = recs.filter(r => r.rightSize && r.rightSize.target < 1).map(r => ({ job: r.job, size: r.rightSize.target, sku: r.sku, from: r.gpus }))
     .sort((a, b) => b.size - a.size);
   const bySku = new Map();
@@ -46,4 +49,12 @@ export function partitionPlan(recs, sizes) {
     plan.push({ sku, gpusNeeded: bins.length, gpusNow: arr.reduce((t, x) => t + x.from, 0), layout: bins.map(b => b.slices.map(s => (s.job ? `${s.size}:${s.job}` : `${s.size}:free`)).join(' + ')) });
   }
   return plan;
+}
+
+// The config's `partitions`: a list of GPU fractions, each a number above 0 (docs/CONFIG.md, "Prices and partitions").
+export function checkPartitions(sizes) {
+  if (!Array.isArray(sizes)) throw new Error(`config partitions must be a list of GPU fractions such as [0.125, 0.25, 0.5, 1]; got ${JSON.stringify(sizes)}`);
+  const positive = s => (typeof s === 'number' || typeof s === 'string') && Number.isFinite(Number(s)) && Number(s) > 0;
+  const bad = sizes.map((s, i) => [s, i]).filter(([s]) => !positive(s));
+  if (bad.length) throw new Error(`config partitions must be GPU fractions above 0, such as [0.125, 0.25, 0.5, 1]; ${bad.map(([s, i]) => `entry ${i + 1} is ${JSON.stringify(s)}`).join(', ')}`);
 }
