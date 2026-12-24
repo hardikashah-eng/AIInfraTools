@@ -53,7 +53,10 @@ For each engine:
 - **termination**: the pod's `terminationGracePeriodSeconds` (default 30), a `preStop` hook, and vLLM's
   `--shutdown-timeout`.
 - **version**: from the tag of a vLLM image (`vllm/vllm-openai:v0.35.0`); other images (llm-d, Dynamo) carry their
-  own release numbers and give no vLLM version.
+  own release numbers and give no vLLM version. NVIDIA's NGC vLLM container (`nvcr.io/nvidia/vllm:25.09-py3`) is
+  tagged by its monthly release, `YY.MM`, not by the vLLM inside it, so it gives no version either (known from the
+  `nvcr.io` registry, a `tritonserver` name or NGC's `-py3` suffix, the same rule as `inference bom`); the
+  `version-unknown` note says so. A `YY.MM` tag with none of those marks (`myco/vllm:24.05`) is still read as written.
 
 ## Checks
 
@@ -71,6 +74,7 @@ kubelet acts.
 | `liveness-on-generation` | warning | a liveness probe on a path that runs a generation (`/health_generate`, `/v1/completions`, `/v1/chat/completions`, `/generate`): under load it times out and a busy, healthy replica is restarted |
 | `generation-timeout` | warning | any probe on a generation path with timeoutSeconds below 5 |
 | `readiness-missing` | warning | no readiness probe: the pod takes traffic while the model loads |
+| `version-unknown` | info | a vLLM image tagged with an NGC container release (`25.09-py3`): the vLLM version is unknown, so `/health_generate` (0.35 and later) is not judged either way. The advice points to NGC's support matrix, which lists the vLLM each release ships |
 | `health-generate-available` | info | a vLLM 0.35+ image whose readiness probe is `/health`: `/health_generate` now checks that the engine can generate |
 | `grace-period` | warning | vLLM's `--shutdown-timeout` is longer than terminationGracePeriodSeconds (the kubelet kills the engine mid-drain); or, with no shutdown timeout and no preStop hook, a grace period under 60 s |
 
@@ -82,7 +86,8 @@ Known paths: vLLM `/health`, `/health_generate` (0.35 and later), `/ping`, `/v1/
 path outside the list is "not in the known list", not "missing": a custom build or a wrapper may serve it.
 
 Sources: [Kubernetes probes](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)
-(defaults and behaviour), [pod termination](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination),
+(defaults and behaviour), [NGC frameworks support matrix](https://docs.nvidia.com/deeplearning/frameworks/support-matrix/index.html)
+(NGC container releases and what they ship), [pod termination](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination),
 [vLLM 0.35](https://ai-tldr.dev/releases/vllm-v0-35-0/) (`/health_generate`),
 [vLLM's OpenAI-compatible server](https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html),
 [SGLang 1.0](https://www.lmsys.org/blog/2026-12-04-sglang-v1), the
