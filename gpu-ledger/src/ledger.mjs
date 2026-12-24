@@ -83,11 +83,15 @@ export function sum(rows) {
   return t;
 }
 
+// One grouping field's value on a row: model is the serving model, label:NAME a record label, any other the record's
+// own field; '–' when absent. groupBy and budgets both read fields through it, so a budget names what a group shows.
+export const fieldOf = k => (k === 'model' ? x => (x.r.serving || {}).model || '–' : k.startsWith('label:') ? x => (x.r.labels || {})[k.slice(6)] ?? '–' : x => x.r[k] ?? '–');
+
 // Group rows by any record fields (org, team, user, project, useCase, gpuType, cluster, model, status, …) or a label
 // (label:pdRole), and an
 // optional period (day | week | month). A period splits each allocation at the boundaries.
 export function groupBy(L, keys = ['org'], period = null) {
-  const keyOf = x => keys.map(k => (k === 'model' ? (x.r.serving || {}).model || '–' : k.startsWith('label:') ? (x.r.labels || {})[k.slice(6)] ?? '–' : x.r[k] ?? '–'));
+  const get = keys.map(fieldOf), keyOf = x => get.map(f => f(x));
   const out = new Map();
   const add = (pk, x) => { const kk = keyOf(x), id = JSON.stringify([pk, ...kk]); if (!out.has(id)) out.set(id, { period: pk, key: Object.fromEntries(keys.map((k, i) => [k, kk[i]])), rows: [] }); out.get(id).rows.push(x); };
   if (!period) for (const x of L.rows) add(null, x);
@@ -130,10 +134,21 @@ export function loaded(L, groups, period = null) {
 export function budgets(L, b = {}) {
   const out = [], monthS = 30 * DAY;
   for (const [k, budget] of Object.entries(b)) {
-    const [field, value] = k.split(':');
-    const spend = L.rows.filter(x => String(x.r[field]) === value).reduce((a, x) => a + (x.cost || 0), 0);
+    const { field, value } = budgetKey(k), get = fieldOf(field);
+    const spend = L.rows.filter(x => String(get(x)) === value).reduce((a, x) => a + (x.cost || 0), 0);
     const perMonth = spend * monthS / Math.max(1, L.to - L.from);
     out.push({ key: k, budget, spend, perMonth, share: perMonth / budget, over: perMonth > budget });
   }
   return out.sort((a, b) => b.share - a.share);
+}
+
+// A budget key is FIELD:VALUE, or label:NAME:VALUE; the value is everything after that colon, so it may hold colons
+// itself. Split on every colon, "label:app:chat" read as field "label", value "app", and "model:x" read r.model where
+// groupBy reads the serving model: both budgeted nothing and reported $0 spent. A key that names no field and value
+// is an error, not a budget that matches nothing.
+function budgetKey(k) {
+  const lab = k.startsWith('label:'), j = k.indexOf(':', lab ? 6 : 0);
+  if (j < 1 || (lab && j === 6) || j === k.length - 1)
+    throw new Error(`budget "${k}": write FIELD:VALUE or label:NAME:VALUE (org:research, model:llama33-70b, label:app:chat)`);
+  return { field: k.slice(0, j), value: k.slice(j + 1) };
 }
