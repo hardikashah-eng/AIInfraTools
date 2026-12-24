@@ -21,6 +21,9 @@ const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const text = x => typeof x === 'string' && x.trim().length > 0;
 const r1 = x => (x === null ? null : Math.round(x * 10) / 10);
 const r3 = x => (x === null ? null : Math.round(x * 1000) / 1000);
+// --max-cut is checked on the counts, not on the one-decimal falseCutPct shown: rounded first, 1 cut of 96 streams
+// (1.04 %) read as 1.0 % and passed a 1 % bound, so that value was recommended and a configured one was not an error
+const withinCut = (cuts, ok, maxCutPct) => cuts * 100 <= maxCutPct * ok + 1e-9;
 
 // nearest-rank percentile of finite numbers; null when there are none
 export function pct(values, p) {
@@ -187,7 +190,7 @@ export function replayTtft({ requests, config = null, source = 'records' }, { ti
     let recommended;
     if (ok.length < minSamples) recommended = { timeoutS: null, reason: `${ok.length} timed successful stream${ok.length === 1 ? '' : 's'}, fewer than ${minSamples}: not enough to choose a value` };
     else {
-      const row = rows.find(r => r.falseCutPct !== null && r.falseCutPct <= maxCutPct);
+      const row = rows.find(r => withinCut(r.falseCuts, ok.length, maxCutPct));
       recommended = row ? { timeoutS: row.timeoutS, reason: `the smallest tried value that cuts ≤ ${maxCutPct}% of successful streams (${row.falseCutPct}%)${row.stalls ? `; ends ${row.stalls} stall${row.stalls === 1 ? '' : 's'} sooner` : '; no stalls seen, so it is only a guard'}` }
         : { timeoutS: null, reason: `every tried value cuts more than ${maxCutPct}% of successful streams: try larger values` };
     }
@@ -261,8 +264,8 @@ export function replayTtft({ requests, config = null, source = 'records' }, { ti
         const d = dep.get(n), s = statsFor(per.get(n), T * 1000);
         if (!d.successfulTimed) add('warning', 'no-timing', n, `stream_ttft_timeout ${T} s is set, but none of its ${d.attempts} attempts has first-content timing: its effect is unknown.`, 'Capture first-content timing on the gateway\'s provider-call spans (the aiinfra.first_content event).');
         else if (d.firstContentMs.p99 !== null && T * 1000 < d.firstContentMs.p99) {
-          const bad = s.falseCutPct > maxCutPct;
-          add(bad ? 'error' : 'warning', 'below-p99', n, `stream_ttft_timeout ${T} s is below this deployment's observed p99 first content (${d.firstContentMs.p99} ms): it would have cut ${s.falseCuts} successful stream${s.falseCuts === 1 ? '' : 's'} (${s.falseCutPct}%) and sent each prompt again.`,
+          const bad = !withinCut(s.falseCuts, d.successfulTimed, maxCutPct);
+          add(bad ? 'error' : 'warning', 'below-p99', n, `stream_ttft_timeout ${T} s is below this deployment's observed p99 first content (${d.firstContentMs.p99} ms): it would have cut ${s.falseCuts} of ${d.successfulTimed} successful streams (${s.falseCutPct}%) and sent each prompt again.`,
             d.recommended.timeoutS !== null ? `Use ${d.recommended.timeoutS} s (${d.recommended.reason}).` : `Raise it above ${Math.ceil(d.firstContentMs.p99 / 1000)} s, or measure more traffic.`);
         }
       }
