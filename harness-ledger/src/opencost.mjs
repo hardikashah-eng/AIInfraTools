@@ -44,11 +44,18 @@ function pick(rows, { model, namespace }) {
     throw new Error(zero.length ? `OpenCost has ${zero.map(r => r.key).join(', ')} but no cost on it (allocationMethod "${zero[0].allocationMethod}"): check the pod's model label matches vLLM's model_name` : `no OpenCost inference cost${model ? ` for ${model}` : ''}${namespace ? ` in ${namespace}` : ''}; have: ${rows.map(r => r.key).join(', ') || 'nothing'}`);
   }
   if (ok.length > 1 && !model) throw new Error(`OpenCost has several models (${ok.map(r => r.key).join(', ')}): pass --opencost-model`);
-  // several namespaces of one model: token-weighted
+  // several namespaces of one model: each price weighted by the tokens it prices. OpenCost's input price is per prompt
+  // token and its output price per generation token (its docs' example: inputCost 28.40 ≈ 2.37 × 12M prompt tokens,
+  // outputCost 14.10 = 4.70 × 3M generation tokens), and its cache savings are a share of prompt tokens. Weighting input
+  // and cache by prompt tokens makes input / (1 − cacheSavings) the pooled input cost over the pooled prefilled tokens.
+  // A row with no cache share counts as 0, as toSelfHostPrice reads one alone. With no token counts (the Prometheus
+  // gauges carry none), every namespace weighs the same.
   if (ok.length === 1) return ok[0];
-  const w = r => (r.promptTokens || 0) + (r.generationTokens || 0) || 1, W = ok.reduce((a, r) => a + w(r), 0);
-  const avg = k => ok.reduce((a, r) => a + (r[k] ?? 0) * w(r), 0) / W;
-  return { key: ok.map(r => r.key).join('+'), model: ok[0].model, namespace: ok.map(r => r.namespace).join(','), costBasis: ok[0].costBasis, input: avg('input'), output: avg('output'), cacheSavings: avg('cacheSavings'), allocationMethod: ok[0].allocationMethod };
+  const avg = (k, tokens) => {
+    const w = ok.map(r => (Number(r[tokens]) > 0 ? Number(r[tokens]) : 0)), W = w.reduce((a, x) => a + x, 0);
+    return ok.reduce((a, r, i) => a + (r[k] ?? 0) * (W > 0 ? w[i] / W : 1 / ok.length), 0);
+  };
+  return { key: ok.map(r => r.key).join('+'), model: ok[0].model, namespace: ok.map(r => r.namespace).join(','), costBasis: ok[0].costBasis, input: avg('input', 'promptTokens'), output: avg('output', 'generationTokens'), cacheSavings: avg('cacheSavings', 'promptTokens'), allocationMethod: ok[0].allocationMethod };
 }
 
 // A PromQL string literal: Prometheus parses double-quoted strings with Go's escaping rules (docs: querying/basics,
