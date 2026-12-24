@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as A from '../src/adapters.mjs';
 import * as Cloud from '../src/cloud.mjs';
-import { ledger, groupBy, budgets as budgetsOf, loaded } from '../src/ledger.mjs';
+import { ledger, groupBy, budgets as budgetsOf, loaded, isoMs } from '../src/ledger.mjs';
 import { insights, sizerFrom } from '../src/insights.mjs';
 import { reportText, showbackCsv, focusCsv, toCsv } from '../src/export.mjs';
 import { html } from '../src/html.mjs';
@@ -34,8 +34,9 @@ Bring usage in (appends to --out, JSON lines):
   gpu-ledger import philly --jobs cluster_job_log --util cluster_gpu_util --machines cluster_machine_list [--from T --to T] [--capacity-out cap.json] --out usage.jsonl
 
 Read it (every command takes --usage FILE[,FILE] and --config ledger.json, or --prices, --attribution, --capacity,
---budgets, --policy separately; --from/--to as ISO dates or epoch seconds; --now T, when records still running
-(no end) are counted up to, default the clock: set it to when the usage was exported; --json):
+--budgets, --policy separately; --from/--to as ISO dates (UTC when no zone is given) or epoch seconds; --now T,
+when records still running (no end) are counted up to, default the clock: set it to when the usage was exported;
+--json):
   gpu-ledger report [--by org,team] [--top 10] [--format text|md|json|html] [--out FILE]
   gpu-ledger insights [--top 20]                    where to save, per month, with evidence, owner and basis
   gpu-ledger showback [--by org,team,user,project,useCase,gpuType] [--period month|week|day] --out showback.csv
@@ -80,7 +81,7 @@ function args(argv) {
 }
 const o = args(process.argv.slice(2)), J = !!o.json, opt = k => (o[k] != null && o[k] !== true ? o[k] : undefined);
 const read = f => fs.readFileSync(f, 'utf8'), json = f => JSON.parse(read(f));
-const time = s => (s == null ? undefined : /^\d+(\.\d+)?$/.test(s) ? +s : Math.floor(Date.parse(s) / 1000));
+const time = s => (s == null ? undefined : /^\d+(\.\d+)?$/.test(s) ? +s : Math.floor(isoMs(s) / 1000));
 const say = s => { if (!J) process.stdout.write(s.endsWith('\n') ? s : s + '\n'); };
 const here = path.dirname(fileURLToPath(import.meta.url));
 

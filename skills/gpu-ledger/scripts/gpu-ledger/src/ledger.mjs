@@ -4,6 +4,19 @@ import { attribute, classify, rateCard, priceOf, POLICY, gpuKey } from './core.m
 export const UNATTRIBUTED = '(unattributed)';
 const DAY = 86400;
 
+// An ISO date or date-time as epoch ms (NaN when it doesn't parse). A date-time with no zone ("2026-11-10 00:00",
+// "2026-11-10T00:00:00") is UTC, as a date alone already is (ECMAScript reads a date alone as UTC and a zone-less
+// date-time in the machine's local zone; from memory of the spec, and seen under TZ=America/Los_Angeles in
+// tests/zoneless-utc.test.mjs). The importers already read zone-less times as UTC (adapters.mjs, cloud.mjs,
+// focus-import.mjs) and the report prints its window in UTC, so the window has to mean UTC too. Before, the same
+// --from/--to or commitment period billed another 8 hours on a machine in Los Angeles than on one in UTC.
+const NO_ZONE = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+export function isoMs(s) {
+  if (typeof s !== 'string') return NaN;
+  const t = s.trim(), m = NO_ZONE.exec(t);
+  return Date.parse(m ? `${m[1]}T${m[2]}Z` : t);
+}
+
 // A commitment's or a capacity entry's from/to as epoch seconds. A config file is JSON, so it writes them as ISO dates
 // ("2026-01-01T00:00:00Z", as examples/ledger.example.json does) or as epoch seconds; both are read. An absent one stays
 // absent (the whole window). A date that doesn't parse is an error: left as it was, it made the window NaN and the
@@ -12,7 +25,7 @@ export function epochS(v, what) {
   if (v == null) return v;
   if (typeof v === 'number' && Number.isFinite(v)) return v;
   if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v.trim())) return +v.trim();
-  const ms = typeof v === 'string' ? Date.parse(v) : NaN;
+  const ms = isoMs(v);
   if (!Number.isFinite(ms)) throw new Error(`${what}: ${JSON.stringify(v)} is not a date (an ISO date such as 2026-01-01T00:00:00Z, or epoch seconds)`);
   return Math.floor(ms / 1000);
 }
