@@ -1,0 +1,14 @@
+{
+  "keys": [
+    { "token": "hashed-search-team-prod", "key_alias": "search-team-prod", "team_id": "search", "models": ["claude-opus", "openai/gpt-sol-latest"], "allowed_routes": ["/chat/completions"] },
+    { "token": "hashed-image-gen", "key_alias": "image-gen", "team_id": "creative", "models": ["fal-image"], "allowed_passthrough_routes": ["/fal_ai/fal-ai/flux/dev"] },
+    { "token": "hashed-compliance-reader", "key_alias": "compliance-reader", "user_role": "internal_user", "allowed_routes": ["/audit"] }
+  ],
+  "teams": [
+    { "team_id": "search", "team_alias": "search", "models": ["claude-opus"], "model_max_budget": { "claude-latest": { "budget_limit": 200, "time_period": "30d" } } },
+    { "team_id": "creative", "team_alias": "creative", "models": ["fal-image"], "allowed_passthrough_routes": ["/fal_ai"] }
+  ],
+  "users": [
+    { "user_id": "u-41", "user_email": "analyst@example.com", "user_role": "internal_user", "model_max_budget": { "claude-opus": { "budget_limit": 50, "time_period": "7d" } } }
+  ]
+}

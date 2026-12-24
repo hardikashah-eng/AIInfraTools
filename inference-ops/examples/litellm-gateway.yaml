@@ -1,0 +1,70 @@
+# A LiteLLM proxy on v1.113.2 (three replicas on the database image), its config.yaml in a ConfigMap, before an
+# upgrade to v1.114.0. Model names and settings follow the v1.114.0 release notes.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-config
+  namespace: gateway
+data:
+  config.yaml: |
+    model_list:
+      - model_name: gpt-sol
+        litellm_params:
+          model: openai/gpt-sol-latest
+      - model_name: claude-opus
+        litellm_params:
+          model: anthropic/claude-opus-5-5
+      - model_name: claude-sonnet
+        litellm_params:
+          model: anthropic/claude-sonnet-4-6
+          drop_params: true
+      - model_name: azure-chat
+        litellm_params:
+          model: azure/gpt-chat
+          api_base: https://example.openai.azure.com
+      - model_name: fal-image
+        litellm_params:
+          model: fal_ai/fal-ai/flux/dev
+    litellm_settings:
+      cache: true
+      cache_params:
+        type: redis
+    general_settings:
+      custom_auth: custom_auth.user_api_key_auth
+      custom_auth_run_common_checks: true
+      pass_through_endpoints:
+        - path: /vendor-search
+          target: https://search.example.com/v1
+          auth: "true"
+    mcp_servers:
+      repo_tools:
+        transport: stdio
+        command: npx
+        auth_type: true_passthrough
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: gateway
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: proxy
+          image: ghcr.io/berriai/litellm-database:main-v1.113.2
+          args: ["--config", "/app/config.yaml", "--port", "4000"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: litellm-db
+                  key: url
+          volumeMounts:
+            - name: config
+              mountPath: /app
+      volumes:
+        - name: config
+          configMap:
+            name: litellm-config

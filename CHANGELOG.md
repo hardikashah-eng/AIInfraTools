@@ -58,6 +58,20 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 - **The accelerator registry now knows Huawei Ascend (910, 910B, 910C, 950, 310P) and Hygon DCUs (Z100, BW1100): vendor, kind, Kubernetes resource (`huawei.com/Ascend910`, HAMi's `hygon.com/dcunum`), node labels, telemetry tools and, for Ascend, the vllm-ascend image.** Fleet inventory, power and bills that see these SKUs now name the vendor instead of dropping them. They are recognized, not sized: no complete spec sheet is recorded, so the Inference Sizer and FleetScope don't offer them yet. See `inference-sizer/src/accelerators.js`.
 
+### New: `aiinfra inference litellm-preflight`, LiteLLM v1.114 across a gateway's config, images and keys
+
+- **Before a LiteLLM proxy moves to [v1.114.0](https://docs.litellm.ai/release_notes/v1.114.0/v1-114-0), see what stops
+  it at startup, who gets refused, and what now costs more.** The command reads the proxy `config.yaml` (as a file or a
+  ConfigMap), the workloads on a LiteLLM image, the Dockerfiles, requirements or install scripts that build an in-house
+  image, and key, team, user and customer exports from the admin API. It checks only components older than 1.114, from
+  their image tag or `litellm==X` pin. Blocking: a plain `litellm` requirement (the proxy extra now installs
+  `meteorjson`), and keys and teams that can reach a `fal_ai` model without `allowed_passthrough_routes`. Also checked:
+  `gpt-sol-latest`/`gpt-astra-latest` billing as GPT-6.2, access and limits set on `-latest` aliases, Claude Code's high
+  default effort, Claude 5 and Azure deployments without `drop_params`, per-caller exact caching, custom auth
+  allowlists, pass-through `auth: "true"`, stdio MCP keys, `model_max_budget` without a license, `/audit` roles, the
+  fail-fast database pool, and the `LiteLLM_DailyTeamSpend` migration lock. Also an MCP tool
+  (`inference_litellm_preflight`). See [inference-ops/docs/litellm-preflight.md](inference-ops/docs/litellm-preflight.md).
+
 ## 0.8.1 (2026-12-21)
 
 Fixes on top of 0.8.0. `aiinfra preflight` and `aiinfra inference cuda-preflight` read empty node affinity terms and

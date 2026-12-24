@@ -1,0 +1,7 @@
+# An in-house proxy image built from a plain pip requirement
+FROM python:3.13-slim
+RUN pip install --no-cache-dir \
+      litellm==1.113.2 \
+      prisma
+COPY config.yaml /app/config.yaml
+CMD ["litellm", "--config", "/app/config.yaml", "--port", "4000"]
