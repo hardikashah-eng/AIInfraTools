@@ -33,6 +33,8 @@ Import two snapshots or more, so counters have a window to grow in.
 | near-full | less than 15% free (`--near-at`) | plan capacity before evictions cost hits |
 | ok / no-data | otherwise / no capacity, hit or eviction figures | |
 
+`--full-at` and `--near-at` are the share of capacity free, from 0 to 1 (0.05 is 5%). `--window` takes a duration such as 90s, 30m, 6h or 2d, and `--from`/`--to` a time, a date or epoch seconds. A value it can't read is exit 2 naming the flag, not a report on another window or threshold.
+
 The hit rate comes from hit tokens over requested tokens (LMCache). For Mooncake it is 1 − failed / all replica-list lookups, where a failed lookup is mostly a key that isn't there.
 
 ## Which pools depend on a tier
