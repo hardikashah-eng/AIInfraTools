@@ -1283,6 +1283,8 @@ Vendor-neutral: the tools no longer assume NVIDIA.
   - RCCL version and HIP error lines in job logs.
 ### Fixed: `fleetops data import app-log` dropped NCCL lines saved with `kubectl logs --timestamps`
 - **Job output with a time in front of each line now keeps the line's `host:pid:tid [rank]` prefix, so each record has the node and rank the line names.** The importer read "time word rest" as journalctl's time, host and message and threw the word away; for NCCL that word is the prefix that names the node. Without `--node` every timestamped NCCL line was dropped; with `--node N` each was filed under N with no rank, whichever host wrote it; a PyTorch `[rankN]:` line lost its rank. Untimestamped lines, dmesg, syslog and kernel logs read as before; no `--json` shape changes. Regression tests in `fleetops/tests/app-log-kubectl-timestamps.test.mjs`; design in [docs/design/2026-12-22-app-log-kubectl-timestamps.md](docs/design/2026-12-22-app-log-kubectl-timestamps.md).
+### Fixed: `gpu-ledger import gcp-billing` wrote an empty ledger for a BigQuery result with `UTC` times
+- **A billing export saved from BigQuery as JSON, which writes `usage_start_time` as `2026-11-20 10:00:00 UTC`, now gives one record per GPU or TPU line, the same as the ISO form (`2026-11-20T10:00:00Z`).** The reader's time parser made that `2026-11-20T10:00:00 UTCZ`, which is not a time, so every line was skipped as `notUsage` and the import wrote 0 records with exit 0. It now reads times with the FOCUS importer's parser, which already took the `UTC` form; a time it can't read is still skipped. No `--json` output changes.
 
 ### Changed (`--json`)
 
