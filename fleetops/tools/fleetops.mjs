@@ -37,6 +37,7 @@ import { disaggCmd } from './cmd/disagg.mjs';
 import { logsCmd } from './cmd/logs.mjs';
 import { queryCmd } from './cmd/query.mjs';
 import { contractCmd } from './cmd/contract.mjs';
+import { nvsentinelSelfcheckCmd } from './cmd/nvsentinel-selfcheck.mjs';
 
 async function main() {
   const o = args(process.argv.slice(2));
@@ -50,6 +51,7 @@ async function main() {
   if (area === 'procure') return procureCmd(cmd, o);
   if (area === 'send') return sendCmd(o);
   if (area === 'dra') return draCmd([cmd, ...rest].filter(Boolean), o);
+  if (area === 'nvsentinel-selfcheck') return nvsentinelSelfcheckCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'disagg') return disaggCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'nvsentinel-coverage') return nvsentinelCoverageCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'contract') return contractCmd(cmd, rest, o);   // ClusterProof contract files: no store
