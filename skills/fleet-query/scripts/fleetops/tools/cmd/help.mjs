@@ -357,6 +357,15 @@ NVSentinel coverage (no store):
         at risk: DCGM 3.x (support removal due 2026-11-30); partial: NVLink with DCGM 4.7+ (no BER checks), the GPU
         Operator's dcgm or dcgm-exporter paused. Per node status, the share of GPUs blind, one action per finding
 
+Serving groups their controllers stopped recovering (no store):
+  fleetops recovery FILE... [--json]
+        from kubectl get leaderworkersets,pods,events -A -o json and kubectl get dynamographdeployments,
+        dynamocomponentdeployments -A -o json: LeaderWorkerSet groups that used up maxGroupRestarts (Degraded,
+        ReplicaRestartBudgetExceeded: nothing comes back until the retained leader pod gets
+        leaderworkerset.sigs.k8s.io/recover=true; the command per pod is given) or that cannot schedule
+        (GroupUnschedulable), and Dynamo 1.8 graphs failed with component_crash_looping and components Available=False
+        with ContainerCrashLooping. Per object, the GPUs left idle; one action per finding. Never annotates
+
 ClusterProof contracts (what a GPU cluster provider promised a tenant, as a checked file; no store; docs/CLUSTERPROOF.md):
   fleetops contract validate FILE... [--strict] [--json]
         a contract (YAML or JSON, kind: clusterproof.contract, apiVersion: clusterproof.aiinfratools/v0): uptime per node
