@@ -5,6 +5,7 @@ import { sessionsOf, fresh } from './record.mjs';
 import { priceTable, priceCalls, DEFAULT_PRICES } from './prices.mjs';
 import { engineRequests, replicaRates, joinGpu } from './gpu.mjs';
 import { analyze, DEFAULTS } from './waste.mjs';
+import { splitCsv } from '../../gpu-ledger/src/adapters.mjs';
 
 export const CAUSES = {
   'cache-miss': 'Context re-sent without a cache hit',
@@ -53,7 +54,8 @@ export function loadOutcomes(text) {
   if (!text) return new Map();
   // { session: outcome }, [{ session, outcome }], or SWE-bench per_instance_details.json ({ instance: { resolved, … } })
   try { const j = JSON.parse(text); return new Map(Array.isArray(j) ? j.map(r => [String(r.session ?? r.task), norm(r.outcome ?? r.resolved)]) : Object.entries(j).map(([k, v]) => [k, norm(v && typeof v === 'object' ? v.resolved ?? v.outcome : v)])); }
-  catch { return new Map(String(text).split(/\r?\n/).slice(1).filter(Boolean).map(l => l.split(',')).map(([s, o]) => [s.trim(), norm(o)])); }
+  // CSV session,outcome: quote-aware, so a quoted session id holding a comma stays one cell
+  catch { return new Map(String(text).split(/\r?\n/).slice(1).filter(Boolean).map(splitCsv).map(([s, o]) => [s.trim(), norm(o)])); }
 }
 const norm = v => (/^(1|true|pass|passed|ok|success|succeeded|resolved|done)$/i.test(String(v).trim()) ? 'success' : /^(0|false|fail|failed|failure|error|unresolved|abandoned)$/i.test(String(v).trim()) ? 'failure' : 'unknown');
 
