@@ -59,9 +59,14 @@ function codexToolError(output) {
   if (o && typeof o === 'object') { if (o.success === false) return true; const ec = o.metadata && o.metadata.exit_code; if (ec != null && Number(ec) !== 0) return true; }
   return undefined;
 }
+// The session id from a rollout's file name, for files with no session_meta line. Codex names them
+// rollout-YYYY-MM-DDThh-mm-ss-<uuid>.jsonl; the timestamp's shape is matched exactly so that a UUID whose first
+// segments are all digits (common in UUIDv7 ids) stays whole. Other rollout-<digits>-<id> names read as before.
+const codexFileSession = file => (file && (file.match(/rollout-\d{4}-\d{2}-\d{2}T\d{2}[-:]\d{2}[-:]\d{2}-(.+)\.jsonl$/)
+  || file.match(/rollout-[\dT:-]+-(.+)\.jsonl$/) || [])[1]) || null;
 export function codex(text, { file } = {}) {
   const rows = lines(text);
-  let session = (file && (file.match(/rollout-[\dT:-]+-(.+)\.jsonl$/) || [])[1]) || null, parent = null, sub = false, model = null;
+  let session = codexFileSession(file), parent = null, sub = false, model = null;
   const out = [], byCallId = new Map(); let pending = [], prevTotal = null;
   const hasRecords = rows.some(o => o.type === 'token_usage_record');
   const emit = (t, id, u, extra = {}) => {
