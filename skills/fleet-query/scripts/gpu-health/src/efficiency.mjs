@@ -60,10 +60,14 @@ export const CLASS_TEXT = {
 };
 
 // Straggler from step timings (framework hook): a rank whose compute time per step sits well above its job's median.
+// opts.from / opts.to (epoch s, inclusive, as in gpuStats) keep only the steps inside the report window, so a replay with
+// --now before the last step record neither names a straggler from later steps nor misses one that the later steps hide.
+// A step with no numeric t can't be placed in time and is kept, as before.
 export function stragglersFromSteps(steps, jobs, opts = {}) {
   const out = [];
   const byJob = new Map();
-  for (const s of steps || []) { if (!byJob.has(s.job)) byJob.set(s.job, new Map()); const r = byJob.get(s.job); if (!r.has(s.rank)) r.set(s.rank, []); r.get(s.rank).push(s); }
+  const outside = s => typeof s.t === 'number' && ((opts.from != null && s.t < opts.from) || (opts.to != null && s.t > opts.to));
+  for (const s of steps || []) { if (outside(s)) continue; if (!byJob.has(s.job)) byJob.set(s.job, new Map()); const r = byJob.get(s.job); if (!r.has(s.rank)) r.set(s.rank, []); r.get(s.rank).push(s); }
   for (const [job, ranks] of byJob) {
     if (ranks.size < 3) continue;
     const perRank = [...ranks.entries()].map(([rank, arr]) => ({ rank: +rank, ms: med(arr.slice().sort((a, b) => a.step - b.step).slice(-(opts.lastSteps || 50)).map(x => x.computeMs)) }));
