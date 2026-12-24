@@ -305,20 +305,24 @@ async function suggestCmd(paths, o) {
     const A = assess(P.r, { ...P.opts, goals });
     const sug = Sg.suggestions(P.r, A, { scope: o.scope && o.scope !== true ? String(o.scope) : 'all', minGain: o['min-gain'] ? Number(o['min-gain']) : undefined, inputs: o.demo ? '--demo' : paths.join(' '), requests: o.demo ? false : o.requests || null });
     const noState = !!o['no-state'], st = noState ? { version: 1, items: {}, feedback: [] } : Sg.loadState(stateFile), T = Sg.triage(sug, st);
+    // a Slack, Lark or Langfuse sink that was a dry run or failed delivered nothing: the fresh ones stay new
     const sent = [];
+    let undelivered = false;
     if (o.jsonl) { fs.appendFileSync(String(o.jsonl), T.fresh.map(x => JSON.stringify({ t: Math.floor(Date.now() / 1000), ...x })).join('\n') + (T.fresh.length ? '\n' : '')); }
     if (o.store) { const { DataStore } = await import('../../fleetops/src/store.mjs'); const recs = Sg.storeRecords(T); const w = new DataStore(String(o.store)).append('suggestion', recs, { source: 'aiinfra-suggest' }); sent.push(`${w.written ?? recs.length} records → fleetops store ${o.store}`); }
     const link = o.link && o.link !== true ? String(o.link) : null, live = !!o.live;
     for (const kind of ['slack', 'lark']) {
       const url = o[kind] && o[kind] !== true ? String(o[kind]) : o[kind] === true ? process.env[kind === 'slack' ? 'SLACK_WEBHOOK_URL' : 'LARK_WEBHOOK_URL'] : null;
       if (o[kind] && !url) { process.stderr.write(`--${kind}: give the webhook URL, or set ${kind === 'slack' ? 'SLACK_WEBHOOK_URL' : 'LARK_WEBHOOK_URL'}\n`); return 2; }
-      if (url) { const res = await Sg.sendWebhook(kind, url, T.fresh, { live, link }); sent.push(res.dryRun ? `dry run: would send ${res.would} (add --live)` : `${res.sent} sent to ${kind}${res.error ? ` (failed: ${res.error})` : ''}`); if (res.error) code = 1; }
+      if (url) { const res = await Sg.sendWebhook(kind, url, T.fresh, { live, link }); sent.push(res.dryRun ? `dry run: would send ${res.would} (add --live)` : `${res.sent} sent to ${kind}${res.error ? ` (failed: ${res.error})` : ''}`); if (res.error) code = 1; if (res.dryRun || res.error) undelivered = true; }
     }
     if (o.langfuse) {
       const res = await Sg.sendLangfuse(T.fresh, { host: process.env.LANGFUSE_HOST || process.env.LANGFUSE_BASE_URL, publicKey: process.env.LANGFUSE_PUBLIC_KEY, secretKey: process.env.LANGFUSE_SECRET_KEY, projectId: o['langfuse-project'] && o['langfuse-project'] !== true ? String(o['langfuse-project']) : null, live });
       sent.push(res.dryRun ? `dry run: would post ${res.would} (add --live)` : `${res.sent} Langfuse comments${res.errors && res.errors.length ? `; failed: ${res.errors.slice(0, 3).join(', ')}` : ''}${res.error ? `; ${res.error}` : ''}`);
       if (res.error || (res.errors && res.errors.length)) code = 1;
+      if (res.dryRun || res.error || (res.errors && res.errors.length)) undelivered = true;
     }
+    if (undelivered && T.fresh.length) { Sg.unraise(st, T); if (!noState) sent.push(`not marked as raised: the next run raises ${T.fresh.length === 1 ? 'it' : 'these'} again`); }
     if (!noState) Sg.saveState(stateFile, st);
     if (o.json) process.stdout.write(JSON.stringify({ kind: 'harness-ledger.suggest', cycle, state: noState ? null : stateFile, fresh: T.fresh, open: T.open, silenced: T.silenced.map(x => ({ id: x.id, change: x.change, status: x.status })), sinks: sent }, null, 1) + '\n');
     else process.stdout.write((watch ? `--- ${new Date().toISOString()}\n` : '') + Sg.suggestText(T, { all: !!o.all }) + (sent.length ? sent.map(x => `  ${x}`).join('\n') + '\n' : ''));
