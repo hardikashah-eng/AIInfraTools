@@ -19,12 +19,17 @@ export const num = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? 
 export const hash = s => createHash('sha256').update(typeof s === 'string' ? s : JSON.stringify(s ?? null)).digest('hex').slice(0, 16);
 // A rough token count for text we don't have a tokenizer for: about 4 characters per token for English and code.
 export const estTokens = v => { if (v == null) return 0; const s = typeof v === 'string' ? v : JSON.stringify(v); return Math.ceil(s.length / 4); };
+// A time written without a zone (2026-12-20T10:00, 2026-12-20 10:00:00.5) is UTC. Date.parse reads a date alone as UTC
+// but a date and time without an offset as the machine's local time (ECMA-262, Date Time String Format), so the same
+// file or --since moved calls by the machine's offset; this tool prints times in UTC (html.mjs).
+const ZONELESS = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/;
+export const parseTime = v => { const s = String(v).trim(), m = s.match(ZONELESS); return Date.parse(m ? `${m[1]}T${m[2]}Z` : s); };
 export const toSec = v => {
   if (v == null || v === '') return null;
   if (Array.isArray(v)) return Number(v[0]) + Number(v[1] || 0) / 1e9;          // [seconds, nanos] (OTel JS hrtime)
   if (typeof v === 'number') return v > 1e17 ? v / 1e9 : v > 1e14 ? v / 1e6 : v > 1e11 ? v / 1e3 : v; // ns, µs, ms or s
   if (/^\d+$/.test(String(v))) return toSec(Number(v));
-  const t = Date.parse(v); return Number.isFinite(t) ? t / 1000 : null;
+  const t = parseTime(v); return Number.isFinite(t) ? t / 1000 : null;
 };
 export const fresh = c => Math.max(0, (c.input || 0) - (c.cacheRead || 0) - (c.cacheWrite || 0));
 
