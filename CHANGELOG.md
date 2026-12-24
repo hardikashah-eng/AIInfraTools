@@ -943,6 +943,8 @@ changed.
   prefill/decode bound changes on data with large cache writes.
 ### Fixed: an MCP tool's required argument sent as `null` ran the command with the word "null"
 - **A required argument given as JSON `null` is now missing, as an absent or empty one already was: the tool answers `missing required argument: NAME` and runs nothing.** The check let `null` through, and the tools build their command lines with `String(...)`, so `what_fits` with `"nodes": null` answered, with no error, that each of the 45 catalog models carries 0 requests per second, and with `"gpu": null` returned a row per model holding a JavaScript error. Optional arguments already dropped `null`. No `--json` changes. See [docs/design/2026-12-22-mcp-required-null.md](docs/design/2026-12-22-mcp-required-null.md).
+### Fixed: `harness-ledger lint` named the wrong entry of a JSON list of requests
+- **In a `.json` file holding a list, `file#i` is now the entry's index in that list, so it points at the request that holds the issue.** The index was counted after entries that are not requests (a response, a log line, a number) were skipped, so with one such entry first, `aiinfra prompt-lint reqs.json` reported a timestamp found in entry 2 as `reqs.json#1`, an entry with nothing wrong. Which requests are linted and what is found in each are unchanged. No `--json` changes (the `file` value names the right entry). Regression tests in `harness-ledger/tests/lint-list-index.test.mjs`. See [docs/design/2026-12-24-lint-list-index.md](docs/design/2026-12-24-lint-list-index.md).
 
 ### New: optimize across the stack
 
