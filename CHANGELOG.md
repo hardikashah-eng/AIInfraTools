@@ -730,6 +730,8 @@ Read-only: each command reads files or queries Prometheus and prints a plan. Met
   disjoint scopes, with cost per successful task and optional reconciliation with an invoice.
 - **`aiinfra enterprise maintenance`:** explainable GPU maintenance and flakiness screening. Read-only, with no
   automatic quarantine. See [docs/ENTERPRISE-ECONOMICS.md](docs/ENTERPRISE-ECONOMICS.md).
+### Fixed: `aiinfra enterprise maintenance --now ' '` gave a 1970 report with exit 0
+- **`--now` now takes plain epoch seconds (digits, with an optional fraction) and anything else exits 1 with `--now takes epoch seconds as plain digits` before a file is read.** The value went through `Number()`, which reads a blank string as 0 and also accepts hex, binary, exponent and signed forms ([ECMA-262 StringToNumber](https://tc39.es/ecma262/#sec-stringtonumber)), so `--now ' '` produced a report for -86400 to 0 with every sample outside the window, and `--now 0x10` one for 1970 too. Valid values give the same report as before; no `--json` changes. Regression tests in `tests/enterprise-now.test.mjs`; design in [docs/design/2026-12-23-enterprise-maintenance-now.md](docs/design/2026-12-23-enterprise-maintenance-now.md).
 
 ### New: private GPU qualification on Lambda
 
