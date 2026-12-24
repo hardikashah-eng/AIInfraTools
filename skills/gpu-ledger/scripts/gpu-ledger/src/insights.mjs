@@ -22,6 +22,9 @@ export function insights(L, { opts = {}, sizer = null, models = {} } = {}) {
   const add = x => { x.savings = x.savings || {}; if (!L.totals.priced && x.savings.usd === 0) x.savings.usd = null; if (x.savings.gpuH != null) x.savings.gpuHMonth = x.savings.gpuH * scale; x.savings.usdMonth = x.savings.usd != null ? x.savings.usd * scale : null; delete x.savings.gpuH; delete x.savings.usd; out.push(x); };
   const by = (rows, f) => { const m = new Map(); for (const x of rows) { const k = f(x); if (k == null) continue; if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
   const s = (rows, f) => rows.reduce((a, x) => a + (f(x) || 0), 0);
+  // Largest and smallest f(x) over rows, looping: Math.max(...rows.map(f)) passes every row as an argument, and Node 22
+  // throws "Maximum call stack size exceeded" past about 125,000 (one user's job array, a year of one deployment's pods).
+  const maxOf = (rows, f) => rows.reduce((m, x) => Math.max(m, f(x)), -Infinity), minOf = (rows, f) => rows.reduce((m, x) => Math.min(m, f(x)), Infinity);
   const big = gpuS => gpuS / H * scale >= o.minMonthlyGpuH;
   const who = x => (x.r.user !== '(unattributed)' ? x.r.user : x.r.team);
 
@@ -64,9 +67,9 @@ export function insights(L, { opts = {}, sizer = null, models = {} } = {}) {
   const types = Object.keys(L.card).filter(t => GPU_SPECS[t]);
   const sizedRows = L.rows.filter(x => x.measured && x.r.util.memPeak != null && x.smBusy != null && x.r.gpuType && GPU_SPECS[x.r.gpuType] && !x.r.serving && x.r.useCase !== 'interactive');
   for (const [k, rows] of by(sizedRows, x => `${who(x)}|${x.r.name || x.r.group || x.r.id}|${x.r.gpuType}`)) {
-    const r = rows[0].r, g = GPU_SPECS[r.gpuType], mem = Math.max(...rows.map(x => x.r.util.memPeak)), sm = s(rows, x => x.smBusy * (x.alloc - x.idle)) / Math.max(1, s(rows, x => x.alloc - x.idle));
+    const r = rows[0].r, g = GPU_SPECS[r.gpuType], mem = maxOf(rows, x => x.r.util.memPeak), sm = s(rows, x => x.smBusy * (x.alloc - x.idle)) / Math.max(1, s(rows, x => x.alloc - x.idle));
     const rate = rows[0].rate; if (rate == null) continue;
-    const needGB = mem * g.hbmGB * 1.15, needTF = sm * g.tflops * 1.25, multi = Math.max(...rows.map(x => x.r.gpus)) > 1;
+    const needGB = mem * g.hbmGB * 1.15, needTF = sm * g.tflops * 1.25, multi = maxOf(rows, x => x.r.gpus) > 1;
     const cands = types.filter(t => t !== r.gpuType && GPU_SPECS[t].hbmGB >= needGB && GPU_SPECS[t].tflops >= needTF && !(multi && PCIE.has(t)))
       .map(t => ({ t, p: priceOf(L.card, L.prices, t, r.provider) })).filter(c => c.p && c.p.rate < rate * 0.85).sort((a, b) => a.p.rate - b.p.rate);
     if (!cands.length) continue;
@@ -81,7 +84,7 @@ export function insights(L, { opts = {}, sizer = null, models = {} } = {}) {
   for (const [k, rows] of by(L.rows.filter(x => x.r.gpus === 1 && x.measured && x.r.util.memPeak != null && x.smBusy != null && !x.r.serving), x => `${who(x)}|${x.r.useCase}`)) {
     const light = rows.filter(x => x.r.util.memPeak <= o.shareMem && x.smBusy <= o.shareSm); const gs = s(light, x => x.alloc);
     if (!big(gs) || light.length < 3) continue;
-    const mem = Math.max(...light.map(x => x.r.util.memPeak)), sm = Math.max(...light.map(x => x.smBusy));
+    const mem = maxOf(light, x => x.r.util.memPeak), sm = maxOf(light, x => x.smBusy);
     const kk = Math.max(2, Math.min(7, Math.floor(1 / Math.max(mem * 1.2, sm * 1.3)))), r = light[0].r;
     add({ id: `share:${k}`, kind: 'share-gpu', owner: { user: r.user, team: r.team, org: r.org }, title: `${who(light[0])}: ${r.useCase} jobs could share GPUs (${kk} per GPU)`,
       evidence: `${light.length} single-GPU allocation(s), ${fmt(gs / H)} GPU-h, each under ${Math.round(mem * 100)}% memory and ${Math.round(sm * 100)}% SM active`,
@@ -101,10 +104,10 @@ export function insights(L, { opts = {}, sizer = null, models = {} } = {}) {
         savings: { gpuH: 0, usd: p.tok / 1e6 * (p.per1M - best.per1M) }, basis: 'measured', confidence: 'medium', caveat: 'Both at their own utilization: compare at similar load before moving.' });
     }
     // 6b. over-provisioned: more GPU-hours than the busiest hour needs at the throughput it has shown it reaches
-    const hours = [...by(rows, x => Math.floor(Math.max(x.r.start, L.from) / H))].map(([h, rs]) => ({ h, gs: s(rs, x => x.alloc), tok: s(rs, x => x.tokensOut), gpus: Math.max(...rs.map(x => x.r.gpus)) }));
+    const hours = [...by(rows, x => Math.floor(Math.max(x.r.start, L.from) / H))].map(([h, rs]) => ({ h, gs: s(rs, x => x.alloc), tok: s(rs, x => x.tokensOut), gpus: maxOf(rs, x => x.r.gpus) }));
     if (hours.length >= 6) {
       const tput = hours.filter(h => h.gs > 0 && h.tok > 0).map(h => h.tok / h.gs).sort((a, b) => a - b), cap = tput[Math.floor(0.95 * (tput.length - 1))];
-      const step = Math.min(...rows.map(x => x.r.gpus));
+      const step = minOf(rows, x => x.r.gpus);
       if (cap > 0) {
         let save = 0; for (const h of hours) { const need = Math.max(step, Math.ceil(h.tok / cap * o.servingHeadroom / H / step) * step) * H; save += Math.max(0, h.gs - need); }
         const all = s(rows, x => x.alloc), rate = s(rows, x => x.cost) / Math.max(1, all) * H;
@@ -116,7 +119,7 @@ export function insights(L, { opts = {}, sizer = null, models = {} } = {}) {
     // 6c. the Inference Sizer's view: the same traffic on each GPU type in the price book
     const cat = models[model] || model, reqs = s(rows, x => (x.r.serving.requests || 0) * (x.alloc / Math.max(1, x.r.gpus * ((x.r.end ?? L.to) - x.r.start))));
     if (sizer && reqs > 0 && hours.length) {
-      const isl = s(rows, x => x.tokensIn) / reqs, osl = s(rows, x => x.tokensOut) / reqs, peak = Math.max(...hours.map(h => h.tok)) / H / Math.max(1, osl);
+      const isl = s(rows, x => x.tokensIn) / reqs, osl = s(rows, x => x.tokensOut) / reqs, peak = maxOf(hours, h => h.tok) / H / Math.max(1, osl);
       const curCost = s(rows, x => x.cost), opts2 = [];
       for (const t of Object.keys(L.card)) {
         let c; try { c = sizer.need(cat, t, { isl, osl, rate: peak }); } catch { continue; }
