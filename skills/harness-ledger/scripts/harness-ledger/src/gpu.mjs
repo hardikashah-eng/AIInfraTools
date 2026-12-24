@@ -58,7 +58,10 @@ export function joinGpu(calls, requests, rates) {
   const byRep = new Map(); for (const r of requests) { if (!byRep.has(r.replica)) byRep.set(r.replica, []); byRep.get(r.replica).push(r); }
   const alloc = new Map(), replicas = [];
   for (const [rep, rs] of byRep) {
-    const rr = rates.get(rep), from = Math.min(...rs.map(r => r.t)), to = Math.max(...rs.map(r => r.t + (r.e2e || 0)));
+    // a loop, not Math.min(...)/Math.max(...): those pass every request as an argument, and Node throws "Maximum call
+    // stack size exceeded" past about 125,000 of them (one replica's day at about 1.5 requests a second: 125,000 / 86,400 s)
+    const rr = rates.get(rep); let from = Infinity, to = -Infinity;
+    for (const r of rs) { from = Math.min(from, r.t); to = Math.max(to, r.t + (r.e2e || 0)); }
     const iv = rs.map(r => [r.t, r.t + (r.e2e || 0)]).sort((a, b) => a[0] - b[0]); let busyS = 0, cur = null;
     for (const [a, b] of iv) { if (!cur || a > cur[1]) { if (cur) busyS += cur[1] - cur[0]; cur = [a, b]; } else cur[1] = Math.max(cur[1], b); } if (cur) busyS += cur[1] - cur[0];
     const windowS = Math.max(busyS, to - from), w = r => ((r.prefill ?? 0) + (r.decode ?? 0)) || r.e2e || 0, W = rs.reduce((s, r) => s + w(r), 0) || 1;
