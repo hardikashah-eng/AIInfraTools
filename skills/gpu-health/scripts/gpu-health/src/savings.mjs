@@ -5,8 +5,13 @@
 // Compute need is the p95 of effective utilization. A job is right-sized to max(memory need, compute need) x headroom.
 // Memory-bound jobs (high HBM bandwidth) are not shrunk onto partitions: a slice gets a slice of the bandwidth too.
 import { priceFor } from './config.mjs';
+import { checkPartitions } from './fragmentation.mjs';
 
-export const roundUpTo = (x, sizes) => sizes.find(s => s >= x - 1e-9) ?? sizes[sizes.length - 1];
+// The smallest of `sizes` that holds x, or undefined when none does. `sizes` is the config's `partitions` list, which
+// may come in any order and may leave out the whole GPU (docs/CONFIG.md, "Prices and partitions"): the first entry that
+// holds x is not the smallest in a list written largest first, and no entry at all holds x when 1 is left out.
+// Entries are read as numbers, as checkPartitions accepts numeric strings.
+export const roundUpTo = (x, sizes) => sizes.map(Number).filter(s => s >= x - 1e-9).sort((a, b) => a - b)[0];
 
 export function rightSize(js, cfg) {
   const e = cfg.efficiency, st = js.st, G = js.gpus.length;
@@ -17,7 +22,12 @@ export function rightSize(js, cfg) {
   const memoryBound = (st.dramP95 || 0) >= e.memoryBound;
   let target, shape;
   if (total >= G - 0.5 || memoryBound && total > 0.5) { target = G; shape = `${G} GPU`; }
-  else if (total <= 1 && !memoryBound) { target = roundUpTo(total, cfg.partitions); shape = target < 1 ? `${target} GPU partition` : '1 GPU'; }
+  else if (total <= 1 && !memoryBound) {
+    // a partition only when one holds the job's need; otherwise the whole GPU, which is always there to give
+    checkPartitions(cfg.partitions);
+    const part = roundUpTo(total, cfg.partitions);
+    target = part < 1 ? part : 1; shape = target < 1 ? `${target} GPU partition` : '1 GPU';
+  }
   else { target = Math.ceil(total); shape = `${target} GPU`; }
   return { memFrac, cmpFrac, perGpu, total, target, shape, memoryBound };
 }
