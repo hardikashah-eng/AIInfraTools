@@ -9,6 +9,7 @@
 //   4. Faults with an undo revert after --for seconds, also on Ctrl-C. The injection record says whether undo ran.
 //   5. Every live injection is written to the store as an `injection` record: the label `rca bench --injections` scores.
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,252}$/, NUM = /^\d{1,10}$/, PCI = /^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}(\.\d)?$/, SET = /^[A-Za-z0-9._/-]+=[A-Za-z0-9._:/@,-]*$/;
@@ -107,7 +108,9 @@ export async function run(prep, { live = false, forS = 300, store, now = () => D
     if (prep.revert) { log(`  wait    ${forS} s`); for (const a of prep.revert) log(`  revert  ${sh(a)}`); }
     return { dryRun: true };
   }
-  const rec = { t: now(), id: `inj-${prep.fault}-${Math.floor(now())}`, fault: prep.fault, expect: prep.expect, nodes: prep.nodes, pool: prep.pool, from: now(), forS, params: prep.params, source: 'fleetops-inject' };
+  // The id names this injection alone: fault and start second for people, plus 32 random bits, because two runs of one
+  // fault can start in the same second (a game day with --cooldown 0 and no-undo faults, or two inject runs at once).
+  const rec = { t: now(), id: `inj-${prep.fault}-${Math.floor(now())}-${randomBytes(4).toString('hex')}`, fault: prep.fault, expect: prep.expect, nodes: prep.nodes, pool: prep.pool, from: now(), forS, params: prep.params, source: 'fleetops-inject' };
   const runAll = list => list.map(a => { const r = exec(a); log(`  ${r.status === 0 ? 'ok  ' : 'FAIL'} ${sh(a)}${r.status === 0 ? '' : `: ${(r.stderr || '').trim().slice(0, 200)}`}`); return r.status === 0; });
   let reverted = false;
   const undo = () => { if (prep.revert && !reverted) { reverted = true; rec.reverted = runAll(prep.revert).every(Boolean); rec.to = now(); } };
