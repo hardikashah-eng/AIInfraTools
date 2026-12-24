@@ -29,11 +29,25 @@ export function normalizeSlots(rows) {
   return slots;
 }
 
+// A job's allowed site patterns: one string separated by |, ; or spaces (a CSV cell), or a list of them (JSON, YAML).
+// A list is read item by item, so ["dc1", "neocloud-*"] is two patterns, not the one pattern "dc1,neocloud-*" that
+// String() would make of it and no site would match. An empty list, or an item that is not a name, is an error:
+// running a residency-limited job on every site, or on none, without a word is worse than stopping.
+function sitePatterns(r) {
+  const v = cell(r, ['sites', 'allowed_sites'], '*');
+  const items = Array.isArray(v) ? v : [v];
+  if (!items.length || items.some(x => !(typeof x === 'string' || Number.isFinite(x)))) return null;
+  const out = items.flatMap(x => String(x).split(/[|;\s]+/)).filter(Boolean);
+  return out.length ? out : null;
+}
+
 export function normalizeJobs(rows) {
   return rows.map(r => {
     const j = { name: String(cell(r, ['name'], '')), work: Number(cell(r, ['gpu_hours', 'work'])), release: Number(cell(r, ['release'], 0)), deadline: Number(cell(r, ['deadline'])),
-      maxGpus: Number(cell(r, ['max_gpus'], Infinity)), sites: String(cell(r, ['sites', 'allowed_sites'], '*')).split(/[|;\s]+/).filter(Boolean) };
-    if (!j.name || !(j.work > 0) || !(j.deadline > j.release) || !(j.maxGpus > 0)) throw new Error(`bad job ${JSON.stringify(r)} (need name, gpu_hours > 0, deadline > release, max_gpus > 0)`);
+      maxGpus: Number(cell(r, ['max_gpus'], Infinity)), sites: sitePatterns(r) };
+    if (!j.name || !(j.work > 0) || !(j.deadline > j.release) || !(j.maxGpus > 0) || !j.sites) {
+      throw new Error(`bad job ${JSON.stringify(r)} (need name, gpu_hours > 0, deadline > release, max_gpus > 0; sites: site patterns, |-separated or a list, or left out for every site)`);
+    }
     return j;
   });
 }

@@ -21,7 +21,8 @@ region and hour comes from the grid operator or a carbon-data service (Electrici
 the days ahead.
 
 **Jobs** (`--jobs`): `name, gpu_hours, release, deadline` in the slots' hours, and optionally `max_gpus` (how wide it
-can run) and `sites` (allowed site patterns, `|`-separated: data residency).
+can run) and `sites` (allowed site patterns, `|`-separated, or a list in a JSON or YAML jobs file such as
+`["dc1", "neocloud-*"]`: data residency). An empty list is an error, not a job that runs nowhere.
 
 In a CSV, a blank cell in an optional column takes its default, as a left-out column does (no `max_gpus`: no cap;
 no `sites`: every site). A blank required cell is an error.
