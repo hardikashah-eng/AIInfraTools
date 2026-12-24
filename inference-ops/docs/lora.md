@@ -16,7 +16,10 @@ aiinfra inference lora --adapters adapters.csv --model llama31-8b --gpu H100 --r
 ```
 
 `adapters.csv`: `name, rank, rps` (or `requests_per_hour`, `requests_per_day`). Request rates per adapter come from
-the gateway (LiteLLM's per-model request counter) or vLLM's per-adapter request metrics.
+the gateway (LiteLLM's per-model request counter) or vLLM's per-adapter request metrics. A blank `rank` is 16 and a
+blank rate is 0. A row it can't use (no name; a rank that isn't a whole number from 1 to 512, the largest
+`--max-lora-rank` vLLM accepts; a rate that isn't a number 0 or above) is an error naming the row (exit 2), so the plan
+never covers fewer adapters than the file lists. Empty rows are skipped.
 
 ## Method
 

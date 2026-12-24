@@ -20,7 +20,7 @@ export async function run(o) {
   if (!(replicas >= 1 && Number.isInteger(replicas))) throw new UsageError('--replicas takes a whole number');
   const L = num(o, 'duration-s', num(o, 'osl', 300) * num(o, 'tpot', 0.03) + 0.5);
   if (!(L > 0)) throw new UsageError('--duration-s must be positive');
-  const adapters = normalizeAdapters(readRecords(o.adapters));
+  const adapters = normalizeAdapters(readRecords(o.adapters), o.adapters);
   const p = plan({ adapters, model: o.model && o.model !== true ? o.model : 'llama31-8b', gpu: o.gpu && o.gpu !== true ? o.gpu : 'H100', tp: num(o, 'tp', 1), replicas, durationS: L });
   const rec = p[p.recommended === 'split' ? 'split' : p.recommended];
   const line = (name, x) => `  ${name.padEnd(8)}  ${vllmFlags(x)}   slots ${fmt.gb(x.gpuBytes)} = ${fmt.pct(x.kvShareLost, 1)} of the KV cache; adapters in host memory ${fmt.gb(x.cpuBytes)}`;

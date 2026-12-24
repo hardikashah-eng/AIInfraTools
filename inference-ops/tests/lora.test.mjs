@@ -24,7 +24,7 @@ test('LoRA shapes and sizes from the catalog', () => {
 });
 
 test('adapters: rates in any unit, duplicates refused, hottest first; vLLM ranks', () => {
-  const a = normalizeAdapters([{ name: 'a', rank: 8, requests_per_day: 86400 }, { name: 'b', rank: 16, rps: 3 }, { name: 'c', requests_per_hour: 7200 }, { rank: 8 }]);
+  const a = normalizeAdapters([{ name: 'a', rank: 8, requests_per_day: 86400 }, { name: 'b', rank: 16, rps: 3 }, { name: 'c', requests_per_hour: 7200 }, {}]);
   assert.deepEqual(a.map(x => [x.name, x.rank, x.rps]), [['b', 16, 3], ['c', 16, 2], ['a', 8, 1]]);
   assert.throws(() => normalizeAdapters([{ name: 'a', rps: 1 }, { name: 'a', rps: 2 }]), /listed twice/);
   assert.throws(() => normalizeAdapters([{}]), /no adapters/);
