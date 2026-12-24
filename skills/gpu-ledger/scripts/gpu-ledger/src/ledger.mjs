@@ -39,12 +39,16 @@ export function ledger(records, opts = {}) {
     if (c) rows.push(c);
   }
   const totals = sum(rows);
-  // capacity nobody was allocated, per cluster and GPU type
+  // capacity nobody was allocated, per cluster and GPU type. Only the GPU-seconds inside the entry's own from–to fill
+  // it: a capacity file that says 8 GPUs until the 15th and 16 after counted every allocation of the window against
+  // each entry, so the second half showed the first half's work and half its GPUs allocated when nobody used them.
+  // A row's span in the window starts at max(start, from) and lasts alloc / gpus seconds.
+  const inSpan = (x, s, e) => { const a = Math.max(x.r.start, from), b = a + x.alloc / x.r.gpus; return a >= s && b <= e ? x.alloc : x.r.gpus * Math.max(0, Math.min(b, e) - Math.max(a, s)); };
   const unallocated = [];
   for (const cap of capacity) {
     const t = gpuKey(cap.gpuType), s = Math.max(from, cap.from ?? from), e = Math.min(to, cap.to ?? to);
     if (!(e > s)) continue;
-    const have = cap.gpus * (e - s), used = rows.filter(x => x.r.gpuType === t && (cap.cluster == null || x.r.cluster === cap.cluster)).reduce((a, x) => a + x.alloc, 0);
+    const have = cap.gpus * (e - s), used = rows.filter(x => x.r.gpuType === t && (cap.cluster == null || x.r.cluster === cap.cluster)).reduce((a, x) => a + inSpan(x, s, e), 0);
     const p = priceOf(card, prices, t, cap.provider), free = Math.max(0, have - used);
     unallocated.push({ cluster: cap.cluster || null, gpuType: t, capacity: have, allocated: Math.min(have, used), unallocated: free, share: have ? free / have : 0, overcommitted: used > have * 1.01 ? used / have : null,
       cost: p ? p.rate * free / 3600 : null, powerCost: p && p.parts ? p.parts.power * free / 3600 : null, rate: p ? p.rate : null, rateBasis: p ? p.basis : null });
