@@ -71,9 +71,9 @@ export function repair(models, scs, maxAdds = 500) {
     if (!cand.length) { unfixable.push({ model: worst.model, scenario: worst.scenario, shortfall: worst.shortfall }); continue; }
     const d = cand[0];
     d.replicas += 1;
-    const k = `${m.name}\u0000${d.name}`;
-    if (!adds.has(k)) adds.set(k, { model: m.name, deployment: d.name, site: d.site, replicas: 0, costPerHour: 0 });
-    const a = adds.get(k);
+    // keyed by the deployment itself, not its name: one model may list two deployments with the same name at two sites
+    if (!adds.has(d)) adds.set(d, { model: m.name, deployment: d.name, site: d.site, replicas: 0, costPerHour: 0 });
+    const a = adds.get(d);
     a.replicas += 1; a.costPerHour += d.costPerHour || 0;
   }
   return { adds: [...adds.values()], unfixable, after: evaluate(ms, scs) };
