@@ -1,0 +1,382 @@
+[
+  {
+    "Id": "m0_0",
+    "Label": "Invocations us.anthropic.claude-sonnet-4-6-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-6-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m0_1",
+    "Label": "InvocationThrottles us.anthropic.claude-sonnet-4-6-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationThrottles",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-6-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m0_2",
+    "Label": "InvocationClientErrors us.anthropic.claude-sonnet-4-6-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationClientErrors",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-6-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m0_3",
+    "Label": "InvocationServerErrors us.anthropic.claude-sonnet-4-6-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationServerErrors",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-6-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m0_4",
+    "Label": "InputTokenCount us.anthropic.claude-sonnet-4-6-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-6-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m0_5",
+    "Label": "OutputTokenCount us.anthropic.claude-sonnet-4-6-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-6-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m0_6",
+    "Label": "CacheReadInputTokenCount us.anthropic.claude-sonnet-4-6-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "CacheReadInputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-6-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m0_7",
+    "Label": "CacheWriteInputTokenCount us.anthropic.claude-sonnet-4-6-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "CacheWriteInputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-6-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m0_8",
+    "Label": "EstimatedTPMQuotaUsage us.anthropic.claude-sonnet-4-6-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-6-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m0_9",
+    "Label": "TimeToFirstToken us.anthropic.claude-sonnet-4-6-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "TimeToFirstToken",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-6-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Average"
+    }
+  },
+  {
+    "Id": "m1_0",
+    "Label": "Invocations us.anthropic.claude-sonnet-4-5-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "Invocations",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-5-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m1_1",
+    "Label": "InvocationThrottles us.anthropic.claude-sonnet-4-5-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationThrottles",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-5-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m1_2",
+    "Label": "InvocationClientErrors us.anthropic.claude-sonnet-4-5-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationClientErrors",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-5-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m1_3",
+    "Label": "InvocationServerErrors us.anthropic.claude-sonnet-4-5-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InvocationServerErrors",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-5-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m1_4",
+    "Label": "InputTokenCount us.anthropic.claude-sonnet-4-5-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "InputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-5-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m1_5",
+    "Label": "OutputTokenCount us.anthropic.claude-sonnet-4-5-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "OutputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-5-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m1_6",
+    "Label": "CacheReadInputTokenCount us.anthropic.claude-sonnet-4-5-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "CacheReadInputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-5-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m1_7",
+    "Label": "CacheWriteInputTokenCount us.anthropic.claude-sonnet-4-5-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "CacheWriteInputTokenCount",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-5-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m1_8",
+    "Label": "EstimatedTPMQuotaUsage us.anthropic.claude-sonnet-4-5-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "EstimatedTPMQuotaUsage",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-5-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Sum"
+    }
+  },
+  {
+    "Id": "m1_9",
+    "Label": "TimeToFirstToken us.anthropic.claude-sonnet-4-5-v1",
+    "ReturnData": true,
+    "MetricStat": {
+      "Metric": {
+        "Namespace": "AWS/Bedrock",
+        "MetricName": "TimeToFirstToken",
+        "Dimensions": [
+          {
+            "Name": "ModelId",
+            "Value": "us.anthropic.claude-sonnet-4-5-v1"
+          }
+        ]
+      },
+      "Period": 60,
+      "Stat": "Average"
+    }
+  }
+]
