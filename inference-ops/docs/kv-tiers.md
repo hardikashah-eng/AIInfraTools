@@ -42,7 +42,8 @@ million (`--max-reads`) it asks for a coarser cache block rather than run out of
 S seconds before this one arrives, or to be still in flight (its request will write it). That is the lifetime of a
 provider's prompt cache (often 5 minutes) or an engine's eviction timer, and the rule the FreeInference release's own
 cache replay uses. `--ttls 1,60,300,none` tabulates the hit rate per lifetime, at the tiers given and with every tier
-unlimited (the reuse the trace allows at that lifetime).
+unlimited (the reuse the trace allows at that lifetime). Each entry of `--ttls` and of `--sizes` must be a number of
+0 or more (`none` or `inf` for no lifetime in `--ttls`); an empty, unreadable or negative entry exits 2.
 
 **Models.** Identical prefixes are one block by default. `--by-model` keeps each model's blocks apart, since KV isn't
 shared across models (on FreeInference, prefixes reused across models are 0.3% of the reads).

@@ -33,7 +33,20 @@ aiinfra inference kv-tiers --trace TRACE.jsonl --model llama33-70b --gpu H100 [-
 };
 
 export const MAX_READS = 20e6;
-const sizeList = s => String(s).split(',').map(x => Number(x) * GB);
+// a comma-separated list flag: absent is null; bare, blank, or any entry that is empty or not a number `ok` accepts is
+// a usage error (Number('') is 0 and Number('abc') NaN, which swept a 0 GB or NaN size, or tabulated a 0 s TTL)
+function numList(o, k, ok, what, special = {}) {
+  if (o[k] === undefined) return null;
+  const parts = o[k] === true ? [''] : String(o[k]).split(',').map(x => x.trim());
+  const bad = () => new UsageError(`--${k} takes ${what}, comma-separated (got ${o[k] === true ? 'nothing' : `'${o[k]}'`})`);
+  return parts.map(x => {
+    const key = x.toLowerCase();
+    if (Object.hasOwn(special, key)) return special[key];
+    const v = Number(x);
+    if (x === '' || !Number.isFinite(v) || !ok(v)) throw bad();
+    return v;
+  });
+}
 
 export async function run(o) {
   need(o, 'trace');
@@ -44,8 +57,8 @@ export async function run(o) {
   if (!(Number.isInteger(group) && group >= 1)) throw new UsageError(`--cache-block must be a multiple of the trace's block (${block} tokens)`);
   const ttl = num(o, 'ttl', Infinity);
   if (!(ttl >= 0)) throw new UsageError('--ttl takes seconds, 0 or more');
-  const ttls = o.ttls && o.ttls !== true ? String(o.ttls).split(',').map(x => (/^(inf|none)$/i.test(x.trim()) ? Infinity : Number(x))) : null;
-  if (ttls && !ttls.every(x => x >= 0)) throw new UsageError('--ttls takes seconds (or none), comma-separated');
+  const ttls = numList(o, 'ttls', x => x >= 0, 'seconds, 0 or more (or none)', { inf: Infinity, infinity: Infinity, none: Infinity });
+  const sizes = numList(o, 'sizes', x => x >= 0, 'sizes in GB, 0 or more');
   if (!(replicas >= 1 && Number.isInteger(replicas))) throw new UsageError('--replicas takes a whole number');
   const routing = o.routing && o.routing !== true ? o.routing : 'affinity';
   if (!['affinity', 'round-robin'].includes(routing)) throw new UsageError('--routing: affinity or round-robin');
@@ -66,7 +79,7 @@ export async function run(o) {
   const bytes = { gpu: o['gpu-kv-gb'] !== undefined ? num(o, 'gpu-kv-gb') * GB : c.hbmKvBytes, cpu: num(o, 'cpu-gb', 0) * GB, nvme: num(o, 'nvme-gb', 0) * GB, shared: num(o, 'shared-gb', 0) * GB };
   const acc = analyse(reqs, { block: cacheBlock, replicas, routing, countOutput: !o['no-output-blocks'] });
   const now = evaluate(acc, reqs, c, bytes, cacheBlock, ttl);
-  const sw = sweep(acc, reqs, c, bytes, cacheBlock, tier, o.sizes && o.sizes !== true ? sizeList(o.sizes) : defaultSizes(tier), ttl);
+  const sw = sweep(acc, reqs, c, bytes, cacheBlock, tier, sizes ? sizes.map(x => x * GB) : defaultSizes(tier), ttl);
   const byTtl = ttls ? ttlTable(acc, reqs, c, bytes, cacheBlock, ttls) : null;
   const loadBeatsPrefill = c.loadS[tier] < c.prefillS;
   let rec;
