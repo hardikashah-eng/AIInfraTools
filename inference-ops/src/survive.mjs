@@ -46,7 +46,8 @@ export function scenarios(models, extra = []) {
   return s.filter(sc => { const k = all.filter(d => isDown(d, sc)).map(d => d.name).sort().join(','); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
-const isDown = (d, sc) => sc.down.some(t => { const [k, v] = t.split(':'); return d[k] === v; });
+// A term is `kind:value`, split at the first colon only: the value may hold colons of its own (`site:aws:us-east-1`).
+const isDown = (d, sc) => sc.down.some(t => { const s = String(t), i = s.indexOf(':'); return i > 0 && d[s.slice(0, i)] === s.slice(i + 1); });
 
 export function evaluate(models, scs) {
   const rows = [];
