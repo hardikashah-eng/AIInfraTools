@@ -25,6 +25,10 @@ aiinfra inference spec-decode --accept 0.8,0.6,0.45 --batch 64 --model llama33-7
 `model_name=llama-3.3-70b`. `!=`, `=~`, `!~` and anything it can't read are refused (exit 2), since a skipped matcher
 would measure every model on the server together; values are escaped when written into the PromQL.
 
+`--kv-prec` is the KV cache precision the engine runs (vLLM's `--kv-cache-dtype`): `bf16` (the default) or `fp8`, in
+any case. It sets the KV bytes each decode step reads, which moves the ridge batch. Anything else is refused (exit 2)
+rather than planned as one of the two.
+
 ## What it reads
 
 | Metric (vLLM V1) | Use |
