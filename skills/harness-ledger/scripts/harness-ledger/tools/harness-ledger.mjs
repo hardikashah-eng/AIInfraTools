@@ -351,6 +351,13 @@ export async function main(argv) {
     return report(calls, o, { engine: d.engine, replicas: d.replicas, outcomes: new Map(Object.entries(d.outcomes)) });
   }
   if (cmd === 'scan') {
+    // scan reads only its own two folders: a path given to it would be dropped and the report be about ~/.claude/projects
+    // instead, exit 0, so refuse it and name the commands that do take a path
+    if (rawPaths.length) {
+      process.stderr.write(`harness-ledger scan: takes no paths (got ${rawPaths.join(' ')}); it reads ~/.claude/projects and ~/.codex/sessions.\n` +
+        '  For other logs: harness-ledger report PATH…, or scan --claude DIR / --codex DIR\n');
+      return 2;
+    }
     const home = os.homedir(), dirs = [o.claude || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'projects'), o.codex || path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')].filter(d => fs.existsSync(d));
     if (!dirs.length) { process.stderr.write('harness-ledger scan: no ~/.claude/projects or ~/.codex/sessions here; pass --claude DIR or --codex DIR, or use "report PATH"\n'); return 1; }
     const { calls, files, skipped } = await load(dirs, { ...o, since: o.since || '30d' });
