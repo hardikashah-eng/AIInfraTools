@@ -563,6 +563,8 @@ New record kind `flow` in the fleetops store. No `--json` changes to existing co
   prompt or completion content, values that look like personal data or credentials (reported masked). `--fail`
   exits 3. Also as the MCP tool `hybrid_lint`. New `--json` kind `aiinfra.hybrid.lint`; no changes to existing
   commands' `--json`.
+### Fixed: `aiinfra inference evidence` packed an at-risk exit report as clean evidence
+- **An exit report with an at-risk provider (its adds take longer than its notice, so the fleet runs short for the gap) is now an open finding in the evidence pack, as `aiinfra inference exit --fail` already treats it.** The pack counted only not-ready providers, so the example fleet's aws exit (30-day adds against a 14-day notice), which `exit --provider aws --fail` exits 3 on, read "0 providers not ready to exit" with 0 findings, and ISO/IEC 42001 A.10, SOC 2 CC9.2, NIST AI RMF MANAGE and EU AI Act Art. 15 showed "evidence" instead of "evidence with findings" in the output, `manifest.json` and `SUMMARY.md`. The summary now names both ("0 providers not ready to exit, 1 at risk"); ready and ready-with-adds stay clean. No `--json` shape changes. Regression tests in `inference-ops/tests/evidence-exit-at-risk.test.mjs`; design in [docs/design/2026-12-24-evidence-exit-at-risk.md](docs/design/2026-12-24-evidence-exit-at-risk.md).
 
 ### New: governance for hybrid inference
 
