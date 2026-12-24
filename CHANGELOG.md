@@ -1363,6 +1363,8 @@ Some `--json` output changed; see "Changed (`--json`)" below.
   Cost per successful task with `--outcomes`. Records keep counts, names and hashes only.
   `harness-ledger scan | report | import | demo`, HTML report, skill. Token accounting matches ccusage on its Codex
   fixtures.
+### Fixed: `harness-ledger --engine` stopped on a replica with more than about 125,000 requests
+- **`harness-ledger report`, `scan` and `economics` with `--engine FILE` no longer stop with "Maximum call stack size exceeded" when one replica has more than about 125,000 request spans in the trace (one replica's day at about 1.5 requests a second).** The GPU-time join took each replica's window with `Math.min(...)` and `Math.max(...)` over every request; it loops now, with the same results. No `--json` changes. Regression tests in `harness-ledger/tests/gpu-join-large.test.mjs`; design in [docs/design/2026-12-24-harness-gpu-join-large.md](docs/design/2026-12-24-harness-gpu-join-large.md).
 
 Vendor-neutral: the tools no longer assume NVIDIA.
 
