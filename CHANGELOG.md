@@ -1255,6 +1255,8 @@ Some `--json` output changed; see "Changed (`--json`)" below.
   Cost per successful task with `--outcomes`. Records keep counts, names and hashes only.
   `harness-ledger scan | report | import | demo`, HTML report, skill. Token accounting matches ccusage on its Codex
   fixtures.
+### Fixed: a trajectory tool result that opens "error: …" or "Error: …" read as a success
+- **In agent trajectories (`--format trajectory`), a tool result with `error:` or `Error:` followed by a space now marks that tool call failed, so a run of them shows up as "Retrying a failing tool" (`error-loop`), and the same call again after it failed is a retry, not a "repeated tool call".** The marker pattern ended in a word boundary that cannot hold between a colon and a space, so only `Traceback`, `command not found` and `No such file` counted: four `git checkout` calls in a row answering `error: pathspec … did not match` reported no error loop (now 2 findings, the third and fourth calls) and 0.5% of cost avoidable instead of 44%. `Error:x` with no space still counts; other inputs (Claude Code, Codex, OTel, Langfuse) read errors from their own fields and are unchanged. No `--json` shape changes. Regression tests in `harness-ledger/tests/trajectory-error-colon.test.mjs`; design in [docs/design/2026-12-24-trajectory-error-colon.md](docs/design/2026-12-24-trajectory-error-colon.md).
 
 Vendor-neutral: the tools no longer assume NVIDIA.
 
