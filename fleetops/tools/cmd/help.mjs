@@ -350,6 +350,16 @@ Kubernetes Dynamic Resource Allocation (no store; dra-health reads one with --st
         that does not finish, a faulty GPU nothing taints (--store), GPUs stranded by a taint, health Unknown.
         --emit writes a DeviceTaintRule per faulty untainted GPU, effect None (a dry run); nothing is applied
 
+NVSentinel self-check (no store):
+  fleetops nvsentinel-selfcheck SCRAPE... [--before SCRAPE[,SCRAPE...]] [--at T] [--lag 15m] [--stall 10m] [--fail] [--json]
+        from the NVSentinel components' /metrics (Prometheus text, one file per pod or a federate dump): whether its own
+        pipeline loses, delays or refuses events, per stage. Detect: sends skipped with no platform connector, dropped
+        events, DCGM probe hangs, a stalled metadata collector or NIC monitor, NIC port flaps inside the hold-down.
+        Ingest: dropped Kubernetes writes for unhealthy events, refused senders. Follow: change streams out of reopen
+        budget, behind --lag (default 900 s), lag unknown, never connected. Act: the breaker open, drains waiting, actions
+        fault-remediation does not support, failed janitor actions. --before (the same file names, scraped earlier)
+        turns counters into increases. --fail exits 3 on a critical or high finding
+
 NVSentinel coverage (no store):
   fleetops nvsentinel-coverage FILE... [--at T] [--monitor REGEX] [--json]
         from kubectl get nodes -o json (and kubectl get pods -A -o json): which GPU nodes NVSentinel's GPU health

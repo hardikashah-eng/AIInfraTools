@@ -1,0 +1,2 @@
+# TYPE fault_remediation_unsupported_actions_total counter
+fault_remediation_unsupported_actions_total{action="REPLACE_VM",node_name="gpu-c11"} 0

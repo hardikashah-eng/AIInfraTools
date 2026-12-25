@@ -1,0 +1,8 @@
+# TYPE k8s_platform_connector_dropped_writes_total counter
+k8s_platform_connector_dropped_writes_total{operation="node_condition",reason="deadline",is_healthy="false"} 3
+k8s_platform_connector_dropped_writes_total{operation="node_event",reason="shutdown",is_healthy="true"} 4
+# TYPE k8s_platform_connector_node_condition_update_total counter
+k8s_platform_connector_node_condition_update_total{status="success"} 210
+k8s_platform_connector_node_condition_update_total{status="failed"} 0
+# TYPE platform_connector_auth_violations_total counter
+platform_connector_auth_violations_total{reason="validator_timeout"} 2

@@ -212,6 +212,16 @@ removal on 30 November 2026. It is partly watched when it has NVLink on DCGM 4.7
 BER checks, or when the GPU Operator's DCGM operands are paused. You get a status per node, the share of the fleet's
 GPUs that are blind, and one action per finding. See [docs/NVSENTINEL-COVERAGE.md](docs/NVSENTINEL-COVERAGE.md).
 
+## NVSentinel self-check
+
+`fleetops nvsentinel-selfcheck scrapes/*.prom --before earlier.prom,…` says whether NVSentinel itself is working, from
+the metrics its components expose about their own work. A watched node can still lose its faults between detection and
+action. A monitor can skip sends because the platform connector socket is missing. The connector can drop the
+Kubernetes writes for unhealthy events at a deadline. A change stream can use up its reopen budget, or fall behind the
+reference's 900 s. A fault can recommend an action fault-remediation does not support. The tool says, for detect,
+ingest, follow and act, whether events are lost, late or refused, and gives one action per finding. With an earlier
+scrape, counters become increases over the window. See [docs/NVSENTINEL-SELFCHECK.md](docs/NVSENTINEL-SELFCHECK.md).
+
 ## KV-cache memory tiers
 
 `fleetops memtier` checks the memory that holds KV cache outside the GPU: DRAM memory servers, CXL pools, local or NVMe-oF SSD, and remote stores. For each server and tier it shows headroom, hit rate, how much was evicted against capacity, failed allocations and slow reads. It names the serving pools that depend on the tier, with their TTFT, and gives one verdict: unhealthy, full, thrashing, slow, near-full or ok. Mooncake Store and LMCache metrics import directly; any other tier imports as JSON lines or through a mapping file. See [docs/MEMORY-TIERS.md](docs/MEMORY-TIERS.md).
@@ -305,6 +315,7 @@ src/nvsentinel-coverage.mjs  which GPU nodes NVSentinel's GPU health monitor wat
 src/recovery.mjs         LeaderWorkerSet restart budgets and unschedulable groups, Dynamo crash-looping graphs → GPUs idle
 src/clusterproof/        ClusterProof contracts: load, validate with line numbers (locate.mjs), normalize, explain
 src/export.mjs           store → gpu-health inputs, FleetScope trace CSV
+src/nvsentinel-selfcheck.mjs  NVSentinel's own /metrics → per-stage event loss (detect, ingest, follow, act)
 src/calibrate.mjs        FleetScope pool and Inference Sizer fits, held-out checks, drift, profiles
 src/rca.mjs              incident detection, causal rules, ranked hypotheses with evidence, evaluation
 src/detect.mjs           seasonal baselines, Poisson and z-score CUSUM, incident grouping

@@ -4,6 +4,24 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/);
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
 ## Unreleased
+### New: `fleetops nvsentinel-selfcheck`, whether NVSentinel itself loses GPU faults between detection and action
+
+- **A node NVSentinel watches can still lose its faults inside NVSentinel. `fleetops nvsentinel-selfcheck` reads the
+  components' own `/metrics` and says, stage by stage, where events are lost, late or refused.** NVSentinel's
+  [metrics reference](https://docs.nvidia.com/nvsentinel/observability/metrics-reference) gives each component counters
+  and gauges for its own work. The command reads scrapes of them as Prometheus text: one file per pod, or a federate
+  dump. It reports:
+  - detect: sends skipped with no platform connector socket, dropped events, DCGM probe hangs, a stalled metadata
+    collector or NIC monitor, NIC port flaps inside the hold-down;
+  - ingest: dropped Kubernetes writes for unhealthy events, refused senders;
+  - follow: change streams out of reopen budget, behind 900 s, lag unknown, never connected;
+  - act: the circuit breaker open, drains waiting for their timeout, actions fault-remediation does not support,
+    failed janitor actions.
+
+  With `--before` (an earlier scrape), counters are increases over the window, not totals since start. Findings run
+  worst first, one action each; `--fail` exits 3 on a critical or high one. It complements `nvsentinel-coverage`, which
+  says which nodes are watched. See [fleetops/docs/NVSENTINEL-SELFCHECK.md](fleetops/docs/NVSENTINEL-SELFCHECK.md).
+
 ### New: `aiinfra inference trtllm-preflight`, TensorRT-LLM 1.3 and 1.4 across a fleet's trtllm-serve servers
 
 - **Before a TensorRT-LLM upgrade, see what each server will hit: what fails at startup, what is silently ignored, and
