@@ -16,6 +16,7 @@ import { readRequestTrace, joinDynamo, readMetrics } from '../src/dynamo.mjs';
 import { readRequests, knownOffsets } from '../src/skew.mjs';
 import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
 import { readJson, readText } from '../src/read-json.mjs';
+import { fromGetMetricData, fromRows, perModel, analyze as analyzeBedrock, queries as bedrockQueries } from '../src/bedrock-quota.mjs';
 
 const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid cache-scope --input FILE [--config LITELLM_YAML] [--scope key|team] [--max-lost PCT] [--top N] [--fail] [--json]\n  aiinfra hybrid dynamo --dynamo REQUEST_TRACE_JSONL[.gz] [--otlp OTLP_JSON ...] [--metrics [SITE=]FILE ...] [--known OFFSETS_JSON]\n      [--site-key K] [--ref-site S] [--dynamo-site S] [--one-way-bounds] [--no-skew] [--request KEY] [--limit N] [--segments] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
 
@@ -252,11 +253,67 @@ function dynamoCmd(args) {
   ].join('\n') + '\n');
 }
 
+const BEDROCK_USAGE = '  aiinfra hybrid bedrock-quota --metrics FILE [--metrics FILE …] [--queries QUERIES_JSON] [--quota [MODEL=]TPM …] [--max-tokens [MODEL=]N …]\n      [--near PCT] [--fail] [--json]\n  aiinfra hybrid bedrock-quota --emit-queries FILE --models ID[,ID…] [--period S]\n';
+const bedrockHelp = () => usage.replace('\n\nAnalyze local', `\n${BEDROCK_USAGE.replace(/\n$/, '')}\n\nAnalyze local`);
+
+// errors are reported here, named for this command, so main's catch-all keeps its list
+function bedrockQuotaCmd(args) {
+  try { return bedrockQuota(args); } catch (e) { process.stderr.write(`hybrid bedrock-quota: ${e.message}\n`); process.exitCode = 1; }
+}
+
+function bedrockQuota(args) {
+  const { values } = parseArgs({ args, options: { metrics: { type: 'string', multiple: true }, queries: { type: 'string' }, quota: { type: 'string', multiple: true },
+    'max-tokens': { type: 'string', multiple: true }, near: { type: 'string' }, 'emit-queries': { type: 'string' }, models: { type: 'string' }, period: { type: 'string' },
+    fail: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(bedrockHelp() + '\nbedrock-quota: Amazon Bedrock tokens-per-minute quota headroom from CloudWatch (AWS/Bedrock: EstimatedTPMQuotaUsage, token counts,\nthrottles, TimeToFirstToken per ModelId). Reads `aws cloudwatch get-metric-data` results (with the --queries that made them, or\nlabelled "<metric> <ModelId>" as --emit-queries writes them) or rows (t, model, metric, value). Per model: peak and p95 use\nagainst --quota, the implied output burndown, throttles below the estimated quota, and with --max-tokens the reservation at\nthe peak and the max_tokens that fits. --fail exits 3 on an error finding. See docs/BEDROCK-QUOTA.md.\n');
+  if (values['emit-queries']) {
+    const models = String(values.models || '').split(',').map(x => x.trim()).filter(Boolean);
+    const period = values.period === undefined ? 60 : Number(values.period);
+    fs.writeFileSync(values['emit-queries'], JSON.stringify(bedrockQueries(models, { period }), null, 2) + '\n');
+    process.stdout.write(`Wrote ${models.length * 10} GetMetricData queries for ${models.join(', ')} to ${values['emit-queries']}. Then:\n  aws cloudwatch get-metric-data --metric-data-queries file://${values['emit-queries']} --start-time START --end-time END --output json > bedrock.json\n  aiinfra hybrid bedrock-quota --metrics bedrock.json --quota MODEL=TPM\n`);
+    return;
+  }
+  if (!values.metrics || !values.metrics.length) throw new Error('--metrics is required (or --emit-queries FILE --models ID,… to write the queries)');
+  const qs = values.queries ? readJson(values.queries) : [];
+  const points = [], skipped = [];
+  for (const f of values.metrics) {
+    const text = readText(f), t = text.trim();
+    let r;
+    if (t[0] === '{' || t[0] === '[') {
+      let doc = null;
+      try { doc = JSON.parse(t); } catch { /* JSON lines: rows */ }
+      const pages = doc === null ? [] : Array.isArray(doc) ? doc : [doc];
+      r = pages.length && pages.every(p => p && Array.isArray(p.MetricDataResults)) ? fromGetMetricData(pages, qs) : fromRows(doc === null ? parseRecords(text, f) : Array.isArray(doc) ? doc : [doc]);
+    } else r = fromRows(parseRecords(text, f));
+    points.push(...r.points); skipped.push(...r.skipped.map(x => `${f}: ${x}`));
+  }
+  const near = values.near === undefined ? undefined : Number(values.near);
+  if (values.near !== undefined && (values.near.trim() === '' || !Number.isFinite(near))) throw new Error(`--near takes a percent (got ${values.near})`);
+  const r = analyzeBedrock(points, { quota: perModel(values.quota, '--quota'), maxTokens: perModel(values['max-tokens'], '--max-tokens'), nearPct: near });
+  r.skipped = skipped;
+  if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  else {
+    const pad = (v, n) => String(v ?? '–').padEnd(n);
+    const p = v => (v === null || v === undefined ? '–' : `${Math.round(v * 100)}%`);
+    process.stdout.write([
+      `Bedrock quota headroom: ${r.verdict} (${r.counts.error} error, ${r.counts.warning} warning, ${r.counts.info} info) across ${r.models.length} model${r.models.length === 1 ? '' : 's'}`,
+      '',
+      `${pad('model', 40)}${pad('minutes', 8)}${pad('peak/min', 10)}${pad('quota', 10)}${pad('peak', 6)}${pad('p95', 6)}${pad('out burn', 9)}${pad('throttled', 11)}ttft p95`,
+      ...r.models.map(m => `${pad(m.model, 40)}${pad(m.minutes, 8)}${pad(m.quotaUse.peakPerMinute, 10)}${pad(m.quota, 10)}${pad(p(m.peakUtilization), 6)}${pad(p(m.p95Utilization), 6)}${pad(m.impliedOutputBurndown === null ? '–' : `${m.impliedOutputBurndown}x`, 9)}${pad(m.throttles ? `${m.throttles} (${Math.round(m.throttleShare * 1000) / 10}%)` : 0, 11)}${m.ttftMs ? `${m.ttftMs.p95} ms` : '–'}`),
+      ...(r.findings.length ? ['', ...r.findings.map(f => `${f.severity.padEnd(8)}${f.id}  ${f.model}: ${f.message}\n        → ${f.advice}`)] : []),
+      ...(skipped.length ? ['', `Skipped ${skipped.length} series or rows: ${skipped.slice(0, 3).join('; ')}${skipped.length > 3 ? '; …' : ''}`] : []),
+      '', r.scope,
+    ].join('\n') + '\n');
+  }
+  if (values.fail && r.counts.error) process.exitCode = 3;
+}
+
 function main() {
   const [command, ...args] = process.argv.slice(2);
-  if (!command || command === '--help' || command === '-h') return process.stdout.write(usage);
+  if (!command || command === '--help' || command === '-h') return process.stdout.write(bedrockHelp());
   if (command === 'aiperf-receipt') return aiperfCmd(args);
   if (command === 'retry-amplification') return retryExercise(args);
+  if (command === 'bedrock-quota') return bedrockQuotaCmd(args);
   if (command === 'demo') return demo(args);
   if (command === 'lint') return lintCmd(args);
   if (command === 'ttft-timeout') return ttftCmd(args);

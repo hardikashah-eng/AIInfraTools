@@ -61,6 +61,7 @@ export const CATALOG = {
   'hybrid aiperf-receipt': ex('local-only processing of benchmark exports and an offered-arrival ledger'),
   'hybrid retry-amplification': ex('synthetic onboarding exercise, not an operational diagnostic'),
   'hybrid demo': ex('interactive onboarding with synthetic evidence, not an operational diagnostic'),
+  'hybrid bedrock-quota': RUN, // CloudWatch GetMetricData results as files; --emit-queries writes a local query file only
   'workload-profile list': RUN, 'workload-profile synth': RUN, 'workload-profile inspect': RUN,
   // single-command tools
   preflight: RUN,

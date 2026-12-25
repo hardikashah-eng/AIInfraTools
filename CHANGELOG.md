@@ -50,6 +50,25 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 - **People whose groups come in a URL-namespaced claim, such as Auth0's `https://fleetops.example.com/groups`, are no longer refused with a 403.** `groupsClaim` was always split on dots, so a claim name with dots in it was looked up as a nested path and never found. fleetops now tries the exact claim name first and falls back to the dotted path, so `realm_access.roles` still works. [Auth0 recommends namespaced custom claims](https://auth0.com/docs/secure/tokens/json-web-tokens/create-custom-claims) named by "a URL that you control". Regression tests in `fleetops/tests/oidc-namespaced-claim.test.mjs`.
 
+### New: `aiinfra hybrid bedrock-quota`, Amazon Bedrock quota headroom from CloudWatch, burndown and reservations included
+
+- **For the models a hybrid fleet spills to or serves on Amazon Bedrock: how close each comes to its tokens-per-minute
+  quota, and why it was throttled.** Bedrock deducts input plus `max_tokens` when a request starts, and settles on input
+  plus cache writes plus output times the model's burndown rate
+  ([token burndown](https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-token-burndown.html)). Its
+  `EstimatedTPMQuotaUsage` metric shows the settled figure, not the reservations that throttle
+  ([runtime metrics](https://docs.aws.amazon.com/bedrock/latest/userguide/monitoring-runtime-metrics.html)).
+  `aiinfra hybrid bedrock-quota` reads `aws cloudwatch get-metric-data` results, or rows from any export, per `ModelId`
+  and minute, with `--quota MODEL=TPM`. Per model it reports:
+  - peak and p95 quota use per minute;
+  - the implied output burndown, and how much faster the quota runs out than the token count suggests;
+  - throttles that came while estimated use sat below the quota, with `TimeToFirstToken`;
+  - with `--max-tokens`, the peak minute's reservation and the largest `max_tokens` that keeps it under the quota.
+
+  `--emit-queries --models …` writes the GetMetricData queries, labelled so the results name themselves. `--fail` exits
+  3 when a quota is exceeded or reservations throttled requests. Reachable over MCP through `run_command`. See
+  [hybrid-tracing/docs/BEDROCK-QUOTA.md](hybrid-tracing/docs/BEDROCK-QUOTA.md).
+
 ### New: `aiinfra kube-preflight`, what Kubernetes v1.38 breaks or silently changes in a GPU cluster's own files
 
 - **Before moving a GPU cluster to [Kubernetes v1.38](https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/), `aiinfra kube-preflight --target 1.38` reads its control-plane static pod manifests, kubeadm configuration, KubeletConfiguration and serving and batch manifests, offline, and reports per file and field:** the feature gates v1.38 removes (`DynamicResourceAllocation` among them: DRA stays on, but a component that still names the gate will not start) and `PodGroupPreemptionPolicy`, merged into `GenericWorkload`; the removed `metrics.k8s.io/v1alpha1` and `apidiscovery.k8s.io/v2beta1` APIs; IPs and CIDRs that strict validation now rejects (leading zeros, `::ffff:` addresses, host bits set), with the canonical form; Pods that get no swap under `LimitedSwap`; and Jobs whose [gang scheduling](https://kubernetes.io/blog/2026/12/17/kubernetes-v1-38-workload-aware-scheduling/) the API server drops without an error because a gate or the `scheduling.k8s.io/v1beta1` API is off, or whose gang can never form (`minCount` above what the Job runs at once, a topology key no node carries). `--json`, and `--fail` exits 3 for CI; MCP reaches it through `run_command`. See [docs/KUBE-PREFLIGHT.md](docs/KUBE-PREFLIGHT.md).
