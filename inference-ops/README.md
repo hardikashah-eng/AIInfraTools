@@ -62,7 +62,9 @@ an engine:
   and in-house images that run it, and its key, team and user exports: the `[proxy]` extra a plain pip install now
   stops at startup without, `/fal_ai` routes, `-latest` aliases that now resolve before access, budgets and limits,
   repriced aliases, Claude Code's high default effort, per-caller exact caching, `/audit` roles and the spend table
-  migration.
+  migration. With `--target 1.116`, the v1.116.0 release candidate's billing changes too: custom and partial custom
+  prices, `base_model` deployments, removed `mode: evaluation` and Supabase logging, and alert thresholds on
+  `litellm_overhead_latency_metric` written in milliseconds.
 - [lmcache-preflight](docs/lmcache-preflight.md): LMCache v0.5.7.post1 and v0.5.9 across a fleet's servers,
   coordinators and engines: the server's move from ZMQ to gRPC and the engines that can no longer reach it, server URLs
   without a scheme, chunk sizes that must now agree, the coordinator's `/metrics` behind the API key (and the

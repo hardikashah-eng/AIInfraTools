@@ -5,3 +5,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 node tools/inference.mjs litellm-preflight --profile examples/litellm-gateway.yaml --profile examples/litellm-Dockerfile --profile examples/litellm-keys.json --target 1.114
+# The same proxy family on v1.115.1, with custom prices, a base_model deployment, Supabase logging and an alert on
+# litellm_overhead_latency_metric, before the v1.116.0 release candidate: what bills differently with no error.
+node tools/inference.mjs litellm-preflight --profile examples/litellm-116-pricing.yaml --target 1.116
