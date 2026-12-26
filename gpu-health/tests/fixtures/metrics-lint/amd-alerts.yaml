@@ -1,0 +1,13 @@
+groups:
+  - name: amd-gpu
+    rules:
+      - alert: AMDProcHot
+        expr: gpu_violation_proc_hot_residency_accumulated > 0
+      - alert: AMDSocThermal
+        expr: rate(gpu_violation_soc_thermal_residency_accumulated[10m]) > 0
+      - alert: AMDUncorrectableECC
+        expr: increase(gpu_ecc_uncorrect_total[10m]) > 0
+      - alert: AMDAfidErrors
+        expr: increase(gpu_afid_errors[10m]) > 0
+      - alert: AMDJunctionHot
+        expr: gpu_junction_temperature > 95
