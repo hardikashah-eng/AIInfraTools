@@ -205,7 +205,16 @@
     "type": "object",
     "properties": {
      "gpusNeeded": {
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "estimatedGpusNeeded": {
       "type": "number"
+     },
+     "placementStatus": {
+      "type": "string"
      },
      "gpusNow": {
       "type": "number"
@@ -221,9 +230,11 @@
      }
     },
     "required": [
+     "estimatedGpusNeeded",
      "gpusNeeded",
      "gpusNow",
      "layout",
+     "placementStatus",
      "sku"
     ]
    }
@@ -258,6 +269,15 @@
       "type": "string"
      },
      "weekly": {
+      "type": "number"
+     },
+     "placementStatus": {
+      "type": "string"
+     },
+     "estimatedGpusFreed": {
+      "type": "number"
+     },
+     "estimatedWeekly": {
       "type": "number"
      }
     },

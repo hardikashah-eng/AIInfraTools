@@ -89,6 +89,7 @@ export function suggest(analysis, cfg) {
     for (const j of jobsOn(r.key)) jobAction(j, r, `high failure risk (${Math.round(r.score * 100)}): ${r.why.join(', ')}`, 'medium');
   }
   for (const rec of analysis.recommendations) {
+    if (rec.placementStatus === 'unverified') continue;
     const job = analysis.jobs.find(j => j.id === rec.job) || {};
     const a = { kind: rec.action, job: rec.job, class: rec.class, target: rec.job, reason: rec.text, weekly: rec.weekly, confidence: rec.confidence, severity: rec.weekly > 500 ? 'medium' : 'low', params: {} };
     if (rec.replicas != null) a.params.replicas = rec.replicas;
@@ -97,7 +98,7 @@ export function suggest(analysis, cfg) {
     if (rec.lever === 'fix-straggler') { const [node, gpu] = rec.target.split('/'); Object.assign(a, { node, gpu, target: `${rec.job}@${rec.target}` }); add({ kind: 'deep-diag-next-boundary', node, gpu, target: rec.target, params: { level: 3 }, reason: `straggler in ${rec.job}`, severity: 'medium' }); }
     add(a);
   }
-  for (const p of analysis.partitionPlan || []) if (p.gpusNeeded < p.gpusNow) add({ kind: 'repartition', target: `partition:${p.sku}`, reason: `pack fractional jobs on ${p.gpusNeeded} ${p.sku} GPU(s) instead of ${p.gpusNow}: ${p.layout.join(' | ')}`, severity: 'low' });
+  for (const p of analysis.partitionPlan || []) if (p.placementStatus === 'verified' && Number.isFinite(p.gpusNeeded) && p.gpusNeeded < p.gpusNow) add({ kind: 'repartition', target: `partition:${p.sku}`, reason: `pack fractional jobs on ${p.gpusNeeded} ${p.sku} GPU(s) instead of ${p.gpusNow}: ${p.layout.join(' | ')}`, severity: 'low' });
   // a node another system (NVSentinel) is remediating gets no second repair ladder: its repair, drain and diag actions
   // become one informational action, so the two never cordon, drain or reset the same node twice
   const ext = cfg.deferToExternal === false ? {} : (analysis.external || {}), handled = a => a.node && (ext[`${a.node}/${a.gpu}`] || ext[a.node]);

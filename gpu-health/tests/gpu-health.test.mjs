@@ -71,7 +71,7 @@ test('demo: fragmentation and partition plan', () => {
   const a = demo();
   assert.equal(a.fragmentation.freeTotal, 4); assert.equal(a.fragmentation.largestBlock, 2); assert.equal(a.fragmentation.stranded, 4);
   assert.match(a.fragmentation.blocked[0].note, /no node has 4 together/);
-  assert.equal(a.partitionPlan[0].gpusNeeded, 1); assert.equal(a.partitionPlan[0].gpusNow, 2);
+  assert.equal(a.partitionPlan[0].gpusNeeded, null); assert.equal(a.partitionPlan[0].estimatedGpusNeeded, 1); assert.equal(a.partitionPlan[0].gpusNow, 2);
 });
 
 test('right-sizing keeps memory-bound jobs whole', () => {
@@ -178,7 +178,7 @@ test('suggest: quarantine brings owner notice, diag and first ladder step; execu
   const a = demo();
   const s = suggest(a, cfg);
   const ids = s.map(x => x.id);
-  for (const id of ['quarantine:n4/5', 'notify-owner:n4/5:batch-sim', 'run-diag:n4/5', 'node-reboot:n4/5', 'swap-at-checkpoint:train-llm@n2/5', 'repartition:partition:H200']) assert.ok(ids.includes(id), id);
+  for (const id of ['quarantine:n4/5', 'notify-owner:n4/5:batch-sim', 'run-diag:n4/5', 'node-reboot:n4/5', 'swap-at-checkpoint:train-llm@n2/5']) assert.ok(ids.includes(id), id);
   assert.equal(s.find(x => x.id === 'node-reboot:n4/5').mode, 'approve');
   const st = new Store(tmp());
   st.merge(s, cfg, DEMO_NOW);

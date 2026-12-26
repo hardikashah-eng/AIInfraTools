@@ -46,7 +46,7 @@ export function partitionPlan(recs, sizes) {
     }
     // fill the unused part of each GPU with the largest slices that fit, for future small jobs
     for (const b of bins) { let left = 1 - b.used; for (const s of sizes.filter(s => s < 1).sort((x, y) => y - x)) while (left + 1e-9 >= s) { b.slices.push({ job: null, size: s }); left -= s; } }
-    plan.push({ sku, gpusNeeded: bins.length, gpusNow: arr.reduce((t, x) => t + x.from, 0), layout: bins.map(b => b.slices.map(s => (s.job ? `${s.size}:${s.job}` : `${s.size}:free`)).join(' + ')) });
+    plan.push({ sku, gpusNeeded: null, estimatedGpusNeeded: bins.length, placementStatus: 'unverified', gpusNow: arr.reduce((t, x) => t + x.from, 0), layout: bins.map(b => b.slices.map(s => (s.job ? `${s.size}:${s.job}` : `${s.size}:free`)).join(' + ')) });
   }
   return plan;
 }
