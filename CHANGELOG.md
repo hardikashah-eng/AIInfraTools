@@ -69,6 +69,24 @@ change the `--json` output, and when it does the change is listed here (see [sch
   3 when a quota is exceeded or reservations throttled requests. Reachable over MCP through `run_command`. See
   [hybrid-tracing/docs/BEDROCK-QUOTA.md](hybrid-tracing/docs/BEDROCK-QUOTA.md).
 
+### New: `aiinfra inference nixl-telemetry`, whether NIXL's KV-transfer telemetry is on, scraped and fenced
+
+- **When a disaggregated model gets slow, NIXL's agents can say whether the KV transfer between prefill and decode is
+  the problem, but only if their telemetry is on and something collects it. `aiinfra inference nixl-telemetry` reads
+  the fleet's manifests and says, per container, whether it is.** NIXL telemetry is turned on and routed with
+  `NIXL_TELEMETRY_*` variables ([NIXL Telemetry Guide](https://docs.nvidia.com/nixl/user-guide/telemetry-guide)), and
+  none of it fails loudly. The command reads workloads that move KV over NIXL (vLLM's `NixlConnector`, a transfer
+  backend set to `nixl`, `NIXL_*` variables) or set `NIXL_TELEMETRY_*`, with the Services, ServiceMonitors and
+  PodMonitors around them. It reports:
+  - telemetry left off: a `NIXL_TELEMETRY_ENABLE` value the agent does not accept (`enabled`), exporter settings with
+    telemetry off, prefill and decode of one model where only one role reports;
+  - the beta Prometheus exporter: its port (9090 by default) clashing with another listener in the pod, undeclared,
+    not scraped, bound to 127.0.0.1 while a PodMonitor scrapes it, or open on every interface;
+  - allowlists that match no documented event or drop `agent_telemetry_events_dropped`, and bad numbers.
+
+  Values from Secrets, ConfigMaps or `envFrom` are reported as unknown, never as off. `--fail` exits 3 on an error.
+  Also an MCP tool (`inference_nixl_telemetry`). See [inference-ops/docs/nixl-telemetry.md](inference-ops/docs/nixl-telemetry.md).
+
 ### New: `aiinfra kube-preflight`, what Kubernetes v1.38 breaks or silently changes in a GPU cluster's own files
 
 - **Before moving a GPU cluster to [Kubernetes v1.38](https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/), `aiinfra kube-preflight --target 1.38` reads its control-plane static pod manifests, kubeadm configuration, KubeletConfiguration and serving and batch manifests, offline, and reports per file and field:** the feature gates v1.38 removes (`DynamicResourceAllocation` among them: DRA stays on, but a component that still names the gate will not start) and `PodGroupPreemptionPolicy`, merged into `GenericWorkload`; the removed `metrics.k8s.io/v1alpha1` and `apidiscovery.k8s.io/v2beta1` APIs; IPs and CIDRs that strict validation now rejects (leading zeros, `::ffff:` addresses, host bits set), with the canonical form; Pods that get no swap under `LimitedSwap`; and Jobs whose [gang scheduling](https://kubernetes.io/blog/2026/12/17/kubernetes-v1-38-workload-aware-scheduling/) the API server drops without an error because a gate or the `scheduling.k8s.io/v1beta1` API is off, or whose gang can never form (`minCount` above what the Job runs at once, a topology key no node carries). `--json`, and `--fail` exits 3 for CI; MCP reaches it through `run_command`. See [docs/KUBE-PREFLIGHT.md](docs/KUBE-PREFLIGHT.md).
