@@ -107,5 +107,9 @@ test('helm renders the chart with values-airgap.yaml, every image from the priva
   const images = [...r.stdout.matchAll(/^\s*image:\s*"?([^"\s]+)"?/gm)].map(m => m[1]);
   assert.ok(images.length >= 4);
   for (const i of images) assert.ok(i.startsWith(`${REG}/`), i);
-  assert.match(r.stdout, /name: GF_INSTALL_PLUGINS, value: ""/);
+  assert.ok(images.includes(`${REG}/${chart.values['grafana.image']}`), 'Grafana with its plugin baked in');
+  // so Grafana is told to download none; only someone who sets grafana.plugins gets the variable
+  assert.doesNotMatch(r.stdout, /GF_INSTALL_PLUGINS/);
+  const own = spawnSync('helm', ['template', 'ait', CHART, '-f', f, '--set', 'grafana.plugins=some-plugin 1.0.0'], { encoding: 'utf8' });
+  assert.match(own.stdout, /name: GF_INSTALL_PLUGINS, value: "some-plugin 1\.0\.0"/);
 });
