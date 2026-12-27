@@ -22,6 +22,29 @@ change the `--json` output, and when it does the change is listed here (see [sch
   worst first, one action each; `--fail` exits 3 on a critical or high one. It complements `nvsentinel-coverage`, which
   says which nodes are watched. See [fleetops/docs/NVSENTINEL-SELFCHECK.md](fleetops/docs/NVSENTINEL-SELFCHECK.md).
 
+### Changed: `aiinfra inference vllm-preflight` checks vLLM 0.36 (released 25 December 2026)
+
+- **Before an engine moves to [vLLM 0.36](https://newreleases.io/project/pypi/vllm/release/0.36.0), see what stops it
+  at startup and what quietly runs on another kernel.** `--target 0.36` now checks, only for engines older than 0.36
+  (from `--from` or their vLLM image tag):
+  - `eplb-lora` (blocking): `--enable-eplb` with `--enable-lora`, which 0.36 refuses at startup
+    ([#72374](https://github.com/vllm-project/vllm/pull/72374));
+  - `mamba-prefix-retention` (blocking on Mamba models, a warning on Jamba, Nemotron-H, Falcon-H1 and Granite 4.0
+    hybrids): a `--prefix-cache-retention-interval` other than 0 or None
+    ([#72081](https://github.com/vllm-project/vllm/pull/72081));
+  - `gptq-kernels`: `--quantization gptq` moves from the legacy `gptq_gemm`/Exllama kernels to Humming
+    ([#73517](https://github.com/vllm-project/vllm/pull/73517));
+  - `nixl-cu12`: a start command or environment that names `nixl-cu12`, dropped from the CUDA 13 images
+    ([#71639](https://github.com/vllm-project/vllm/pull/71639));
+  - `rocm-image`: the ROCm image moves to ROCm 10.1 on PyTorch 2.14
+    ([#62530](https://github.com/vllm-project/vllm/pull/62530));
+  - `request-validation`, once per run: out-of-range `top_k` or `stream_interval` now gets HTTP 400, unreachable media
+    HTTP 422 ([#71061](https://github.com/vllm-project/vllm/pull/71061),
+    [#63916](https://github.com/vllm-project/vllm/pull/63916)).
+
+  `checksThrough` can now be `0.36.0`; the `--json` shape is unchanged. The MCP tool `inference_vllm_preflight`
+  describes the new checks. See [inference-ops/docs/vllm-preflight.md](inference-ops/docs/vllm-preflight.md).
+
 ### New: `aiinfra inference trtllm-preflight`, TensorRT-LLM 1.3 and 1.4 across a fleet's trtllm-serve servers
 
 - **Before a TensorRT-LLM upgrade, see what each server will hit: what fails at startup, what is silently ignored, and
