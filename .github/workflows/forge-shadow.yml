@@ -61,3 +61,27 @@ jobs:
           forge post --repository "$REPO" --pr "$PR" --sha "$SHA" \
             --scorecard out/scorecard.json --markdown out/scorecard.md \
             --target-url "$RUN_URL" --fail-on block --policy .forge/policy.yaml
+
+  # Whether the risk profile's scores are justified by history (docs/FORGE-RISK-CHECK.md). It runs code from the
+  # pull request, so it gets its own job with read-only permissions and posts nothing: the summary goes to the run's
+  # page. It never blocks.
+  risk-profile:
+    name: Forge risk profile vs history
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Check the profile against history (never blocks)
+        if: hashFiles('.forge/risk-profile.yaml', '.forge/risk-profile.proposed.yaml') != ''
+        continue-on-error: true
+        run: node scripts/check-risk-profile.mjs --markdown >> "$GITHUB_STEP_SUMMARY"
