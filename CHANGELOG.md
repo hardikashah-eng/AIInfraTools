@@ -50,6 +50,21 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 - **People whose groups come in a URL-namespaced claim, such as Auth0's `https://fleetops.example.com/groups`, are no longer refused with a 403.** `groupsClaim` was always split on dots, so a claim name with dots in it was looked up as a nested path and never found. fleetops now tries the exact claim name first and falls back to the dotted path, so `realm_access.roles` still works. [Auth0 recommends namespaced custom claims](https://auth0.com/docs/secure/tokens/json-web-tokens/create-custom-claims) named by "a URL that you control". Regression tests in `fleetops/tests/oidc-namespaced-claim.test.mjs`.
 
+### New: `fleetops dra-pools`, the control plane's own DRA pool counts, and the GPUs no pool publishes
+
+- **Read what Kubernetes itself counts per DRA pool, for every driver at once, and find GPUs that no driver
+  publishes.** Since Kubernetes 1.36 a `ResourcePoolStatusRequest`
+  ([KEP-5677](https://www.kubernetes.dev/resources/keps/5677/), alpha, gate `DRAResourcePoolStatus`) has
+  kube-controller-manager count each pool of a driver: total, allocated, available and unavailable devices,
+  incomplete pools, partitions and shareable capacity. `fleetops dra-pools` reads
+  `kubectl get resourcepoolstatusrequests -o json` and reports capacity per driver. Findings, worst first, cover
+  failed or pending requests, incomplete pools, lists cut by `spec.limit`, tainted devices and stale snapshots.
+  With `--store` it compares each node's inventory with what its pools publish. A node with more GPUs than published
+  devices has GPUs that DRA cannot allocate, for example one that fell off the bus or one that came back after the
+  driver's kubelet plugin started. `--emit` writes one request per driver at the maximum limit, as a file only.
+  `--fail` exits 3 on a high finding. Reachable over MCP through `run_command`. See
+  [fleetops/docs/DRA-POOLS.md](fleetops/docs/DRA-POOLS.md).
+
 ### New: `aiinfra hybrid bedrock-quota`, Amazon Bedrock quota headroom from CloudWatch, burndown and reservations included
 
 - **For the models a hybrid fleet spills to or serves on Amazon Bedrock: how close each comes to its tokens-per-minute
