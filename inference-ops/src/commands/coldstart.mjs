@@ -1,6 +1,6 @@
 // aiinfra inference coldstart: time for a new replica to serve at each site, and the cheapest way to meet a target.
 import { readText, parseYaml, emit, fmt, table, num, need, modelFacts, UsageError } from '../cli.mjs';
-import { plan } from '../coldstart.mjs';
+import { plan, readSite } from '../coldstart.mjs';
 
 export const meta = {
   name: 'coldstart',
@@ -21,8 +21,9 @@ const camel = o => (Array.isArray(o) ? o.map(camel) : o && typeof o === 'object'
 export async function run(o) {
   need(o, 'sites');
   const raw = camel(/\.json$/i.test(o.sites) ? JSON.parse(readText(o.sites)) : parseYaml(readText(o.sites)));
-  const sites = Array.isArray(raw) ? raw : raw && raw.sites;
-  if (!Array.isArray(sites) || !sites.length || sites.some(s => !s || !s.name)) throw new UsageError('--sites: a list of sites, each with a name');
+  const list = Array.isArray(raw) ? raw : raw && raw.sites;
+  if (!Array.isArray(list) || !list.length || list.some(s => !s || !s.name)) throw new UsageError('--sites: a list of sites, each with a name');
+  const sites = list.map(s => readSite(s, msg => { throw new UsageError(`--sites: ${msg}`); }));
   const model = o.model && o.model !== true ? o.model : 'llama33-70b';
   const f = modelFacts(model, o.wprec && o.wprec !== true ? { wprec: o.wprec } : {});
   const target = num(o, 'ready-within', 120), standby = num(o, 'standby', 1);

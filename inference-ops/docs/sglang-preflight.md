@@ -68,6 +68,20 @@ references are compared by Secret name and key.
 **`/flush_cache`.** The release notes say `/flush_cache` is unchanged, while the native API docs say that once an admin
 key is set, `/flush_cache` needs it too. Callers are reported as info until the two agree; check against your build.
 
+**The session radix cache (`--enable-session-radix-cache`, SGLang 0.5.17+, opt-in).** Requests carry a stable
+`session_id`, and the server keeps the session's cache references until `/close_session` releases them
+([v0.5.17 notes](https://github.com/sgl-project/sglang/releases/tag/v0.5.17), #29173). Two notes, both info, on any
+target:
+
+| id | when | why |
+|---|---|---|
+| `session-cache-close` | nothing in the server's namespace calls `/close_session` | the notes name no timeout, so sessions never closed may keep their prefixes pinned |
+| `session-cache-replicas` | the workload runs more than one replica and no `sgl-router` runs in its namespace | the cache is per server; without session-affine routing a session's later turns land on replicas that hold none of it |
+
+Both read only the manifests: a client that closes sessions from application code, or a gateway that already routes
+by `session_id`, is not seen here, so treat them as questions to check rather than faults. Neither says how much
+memory a session holds, which depends on the workload.
+
 With `--target 0.5` every finding is advisory (warning). `--profile` and `--manifest` can be given together; the
 profile's findings carry the component `profile`. The output has `kind: aiinfra.inference.sglang-preflight`, the
 servers (admin key `set`, `absent` or `unknown`, where it came from, and its callers) and the findings, each with an

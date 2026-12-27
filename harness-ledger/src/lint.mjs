@@ -76,7 +76,9 @@ export function lintFile(name, text, opt = {}) {
   if (/\.json$/i.test(name)) {
     let j; try { j = JSON.parse(text); } catch { return [{ file: name, tokens: 0, issues: [{ issue: 'unreadable', at: 0 }] }]; }
     const reqs = Array.isArray(j) ? j : [j];
-    return reqs.map(r => (r && typeof r === 'object' && r.request) || r).filter(r => r && typeof r === 'object' && (r.messages || r.system || r.tools)).map((r, i) => lintRequest(r, { ...opt, file: reqs.length > 1 ? `${name}#${i}` : name }));
+    // #i is the entry's index in the file's list, counted before entries that are not requests are skipped, so it
+    // points at the request it names
+    return reqs.map((r, i) => ({ r: (r && typeof r === 'object' && r.request) || r, i })).filter(({ r }) => r && typeof r === 'object' && (r.messages || r.system || r.tools)).map(({ r, i }) => lintRequest(r, { ...opt, file: reqs.length > 1 ? `${name}#${i}` : name }));
   }
   return [lintTemplate(text, { ...opt, file: name })];
 }

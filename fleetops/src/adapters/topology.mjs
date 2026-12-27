@@ -3,6 +3,7 @@
 // Node names are plain (gpu-a01); devices are node/gpuN or node/mlx5_0; shared components are prefixed
 // (switch:leaf-01, rack:R12, pdu:P3, row:B, site:dc1).
 import { normPci } from './logs.mjs';
+import { csvRecords } from './openrca.mjs';
 
 const kv = line => { const m = line.match(/^\s*([^:]+?)\s+:\s*(.*)$/); return m ? [m[1].trim(), m[2].trim()] : null; };
 const mostCommon = a => { const c = new Map(); for (const x of a.filter(Boolean)) c.set(x, (c.get(x) || 0) + 1); return [...c.entries()].sort((x, y) => y[1] - x[1]).map(x => x[0])[0]; };
@@ -157,8 +158,8 @@ export function ibnetdiscover(text, { t = Math.floor(Date.now() / 1000) } = {}) 
 
 // A racks file (CSV with a header: node, and any of rack, row, pdu, site, zone) → placement edges.
 export function racks(text, { t = Math.floor(Date.now() / 1000) } = {}) {
-  const rows = String(text).trim().split(/\r?\n/).map(l => l.split(',').map(s => s.trim()));
-  const head = rows.shift().map(h => h.toLowerCase());
+  const rows = [...csvRecords([String(text)])].map(r => r.map(s => s.trim()));
+  const head = (rows.shift() || []).map(h => h.toLowerCase());
   const ni = head.indexOf('node');
   if (ni < 0) throw new Error('racks file needs a "node" column');
   const out = [];

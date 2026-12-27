@@ -164,6 +164,35 @@ export const VENDORS = {
     unsupported: ['repartition'],
   },
 
+  // Huawei Ascend NPUs (910, 910B, 910C; 310P inference cards): MindCluster's NPU-Exporter (container port 8082 by
+  // default), one series per chip with the chip in `id`, its name in `model_name`, the pod in `pod_name` and a unique
+  // `vdie_id`. Memory is in MB; the HBM pair is reported on 910-class chips only (310P cards report DDR, not read here).
+  // npu_chip_info_error_code carries the chip's current error code (0 = none); no code is classified here, so each one
+  // is a soft fault of the default class until the config's `faults` names it. Sources: hiascend.com MindCluster
+  // "Prometheus Metrics API" (dlug_api_004, dlug_guide_03_000112) and Huawei Cloud CCE "NPU Metrics" (cce_10_0970).
+  ascend: {
+    name: 'Huawei Ascend', kind: 'npu',
+    detect: '^npu_chip_info_',
+    mapping: {
+      node: ['node', 'Hostname', 'hostname', 'instance'], gpu: ['id', 'vdie_id'], sku: ['model_name'], defaultSku: 'Ascend',
+      job: ['pod_name', 'pod'],
+      fields: {
+        npu_chip_info_utilization: ['sm', 0.01],
+        npu_chip_info_hbm_used_memory: ['memUsedGB', 1 / 1024], npu_chip_info_hbm_total_memory: ['memTotalGB', 1 / 1024],
+        npu_chip_info_temperature: ['tempC', 1], npu_chip_info_power: ['powerW', 1],
+      },
+      // AI Core utilization is the one compute figure; it stands in for the matrix units too
+      tensorFrom: 'sm',
+      fault: 'npu_chip_info_error_code', faultPrefix: 'ascend_err_',
+    },
+    faults: {},
+    executors: {
+      'gpu-reset': { webhook: 'Reset the NPU with npu-smi on the node once no process holds it.' },
+      'node-reboot': { webhook: 'Drain the node and reboot it so the Ascend driver reinitializes every chip.' },
+    },
+    unsupported: ['repartition'],
+  },
+
   // AWS Trainium and Inferentia (Neuron devices): neuron-monitor piped into neuron-monitor-prometheus.py, or the Neuron
   // Monitor container on EKS. Utilization is per NeuronCore and averaged per device; with only a `neuroncore` label set
   // fold.per to the cores per device (Trainium2: 8, Trainium1: 2) so cores become devices. ECC events arrive as one
@@ -227,6 +256,28 @@ export const CHECKS = {
   interconnect: ['linkErrTotal', 'linkUeTotal'],
 };
 
+// The PCIe link width a SKU trains to, read from its own devices, for samples with a width but no max width (Intel's
+// Gaudi exporter has habanalabs_pci_link_width and no max). Each device counts its widest width under load (sm > 0.2,
+// as the PCIe check); the SKU's width is the `min`-th widest of those, so one odd reading can't raise the bar and a
+// lone device has none. Map 'vendor|sku' → lanes.
+export const skuKey = s => `${s.vendor || ''}|${s.sku || ''}`;
+export function peerPcieWidths(samples, min = 2) {
+  const by = new Map();
+  for (const s of samples) {
+    if (!(s.pcieWidth > 0) || s.pcieWidthMax != null || !(s.sm > 0.2)) continue;
+    const k = skuKey(s), d = s.node + '/' + s.gpu;
+    if (!by.has(k)) by.set(k, new Map());
+    by.get(k).set(d, Math.max(by.get(k).get(d) || 0, s.pcieWidth));
+  }
+  const out = new Map();
+  for (const [k, d] of by) { const w = [...d.values()].sort((a, b) => b - a); if (w.length >= min) out.set(k, w[min - 1]); }
+  return out;
+}
+
+// A check runs on a device when it has these fields; the rest need any one field of CHECKS. PCIe needs a pair: the
+// width or generation and the max it should train to (from the exporter, or for width from same-SKU peers).
+const RUNS = { pcie: f => (f.has('pcieWidth') && (f.has('pcieWidthMax') || f.has('peerWidth'))) || (f.has('pcieGen') && f.has('pcieGenMax')) };
+
 const vendorOf = (cfg, vendor) => ((cfg && cfg.vendors) || VENDORS)[vendor] || null;
 
 // Fault code → { class, severity }. Global `faults` in the config win, then the device's vendor, then any vendor
@@ -240,7 +291,7 @@ export function faultDef(cfg, vendor, code) {
 }
 
 // What to call one device in messages.
-export const noun = kind => ({ tpu: 'TPU chip', rdu: 'RDU', hpu: 'Gaudi device', neuron: 'Neuron device' }[kind] || 'GPU');
+export const noun = kind => ({ tpu: 'TPU chip', rdu: 'RDU', hpu: 'Gaudi device', neuron: 'Neuron device', npu: 'NPU' }[kind] || 'GPU');
 
 // node (optional): the node's platform can rule out more (no reseat on a cloud instance)
 export const supports = (cfg, vendor, kind, node) => !((vendorOf(cfg, vendor) || {}).unsupported || []).includes(kind)
@@ -265,16 +316,17 @@ export function executorFor(cfg, vendor, kind, node) {
 
 // Which checks each vendor's telemetry supports, from the fields actually present in the samples.
 export function coverage(samples, cfg) {
-  const by = new Map();
+  const by = new Map(), peers = peerPcieWidths(samples);
   for (const s of samples) {
     const v = s.vendor || 'unknown';
     if (!by.has(v)) by.set(v, { devices: new Map(), kind: s.kind || (vendorOf(cfg, v) || {}).kind || 'gpu' });
     const d = by.get(v).devices, k = s.node + '/' + s.gpu;
     if (!d.has(k)) d.set(k, new Set());
     for (const [f, val] of Object.entries(s)) if (typeof val === 'number' && !Number.isNaN(val)) d.get(k).add(f);
+    if (peers.has(skuKey(s))) d.get(k).add('peerWidth');
   }
   return [...by.entries()].map(([vendor, { devices, kind }]) => {
-    const seen = c => [...devices.values()].filter(fs => CHECKS[c].some(f => fs.has(f))).length / Math.max(1, devices.size) >= 0.5;
+    const seen = c => [...devices.values()].filter(fs => (RUNS[c] ? RUNS[c](fs) : CHECKS[c].some(f => fs.has(f)))).length / Math.max(1, devices.size) >= 0.5;
     const checks = Object.keys(CHECKS).filter(seen), blind = Object.keys(CHECKS).filter(c => !seen(c));
     return { vendor, name: (vendorOf(cfg, vendor) || {}).name || vendor, kind, devices: devices.size, checks, blind };
   }).sort((a, b) => b.devices - a.devices);

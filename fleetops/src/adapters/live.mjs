@@ -14,11 +14,22 @@ export const exporterScrape = (text, opts = {}) => samplesFromExporter(text, opt
 // Google Cloud Monitoring accelerator metrics (GKE nodes, TPU VMs) → device samples (gpu-health's parser)
 export const cloudMonitoring = (json, opts = {}) => samplesFromCloudMonitoring(json, opts).map(s => Object.assign(s, { source: 'cloud-monitoring' }));
 
+// KV cache in use on one vLLM /metrics scrape (parsed). vLLM's gauge (vllm:gpu_cache_usage_perc, renamed
+// vllm:kv_cache_usage_perc in v1) is the fraction of one engine's KV blocks in use, 0 to 1. A data-parallel server
+// exposes one series per engine (an `engine` label) on the same /metrics, so a sum runs past 1 (two engines at 70% and
+// 60% read 130%). Each engine holds an equal-size block pool (same model and config), so the scrape's share in use is
+// the mean of its engines, which is also how fleetops pull reads the gauge from Prometheus (src/pull.mjs,
+// SERVING_QUERIES.kvUsage: avg by pool). `model` keeps one model's series, as fromVllmMetrics does.
+export function kvUsageOf(parsed, model) {
+  const mean = n => { const v = parsed.filter(s => s.name === n && Number.isFinite(s.value) && (!model || !s.labels.model_name || s.labels.model_name === model)).map(s => s.value); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+  return mean('vllm:gpu_cache_usage_perc') || mean('vllm:kv_cache_usage_perc');
+}
+
 // Two vLLM /metrics snapshots (or one with the window it covers) → one serving record for the pool.
 export function vllmSnapshot(text, { before, windowS, t, pool, model, gpu, site, region, infrastructureRegion, serviceType } = {}) {
   const m = Cal.fromVllmMetrics(text, { before, windowS, model });
   return { t: t ?? Math.floor(Date.now() / 1000), pool, model, gpu, ...(site ? { site } : {}), ...(region ? { region } : {}), ...(infrastructureRegion ? { infrastructureRegion } : {}), ...(serviceType ? { serviceType } : {}), windowS: m.windowS, rate: m.rate, islMean: m.islMean, oslMean: m.oslMean,
-    ttftP50: m.ttftP50, ttftP99: m.ttftP99, tpotP50: m.tpotP50, tpotP99: m.tpotP99, kvUsage: m.kvUsage, running: m.running, cachedShare: m.cachedShare, source: 'vllm-metrics' };
+    ttftP50: m.ttftP50, ttftP99: m.ttftP99, tpotP50: m.tpotP50, tpotP99: m.tpotP99, kvUsage: kvUsageOf(Cal.parseProm(text), model), running: m.running, cachedShare: m.cachedShare, source: 'vllm-metrics' };
 }
 
 // A Prometheus query_range answer (JSON) for one serving metric → serving records, one per point.

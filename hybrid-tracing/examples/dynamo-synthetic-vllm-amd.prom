@@ -1,0 +1,9 @@
+# Synthetic: vLLM on AMD MI300X (on-prem). Not measured.
+# TYPE vllm:time_to_first_token_seconds histogram
+vllm:time_to_first_token_seconds_bucket{model_name="llama-3.3-70b-instruct",le="+Inf"} 900
+vllm:time_to_first_token_seconds_sum{model_name="llama-3.3-70b-instruct"} 126.0
+vllm:time_to_first_token_seconds_count{model_name="llama-3.3-70b-instruct"} 900
+vllm:request_queue_time_seconds_sum{model_name="llama-3.3-70b-instruct"} 9.9
+vllm:request_queue_time_seconds_count{model_name="llama-3.3-70b-instruct"} 900
+# TYPE vllm:num_requests_waiting gauge
+vllm:num_requests_waiting{model_name="llama-3.3-70b-instruct"} 1

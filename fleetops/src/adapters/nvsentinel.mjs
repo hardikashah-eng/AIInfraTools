@@ -10,11 +10,11 @@
 //   - HealthEventResource objects (healthevents.dgxc.nvidia.com): { spec: HealthEvent, status: HealthEventStatus }
 //   - bare HealthEvent objects (protobuf JSON: camelCase; enums as names or numbers; timestamps RFC 3339 or {seconds})
 // Fields as in NVSentinel v1.35.0's data-models/protobufs/health_event.proto and event-exporter (v1.33.0, v1.34.0 and v1.36.0 have
-// the same fields). HealthEvent.id is not read: it is set by producers and is not unique (the proto says so). Which
+// the same fields; v1.37.0 adds the USE_ESCALATION_LADDER action with its escalationActions list). HealthEvent.id is not read: it is set by producers and is not unique (the proto says so). Which
 // healthy event clears which fault follows the rules v1.35.0's proto writes down for the platform connector.
 import { xidClass, DEVICE_CLASSES } from './logs.mjs';
 
-const ACTIONS = { 0: 'NONE', 2: 'COMPONENT_RESET', 5: 'CONTACT_SUPPORT', 6: 'RUN_FIELDDIAG', 15: 'RESTART_VM', 24: 'RESTART_BM', 25: 'REPLACE_VM', 26: 'RUN_DCGMEUD', 27: 'CUSTOM', 99: 'UNKNOWN' };
+const ACTIONS = { 0: 'NONE', 2: 'COMPONENT_RESET', 5: 'CONTACT_SUPPORT', 6: 'RUN_FIELDDIAG', 15: 'RESTART_VM', 24: 'RESTART_BM', 25: 'REPLACE_VM', 26: 'RUN_DCGMEUD', 27: 'CUSTOM', 28: 'USE_ESCALATION_LADDER', 99: 'UNKNOWN' };
 const STRATEGIES = { 0: 'UNSPECIFIED', 1: 'EXECUTE_REMEDIATION', 2: 'STORE_ONLY', 3: 'STORE_AND_ANALYSE' };
 const enumName = (v, table) => (v == null || v === '' ? null : typeof v === 'number' || /^\d+$/.test(String(v)) ? table[+v] || String(v) : String(v));
 const ts = v => { if (v == null) return null; if (typeof v === 'object') { if (v.$date) return ts(v.$date); if (v.seconds != null) return +v.seconds + (+v.nanos || 0) / 1e9; } const t = Date.parse(v); return Number.isFinite(t) ? t / 1000 : typeof v === 'number' ? (v > 1e12 ? v / 1000 : v) : null; };
@@ -40,9 +40,13 @@ export function toLog(e, status = null, { cluster = null } = {}) {
   if (!e || !e.nodeName) return null;
   const t = ts(e.generatedTimestamp); if (t == null) return null;
   const c = classify(e), ents = e.entitiesImpacted || [], ent = k => (ents.find(x => x.entityType === k) || {}).entityValue;
-  const action = enumName(e.recommendedAction, ACTIONS), strategy = enumName(e.processingStrategy, STRATEGIES);
+  // v1.37.0: an escalation ladder names its actions in escalationActions, first tier first, and readers act on the first
+  const ladder = Array.isArray(e.escalationActions) ? e.escalationActions.map(String).filter(Boolean) : [];
+  let action = enumName(e.recommendedAction, ACTIONS); const strategy = enumName(e.processingStrategy, STRATEGIES);
+  if (action === 'USE_ESCALATION_LADDER' && ladder.length) action = ladder[0];
   const r = { t, node: e.nodeName, code: c.code, class: c.class, severity: e.isHealthy ? 'info' : e.isFatal ? 'hard' : c.severity, msg: String(e.message || '').slice(0, 300), source: 'nvsentinel',
-    check: e.checkName || undefined, agent: e.agent || undefined, recommendedAction: action || undefined, healthy: !!e.isHealthy, strategy: strategy || undefined };
+    check: e.checkName || undefined, agent: e.agent || undefined, recommendedAction: action || undefined, healthy: !!e.isHealthy, strategy: strategy || undefined,
+    escalationActions: ladder.length ? ladder : undefined };
   const gpu = ent('GPU'); if (gpu != null && /^\d+$/.test(gpu)) r.gpu = gpu; else if (gpu) r.gpuUuid = gpu;
   if (ent('GPU_UUID')) r.gpuUuid = ent('GPU_UUID'); if (ent('PCI')) r.pci = ent('PCI');
   if (cluster) r.cluster = cluster;

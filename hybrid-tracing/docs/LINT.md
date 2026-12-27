@@ -69,6 +69,10 @@ can go into a ticket or an [evidence pack](../../inference-ops/docs/evidence.md)
 }
 ```
 
+`ignore_keys` lists attribute keys to skip, on resources and spans alike (a nested key as `parent.child`): no
+user-id or content finding and no PII or credential scan for them. An event attribute is named as its finding shows
+it (`event gen_ai.user.message: content`).
+
 `--allow-content` is the same as `"allow_content": true`, for a pipeline where content capture is deliberate and the
 backend is cleared for it.
 

@@ -1,0 +1,8 @@
+# TYPE nvsentinel_health_events_publisher_sends_success_total counter
+nvsentinel_health_events_publisher_sends_success_total{monitor="gpu-health-monitor"} 412
+# TYPE nvsentinel_health_events_publisher_skipped_pc_unavailable_total counter
+nvsentinel_health_events_publisher_skipped_pc_unavailable_total{monitor="gpu-health-monitor"} 0
+# TYPE dcgm_probe_hangs_total counter
+dcgm_probe_hangs_total{operation_name="health_check"} 1
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1798020000

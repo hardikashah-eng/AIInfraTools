@@ -5,6 +5,7 @@ import { sessionsOf, fresh } from './record.mjs';
 import { priceTable, priceCalls, DEFAULT_PRICES } from './prices.mjs';
 import { engineRequests, replicaRates, joinGpu } from './gpu.mjs';
 import { analyze, DEFAULTS } from './waste.mjs';
+import { splitCsv } from '../../gpu-ledger/src/adapters.mjs';
 
 export const CAUSES = {
   'cache-miss': 'Context re-sent without a cache hit',
@@ -30,13 +31,31 @@ export const FIXES = {
 };
 
 const sum = (xs, f) => xs.reduce((s, x) => s + (f(x) || 0), 0);
+// Tasks: a session with a parent (a subagent or fork) belongs to its top-level session's task and takes its outcome
+// (FORMATS.md), so it is not a task of its own. Each task: { task (`harness|root session`), harness, sessions
+// (session key → its calls), outcome }: the root session's outcome, or its sessions' first known one when the root's
+// calls aren't in the data.
+const known = o => o === 'success' || o === 'failure';
+export function tasksOf(calls) {
+  const sess = sessionsOf(calls), parent = new Map([...sess].map(([k, cs]) => [k, (cs.find(c => c.parent != null) || {}).parent]));
+  const outcome = k => (sess.has(k) ? (sess.get(k).find(c => c.outcome) || {}).outcome : undefined);
+  const out = new Map();
+  for (const [k, cs] of sess) {
+    let r = k; for (let i = 0; i < 50 && parent.get(r) != null; i++) r = `${cs[0].harness}|${parent.get(r)}`;
+    if (!out.has(r)) out.set(r, { task: r, harness: cs[0].harness, sessions: new Map(), outcome: 'unknown' });
+    out.get(r).sessions.set(k, cs);
+  }
+  for (const t of out.values()) t.outcome = [t.task, ...t.sessions.keys()].map(outcome).find(known) || 'unknown';
+  return [...out.values()];
+}
 const group = (xs, k) => { const m = new Map(); for (const x of xs) { const v = k(x); if (!m.has(v)) m.set(v, []); m.get(v).push(x); } return m; };
 
 export function loadOutcomes(text) {
   if (!text) return new Map();
   // { session: outcome }, [{ session, outcome }], or SWE-bench per_instance_details.json ({ instance: { resolved, … } })
   try { const j = JSON.parse(text); return new Map(Array.isArray(j) ? j.map(r => [String(r.session ?? r.task), norm(r.outcome ?? r.resolved)]) : Object.entries(j).map(([k, v]) => [k, norm(v && typeof v === 'object' ? v.resolved ?? v.outcome : v)])); }
-  catch { return new Map(String(text).split(/\r?\n/).slice(1).filter(Boolean).map(l => l.split(',')).map(([s, o]) => [s.trim(), norm(o)])); }
+  // CSV session,outcome: quote-aware, so a quoted session id holding a comma stays one cell
+  catch { return new Map(String(text).split(/\r?\n/).slice(1).filter(Boolean).map(splitCsv).map(([s, o]) => [s.trim(), norm(o)])); }
 }
 const norm = v => (/^(1|true|pass|passed|ok|success|succeeded|resolved|done)$/i.test(String(v).trim()) ? 'success' : /^(0|false|fail|failed|failure|error|unresolved|abandoned)$/i.test(String(v).trim()) ? 'failure' : 'unknown');
 
@@ -76,8 +95,9 @@ export function summarize(calls, findings, { table, gpu, opts } = {}) {
   const byCause = [...group(findings, f => f.cause)].map(([cause, fs]) => ({ cause, label: CAUSES[cause] || cause, findings: fs.length, tokens: sum(fs, f => f.tokens), fullPrice: sum(fs, f => f.fullPrice), cost: sum(fs, f => f.cost),
     candidate: fs.every(f => f.candidate), fix: FIXES[cause], sessions: new Set(fs.map(f => `${f.harness}|${f.session}`)).size })).sort((a, b) => a.candidate - b.candidate || b.cost - a.cost || b.tokens - a.tokens);
   const outcomeOf = new Map([...sessionsOf(calls)].map(([k, cs]) => [k, (cs.find(c => c.outcome) || {}).outcome || 'unknown']));
+  const tasks = tasksOf(calls).map(x => ({ ...x, cost: sum([...x.sessions.values()], cs => sum(cs, c => c.cost)) }));
   const harnessRows = [...group(calls, c => c.harness)].map(([harness, cs]) => {
-    const fs = real.filter(f => f.harness === harness), sess = sessionsOf(cs), succ = [...sess.keys()].filter(k => outcomeOf.get(k) === 'success').length;
+    const fs = real.filter(f => f.harness === harness), sess = sessionsOf(cs), succ = tasks.filter(x => x.harness === harness && x.outcome === 'success').length;
     const inTot = sum(cs, c => c.input), cr = sum(cs, c => c.cacheRead);
     return { harness, sessions: sess.size, calls: cs.length, tokens: inTot + sum(cs, c => c.output), cost: sum(cs, c => c.cost), avoidableCost: sum(fs, f => f.cost), avoidableTokens: sum(fs, f => f.tokens),
       cacheHit: cs.some(c => c.cacheRead != null) && inTot > 0 ? cr / inTot : null, successes: succ, costPerSuccess: succ ? sum(cs, c => c.cost) / succ : null,
@@ -93,7 +113,7 @@ export function summarize(calls, findings, { table, gpu, opts } = {}) {
   const byModel = [...group(calls, c => c.model || '(none)')].map(([model, cs]) => ({ model, calls: cs.length, tokens: sum(cs, c => c.input + c.output), cost: cs.some(c => c.cost != null) ? sum(cs, c => c.cost) : null,
     cacheHit: sum(cs, c => c.input) > 0 && cs.some(c => c.cacheRead != null) ? sum(cs, c => c.cacheRead) / sum(cs, c => c.input) : null })).sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1) || b.tokens - a.tokens);
   const out = { succ: 0, fail: 0, unknown: 0, costSuccess: 0, costFailure: 0, costUnknown: 0 };
-  for (const s of sessions) { const o = s.outcome === 'success' ? 'Success' : s.outcome === 'failure' ? 'Failure' : 'Unknown'; out[o === 'Success' ? 'succ' : o === 'Failure' ? 'fail' : 'unknown']++; out[`cost${o}`] += s.cost; }
+  for (const x of tasks) { const o = x.outcome === 'success' ? 'Success' : x.outcome === 'failure' ? 'Failure' : 'Unknown'; out[o === 'Success' ? 'succ' : o === 'Failure' ? 'fail' : 'unknown']++; out[`cost${o}`] += x.cost; }
   const outcomes = { successes: out.succ, failures: out.fail, unknown: out.unknown, costOnSuccess: out.costSuccess, costOnFailure: out.costFailure, costUnknown: out.costUnknown,
     costPerSuccess: out.succ ? totals.cost / out.succ : null, known: out.succ + out.fail > 0 };
   const top = real.slice().sort((a, b) => b.cost - a.cost || b.tokens - a.tokens).slice(0, 25).map(f => ({ ...f, label: CAUSES[f.cause] }));

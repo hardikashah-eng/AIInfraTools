@@ -44,6 +44,10 @@ export function messagesOf(row) {
 
 // the command an agent without tool calls ran: the last fenced block's first word (SWE-agent's ``` blocks)
 const commandOf = s => { const blocks = [...String(s).matchAll(/```[^\n]*\n([\s\S]*?)```/g)]; const c = blocks.length ? blocks[blocks.length - 1][1].trim() : ''; return c ? { name: c.split(/\s+/)[0].slice(0, 40), args: c } : null; };
+// a tool result that reports a failure. The closing \b belongs to the word markers only: after "Error:" or "error:"
+// comes a space, and a word boundary between ':' and ' ' never holds, so "error: pathspec …" (git) or "Error: File …"
+// would not count
+const TOOL_ERROR = /\b(?:Traceback\b|Error:|error:|command not found\b|No such file\b)/;
 const outcomeOf = row => { for (const k of ['resolved', 'target', 'success', 'solved']) if (typeof row[k] === 'boolean') return row[k] ? 'success' : 'failure'; return undefined; };
 
 export function trajectories(input, { harness = 'trajectories', stepGapS = 20, t0 = 1_800_000_000, model = null } = {}) {
@@ -66,7 +70,7 @@ export function trajectories(input, { harness = 'trajectories', stepGapS = 20, t
       const results = []; for (let j = i + 1; j < msgs.length && msgs[j].role !== 'assistant'; j++) if (msgs[j].role === 'tool' || msgs[j].role === 'user') results.push(msgs[j]);
       const acts = a.toolCalls || [commandOf(a.content)].filter(Boolean);
       const toolCalls = acts.map((x, n) => ({ name: x.name, id: `${session}-${k}-${n}`, argHash: H(String(x.args)), resultTokens: results[n] ? estTokens(results[n].content) : results.length && n === acts.length - 1 ? estTokens(results.slice(n).map(r => r.content).join('\n')) : 0,
-        error: results[n] ? /\b(Traceback|Error:|error:|command not found|No such file)\b/.test(results[n].content.slice(0, 2000)) : false }));
+        error: results[n] ? TOOL_ERROR.test(results[n].content.slice(0, 2000)) : false }));
       calls.push(call({ t, harness, session, id: `${session}-${k}`, model: m, input, cacheRead: cached, cacheWrite: input - cached, output, toolCalls, outcome,
         toolsOffered: tools ? tools.map(x => x.name || (x.function && x.function.name) || '?') : undefined, toolDefTokens: toolTok || undefined, source: 'trajectory' }));
       requests.push({ t, session, request: Object.assign({ model: m, messages: reqMsgs }, tools ? { tools } : {}) });

@@ -179,8 +179,10 @@ export function calibrateBenchmarks(store, { islMean = 300, fleetscope = true, m
 }
 
 // Fit FleetScope pools of a graph to the serving records in a window. Pools are matched by node id or name.
-// With `holdout` (0–1), the last share of the window is kept out of the fit and used to check it.
+// With `holdout` (0 up to, not including, 1), the last share of the window is kept out of the fit and used to check it.
 export function calibrateServing(store, graph, { from, to, holdout = 0, maxS = 300, now = Math.floor(Date.now() / 1000) } = {}) {
+  // A share of 1 or more would index past the records (or hold out all of them, leaving the fit to check itself).
+  if (!(Number.isFinite(holdout) && holdout >= 0 && holdout < 1)) throw new Error(`holdout (--holdout) is the share of each pool's records kept out of the fit: a number from 0 up to (not including) 1, such as 0.25 for the last quarter; got ${holdout}`);
   const pools = graph.nodes.filter(n => n.type === 'pool');
   const out = { profile: { version: 1, generatedAt: now, fleetscope: {} }, pools: [], records: [] };
   const recs = store.query('serving', { from, to });

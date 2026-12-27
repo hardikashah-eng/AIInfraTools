@@ -83,6 +83,16 @@ export function collectorRules(chartDir = CHART) {
 }
 
 // ---- scheduling: would a pod with this affinity, node selector and tolerations land on this node? ----------------------
+// Gt and Lt as the scheduler matches them (k8s.io/apimachinery labels.Requirement.Matches): the node's label value and
+// the one requirement value are each parsed with strconv.ParseInt(s, 10, 64); a missing label, a value that does not
+// parse as a base-10 int64 (580.95, 0x244, 1e3, empty, out of range) or other than one requirement value is no match.
+const INT64_MIN = -(2n ** 63n), INT64_MAX = 2n ** 63n - 1n;
+const int64 = s => { if (!/^[+-]?[0-9]+$/.test(s)) return null; const b = BigInt(s); return b < INT64_MIN || b > INT64_MAX ? null : b; };
+function intCompare(has, v, values, gt) {
+  if (!has || !Array.isArray(values) || values.length !== 1) return false;
+  const a = int64(String(v)), b = int64(String(values[0]));
+  return a !== null && b !== null && (gt ? a > b : a < b);
+}
 function exprOk(labels, e) {
   const has = Object.hasOwn(labels, e.key), v = labels[e.key];
   switch (e.operator) {
@@ -90,10 +100,25 @@ function exprOk(labels, e) {
     case 'NotIn': return !has || !(e.values || []).map(String).includes(v);
     case 'Exists': return has;
     case 'DoesNotExist': return !has;
-    case 'Gt': return has && Number(v) > Number((e.values || [])[0]);
-    case 'Lt': return has && Number(v) < Number((e.values || [])[0]);
+    case 'Gt': return intCompare(has, v, e.values, true);
+    case 'Lt': return intCompare(has, v, e.values, false);
     default: return false;
   }
+}
+// matchFields as the scheduler reads them (k8s.io/component-helpers scheduling/corev1/nodeaffinity): the one node field
+// is metadata.name, operator In or NotIn with exactly one value; anything else fails to parse and the term matches nothing
+function fieldOk(name, e) {
+  if (e.key !== 'metadata.name' || !Array.isArray(e.values) || e.values.length !== 1) return false;
+  if (e.operator === 'In') return name === String(e.values[0]);
+  if (e.operator === 'NotIn') return name !== String(e.values[0]);
+  return false;
+}
+// a term ANDs its matchExpressions and matchFields; a null or empty term matches no objects (Kubernetes API reference,
+// NodeSelectorTerm), so a term with neither is skipped rather than read as matching every node
+function termOk(node, labels, term) {
+  const ex = term?.matchExpressions || [], fx = term?.matchFields || [];
+  if (!ex.length && !fx.length) return false;
+  return ex.every(e => exprOk(labels, e)) && fx.every(e => fieldOk(node.metadata.name, e));
 }
 const tolerates = (tols, t) => (tols || []).some(x => (!x.effect || x.effect === t.effect) &&
   (x.operator === 'Exists' ? !x.key || x.key === t.key : x.key === t.key && String(x.value ?? '') === String(t.value ?? '')));
@@ -102,7 +127,7 @@ export function landsOn(node, { affinity, nodeSelector, tolerations } = {}) {
   const labels = node.metadata.labels || {};
   for (const [k, v] of Object.entries(nodeSelector || {})) if (labels[k] !== String(v)) return `no label ${k}=${v}`;
   const terms = affinity?.nodeAffinity?.requiredDuringSchedulingIgnoredDuringExecution?.nodeSelectorTerms;
-  if (terms && terms.length && !terms.some(term => (term.matchExpressions || []).every(e => exprOk(labels, e)))) return 'none of the node affinity labels';
+  if (terms && terms.length && !terms.some(term => termOk(node, labels, term))) return 'none of the node affinity labels';
   const blocking = (node.spec?.taints || []).filter(t => t.effect === 'NoSchedule' || t.effect === 'NoExecute').filter(t => !tolerates(tolerations, t));
   if (blocking.length) return `taint ${blocking.map(t => `${t.key}${t.value ? `=${t.value}` : ''}:${t.effect}`).join(', ')}`;
   if (node.spec?.unschedulable) return 'cordoned';
@@ -117,7 +142,7 @@ export function nodeAgentValues(agent, missed) {
   const tols = (agent.tolerations || []).slice();
   const reach = m => ({ affinity: { nodeAffinity: { requiredDuringSchedulingIgnoredDuringExecution: { nodeSelectorTerms: terms } } }, tolerations: tols, nodeSelector: agent.nodeSelector });
   for (const m of missed) {
-    if (landsOn({ metadata: { labels: m.labels }, spec: {} }, { affinity: reach(m).affinity }) !== null) {
+    if (landsOn({ metadata: { name: m.node, labels: m.labels }, spec: {} }, { affinity: reach(m).affinity }) !== null) {
       const key = [...TYPE_LABELS, 'kubernetes.io/hostname'].find(k => m.labels[k]);
       if (!key) continue;
       const vals = [...new Set(missed.filter(x => x.labels[key]).map(x => x.labels[key]))];
@@ -127,7 +152,7 @@ export function nodeAgentValues(agent, missed) {
   }
   const flow = o => `{ ${Object.entries(o).map(([k, x]) => `${k}: ${Array.isArray(x) ? `[${x.map(y => JSON.stringify(y)).join(', ')}]` : x}`).join(', ')} }`;
   return ['nodeAgent:', '  affinity:', '    nodeAffinity:', '      requiredDuringSchedulingIgnoredDuringExecution:', '        nodeSelectorTerms:',
-    ...terms.map(t => `          - matchExpressions: [${(t.matchExpressions || []).map(flow).join(', ')}]`),
+    ...terms.map(t => `          - matchExpressions: [${(t.matchExpressions || []).map(flow).join(', ')}]${t.matchFields?.length ? `\n            matchFields: [${t.matchFields.map(flow).join(', ')}]` : ''}`),
     '  tolerations:', ...tols.map(t => `    - ${flow(t)}`)].join('\n') + '\n';
 }
 

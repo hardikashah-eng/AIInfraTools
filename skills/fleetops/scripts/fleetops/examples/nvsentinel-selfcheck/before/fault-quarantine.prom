@@ -1,0 +1,3 @@
+# TYPE change_stream_reopens_total counter
+change_stream_reopens_total{client="fault-quarantine",result="success"} 3
+change_stream_reopens_total{client="fault-quarantine",result="exhausted"} 0

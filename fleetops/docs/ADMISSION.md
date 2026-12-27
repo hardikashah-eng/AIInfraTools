@@ -35,7 +35,7 @@ fleetops admit apply gpu-a17            # admit-node waits for approval; reject-
 
 | Check | Passes when | Compared with |
 |---|---|---|
-| burn-in | `burnInS` (6 h) at ≥ 50% load with no hard fault, no new uncorrectable ECC error, no pending row remap, GPU ≤ 87 °C, HBM ≤ 95 °C | DCGM samples from the store (preferred), or the script's burn-in record |
+| burn-in | `burnInS` (6 h) at ≥ 50% load with no hard fault, no new uncorrectable ECC error (a rise in any GPU's own counter; errors from before the window don't count), no pending row remap, GPU ≤ 87 °C, HBM ≤ 95 °C | DCGM samples from the store (preferred), or the script's burn-in record |
 | diag | the vendor's diagnostic passed (`dcgm-diag` or `rvs-diag`; a policy that lists `dcgm-diag` means this check) | — |
 | sdc-canary | every GPU ran the canary and agreed with its peers or the golden values | — |
 | nccl | all-reduce bus bandwidth ≥ 90% of the reference | the median of the same SKU's admitted nodes (at least 3), or `ncclRef` in the policy |
@@ -112,7 +112,9 @@ fleetops rollout advance --plan rollout.json          # run it on a schedule: ap
 **The plan:**
 - **Who moves:** every node not yet on the version, filtered by `--nodes REGEX` and `--sku`.
 - **The canary:** spread round-robin over racks and SKUs, with nodes that had hard faults in the last week last.
-- **The waves:** fixed sizes or percentages of the nodes to move.
+- **The waves:** fixed sizes or percentages of the nodes to move, each a running total that counts the canary and
+  the waves before it (`25%,100%`: up to a quarter, then the rest). A wave that would not reach past the one before
+  it is left out, so no wave is empty and no node is in two.
 - **Each wave** is an action in gpu-health's approval queue.
 - **Commands:** `--apply` and `--rollback` are argv templates (no shell). `{node}`, `{version}` and `{field}` are
   filled in and checked. Without them, each wave posts what to do to the webhook, and a person does it.

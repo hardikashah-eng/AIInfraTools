@@ -179,7 +179,7 @@ member's share set by `spec.router.route.weight` (proportional, up to 1,000,000)
 
 | Command | What it does |
 | --- | --- |
-| `canary start --name N --namespace NS --group G --baseline ISVC --candidate ISVC [--steps 1,5,25,50,100] --live` | Writes the first weights (1% to the candidate). Without `--live` it prints the `kubectl patch` commands and starts nothing |
+| `canary start --name N --namespace NS --group G --baseline ISVC --candidate ISVC [--steps 1,5,25,50,100] --live` | Writes the first weights (1% to the candidate). Without `--live` it prints the `kubectl patch` commands and starts nothing. The namespace and both names are checked against Kubernetes' name rules first, so a name kubectl would refuse writes nothing |
 | `canary advance --name N --prom URL \| --judge URL --live` | Asks the judge about the traffic since the last weight change |
 | `canary approve --name N --by NAME` | A person approves the queued step |
 | `canary status --name N` | Where the canary stands, and its history |

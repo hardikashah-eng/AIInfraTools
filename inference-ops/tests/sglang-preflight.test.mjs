@@ -253,3 +253,24 @@ test('CLI: --manifest, stdin once, --fail, and one of --profile or --manifest', 
   assert.equal(run(['--manifest', '-', '--profile', '-', '--target', '1.0']).status, 2);
   assert.equal(run(['--manifest', ex, '--target', '3']).status, 2);
 });
+
+test('the session radix cache: who closes sessions, and replicas without session-affine routing', () => {
+  const withReplicas = (text, n) => text.replace('\nspec:\n', `\nspec:\n  replicas: ${n}\n`);
+  const sess = ['--enable-session-radix-cache'];
+  // one replica, nothing calls /close_session: only the close note
+  let r = fleet(server({ args: sess }), '0.5');
+  assert.deepEqual(ids(r).filter(x => x.startsWith('session-')), ['session-cache-close']);
+  assert.equal(r.findings.find(f => f.id === 'session-cache-close').severity, 'info');
+  // three replicas, a client Job in the namespace closes sessions, no router: only the routing note
+  r = fleet(yaml([withReplicas(server({ args: sess }), 3), job('rl', 'curl -X POST http://srv:30000/close_session -d @s.json')]), '0.5');
+  assert.deepEqual(ids(r).filter(x => x.startsWith('session-')), ['session-cache-replicas']);
+  assert.match(r.findings.find(f => f.id === 'session-cache-replicas').message, /3 replicas/);
+  // an sgl-router in the namespace and a closer in it: nothing to say
+  const router = job('rl', 'python -m sglang_router.launch_router --worker-urls http://srv:30000', 'router');
+  r = fleet(yaml([withReplicas(server({ args: sess }), 3), router, job('rl', 'curl http://srv:30000/close_session')]), '0.5');
+  assert.deepEqual(ids(r).filter(x => x.startsWith('session-')), []);
+  // a closer in another namespace that has its own server does not count; the flag off says nothing
+  r = fleet(yaml([server({ args: sess }), server({ name: 'other', ns: 'b' }), job('b', 'curl http://other:30000/close_session')]), '0.5');
+  assert.deepEqual(ids(r).filter(x => x.startsWith('session-')), ['session-cache-close']);
+  assert.deepEqual(ids(fleet(withReplicas(server(), 4), '0.5')).filter(x => x.startsWith('session-')), []);
+});

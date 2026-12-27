@@ -107,6 +107,7 @@ export function sniff(name, head) {
   if (/^(# (HELP|TYPE) )?(mooncake_)?master_total_capacity_bytes\b/m.test(h)) return 'mooncake';
   if (/^(# (HELP|TYPE) )?lmcache:\w+/m.test(h) && !/^vllm:\w+/m.test(h)) return 'lmcache';
   if (/^# (HELP|TYPE) vllm:|^vllm:\w+/m.test(h)) return 'vllm';
+  if (/^(# (HELP|TYPE) )?gen_ai_(server|client)_\w+|^\{"gen_ai\.(server|client)\./m.test(h)) return 'genai';
   if (/^(# (HELP|TYPE) )?(DCGM_FI_|amd_|gpu_|sambanova_)/m.test(h)) return 'exporter';
   if (/NodeName=\S+/.test(h) && /State=/.test(h)) return 'slurm-nodes';
   if (/^JobID(Raw)?\|/im.test(t)) return 'sacct';
@@ -128,6 +129,7 @@ export function sniff(name, head) {
       }
       if (o.traceEvents || /"traceEvents"\s*:/.test(h)) return 'kineto';
       if (o.resourceSpans) return 'otlp-traces';
+      if (o.resourceMetrics && /"name"\s*:\s*"gen_ai\.(server|client)\./.test(h)) return 'genai';
       if (o.header && (o.coll_perf || o.p2p_perf || o.metadata)) return 'nccl-inspector';
       if (first && first.check && first.node) return 'sdc-checks';
       if (first && first.step != null && (first.durS != null || first.step_time != null || first.stepTime != null)) return 'step-log';
@@ -141,6 +143,7 @@ export function sniff(name, head) {
       if (/"kind"\s*:\s*"List"/.test(h) && kind) return { Node: 'k8s-nodes', Pod: 'k8s-pods', Event: 'k8s-events' }[kind];
       if (/"traceEvents"\s*:/.test(h)) return 'kineto';
       if (/"resourceSpans"\s*:/.test(h)) return 'otlp-traces';
+      if (/"resourceMetrics"\s*:/.test(h) && /"name"\s*:\s*"gen_ai\.(server|client)\./.test(h)) return 'genai';
       if (/"coll_perf"\s*:/.test(h)) return 'nccl-inspector';
       if (/"revision"\s*:/.test(h) && /"chart"\s*:/.test(h)) return 'helm-history';
       if (/"jobid"\s*:/.test(h) && /"attempts"\s*:/.test(h)) return 'philly-jobs';

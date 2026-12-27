@@ -3,10 +3,24 @@ import { impact } from '../../src/impact.mjs';
 import { counters } from '../../src/fabric-impact.mjs';
 import { J, OUT, say, time, fmt, dur } from './common.mjs';
 
+// --at and --lookback, checked before anything is read. A value that is not a time or a duration used to give a
+// wrong verdict with exit 0: --lookback 2days or 48hours (not a duration dur() reads), -2d or a bare --lookback fell
+// back to the default 24 h without a word, so a hard Xid 40 h before was left out and the GPU read NO-EVIDENCE where
+// --lookback 2d says DRAIN; --lookback 0 gave an empty evidence window (NO-EVIDENCE whatever the store holds); and
+// --at junk or a bare --at answered for the newest record in the store instead. Now each is a usage error, exit 2.
+export function impactFlagError(o) {
+  const got = k => (o[k] === true ? 'no value' : `got ${JSON.stringify(String(o[k]))}`);
+  if (o.at !== undefined && (o.at === true || time(o.at) == null)) return `--at takes a time such as 2026-12-09T03:00:00Z, a date or epoch seconds (${got('at')})`;
+  if (o.lookback !== undefined && (o.lookback === true || !(dur(o.lookback) > 0))) return `--lookback takes a duration above 0 such as 90s, 30m, 6h or 2d (${got('lookback')})`;
+  return null;
+}
+
 // fleetops impact TARGET: the blast radius of a GPU (UUID or node/index), node, pod, job or pool, with evidence and one action
 export function impactCmd(store, target, o) {
+  const bad = impactFlagError(o);
+  if (bad) { const msg = `fleetops impact: ${bad}`; if (J) console.log(JSON.stringify({ error: msg })); else console.error(msg); process.exitCode = 2; return; }
   if (!target) throw new Error('fleetops impact GPU-UUID|MIG-UUID|NODE/INDEX|NODE|pod:NAME|job:NAME|pool:NAME [--at T] [--lookback 24h] [--json]');
-  const r = impact(store, target, { at: time(o.at), lookbackS: o.lookback && o.lookback !== true ? dur(o.lookback) : undefined });
+  const r = impact(store, target, { at: time(o.at), lookbackS: o.lookback !== undefined ? dur(o.lookback) : undefined });
   if (J) { OUT.impact = r; return; }
   say(`${target} at ${fmt(r.at)}: ${r.resolved ? `${r.kind}; ${r.gpus.length} GPU(s) on ${r.nodes.join(', ') || '–'}` : 'not found in the store'}`);
   for (const g of r.gpus.filter(x => x.uuid)) say(`  ${g.key}  ${g.uuid}`);

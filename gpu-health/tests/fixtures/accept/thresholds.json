@@ -1,0 +1,6 @@
+{
+  "accept": {
+    "busbwGBs": { "H100": 360, "H200": 360 },
+    "ib": { "rateGbps": 400, "devices": ["/^mlx5_[0-7]$/"] }
+  }
+}

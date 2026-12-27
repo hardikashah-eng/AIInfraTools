@@ -259,7 +259,10 @@ export function replayLimits({ requests, config = null }, opts = {}) {
       const io = e.itpm.state !== 'unset' || e.otpm.state !== 'unset';
       if (io && e.tpm.state !== 'unset') add('warning', 'combined-ignored', key, `This deployment sets tpm (${e.tpm.raw ?? e.tpm.value}) and itpm/otpm. LiteLLM's docs: with itpm or otpm present the ITPM/OTPM path is used and combined TPM tracking is ignored for the deployment, so the tpm value does nothing.`, 'Keep one mode per deployment: drop tpm, or drop itpm/otpm.');
     }
-    if (configured && configured.rejectedPct > o.maxRejectPct) {
+    // on the counts, as smallestLimit does, not on the two-decimal rejectedPct: rounded first, 1 rejection in 199
+    // requests (0.5025 %) read as 0.5 % and passed the default 0.5 % bound, so limits the recommendation raises
+    // were not an error and --fail exited 0
+    if (configured && configured.rejected > configured.requests * o.maxRejectPct / 100) {
       // advise raising only the side that rejects; a lower recommendation than the configured value is not advice to lower it
       const raise = [['itpm', itpm, configured.itpm + configured.both], ['otpm', otpm, configured.otpm + configured.both]]
         .filter(([k, v, n]) => v !== null && n > 0 && recommended[k] !== null && recommended[k] > v).map(([k, v]) => `${k} ${v} → ${recommended[k]}`);

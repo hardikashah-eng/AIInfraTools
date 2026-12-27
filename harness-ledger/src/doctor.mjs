@@ -33,7 +33,9 @@ export const DYNAMIC = [
   ['date', /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4}|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*,? \w+ \d{1,2})\b/g],
   ['time', /\b\d{1,2}:\d{2}(?::\d{2})?\s?(?:[AaPp][Mm])?\b/g],
   ['uuid', /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi],
-  ['id', /\b(?:req|msg|run|sess|trace|span|call|chatcmpl)[-_][A-Za-z0-9]{6,}\b|\b[0-9a-f]{16,}\b/gi],
+  // a prefixed id's random part has a digit (req_011C…, msg_01…, call_abc123) or is too long for a word: a word after
+  // the prefix (call-center, run_command, trace-driven) is prose or a tool name, the same on every call
+  ['id', /\b(?:req|msg|run|sess|trace|span|call|chatcmpl)[-_](?:(?=[A-Za-z]*\d)[A-Za-z0-9]{6,}|[A-Za-z]{16,})\b|\b[0-9a-f]{16,}\b/gi],
   ['number', /\b\d{3,}\b/g],
 ];
 const strip = s => DYNAMIC.reduce((x, [, re]) => x.replace(re, '∎'), s);

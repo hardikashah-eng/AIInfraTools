@@ -11,9 +11,14 @@ import { analyzeFallback } from '../src/path-fallback.mjs';
 import { lintText } from '../src/lint.mjs';
 import { requestsFromRecords, requestsFromLiteLLM, readConfig, replayTtft, patchYaml } from '../src/ttft-timeout.mjs';
 import { requestsFromRows, readLimitsConfig, replayLimits, patchLimitsYaml } from '../src/token-limits.mjs';
+import { requestsFromRows as cacheRows, readCacheConfig, replayScopes } from '../src/cache-scope.mjs';
+import { readRequestTrace, joinDynamo, readMetrics } from '../src/dynamo.mjs';
+import { readRequests, knownOffsets } from '../src/skew.mjs';
 import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
+import { readJson, readText } from '../src/read-json.mjs';
+import { fromGetMetricData, fromRows, perModel, analyze as analyzeBedrock, queries as bedrockQueries } from '../src/bedrock-quota.mjs';
 
-const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
+const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid cache-scope --input FILE [--config LITELLM_YAML] [--scope key|team] [--max-lost PCT] [--top N] [--fail] [--json]\n  aiinfra hybrid dynamo --dynamo REQUEST_TRACE_JSONL[.gz] [--otlp OTLP_JSON ...] [--metrics [SITE=]FILE ...] [--known OFFSETS_JSON]\n      [--site-key K] [--ref-site S] [--dynamo-site S] [--one-way-bounds] [--no-skew] [--request KEY] [--limit N] [--segments] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
 
 function aiperfCmd(args) {
   const { values } = parseArgs({ args, options: {
@@ -89,7 +94,7 @@ function lintCmd(args) {
   const { values } = parseArgs({ args, options: { input: { type: 'string' }, rules: { type: 'string' }, 'allow-content': { type: 'boolean' }, fail: { type: 'boolean' }, strict: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return process.stdout.write(usage + '\nlint: trace conformance (resource, GenAI semantic conventions, schemaUrl, clocks) and privacy (content capture, PII,\ncredentials) of an OTLP/JSON export. --rules sets site_keys, allow_content, pii, secrets, ignore_keys. See docs/LINT.md.\n');
   if (!values.input) throw new Error('--input is required');
-  const rules = values.rules ? JSON.parse(fs.readFileSync(values.rules, 'utf8')) : {};
+  const rules = values.rules ? readJson(values.rules) : {};
   if (values['allow-content']) rules.allow_content = true;
   const r = lintText(fs.readFileSync(values.input, 'utf8'), rules);
   if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
@@ -113,11 +118,11 @@ function ttftCmd(args) {
   if (values.help) return process.stdout.write(usage + '\nttft-timeout: replay LiteLLM\'s stream_ttft_timeout on recorded traffic (a LiteLLM OTLP/JSON export with --sites, or attempts\nas JSON, JSON lines or CSV: request, deployment, firstContentMs, elapsedMs, outcome) and recommend a value per deployment.\nWith --config, replay the configured values and check them. --fail exits 3 on an error finding. See docs/TTFT-TIMEOUT.md.\n');
   if (!values.input) throw new Error('--input is required');
   const number = (k, def) => { if (values[k] === undefined) return def; const n = Number(values[k]); if (values[k].trim() === '' || !Number.isFinite(n)) throw new Error(`--${k} takes a number (got ${values[k]})`); return n; };
-  const raw = fs.readFileSync(values.input, 'utf8');
+  const raw = readText(values.input);
   let data = null;
   try { data = JSON.parse(raw); } catch { data = null; }
   const otlp = d => d && typeof d === 'object' && (Array.isArray(d.resourceSpans) || Array.isArray(d.otlp) || (Array.isArray(d) && d.length > 0 && d.every(x => x && Array.isArray(x.resourceSpans))));
-  const sites = values.sites ? JSON.parse(fs.readFileSync(values.sites, 'utf8')) : {};
+  const sites = values.sites ? readJson(values.sites) : {};
   let requests, source;
   if (otlp(data)) {
     const batches = Array.isArray(data) ? data : Array.isArray(data.otlp) ? data.otlp : [data];
@@ -127,7 +132,7 @@ function ttftCmd(args) {
     const rows = data && !Array.isArray(data) && Array.isArray(data.attempts) ? data.attempts : parseRecords(raw, values.input);
     requests = requestsFromRecords(rows); source = 'records';
   }
-  const config = values.config ? readConfig(/\.json$/i.test(values.config) ? JSON.parse(fs.readFileSync(values.config, 'utf8')) : parseYaml(fs.readFileSync(values.config, 'utf8')), { sites }) : null;
+  const config = values.config ? readConfig(/\.json$/i.test(values.config) ? readJson(values.config) : parseYaml(fs.readFileSync(values.config, 'utf8')), { sites }) : null;
   const sweep = values.sweep === undefined ? null : values.sweep.split(',').map(x => { const n = Number(x); if (x.trim() === '' || !Number.isFinite(n)) throw new Error(`--sweep takes seconds separated by commas (got ${values.sweep})`); return n; });
   const r = replayTtft({ requests, config, source }, { timeout: number('timeout', null), sweep, maxCutPct: number('max-cut', 1), minSamples: number('min-samples', 20) });
   if (values['patch-out']) { fs.writeFileSync(values['patch-out'], patchYaml(r, config)); r.patch = values['patch-out']; }
@@ -157,7 +162,7 @@ function tokenLimitsCmd(args) {
   const number = k => { if (values[k] === undefined) return undefined; const n = Number(values[k]); if (values[k].trim() === '' || !Number.isFinite(n)) throw new Error(`--${k} takes a number (got ${values[k]})`); return n; };
   const raw = fs.readFileSync(values.input, 'utf8');
   const requests = requestsFromRows(parseRecords(raw, values.input));
-  const config = values.config ? readLimitsConfig(/\.json$/i.test(values.config) ? JSON.parse(fs.readFileSync(values.config, 'utf8')) : parseYaml(fs.readFileSync(values.config, 'utf8'))) : null;
+  const config = values.config ? readLimitsConfig(/\.json$/i.test(values.config) ? readJson(values.config) : parseYaml(fs.readFileSync(values.config, 'utf8'))) : null;
   const r = replayLimits({ requests, config }, { itpm: number('itpm'), otpm: number('otpm'), maxOutput: number('max-output'), reserveFraction: number('reserve-fraction'),
     windowS: number('window'), maxRejectPct: number('max-reject'), headroomPct: number('headroom'), minSamples: number('min-samples') });
   if (values['patch-out']) { fs.writeFileSync(values['patch-out'], patchLimitsYaml(r, config)); r.patch = values['patch-out']; }
@@ -177,25 +182,154 @@ function tokenLimitsCmd(args) {
   if (values.fail && r.counts.error) process.exitCode = 3;
 }
 
+function cacheScopeCmd(args) {
+  const { values } = parseArgs({ args, options: { input: { type: 'string' }, config: { type: 'string' }, scope: { type: 'string' }, 'max-lost': { type: 'string' },
+    top: { type: 'string' }, fail: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(usage + '\ncache-scope: replay recorded LiteLLM requests (StandardLoggingPayload JSON lines, spend logs, or rows: t, key, team, cacheKey,\ncacheHit, cost, group) under the per-key exact response cache of v1.114.0 (and v1.108.32, v1.112.8, v1.113.6) and\nexact_cache_scope: team, and say which cache hits become provider calls and what they cost. --fail exits 3 when more than\n--max-lost percent (default 5) of the requests would become provider calls. See docs/CACHE-SCOPE.md.\n');
+  if (!values.input) throw new Error('--input is required');
+  const number = k => { if (values[k] === undefined) return undefined; const n = Number(values[k]); if (values[k].trim() === '' || !Number.isFinite(n)) throw new Error(`--${k} takes a number (got ${values[k]})`); return n; };
+  const requests = cacheRows(parseRecords(fs.readFileSync(values.input, 'utf8'), values.input));
+  const config = values.config ? readCacheConfig(/\.json$/i.test(values.config) ? readJson(values.config) : parseYaml(fs.readFileSync(values.config, 'utf8'))) : null;
+  const r = replayScopes({ requests, config }, { scope: values.scope, maxLostPct: number('max-lost'), top: number('top') });
+  if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  else {
+    const pad = (v, n) => String(v ?? '–').padEnd(n);
+    const money = v => (v ? `$${v}` : '–');
+    process.stdout.write([
+      `Exact cache scope replay: ${r.input.replayed} of ${r.input.rows} requests with a cache key, ${r.input.hits} cache hits, ${r.input.callers} callers in ${r.input.teams} teams${r.input.from ? `, ${r.input.from} to ${r.input.to}` : ''}`,
+      `${r.config ? `config: cache ${r.config.cache ? 'on' : 'off'}, type ${r.config.type ?? '(default)'} (${r.config.kind}), exact_cache_scope ${r.config.scope ?? '(unset: key)'}` : 'config: not given (exact cache, default scope key)'}`,
+      '',
+      ...r.scopes.map(s => `${pad(`scope ${s.scope}`, 12)} hits kept ${pad(`${s.kept}/${s.hits}`, 11)} lost ${pad(`${s.lost} (${s.lostPctOfHits}%)`, 14)} +${s.extraCalls} provider calls (${s.lostPctOfRequests}% of requests), ${money(s.extraCost)}${s.unpriced ? ` + ${s.unpriced} unpriced` : ''}`),
+      `recommended: exact_cache_scope ${r.recommendation.scope} (${r.recommendation.reason})`,
+      '',
+      `${pad('model group', 24)}${pad('requests', 10)}${pad('hits', 7)}${pad('lost key', 10)}${pad('lost team', 11)}extra cost (key)`,
+      ...r.groups.map(g => `${pad(g.group, 24)}${pad(g.requests, 10)}${pad(g.hits, 7)}${pad(g.key.lost, 10)}${pad(g.team.lost, 11)}${money(g.key.extraCost)}`),
+      ...(r.callers.some(c => c.lostKey) ? ['', `${pad('caller', 20)}${pad('team', 14)}${pad('hits', 7)}${pad('lost key', 10)}lost team`,
+        ...r.callers.filter(c => c.lostKey).map(c => `${pad(c.caller.slice(0, 18), 20)}${pad(c.team, 14)}${pad(c.hits, 7)}${pad(c.lostKey, 10)}${c.lostTeam}`)] : []),
+      ...(r.findings.length ? ['', ...r.findings.map(f => `${f.severity.padEnd(8)}${f.id}: ${f.message}\n        → ${f.advice}`)] : []),
+    ].join('\n') + '\n');
+  }
+  if (values.fail && r.counts.error) process.exitCode = 3;
+}
+
+function dynamoCmd(args) {
+  const { values } = parseArgs({ args, options: { dynamo: { type: 'string', multiple: true }, otlp: { type: 'string', multiple: true }, metrics: { type: 'string', multiple: true },
+    known: { type: 'string' }, 'site-key': { type: 'string' }, 'ref-site': { type: 'string' }, 'dynamo-site': { type: 'string' }, 'one-way-bounds': { type: 'boolean' },
+    'no-skew': { type: 'boolean' }, request: { type: 'string' }, limit: { type: 'string' }, segments: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(usage + '\ndynamo: follow requests across an NVIDIA Dynamo site and other sites on one clock. Reads Dynamo request trace files\n(DYN_REQUEST_TRACE, dynamo.request.trace.v1 JSON lines, .gz segments too) and OTLP/JSON traces from every site, joins them on\nthe x-request-id, corrects clock skew, and reports each request\'s queue, prefill, KV transfer and decode by site. --metrics adds\nDynamo and vLLM aggregates (OTLP/JSON or Prometheus text). See docs/DYNAMO.md.\n');
+  if (!values.dynamo && !values.otlp) throw new Error('--dynamo or --otlp is required');
+  const siteKey = values['site-key'] || 'site', limit = values.limit === undefined ? 10 : Number(values.limit);
+  if (!Number.isInteger(limit) || limit < 0) throw new Error(`--limit takes a whole number (got ${values.limit})`);
+  const files = (values.dynamo || []).map(f => ({ file: f, ...readRequestTrace(fs.readFileSync(f)) }));
+  const metricFiles = (values.metrics || []).map(m => { const x = m.match(/^([^=/\\]+)=(.+)$/); return readMetrics(fs.readFileSync(x ? x[2] : m, 'utf8'), { siteKey, site: x ? x[1] : 'unlabelled' }); });
+  const metrics = metricFiles.length ? { families: metricFiles.flatMap(m => m.families), otherDynamoFamilies: metricFiles.reduce((n, m) => n + m.otherDynamoFamilies, 0) } : null;
+  const r = joinDynamo({ rows: files.flatMap(f => f.rows), requests: (values.otlp || []).flatMap(f => readRequests(fs.readFileSync(f, 'utf8'))), metrics }, {
+    siteKey, refSite: values['ref-site'], dynamoSite: values['dynamo-site'], oneWayBounds: values['one-way-bounds'], noSkew: values['no-skew'],
+    known: values.known ? knownOffsets(readJson(values.known), `--known ${values.known}`) : undefined });
+  r.input = files.map(({ file, counts }) => ({ file, ...counts }));
+  if (values.request !== undefined) { r.requests = r.requests.filter(q => q.key === values.request); if (!r.requests.length) throw new Error(`no request with key ${values.request}`); }
+  if (values.json) return process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  const ms = v => (v === null || v === undefined ? '–' : `${Math.round(v * 10) / 10} ms`);
+  const skipped = r.input.reduce((n, f) => n + Object.values(f.otherEvents).reduce((a, b) => a + b, 0) + f.badLines + f.otherSchema, 0);
+  const c = r.checks, sk = r.skew, shown = r.requests.slice(0, values.request !== undefined ? 1 : limit);
+  process.stdout.write([
+    `Dynamo on the hybrid timeline${r.evidenceClass === 'synthetic' ? ' | synthetic example (not field evidence)' : ''}`,
+    `${c.rows} request_end rows${skipped ? ` (${skipped} other ${skipped === 1 ? 'row' : 'rows'} skipped)` : ''}, ${c.spans} spans in ${c.traces} traces -> ${c.requests} requests: ${c.crossSite} cross-site, ${c.dynamoAndOtherEngine} on Dynamo and another engine`,
+    sk ? `Clocks: ${sk.before.startBeforeParent + sk.before.endAfterParent} -> ${sk.after.startBeforeParent + sk.after.endAfterParent} ordering violations${sk.corrected ? '' : ' (not corrected: --no-skew)'}; ` +
+      sk.domains.map(d => `${d.domain} ${d.offsetNs === null ? `as recorded (${d.leftAsRecorded || d.method})` : `${d.method} ${ms(d.offsetNs / 1e6)}`}`).join(', ') : 'Clocks: no OTLP traces, so nothing to correct',
+    ...shown.flatMap(q => {
+      const d = q.dynamo;
+      return ['', `${q.key}  ${q.model ?? ''}  ${ms(q.totalMs)}  ${q.sites.map(x => `${x.site}/${x.stack}`).join(' + ')}`,
+        `  where the time went: ${q.byPhase.map(p => `${p.phase} ${ms(p.ms)} (${p.pct}%)`).join(' · ')}`,
+        `  by site: ${q.bySite.map(x => `${x.site} ${ms(x.ms)}`).join(' · ')}${q.crossSiteHandoffMs ? `; cross-site handoff ${ms(q.crossSiteHandoffMs)}` : ''}`,
+        ...(d ? [`  Dynamo: TTFT ${ms(d.ttftMs)}, queue ${ms(d.queueMs)}, prefill ${ms(d.prefillMs)}, KV transfer ${ms(d.kvTransferMs)} (estimate), queue depth ${d.queueDepth ?? '–'}, KV hit ${d.kvHitRate ?? '–'}${d.outcome ? `, outcome ${d.outcome}` : ''}; ${d.clock.join('; ')}`] : []),
+        ...(values.segments || values.request !== undefined ? q.segments.map(x => `    ${String(x.start).padStart(9)} ${String(x.end).padStart(9)}  ${x.site.padEnd(12)} ${x.stack.padEnd(9)} ${x.phase.padEnd(12)} ${x.name}${x.estimated ? ` (${x.estimated})` : ''}${x.derived ? ' (derived)' : ''}`) : [])];
+    }),
+    ...(r.requests.length > shown.length ? ['', `… ${r.requests.length - shown.length} more (--limit, --request KEY or --json)`] : []),
+    ...(r.metrics ? ['', 'Metrics (since each process started; aggregates, not per request):',
+      ...r.metrics.families.map(m => `  ${m.site.padEnd(12)} ${m.name}${m.labels ? `{${m.labels}}` : ''}  ${m.kind === 'histogram' ? `mean ${ms(m.meanMs)} over ${m.count}` : `= ${m.value}`}`),
+      ...(r.metrics.otherDynamoFamilies ? [`  ${r.metrics.otherDynamoFamilies} other dynamo_* families present, not read here`] : [])] : []),
+    ...(r.next.length ? ['', ...r.next.map(n => `Next: ${n}`)] : []),
+  ].join('\n') + '\n');
+}
+
+const BEDROCK_USAGE = '  aiinfra hybrid bedrock-quota --metrics FILE [--metrics FILE …] [--queries QUERIES_JSON] [--quota [MODEL=]TPM …] [--max-tokens [MODEL=]N …]\n      [--near PCT] [--fail] [--json]\n  aiinfra hybrid bedrock-quota --emit-queries FILE --models ID[,ID…] [--period S]\n';
+const bedrockHelp = () => usage.replace('\n\nAnalyze local', `\n${BEDROCK_USAGE.replace(/\n$/, '')}\n\nAnalyze local`);
+
+// errors are reported here, named for this command, so main's catch-all keeps its list
+function bedrockQuotaCmd(args) {
+  try { return bedrockQuota(args); } catch (e) { process.stderr.write(`hybrid bedrock-quota: ${e.message}\n`); process.exitCode = 1; }
+}
+
+function bedrockQuota(args) {
+  const { values } = parseArgs({ args, options: { metrics: { type: 'string', multiple: true }, queries: { type: 'string' }, quota: { type: 'string', multiple: true },
+    'max-tokens': { type: 'string', multiple: true }, near: { type: 'string' }, 'emit-queries': { type: 'string' }, models: { type: 'string' }, period: { type: 'string' },
+    fail: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(bedrockHelp() + '\nbedrock-quota: Amazon Bedrock tokens-per-minute quota headroom from CloudWatch (AWS/Bedrock: EstimatedTPMQuotaUsage, token counts,\nthrottles, TimeToFirstToken per ModelId). Reads `aws cloudwatch get-metric-data` results (with the --queries that made them, or\nlabelled "<metric> <ModelId>" as --emit-queries writes them) or rows (t, model, metric, value). Per model: peak and p95 use\nagainst --quota, the implied output burndown, throttles below the estimated quota, and with --max-tokens the reservation at\nthe peak and the max_tokens that fits. --fail exits 3 on an error finding. See docs/BEDROCK-QUOTA.md.\n');
+  if (values['emit-queries']) {
+    const models = String(values.models || '').split(',').map(x => x.trim()).filter(Boolean);
+    const period = values.period === undefined ? 60 : Number(values.period);
+    fs.writeFileSync(values['emit-queries'], JSON.stringify(bedrockQueries(models, { period }), null, 2) + '\n');
+    process.stdout.write(`Wrote ${models.length * 10} GetMetricData queries for ${models.join(', ')} to ${values['emit-queries']}. Then:\n  aws cloudwatch get-metric-data --metric-data-queries file://${values['emit-queries']} --start-time START --end-time END --output json > bedrock.json\n  aiinfra hybrid bedrock-quota --metrics bedrock.json --quota MODEL=TPM\n`);
+    return;
+  }
+  if (!values.metrics || !values.metrics.length) throw new Error('--metrics is required (or --emit-queries FILE --models ID,… to write the queries)');
+  const qs = values.queries ? readJson(values.queries) : [];
+  const points = [], skipped = [];
+  for (const f of values.metrics) {
+    const text = readText(f), t = text.trim();
+    let r;
+    if (t[0] === '{' || t[0] === '[') {
+      let doc = null;
+      try { doc = JSON.parse(t); } catch { /* JSON lines: rows */ }
+      const pages = doc === null ? [] : Array.isArray(doc) ? doc : [doc];
+      r = pages.length && pages.every(p => p && Array.isArray(p.MetricDataResults)) ? fromGetMetricData(pages, qs) : fromRows(doc === null ? parseRecords(text, f) : Array.isArray(doc) ? doc : [doc]);
+    } else r = fromRows(parseRecords(text, f));
+    points.push(...r.points); skipped.push(...r.skipped.map(x => `${f}: ${x}`));
+  }
+  const near = values.near === undefined ? undefined : Number(values.near);
+  if (values.near !== undefined && (values.near.trim() === '' || !Number.isFinite(near))) throw new Error(`--near takes a percent (got ${values.near})`);
+  const r = analyzeBedrock(points, { quota: perModel(values.quota, '--quota'), maxTokens: perModel(values['max-tokens'], '--max-tokens'), nearPct: near });
+  r.skipped = skipped;
+  if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  else {
+    const pad = (v, n) => String(v ?? '–').padEnd(n);
+    const p = v => (v === null || v === undefined ? '–' : `${Math.round(v * 100)}%`);
+    process.stdout.write([
+      `Bedrock quota headroom: ${r.verdict} (${r.counts.error} error, ${r.counts.warning} warning, ${r.counts.info} info) across ${r.models.length} model${r.models.length === 1 ? '' : 's'}`,
+      '',
+      `${pad('model', 40)}${pad('minutes', 8)}${pad('peak/min', 10)}${pad('quota', 10)}${pad('peak', 6)}${pad('p95', 6)}${pad('out burn', 9)}${pad('throttled', 11)}ttft p95`,
+      ...r.models.map(m => `${pad(m.model, 40)}${pad(m.minutes, 8)}${pad(m.quotaUse.peakPerMinute, 10)}${pad(m.quota, 10)}${pad(p(m.peakUtilization), 6)}${pad(p(m.p95Utilization), 6)}${pad(m.impliedOutputBurndown === null ? '–' : `${m.impliedOutputBurndown}x`, 9)}${pad(m.throttles ? `${m.throttles} (${Math.round(m.throttleShare * 1000) / 10}%)` : 0, 11)}${m.ttftMs ? `${m.ttftMs.p95} ms` : '–'}`),
+      ...(r.findings.length ? ['', ...r.findings.map(f => `${f.severity.padEnd(8)}${f.id}  ${f.model}: ${f.message}\n        → ${f.advice}`)] : []),
+      ...(skipped.length ? ['', `Skipped ${skipped.length} series or rows: ${skipped.slice(0, 3).join('; ')}${skipped.length > 3 ? '; …' : ''}`] : []),
+      '', r.scope,
+    ].join('\n') + '\n');
+  }
+  if (values.fail && r.counts.error) process.exitCode = 3;
+}
+
 function main() {
   const [command, ...args] = process.argv.slice(2);
-  if (!command || command === '--help' || command === '-h') return process.stdout.write(usage);
+  if (!command || command === '--help' || command === '-h') return process.stdout.write(bedrockHelp());
   if (command === 'aiperf-receipt') return aiperfCmd(args);
   if (command === 'retry-amplification') return retryExercise(args);
+  if (command === 'bedrock-quota') return bedrockQuotaCmd(args);
   if (command === 'demo') return demo(args);
   if (command === 'lint') return lintCmd(args);
   if (command === 'ttft-timeout') return ttftCmd(args);
   if (command === 'token-limits') return tokenLimitsCmd(args);
+  if (command === 'cache-scope') return cacheScopeCmd(args);
+  if (command === 'dynamo') return dynamoCmd(args);
   if (command !== 'diagnose' && command !== 'doctor') throw new Error(`unknown command: ${command}`);
   const { values } = parseArgs({ args, options: {
     input: { type: 'string' }, preset: { type: 'string' }, sites: { type: 'string' }, service: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) return process.stdout.write(usage);
   if (!values.input) throw new Error('--input is required');
-  const data = JSON.parse(fs.readFileSync(values.input, 'utf8'));
+  const data = readJson(values.input);
   if (values.preset && values.preset !== 'litellm-v2') throw new Error('unknown import preset');
   if (command === 'doctor' || values.preset) {
-    const options = {service: values.service, sites: values.sites ? JSON.parse(fs.readFileSync(values.sites, 'utf8')) : {}};
+    const options = {service: values.service, sites: values.sites ? readJson(values.sites) : {}};
     const batches = Array.isArray(data) ? data : Array.isArray(data?.otlp) ? data.otlp : [data];
     const {requests, checks, next} = importLiteLLM(batches, options);
     const paths = diagnosePaths(requests, data?.pathOptions);
@@ -213,6 +347,6 @@ function main() {
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 try { main(); } catch (e) {
-  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout', 'token-limits', 'aiperf-receipt', 'retry-amplification'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
+  process.stderr.write(`hybrid ${['demo', 'lint', 'ttft-timeout', 'token-limits', 'cache-scope', 'dynamo', 'aiperf-receipt', 'retry-amplification'].includes(process.argv[2]) ? process.argv[2] : 'diagnose'}: ${e.message}\n`);
   process.exitCode = 1;
 }

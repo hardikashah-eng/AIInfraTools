@@ -57,5 +57,6 @@ Device samples become events only when something appears: a fault code the first
 - Text, colored by severity on a terminal (`NO_COLOR` turns it off).
 - `--json`: `{ target, story, events: [{ t, source, kind, node, gpu, uuid, pci, severity, code, msg, who, resolvedBy }] }`.
 - `--html FILE`: one self-contained page (no network access, events rendered as text). It has a lane per GPU on a shared time axis; clicking a mark jumps to its line. Filters cover severity, source, node and free text.
-- `--source kernel,nvsentinel` keeps some sources. `--severity hard` keeps only hard events. `--limit N` keeps the last N.
+- `--source kernel,nvsentinel` keeps some sources. `--severity hard` keeps only hard events. `--limit N` keeps the last N (N a whole number, 1 or more).
+- A `--from`, `--to` or `--around` that is not a time, a `--since` or `--window` that is not a duration (`90s`, `30m`, `6h`, `2d`), or a `--limit` that is not a count is a usage error: exit 2 with the flag named, nothing on stdout.
 - In the MCP catalog as read-only (`fleetops logs`).

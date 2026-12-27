@@ -1,0 +1,385 @@
+{
+ "apiVersion": "v1",
+ "kind": "List",
+ "items": [
+  {
+   "apiVersion": "leaderworkerset.x-k8s.io/v1",
+   "kind": "LeaderWorkerSet",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "deepseek-decode"
+   },
+   "spec": {
+    "replicas": 4,
+    "leaderWorkerTemplate": {
+     "size": 2,
+     "restartPolicy": "RecreateGroupOnPodRestart",
+     "maxGroupRestarts": 3,
+     "workerTemplate": {
+      "spec": {
+       "containers": [
+        {
+         "name": "vllm",
+         "image": "vllm/vllm-openai:v0.34.0",
+         "resources": {
+          "limits": {
+           "nvidia.com/gpu": "8"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "status": {
+    "replicas": 4,
+    "readyReplicas": 3,
+    "conditions": [
+     {
+      "type": "Available",
+      "status": "True",
+      "reason": "AllGroupsReady"
+     },
+     {
+      "type": "Degraded",
+      "status": "True",
+      "reason": "ReplicaRestartBudgetExceeded",
+      "message": "replica 2 exceeded maxGroupRestarts (3)"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "leaderworkerset.x-k8s.io/v1",
+   "kind": "LeaderWorkerSet",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "qwen-prefill"
+   },
+   "spec": {
+    "replicas": 2,
+    "leaderWorkerTemplate": {
+     "size": 2,
+     "restartPolicy": "RecreateGroupOnPodRestart",
+     "leaderTemplate": {
+      "spec": {
+       "containers": [
+        {
+         "name": "vllm",
+         "image": "vllm/vllm-openai:v0.34.0",
+         "resources": {
+          "limits": {
+           "amd.com/gpu": "8"
+          }
+         }
+        }
+       ]
+      }
+     },
+     "workerTemplate": {
+      "spec": {
+       "containers": [
+        {
+         "name": "vllm",
+         "image": "vllm/vllm-openai:v0.34.0",
+         "resources": {
+          "limits": {
+           "amd.com/gpu": "8"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "status": {
+    "replicas": 2,
+    "readyReplicas": 1,
+    "conditions": [
+     {
+      "type": "Available",
+      "status": "True"
+     },
+     {
+      "type": "Progressing",
+      "status": "True",
+      "reason": "GroupUnschedulable",
+      "message": "1 replica(s) whose leader cannot be scheduled"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "leaderworkerset.x-k8s.io/v1",
+   "kind": "LeaderWorkerSet",
+   "metadata": {
+    "namespace": "serving",
+    "name": "llama-70b"
+   },
+   "spec": {
+    "replicas": 2,
+    "leaderWorkerTemplate": {
+     "size": 1,
+     "restartPolicy": "RecreateGroupOnPodRestart",
+     "maxGroupRestarts": 5,
+     "restartBackoff": {
+      "baseSeconds": 20,
+      "capSeconds": 600
+     },
+     "workerTemplate": {
+      "spec": {
+       "containers": [
+        {
+         "name": "vllm",
+         "image": "vllm/vllm-openai:v0.34.0",
+         "resources": {
+          "limits": {
+           "nvidia.com/gpu": "4"
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   },
+   "status": {
+    "replicas": 2,
+    "readyReplicas": 2,
+    "conditions": [
+     {
+      "type": "Available",
+      "status": "True"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "deepseek-decode-0",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "deepseek-decode",
+     "leaderworkerset.sigs.k8s.io/group-index": "0",
+     "leaderworkerset.sigs.k8s.io/worker-index": "0"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-deep-00"
+   },
+   "status": {
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "deepseek-decode-0-1",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "deepseek-decode",
+     "leaderworkerset.sigs.k8s.io/group-index": "0",
+     "leaderworkerset.sigs.k8s.io/worker-index": "1"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-deep-01"
+   },
+   "status": {
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "deepseek-decode-1",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "deepseek-decode",
+     "leaderworkerset.sigs.k8s.io/group-index": "1",
+     "leaderworkerset.sigs.k8s.io/worker-index": "0"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-deep-10"
+   },
+   "status": {
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "deepseek-decode-1-1",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "deepseek-decode",
+     "leaderworkerset.sigs.k8s.io/group-index": "1",
+     "leaderworkerset.sigs.k8s.io/worker-index": "1"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-deep-11"
+   },
+   "status": {
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "deepseek-decode-3",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "deepseek-decode",
+     "leaderworkerset.sigs.k8s.io/group-index": "3",
+     "leaderworkerset.sigs.k8s.io/worker-index": "0"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-deep-30"
+   },
+   "status": {
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "deepseek-decode-3-1",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "deepseek-decode",
+     "leaderworkerset.sigs.k8s.io/group-index": "3",
+     "leaderworkerset.sigs.k8s.io/worker-index": "1"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-deep-31"
+   },
+   "status": {
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "deepseek-decode-2",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "deepseek-decode",
+     "leaderworkerset.sigs.k8s.io/group-index": "2",
+     "leaderworkerset.sigs.k8s.io/worker-index": "0"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-deep-20"
+   },
+   "status": {
+    "phase": "Failed"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "deepseek-decode-2-1",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "deepseek-decode",
+     "leaderworkerset.sigs.k8s.io/group-index": "2",
+     "leaderworkerset.sigs.k8s.io/worker-index": "1"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-deep-21"
+   },
+   "status": {
+    "phase": "Failed"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "qwen-prefill-0",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "qwen-prefill",
+     "leaderworkerset.sigs.k8s.io/group-index": "0",
+     "leaderworkerset.sigs.k8s.io/worker-index": "0"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-qwen-00"
+   },
+   "status": {
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "qwen-prefill-0-1",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "qwen-prefill",
+     "leaderworkerset.sigs.k8s.io/group-index": "0",
+     "leaderworkerset.sigs.k8s.io/worker-index": "1"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-qwen-01"
+   },
+   "status": {
+    "phase": "Running"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Pod",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "qwen-prefill-1",
+    "labels": {
+     "leaderworkerset.sigs.k8s.io/name": "qwen-prefill",
+     "leaderworkerset.sigs.k8s.io/group-index": "1",
+     "leaderworkerset.sigs.k8s.io/worker-index": "0"
+    }
+   },
+   "spec": {
+    "nodeName": "gpu-qwen-10"
+   },
+   "status": {
+    "phase": "Pending"
+   }
+  },
+  {
+   "apiVersion": "v1",
+   "kind": "Event",
+   "metadata": {
+    "namespace": "llm-d",
+    "name": "qwen-prefill.18a2f3"
+   },
+   "type": "Warning",
+   "reason": "GroupUnschedulable",
+   "message": "skipped recreating group 1: pod qwen-prefill-1 cannot be scheduled",
+   "involvedObject": {
+    "kind": "LeaderWorkerSet",
+    "namespace": "llm-d",
+    "name": "qwen-prefill"
+   }
+  }
+ ]
+}

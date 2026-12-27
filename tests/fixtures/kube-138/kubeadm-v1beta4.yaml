@@ -1,0 +1,17 @@
+# kubeadm v1beta4: extraArgs is a list of name/value pairs
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+kubernetesVersion: v1.37.2
+controllerManager:
+  extraArgs:
+    - name: feature-gates
+      value: SeparateTaintEvictionController=false,GenericWorkload=true
+    - name: bind-address
+      value: 0.0.0.0
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+nodeRegistration:
+  kubeletExtraArgs:
+    - name: node-labels
+      value: nvidia.com/gpu.present=true

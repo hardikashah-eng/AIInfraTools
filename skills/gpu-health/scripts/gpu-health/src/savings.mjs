@@ -5,8 +5,13 @@
 // Compute need is the p95 of effective utilization. A job is right-sized to max(memory need, compute need) x headroom.
 // Memory-bound jobs (high HBM bandwidth) are not shrunk onto partitions: a slice gets a slice of the bandwidth too.
 import { priceFor } from './config.mjs';
+import { checkPartitions } from './fragmentation.mjs';
 
-export const roundUpTo = (x, sizes) => sizes.find(s => s >= x - 1e-9) ?? sizes[sizes.length - 1];
+// The smallest of `sizes` that holds x, or undefined when none does. `sizes` is the config's `partitions` list, which
+// may come in any order and may leave out the whole GPU (docs/CONFIG.md, "Prices and partitions"): the first entry that
+// holds x is not the smallest in a list written largest first, and no entry at all holds x when 1 is left out.
+// Entries are read as numbers, as checkPartitions accepts numeric strings.
+export const roundUpTo = (x, sizes) => sizes.map(Number).filter(s => s >= x - 1e-9).sort((a, b) => a - b)[0];
 
 export function rightSize(js, cfg) {
   const e = cfg.efficiency, st = js.st, G = js.gpus.length;
@@ -17,7 +22,12 @@ export function rightSize(js, cfg) {
   const memoryBound = (st.dramP95 || 0) >= e.memoryBound;
   let target, shape;
   if (total >= G - 0.5 || memoryBound && total > 0.5) { target = G; shape = `${G} GPU`; }
-  else if (total <= 1 && !memoryBound) { target = roundUpTo(total, cfg.partitions); shape = target < 1 ? `${target} GPU partition` : '1 GPU'; }
+  else if (total <= 1 && !memoryBound) {
+    // a partition only when one holds the job's need; otherwise the whole GPU, which is always there to give
+    checkPartitions(cfg.partitions);
+    const part = roundUpTo(total, cfg.partitions);
+    target = part < 1 ? part : 1; shape = target < 1 ? `${target} GPU partition` : '1 GPU';
+  }
   else { target = Math.ceil(total); shape = `${target} GPU`; }
   return { memFrac, cmpFrac, perGpu, total, target, shape, memoryBound };
 }
@@ -61,6 +71,11 @@ export function recommend(jobStats, stragglers, cfg, window) {
         text: `SMs are busy (${Math.round(js.st.smP50 * 100)}%) but tensor cores almost idle (${Math.round(js.st.tensorP50 * 100)}%). Check precision (FP32 math, missing fused kernels): the same work should need far less GPU time.` }));
       continue;
     }
+    // An inference service scales by whole replicas: kubectl scale --replicas=N gives it N × gpusPerReplica GPUs, so
+    // the target is rounded up to a whole replica. Rounding to the nearest replica would scale in below the peak.
+    const perReplica = cls === 'inference' && rs.target >= 1 ? Math.max(1, j.gpusPerReplica || 1) : null;
+    const replicas = perReplica ? Math.ceil(rs.target / perReplica - 1e-9) : undefined;
+    if (perReplica && replicas * perReplica !== rs.target) { rs.target = replicas * perReplica; rs.shape = `${rs.target} GPU`; }
     if (js.cls === 'memory-bound' || js.cls === 'compute-bound' || rs.target >= G) continue; // using what it has
     const freed = G - rs.target;
     if (freed < 0.25) continue;
@@ -76,9 +91,9 @@ export function recommend(jobStats, stragglers, cfg, window) {
       text = `Effective use ${Math.round(js.st.effP50 * 100)}% (p95 ${Math.round(js.st.effP95 * 100)}%), ${memTxt}. Fits a ${rs.target} GPU partition: move it there and free ${freed.toFixed(2)} GPU(s).`;
     } else {
       lever = 'fewer-gpus'; action = cls === 'inference' ? 'scale-in' : 'resize';
-      text = `Effective use ${Math.round(js.st.effP50 * 100)}% (p95 ${Math.round(js.st.effP95 * 100)}%), ${memTxt}. ${rs.target} GPU(s) cover the observed peak with ${Math.round((cfg.efficiency.headroom - 1) * 100)}% headroom.`;
+      text = `Effective use ${Math.round(js.st.effP50 * 100)}% (p95 ${Math.round(js.st.effP95 * 100)}%), ${memTxt}. ${perReplica > 1 ? `${replicas} replica(s) of ${perReplica} GPUs (${rs.target} GPUs)` : `${rs.target} GPU(s)`} cover the observed peak with ${Math.round((cfg.efficiency.headroom - 1) * 100)}% headroom.`;
     }
-    out.push(Object.assign(base, { lever, action, replicas: cls === 'inference' && rs.target >= 1 ? Math.max(1, Math.round(rs.target / Math.max(1, j.gpusPerReplica || 1))) : undefined, fraction: rs.target < 1 ? rs.target : undefined, gpusFreed: freed, weekly, text }));
+    out.push(Object.assign(base, { lever, action, replicas, fraction: rs.target < 1 ? rs.target : undefined, gpusFreed: freed, weekly, text }));
   }
   return out.sort((a, b) => b.weekly - a.weekly);
 }

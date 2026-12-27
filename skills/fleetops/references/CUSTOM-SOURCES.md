@@ -7,6 +7,9 @@ fleetops data import custom ports.json --map ufm-ports.map.yaml --dry-run   # sh
 fleetops data import custom ports.json --map ufm-ports.map.yaml             # stores the records
 ```
 
+A serving stack that emits the OpenTelemetry GenAI metric names (`gen_ai.server.*`, `gen_ai.client.inference.*`) needs
+no mapping: `fleetops data import genai FILE` reads them as `serving` or `gateway` records ([GENAI-METRICS.md](GENAI-METRICS.md)).
+
 The records go into the same store as the built-in sources, so RCA, `fleetops impact`, the reports and the MCP tools use them. Each record is checked against its kind's required fields. Rows that fail are skipped and reported with their row number and the reason. Importing the same file again stores nothing new.
 
 ## The mapping

@@ -23,7 +23,7 @@ gateway:
   models: [hosted_vllm/meta-llama/*, bedrock/meta.llama3-3-*]   # approved underlying models (patterns)
   require_limits: true                  # every deployment sets rpm or tpm
   require_fallback: [support-agent]     # groups (patterns) that must fail over somewhere
-  forbid_default_fallbacks: true        # default_fallbacks applies to every group, whatever it carries
+  forbid_default_fallbacks: true        # default_fallbacks (or a fallbacks "*" entry) applies to every group, whatever it carries
 workloads:
   registries: [registry.internal.example/*]
   require_digest: true                  # images by @sha256, not a tag
@@ -43,14 +43,14 @@ workloads:
 | `gateway/unapproved-model` | error | A deployment serves a model not in `gateway.models` |
 | `gateway/wildcard-deployment` | error | A wildcard deployment (`openai/*`) admits models nobody approved, unless the exact wildcard is approved |
 | `gateway/no-limits` | warning | A deployment sets neither `rpm` nor `tpm` |
-| `gateway/no-fallback` | error | A group in `require_fallback` has no fallback |
-| `gateway/default-fallbacks` | error | `default_fallbacks` is set while forbidden |
+| `gateway/no-fallback` | error | A group in `require_fallback` has no fallback: no `fallbacks` entry of its own and no `"*"` entry or `default_fallbacks`, or an empty entry of its own (which overrides both, as in LiteLLM) |
+| `gateway/default-fallbacks` | error | `default_fallbacks`, or a `fallbacks` entry keyed `"*"` (LiteLLM's generic fallback, which it treats the same way), is set while forbidden |
 | `workload/registry` | error | An image is from a registry not in `workloads.registries` |
 | `workload/unpinned-image` | error | An image is referenced by tag |
 | `workload/forbidden-arg` | error | A container runs with a forbidden argument |
 | `workload/missing-label` | warning | A workload lacks a required label |
 | `workload/region` | error | A workload carrying a class is pinned (node selector or required node affinity) to a region the class does not allow |
-| `workload/region-unpinned` | warning | A workload carrying a class can be scheduled in any region |
+| `workload/region-unpinned` | warning | A workload carrying a class can be scheduled in any region: no region node selector, or a required node affinity term without a region `In` (terms are alternatives, so one such term admits every region) |
 | `workload/unknown-class` | error | A workload names a class the policy does not define |
 
 Manifests are Deployments, StatefulSets, DaemonSets, Jobs, CronJobs, Pods, LeaderWorkerSets and KServe

@@ -18,7 +18,7 @@ const FROM_HELP = () => [
   ...pick(help('fleetops'), /^\s+fleetops ([a-z][a-z-]*)(?: ([a-z][a-z-]*(?:\|[a-z-]+)*))?/gm, 'fleetops'),
   ...pick(help('gpu-health'), /^\s+gpu-health ([a-z][a-z-]*)(?: (list|approve|reject|execute))?/gm, 'gpu-health'),
   ...pick(help('harness-ledger'), /^\s+harness-ledger ([a-z][a-z-]*)/gm, 'harness-ledger'),
-  ...pick(help('ledger'), /^\s+gpu-ledger ([a-z][a-z-]*)(?: (k8s|slurm|opencost|csv|aws-cur|gcp-billing|acme|maas|philly))?/gm, 'ledger'),
+  ...pick(help('ledger'), /^\s+gpu-ledger ([a-z][a-z-]*)(?: (k8s|slurm|opencost|csv|aws-cur|gcp-billing|focus|acme|maas|philly))?/gm, 'ledger'),
   ...pick(help('agentic'), /tools\/agentic\.mjs ([a-z]+)/gm, 'agentic'),
   ...pick(help('fleetscope'), /tools\/fleetscope\.mjs ([a-z]+)/gm, 'fleetscope'),
   ...pick(help('hybrid'), /aiinfra hybrid ([a-z][a-z-]*)/gm, 'hybrid'),
@@ -56,6 +56,8 @@ test('run_command reaches only read-only commands, and refuses flags that record
   assert.deepEqual(runArgv('  live-twin   ', ['--sample']), ['live-twin', '--sample']);
   assert.throws(() => runArgv('fleetops serving deploy'), /not a command/);
   assert.throws(() => runArgv('fleetops admit check', ['n', '--record']), /refused/);
+  assert.deepEqual(runArgv('fleetops data migrate', ['--plan', '--json']), ['fleetops', 'data', 'migrate', '--plan', '--json']);
+  assert.throws(() => runArgv('fleetops data migrate', ['--apply']), /refused/, 'an agent can see the upgrade plan, never rewrite the store');
   assert.throws(() => runArgv('harness-ledger lint', ['--slack=https://hooks']), /refused/);
   assert.equal(runArgv('ledger showback', ['--by', 'org', '--to', '2026-01-01']).length, 6, '--by and --to are ordinary options');
 });

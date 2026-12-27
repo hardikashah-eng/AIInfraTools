@@ -53,6 +53,8 @@ Engine assumptions, all editable on the page:
 7. **Pick.** For each pool, the layout with the fewest GPUs. Auto picks disaggregated only when it needs at least 10% fewer nodes than aggregated. Instances pack first-fit into domains, and N+1 adds room for one more instance.
 8. **Prefill and decode on different chips** (`--prefill-gpu A --decode-gpu B`, `--pd-search A,B,…`). The prefill pool is sized as in step 5 on chip A, and the decode pool as in step 4 on chip B, against the same traffic and targets. The KV transfer runs at the slower of the two chips' per-GPU NIC rates. Each pool packs into its own nodes and, with N+1, keeps its own spare, because a failed chip is replaced by one of the same kind. Cost is each pool's provisioned chips at its own price. `--pd-search` sizes every chip alone (aggregated or disaggregated, as in step 7) and every ordered pair, cheapest first, and says whether splitting pays. This is the shape of Intel and SambaNova's heterogeneous design (prefill on GPUs, decode on RDUs). The model assumes both engines hold the same KV layout and share an RDMA fabric, and it does not count a KV format conversion between vendors.
 
+9. **Host CPUs** (`src/hostcpu.js`). Each instance runs vLLM's processes (an API server, an engine core, one worker per GPU; `A + DP + N + 1` with data parallelism), plus the API servers that tokenization, request handling and streaming need. Cores per GPU, hosts, the CPU:accelerator ratio and host memory follow, with a warning when the CPU limits the plan. `--cpu-only` runs steps 1 to 7 with a CPU socket in place of a GPU. See [HOST-CPU.md](HOST-CPU.md).
+
 ## Known gaps
 
 - No speculative decoding or multi-token prediction, which would lower TPOT and so GPU counts.

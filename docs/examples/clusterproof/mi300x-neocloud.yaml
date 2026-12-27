@@ -1,0 +1,114 @@
+# ClusterProof contract: an EXAMPLE of what a provider could promise a tenant serving models on AMD MI300X.
+# Every number below is an example, chosen to show the format; none is a published offer, a recommendation or a
+# measured value. Check it with: fleetops contract validate mi300x-neocloud.yaml   (and: contract explain)
+kind: clusterproof.contract
+apiVersion: clusterproof.aiinfratools/v0
+metadata:
+  name: example-mi300x-inference
+  provider: Example GPU Cloud (example)
+  tenant: Example Inference Co. (example)
+  example: true
+cluster:
+  accelerator: MI300X                         # catalog id in inference-sizer/src/accelerators.js
+  nodes: 16                                   # example
+  gpusPerNode: 8                              # an 8-GPU MI300X platform
+  interconnect: RoCE v2, 400 Gb/s per GPU     # example
+period:
+  start: 2027-03-01                           # example
+  end: 2027-08-31                             # example
+  window: rolling-30d
+  timezone: UTC
+maintenance:
+  notice: 5 d                                 # example
+  maxPerWindow: 6 h                           # example
+  windows:
+    - name: monthly firmware                  # example
+      every: month
+      day: 1
+      start: "04:00"
+      duration: 6 h                           # example
+exclusions:
+  - cause: scheduled-maintenance
+  - cause: tenant-caused
+  - cause: third-party-network
+terms:
+  - id: node-uptime
+    type: availability
+    scope: node
+    target: 99 percent                        # example
+    measuredBy:
+      method: health-check
+      interval: 30 s                          # example
+      downAfter: 2 min                        # example
+      definition: The node fails amd-smi or RVS health checks, loses a GPU, or its RoCE ports are down
+  - id: serving-capacity
+    type: availability
+    scope: cluster
+    target: 99.5 percent                      # example
+    minHealthyNodes: 90 percent               # example
+    measuredBy:
+      method: api-probe
+      interval: 60 s                          # example
+      downAfter: 5 min                        # example
+      definition: Fewer than minHealthyNodes nodes answer the tenant's health endpoint within 2 s
+  - id: fp8-gemm
+    type: throughput
+    metric: dense-tflops
+    precision: fp8
+    per: gpu
+    target: 1300 TFLOPS                       # example
+    statistic: median
+    sustained: 20 min                         # example
+    workload:
+      name: FP8 GEMM, 8192 x 8192 x 8192
+      reference: hipBLASLt bench on every GPU of a node at once, after a 60 s warm-up (example)
+  - id: decode-throughput
+    type: throughput
+    metric: tokens-per-second
+    precision: fp8
+    per: node
+    target: 9000 tokens/s                     # example
+    statistic: median
+    sustained: 30 min                         # example
+    workload:
+      name: Llama 3.3 70B, 1,000 input and 1,000 output tokens per request, 256 concurrent
+      model: llama33-70b
+      reference: vLLM serving benchmark (benchmarks/benchmark_serving.py) against the node's vLLM, ROCm image pinned by the provider (example)
+  - id: xgmi-allreduce
+    type: bandwidth
+    kind: allreduce-busbw
+    scope: node
+    target: 300 GB/s                          # example
+    messageSize: 8 GiB
+    test: rccl-tests all_reduce_perf -b 8 -e 8G -f 2 -g 8, bus bandwidth at the largest size
+  - id: stragglers
+    type: straggler
+    metric: dense-tflops
+    maxSlowdown: 8 percent                    # example
+    maxNodes: 10 percent                      # example
+    over: 30 min                              # example
+credits:
+  basis: monthly-fee
+  cap: 30 percent                             # example
+  schedule:
+    - term: node-uptime
+      below: 99 percent                       # example
+      credit: 10 percent                      # example
+    - term: node-uptime
+      below: 95 percent                       # example
+      credit: 30 percent                      # example
+    - term: serving-capacity
+      below: 99.5 percent                     # example
+      credit: 10 percent                      # example
+    - term: fp8-gemm
+      breached: true
+      credit: 5 percent                       # example
+    - term: decode-throughput
+      breached: true
+      credit: 5 percent                       # example
+    - term: xgmi-allreduce
+      breached: true
+      credit: 5 percent                       # example
+    - term: stragglers
+      breached: true
+      credit: 5 percent                       # example

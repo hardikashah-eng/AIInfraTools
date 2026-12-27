@@ -7,7 +7,8 @@
 // The defaults are list prices from LiteLLM's model price list, kept current by a weekly job
 // (scripts/refresh-prices.mjs, .github/workflows/refresh.yml) and stored in prices.json. List prices aren't what
 // everyone pays; pass --prices with yours. Calls whose model isn't priced are reported as unpriced, and a cost the
-// harness recorded itself (Claude Code's costUSD, OpenInference llm.cost.total, Langfuse cost) wins.
+// harness recorded itself (Claude Code's costUSD, OpenInference llm.cost.total, Langfuse cost) wins, except in relative
+// units, which price every call from its tokens.
 import fs from 'node:fs';
 export const DEFAULT_PRICES = JSON.parse(fs.readFileSync(new URL('./prices.json', import.meta.url), 'utf8'));
 
@@ -16,15 +17,29 @@ export const DEFAULT_PRICES = JSON.parse(fs.readFileSync(new URL('./prices.json'
 export const RELATIVE = { relative: true, source: 'relative units (1 = a million fresh input tokens)', models: {} };
 const RELATIVE_ENTRY = { input: 1, cacheRead: 0.1, cacheWrite: 1.25, output: 5 };
 
+// Routing prefixes in front of a model id, stripped one after another until none is left:
+//   a provider or gateway route   "anthropic/", "openai/", "gemini/", "vertex_ai/", "bedrock/", LiteLLM's
+//                                 "bedrock/converse/" and "bedrock/invoke/", and Bedrock's "anthropic." / "openai."
+//   a Bedrock inference profile   the geography before "anthropic.": "us.", "eu.", "apac.", "us-gov.", "jp.", "au.",
+//                                 "global." (any short label, so a geography Bedrock adds later is read too)
+// so "bedrock/eu.anthropic.claude-sonnet-4-5-20250929-v1:0" is priced as "claude-sonnet-4-5".
+const ROUTE = /^(?:bedrock\/(?:converse|invoke)\/|(?:anthropic|openai|gemini|bedrock|vertex_ai)[./:]|[a-z]{2,6}(?:-[a-z]{2,4})?\.(?=anthropic\.))/;
+function bareModel(model) {
+  let m = String(model).toLowerCase();
+  for (let i = 0; i < 5; i++) { const s = m.replace(ROUTE, ''); if (s === m) break; m = s; }
+  return m;
+}
+
 export function priceTable(prices = DEFAULT_PRICES) {
   if (prices === 'relative' || (prices && prices.relative)) return { find: m => (m ? { key: '*', ...RELATIVE_ENTRY } : null), source: RELATIVE.source, asOf: null, currency: 'units', relative: true };
   const models = (prices && prices.models) || {};
   const keys = Object.keys(models).sort((a, b) => b.length - a.length);
   const find = model => {
     if (!model) return null;
-    const m = String(model).toLowerCase().replace(/^(anthropic|openai|us\.anthropic|global\.anthropic|bedrock|vertex_ai)[./:]/, '');
-    // exact, or a prefix that ends where the id's next part starts ("gpt-5" prices "gpt-5-codex", not "gpt-5.5")
-    const k = keys.find(x => m === x.toLowerCase()) || keys.find(x => m.startsWith(x.toLowerCase()) && /^[-@:_]/.test(m.slice(x.length)));
+    // exact, or a prefix that ends where the id's next part starts ("gpt-5" prices "gpt-5-codex", not "gpt-5.5");
+    // the id as written first, so a price file keyed by the full id ("eu.anthropic.…") keeps its own price
+    const hit = m => keys.find(x => m === x.toLowerCase()) || keys.find(x => m.startsWith(x.toLowerCase()) && /^[-@:_]/.test(m.slice(x.length)));
+    const k = hit(String(model).toLowerCase()) || hit(bareModel(model));
     return k ? { key: k, ...models[k] } : null;
   };
   return { find, source: prices === DEFAULT_PRICES ? `list prices as of ${DEFAULT_PRICES.asOf} (pass --prices for yours)` : (prices.source || 'price file'), asOf: prices.asOf, currency: prices.currency || 'USD' };
@@ -53,9 +68,11 @@ export function priceCalls(calls, table, gpuPrices = new Map()) {
     const g = gpuPrices.get(c);
     const listed = table.find(c.model);
     let p = g || null;
-    if (!p && c.costUSD != null) { const lp = perToken(listed, table.source); const lc = costWith(c, lp); p = lp && lc > 0 ? scale(lp, c.costUSD / lc, 'harness-recorded cost') : fromRecordedCost(c); }
+    // a recorded cost is in dollars: relative units leave it out, or one call's dollars would add to the others' units
+    const recorded = table.relative ? null : c.costUSD;
+    if (!p && recorded != null) { const lp = perToken(listed, table.source); const lc = costWith(c, lp); p = lp && lc > 0 ? scale(lp, recorded / lc, 'harness-recorded cost') : fromRecordedCost(c); }
     if (!p) p = perToken(listed, table.source);
-    c.price = p; c.cost = p ? (g && g.total != null ? g.total : c.costUSD ?? costWith(c, p)) : null;
+    c.price = p; c.cost = p ? (g && g.total != null ? g.total : recorded ?? costWith(c, p)) : null;
     c.tier = listed && listed.tier; c.downshift = listed && listed.downshift;
     // the cheaper model's prices, for the model-tier check (not written out)
     if (c.downshift) Object.defineProperty(c, 'cheaper', { value: perToken(table.find(c.downshift), table.source), enumerable: false, configurable: true });

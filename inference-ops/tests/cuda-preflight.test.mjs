@@ -66,6 +66,17 @@ test('CUDA in a tag: cu130, cu128, cu12.8, cuda13.0.2, cuda-13.2, -cuda13; none 
   for (const [t, v] of Object.entries(cases)) assert.equal(cudaFromTag(t), v, t);
 });
 
+test('CUDA major alone in a tag: SGLang\'s dev-cu13 is CUDA 13, not 1.3; PyTorch\'s cu92 is still 9.2', () => {
+  // lmsysorg/sglang:dev-cu13 is SGLang's nightly for CUDA 13 environments (https://sgl-project.github.io/_sources/get_started/install.md)
+  const cases = { 'dev-cu13': '13', 'latest-cu12': '12', 'cu11': '11', 'cu10': '10', 'cu92': '9.2', 'cu80': '8.0', 'latest-cu130-runtime': '13.0' };
+  for (const [t, v] of Object.entries(cases)) assert.equal(cudaFromTag(t), v, t);
+  // on a 570 driver it is the CUDA 13 floor's blocker, not "CUDA 1 is not in the compatibility tables"
+  const i = imageCuda('lmsysorg/sglang:dev-cu13');
+  assert.deepEqual([i.vendor, i.cuda, i.from], ['nvidia', '13', 'tag']);
+  assert.deepEqual(sev(i, nv({ driver: '570.124.06' })), ['driver-below-floor:blocker']);
+  assert.deepEqual(sev(i, nv({ cc: 7.0, product: 'Tesla-V100-SXM2-32GB' })), ['arch-removed:blocker']);
+});
+
 test('image CUDA: --cuda (exact, then repository) > env > tag > known-image table; ROCm images are AMD; unknown is null', () => {
   const ov = parseOverrides(['vllm/vllm-openai:v0.35.0=13.2.0', 'vllm/vllm-openai=13.1', 'my/engine=rocm']);
   assert.deepEqual(imageCuda('vllm/vllm-openai:v0.35.0', { CUDA_VERSION: '12.8' }, ov), { vendor: 'nvidia', cuda: '13.2.0', from: 'override' });
@@ -250,7 +261,7 @@ test('engines: manifests (Deployment, LeaderWorkerSet leader/worker, Disaggregat
   assert.throws(() => readEngines(' ', 'e.yaml'), /empty/);
 });
 
-test('scheduling: nodeSelector, In/NotIn/Exists/DoesNotExist, OR of terms, GPU resource vendor; unevaluable affinity counts every GPU node', () => {
+test('scheduling: nodeSelector, In/NotIn/Exists/DoesNotExist/Gt, OR of terms, GPU resource vendor; unevaluable affinity counts every GPU node', () => {
   const ns = readNodes(fs.readFileSync(EX('cuda-nodes.json'), 'utf8'), 'cuda-nodes.json');
   const names = (e) => schedulable(e, ns).nodes.map(n => n.node).sort();
   const e = (o = {}) => ({ name: 'e', nodeSelector: {}, terms: [], wants: null, ...o });
@@ -262,8 +273,8 @@ test('scheduling: nodeSelector, In/NotIn/Exists/DoesNotExist, OR of terms, GPU r
   assert.deepEqual(names(e({ terms: [{ matchExpressions: [{ key: 'nvidia.com/gpu.family', operator: 'Exists' }, { key: 'nvidia.com/gpu.family', operator: 'In', values: ['volta'] }] }, { matchExpressions: [{ key: 'karpenter.sh/nodepool', operator: 'In', values: ['a100-legacy'] }] }] })), ['a100-c1', 'v100-d1']);
   assert.deepEqual(names(e({ terms: [{ matchExpressions: [{ key: 'nvidia.com/gpu.product', operator: 'DoesNotExist' }] }] })), ['mi300x-e1']);
   const gt = schedulable(e({ terms: [{ matchExpressions: [{ key: 'nvidia.com/cuda.driver-version.major', operator: 'Gt', values: ['579'] }] }] }), ns);
-  assert.equal(gt.nodes.length, 7); assert.match(gt.notes[0], /cannot evaluate/);
-  assert.match(schedulable(e({ terms: [{ matchFields: [{ key: 'metadata.name', operator: 'In', values: ['x'] }] }] }), ns).notes[0], /cannot evaluate/);
+  assert.deepEqual(gt.nodes.map(n => n.node).sort(), ['h100-a1', 'h100-a2', 'h100-b1', 'h100-b2', 'v100-d1']); assert.deepEqual(gt.notes, []);
+  assert.match(schedulable(e({ terms: [{ matchExpressions: [{ key: 'x', operator: 'Ge', values: ['1'] }] }] }), ns).notes[0], /cannot evaluate/);
   // nodes known only from DRA have no labels: they match, and the engine says so
   const unl = [{ node: 'd1', vendor: 'nvidia', labels: null }, { node: 'd2', vendor: 'nvidia', labels: { pool: 'b' } }];
   const s = schedulable(e({ nodeSelector: { pool: 'a' } }), unl);

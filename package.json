@@ -1,6 +1,6 @@
 {
   "name": "aiinfra-tools",
-  "version": "0.7.0",
+  "version": "0.8.1",
   "description": "Open tools for running GPU fleets: size inference, simulate capacity, find root causes, cap power, deploy on llm-d, and charge back GPU-hours. No dependencies.",
   "license": "Apache-2.0",
   "type": "module",
@@ -70,6 +70,7 @@
     "!**/docs/img/**",
     "!**/*.png",
     "!**/*.gif",
+    "!**/index.src.html",
     "fleetops/tests/fixtures/real/philly-job-log-2017-11-07-15.json.gz",
     "fleetops/tests/fixtures/real/philly-machine-list.csv",
     "fleetops/tests/fixtures/real/README.md"
@@ -78,6 +79,7 @@
     "test": "node --test tests/*.test.mjs",
     "lint": "eslint .",
     "check:formats": "node scripts/check-formats.mjs",
+    "check:risk-profile": "node scripts/check-risk-profile.mjs",
     "test:all": "for t in fleetops gpu-health fleetscope inference-sizer hybrid-tracing gpu-ledger harness-ledger inference-ops; do (cd $t && npm test) || exit 1; done"
   },
   "publishConfig": {

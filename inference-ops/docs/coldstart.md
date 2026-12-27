@@ -42,7 +42,11 @@ idle look free.
 | `init_s`, `wake_s` | 60, 3 | engine start (profiling, CUDA graphs, compilation) and sleep-mode wake-up |
 | `storage_per_gb_month` | 0.08 | prestaged weights |
 
-Bandwidths are GB/s. Weight bytes come from the Inference Sizer's catalog at the model's precision (`--wprec` to
+Bandwidths are GB/s. A field left out or blank takes its default. A value the plan can't use stops the command with
+exit 2 naming the site and the field: `kind` other than `onprem` or `cloud`, `gpus` that isn't a whole number of 1 or
+more, a bandwidth other than `peer_gbps` that isn't more than 0, a negative time, size or price, or `image_cached` /
+`streaming` other than true or false (`yes`, `no`, `on` and `off` are read as YAML 1.1 reads them). A quoted number
+(`"240"`) is read as the number. Weight bytes come from the Inference Sizer's catalog at the model's precision (`--wprec` to
 change it), or from `--weights-gb` for a model the catalog doesn't have.
 
 ## Reading the result

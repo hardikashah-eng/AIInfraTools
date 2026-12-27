@@ -1,0 +1,6 @@
+# TYPE change_stream_lag_seconds gauge
+change_stream_lag_seconds{client="fault-remediation"} 30
+# TYPE fault_remediation_events_processed_total counter
+fault_remediation_events_processed_total{cr_status="created",node_name="gpu-b02"} 1
+# TYPE fault_remediation_unsupported_actions_total counter
+fault_remediation_unsupported_actions_total{action="REPLACE_VM",node_name="gpu-c11"} 1

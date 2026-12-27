@@ -122,7 +122,10 @@ export function ncclLog(text, { node, job, t: t0, keepInfo = true } = {}) {
   for (const line of String(text).split(/\r?\n/)) {
     if (!line.trim()) continue;
     const lt = lineTime(line);
-    const rest = lt.rest;
+    // lineTime reads "ISO-time word rest" as journalctl's time, host and message. Job output from
+    // `kubectl logs --timestamps` has no host there: the word after the time is the line's own start (NCCL's
+    // host:pid:tid prefix, PyTorch's [rankN]:), so keep it.
+    const rest = lt.host != null && /^\d{4}-\d{2}-\d{2}T/.test(line) ? `${lt.host} ${lt.rest}` : lt.rest;
     const hm = rest.match(/^([\w.-]+):(\d+):(\d+) \[(\d+)\]/), rm = rest.match(/\[[Rr]ank ?(\d+)\]/);
     for (const p of APP) {
       const m = rest.match(p.re);

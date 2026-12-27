@@ -208,6 +208,36 @@ test('configured values that are off, unresolved or untimed; default fallbacks; 
   assert.equal(replayTtft({ requests: requestsFromRecords(ok('p1', [3000])), config: silent }, { timeout: 1 }).scenarios[0].unknown, 1);
 });
 
+test('a fallbacks "*" entry is the generic fallback: taken by groups with no entry of their own, after default_fallbacks', () => {
+  // LiteLLM v1.60.0 get_fallback_model_group: a group's own entry first, then the last "*" entry; the Router appends
+  // default_fallbacks as one more "*", so it wins over a "*" the config writes
+  const star = '*';
+  const model_list = [
+    { model_name: 'chat', litellm_params: { stream_ttft_timeout: 1 }, model_info: { id: 'c1' } },
+    { model_name: 'own', litellm_params: { stream_ttft_timeout: 1 }, model_info: { id: 'o1' } },
+    { model_name: 'backup', litellm_params: {}, model_info: { id: 'b1' } },
+    { model_name: 'other', litellm_params: {}, model_info: { id: 'x1' } },
+  ];
+  const c = readConfig({ model_list, router_settings: { fallbacks: [{ own: [] }, { [star]: ['backup'] }], num_retries: 0 } });
+  assert.deepEqual([...c.fallbacks], [['own', []]], '"*" is not a group');
+  assert.deepEqual(c.defaultFallbacks, ['backup']);
+  assert.equal(c.defaultFrom, '"*"');
+  // chat's cut falls back through "*" to backup's median; own's empty entry overrides "*": its cut ends in an error
+  const rows = [...ok('c1', [3000]), ...ok('o1', [3000], 'own'), ...ok('b1', [400, 400, 400])];
+  const r = replayTtft({ requests: requestsFromRecords(rows), config: c }, { timeout: 1 });
+  assert.equal(r.scenarios[0].erroredAfter, 1);
+  assert.equal(r.scenarios[0].falseCutsUnresolved, 0);
+  const ids = r.findings.map(f => `${f.id}:${f.deployment}`);
+  assert.ok(ids.includes('no-fallback:o1') && !ids.includes('no-fallback:c1'), ids.join(' '));
+  // default_fallbacks, when set, is the last "*" and wins
+  const both = readConfig({ model_list, router_settings: { default_fallbacks: ['other'], fallbacks: [{ [star]: ['backup'] }] } });
+  assert.deepEqual([both.defaultFallbacks, both.defaultFrom], [['other'], 'default_fallbacks']);
+  // a "*" target that misses its own deadline is named as the "*" fallback
+  const slow = readConfig({ model_list: [model_list[0], { model_name: 'backup', litellm_params: { stream_ttft_timeout: 0.2 }, model_info: { id: 'b1' } }], litellm_settings: { fallbacks: [{ [star]: ['backup'] }] } });
+  const s = replayTtft({ requests: requestsFromRecords([...ok('c1', [100]), ...ok('b1', [500, 600])]), config: slow }, { timeout: 1, minSamples: 1 });
+  assert.match(s.findings.find(f => f.id === 'fallback-cut-too').message, /^Fallback target of \("\*"\)/);
+});
+
 test('the patch: recommended values as a model_list fragment that parses', () => {
   const config = readConfig({ model_list: [{ model_name: 'chat model', model_info: { id: 'dep 1' } }] });
   const r = replayTtft({ requests: requestsFromRecords([...many('dep 1', 25), ...many('x', 2)]), config }, { sweep: [1, 2] });

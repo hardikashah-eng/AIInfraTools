@@ -1,0 +1,3 @@
+[Mon Dec 21 09:01:02 2026] nvidia-nvswitch: Probing device 0000:05:00.0, Vendor Id = 0x10de, Device Id = 0x22a3, Class = 0x68000
+[Mon Dec 21 09:01:04 2026] NVRM: loading NVIDIA UNIX x86_64 Kernel Module  570.172.08
+[Mon Dec 21 09:01:09 2026] mlx5_core 0000:1a:00.0: mlx5_pcie_event:301:(pid 812): PCIe slot advertised sufficient power (75W).

@@ -1,0 +1,16 @@
+# TYPE change_stream_lag_seconds gauge
+change_stream_lag_seconds{client="fault-quarantine"} 12
+# TYPE change_stream_lag_known gauge
+change_stream_lag_known{client="fault-quarantine"} 1
+# TYPE change_stream_reopens_total counter
+change_stream_reopens_total{client="fault-quarantine",result="success"} 5
+change_stream_reopens_total{client="fault-quarantine",result="failure"} 4
+change_stream_reopens_total{client="fault-quarantine",result="exhausted"} 1
+# TYPE datastore_connected gauge
+datastore_connected 1
+# TYPE fault_quarantine_breaker_state gauge
+fault_quarantine_breaker_state{state="CLOSED"} 1
+# TYPE fault_quarantine_breaker_utilization gauge
+fault_quarantine_breaker_utilization 0.042
+# TYPE fault_quarantine_event_backlog_count gauge
+fault_quarantine_event_backlog_count 0

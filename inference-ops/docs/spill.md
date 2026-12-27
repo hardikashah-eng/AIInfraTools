@@ -14,7 +14,8 @@ aiinfra inference spill --demand demand.csv --options spill.yaml --litellm-out l
 
 ## Inputs
 
-**Demand** (`--demand`): requests per second over time, rows `{ time | t | hour, rps }` in CSV or JSON. A week of
+**Demand** (`--demand`): requests per second over time, rows `{ time | t | hour, rps }` in CSV or JSON. A time is an
+ISO date, epoch milliseconds, epoch seconds (as Prometheus exports them) or hours. A week of
 hourly points is typical; the interval is the median spacing, and costs are scaled to a year. Export it from
 Prometheus (`sum(rate(litellm_proxy_total_requests_metric_total{requested_model="chat"}[1h]))`) or from fleetops gateway records.
 
@@ -38,7 +39,8 @@ Per interval, overflow = max(0, demand − on-prem capacity × (1 − headroom))
 - *R* reserved replicas serve up to *R* × their capacity and bill every hour at the reserved price.
 - On-demand replicas: the count that minimises replica-hours plus the API cost of what they leave. A replica is
   started when its load would cost more at the API than a replica-hour; a started replica serves nothing during
-  `startup_min` (the API covers it) and bills for at least `min_hours`.
+  `startup_min` (the API covers it), over as many intervals as the startup spans, and bills for at least `min_hours`. Once past `min_hours` it keeps running while
+  it is still needed, and stops the first interval it is not; starting again costs another startup.
 - The API serves the rest at its token prices (the cheapest API for the request shape is used).
 
 Every reserved count from 0 to the peak need is tried, per GPU option, and the strategies are ranked by yearly cost.

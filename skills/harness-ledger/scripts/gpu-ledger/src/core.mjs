@@ -43,9 +43,15 @@ export function gpuKey(s) {
 // prices: { currency, default: { provider }, gpus: { H100: { onprem: { capex, years, watts, pue, kwh, opexYear },
 //           <provider>: $/GPU-h, … } }, commitments: [{ provider, gpuType, gpus, rate, from?, to? }] }
 // On-prem: capex over its life + power + opex, per GPU-hour. The breakdown is returned so it can be checked.
+// The card is keyed by gpuKey, the same key every usage record carries, so a price file that says "NVIDIA H100" or
+// "h100" prices an H100 record. A key already in that form wins over another spelling of the same GPU; between two
+// other spellings, the first in the file wins.
 export function rateCard(prices = {}) {
-  const out = {};
-  for (const [g, p] of Object.entries(prices.gpus || {})) {
+  const out = {}, exact = new Set();
+  for (const [g0, p] of Object.entries(prices.gpus || {})) {
+    const g = gpuKey(g0) ?? g0, isExact = g === g0;
+    if (g in out && (exact.has(g) || !isExact)) continue;
+    if (isExact) exact.add(g);
     out[g] = {};
     for (const [prov, v] of Object.entries(p)) {
       if (prov === 'hbmGB' || prov === 'tflops') continue;
@@ -110,8 +116,10 @@ export function lostSpan(r, dur, policy = POLICY) {
 }
 
 // One record within a window → GPU-seconds by class, and its cost.
-export function classify(r, { from = -Infinity, to = Infinity, now = Infinity, policy = POLICY, card, prices = {} } = {}) {
-  const end = r.end ?? Math.min(to, now), s = Math.max(r.start, from), e = Math.min(end, to);
+// until: where a record still running (end null) is taken to end: the ledger's own window end, which a slice of it
+// (a day or month of a report) passes on, so that the record's tokens and idle stretches are spread over one span.
+export function classify(r, { from = -Infinity, to = Infinity, until = to, now = Infinity, policy = POLICY, card, prices = {} } = {}) {
+  const end = r.end ?? Math.min(until, now), s = Math.max(r.start, from), e = Math.min(end, to);
   if (!(e > s) || !(r.gpus > 0)) return null;
   const whole = end - r.start, frac = (e - s) / whole, alloc = r.gpus * (e - s);
   const u = r.util || {}, busy = u.busy != null ? Math.max(0, Math.min(1, u.busy)) : null;

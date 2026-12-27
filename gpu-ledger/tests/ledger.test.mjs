@@ -165,3 +165,23 @@ test('CLI: demo → report, insights, focus, html; import slurm; rates', async (
   assert.equal(fs.readFileSync(u, 'utf8').trim().split('\n').length, 4);
   assert.match((await run(process.execPath, [cli, 'rates', '--config', path.join(d, 'ledger.json')])).stdout, /H100 +onprem +\$1\.170\/GPU-h/);
 });
+
+test('a record still running splits into days and months that add up to its totals (tokens, long idle)', () => {
+  // one serving deployment, still running (end null) for three days: its 3e9 output tokens and long-idle GPU-seconds
+  // are spread over those days, and each day's share is a third, not "all of it so far" for the first day
+  const D = 86400, rec = { id: 'live', start: T0, end: null, gpus: 8, gpuType: 'H100', team: 'serving', name: 'chat', kind: 'deployment', status: 'running',
+    util: { busy: 0.5, sm: 0.4, idleLong: 8 * 3 * D * 0.3 }, serving: { model: 'llama33-70b', tokensOut: 3e9, tokensIn: 0, requests: 0 } };
+  const L = ledger([rec], { now: T0 + 3 * D });
+  assert.equal(L.totals.tokensOut, 3e9);
+  const byDay = groupBy(L, ['team'], 'day');
+  assert.equal(byDay.length, 3);
+  for (const g of byDay) { close(g.tokensOut, 1e9); close(g.idleLong, L.totals.idleLong / 3); close(g.alloc, 8 * D); }
+  close(byDay.reduce((a, g) => a + g.tokensOut, 0), L.totals.tokensOut);
+  const focus = focusRows(L);
+  assert.deepEqual(focus.map(r => r.x_OutputTokens), [1e9, 1e9, 1e9]);
+  // a window that ends before now: the record runs to the window's end, and the days still add up
+  const W = ledger([rec], { now: T0 + 3 * D, to: T0 + 2 * D });
+  close(groupBy(W, ['team'], 'day').reduce((a, g) => a + g.tokensOut, 0), W.totals.tokensOut);
+  const csv = showbackCsv(L, { by: ['team'], period: 'day' }).trim().split('\n').slice(1).map(l => l.split(','));
+  assert.deepEqual(csv.map(c => Number(c[c.length - 2])), [1e9, 1e9, 1e9]);
+});

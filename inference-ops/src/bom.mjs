@@ -21,12 +21,25 @@ export const RULES = {
 const ENGINES = [['vllm', /vllm/i], ['sglang', /sglang/i], ['tensorrt-llm', /tensorrt[-_]?llm|trtllm/i], ['tgi', /text-generation-inference|\btgi\b/i]];
 const DIGEST = /@sha256:([0-9a-f]{64})$/i;
 
+// NVIDIA's NGC containers (Triton Inference Server, and the framework containers) are tagged by their monthly release,
+// YY.MM, then a variant: tritonserver:24.05-trtllm-python-py3, tritonserver:24.05-vllm-python-py3, …:25.01-py3. That is
+// the container's release, not the version of the vLLM or TensorRT-LLM inside it (NGC's support matrix maps one to the
+// other), so it is never read as the engine version. Known from the image's registry (nvcr.io), its name (tritonserver,
+// for mirrors) or NGC's -py3 suffix.
+const NGC_RELEASE = /^(\d{2}\.(?:0[1-9]|1[0-2]))(?![\d.])/;
+const ngcRelease = (img, tag) => {
+  const m = tag && NGC_RELEASE.exec(tag);
+  return m && (/^nvcr\.io\//i.test(img) || /(^|\/)tritonserver(:|$)/i.test(img.replace(DIGEST, '')) || /-py3$/i.test(tag)) ? m[1] : null;
+};
+
 // the engine and its version from an image reference (or an explicit override): vllm/vllm-openai:v0.11.2 → vllm 0.11.2
 export function engineOf(image, override = null) {
   const img = image ? String(image) : '';
   const name = (ENGINES.find(([, re]) => re.test(img)) || [img ? null : 'vllm'])[0] || 'unknown';
   if (override) { const [e, v] = String(override).includes('@') ? String(override).split('@') : [name, override]; return { engine: e, version: String(v).replace(/^v/, ''), source: 'given' }; }
   const tag = img.replace(DIGEST, '').split('/').pop().split(':')[1];
+  const release = ngcRelease(img, tag);
+  if (release) return { engine: name, version: null, source: `NGC container release ${release} (the container's year.month, not the ${name} version)` };
   const m = tag && /^v?(\d+\.\d+(?:\.\d+)?(?:[.-]?(?:post|rc|a|b|dev)\d*)?)/i.exec(tag);
   return { engine: name, version: m ? m[1] : null, source: m ? 'image tag' : img ? (DIGEST.test(img) ? 'image digest only' : `image tag ${tag || '(none)'}`) : 'no image' };
 }

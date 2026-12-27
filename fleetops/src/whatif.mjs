@@ -30,9 +30,13 @@ export function parseSpeedups(v) {
   }));
 }
 
+// job:NAME or pool:NAME → [type, NAME], split at the first colon only: a pool named after a model id (llama3:70b,
+// meta.llama3-70b-instruct-v1:0) or a job name with a colon in it stays whole
+const splitScope = scope => { const s = String(scope), i = s.indexOf(':'); return i < 0 ? [s, ''] : [s.slice(0, i), s.slice(i + 1)]; };
+
 // The measured time split of a job's step or a pool's service time, in seconds
 export function measure(store, scope, { from, to }) {
-  const [type, name] = scope.split(':');
+  const [type, name] = splitScope(scope);
   if (!name || !['job', 'pool'].includes(type)) throw new Error('scope is job:NAME or pool:NAME');
   const parts = {}, out = { scope, type, name, from, to };
   if (type === 'job') {
@@ -63,9 +67,12 @@ export function measure(store, scope, { from, to }) {
   return out;
 }
 
+// The GPUs the job or pool holds at `at`. A job's placements may be its attempts, "NAME#n" (fleetops goodput, the Philly
+// adapter), while its steps carry NAME: both count, and only the newest record per pod (or per job, across attempts).
+const baseJob = j => String(j).split('#')[0];
 function gpusOf(store, type, name, at) {
-  const live = safe(store, 'placement', { to: at }).filter(p => (p.start ?? p.t) <= at && (p.end == null || p.end > at) && (p.job === name || p.pool === name));
-  const latest = new Map(); for (const p of live) { const k = p.pod || p.job; const q = latest.get(k); if (!q || q.t < p.t) latest.set(k, p); }
+  const live = safe(store, 'placement', { to: at }).filter(p => (p.start ?? p.t) <= at && (p.end == null || p.end > at) && (p.job === name || (type === 'job' && baseJob(p.job) === name) || p.pool === name));
+  const latest = new Map(); for (const p of live) { const k = p.pod || baseJob(p.job); const q = latest.get(k); if (!q || q.t < p.t) latest.set(k, p); }
   const n = [...latest.values()].reduce((a, p) => a + (p.devices?.length || p.gpuCount || 0), 0);
   return n || undefined;
 }
@@ -124,7 +131,7 @@ export function verify(store, { now = Math.floor(Date.now() / 1000), windowS = 6
   const evs = safe(store, 'prediction', {}), verified = new Set(evs.filter(e => e.event === 'verified').map(e => e.id));
   const out = [];
   for (const p of evs.filter(e => e.event === 'predicted' && (!id || e.id === id) && !verified.has(e.id))) {
-    const [, name] = p.scope.split(':');
+    const [, name] = splitScope(p.scope);
     const at = p.at ?? safe(store, 'change', { from: p.t, to: now, where: c => c.target === name }).sort((a, b) => a.t - b.t)[0]?.t;
     if (at == null) { out.push({ id: p.id, scope: p.scope, status: 'waiting', why: `no ship time: record with --at, or a change record for ${name} after the prediction` }); continue; }
     if (now < at + windowS) { out.push({ id: p.id, scope: p.scope, status: 'waiting', why: `the window after the change ends at ${at + windowS}` }); continue; }

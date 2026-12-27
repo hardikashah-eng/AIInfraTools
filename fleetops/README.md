@@ -10,6 +10,7 @@ Plain JSON lines, no database, no dependencies beyond Node 22+.
 cd fleetops
 node tools/fleetops.mjs data import exporter dcgm-scrape.prom --store /var/lib/fleet-data      # DCGM / AMD / SambaNova exporters
 node tools/fleetops.mjs data import vllm metrics.prom --before metrics-1h-ago.prom --pool chat-h200
+node tools/fleetops.mjs data import genai genai-metrics.jsonl                                  # OpenTelemetry GenAI metrics (llm-d, any stack): docs/GENAI-METRICS.md
 node tools/fleetops.mjs data import k8s-nodes nodes.json; node tools/fleetops.mjs data import k8s-pods pods.json
 node tools/fleetops.mjs data import nvsentinel events.jsonl                                      # NVSentinel health events (gpu-health defers to it)
 node tools/fleetops.mjs data import sacct sacct.txt                                              # Slurm job outcomes
@@ -26,7 +27,7 @@ The store is a directory with one folder per record kind and one file per UTC da
 | `inventory` | a node and the accelerators it holds | Kubernetes, Slurm, Philly |
 | `placement` | a job on devices | Kubernetes pods, Philly |
 | `job` | how a job ended, and why (`device`, `app`, `infra`, `unknown`) | Slurm `sacct`, gpu-health results, Philly, AcmeTrace |
-| `serving` | a serving pool over a window: rate, token sizes, TTFT and TPOT quantiles, KV usage | vLLM `/metrics` (imported, or streamed by the collector), Prometheus range queries |
+| `serving` | a serving pool over a window: rate, token sizes, TTFT and TPOT quantiles, KV usage | vLLM `/metrics` (imported, or streamed by the collector), OpenTelemetry GenAI metrics (llm-d's GenAI mapping, any stack that emits the names; [docs/GENAI-METRICS.md](docs/GENAI-METRICS.md)), Prometheus range queries |
 | `gateway` | an LLM gateway's model over a window: rate, failures, token sizes, cached share, spend, TTFT, latency, prefix breaks | LiteLLM's `/metrics`, streamed by the collector |
 | `request` | one inference request (arrival, input and output tokens) | Azure LLM traces |
 | `change` | something that changed: deploy, driver, firmware, config, scale, model, policy | change-feed JSON, `git log` |
@@ -77,6 +78,10 @@ Root-cause analysis uses them to point at a GPU seen failing only in dmesg, a ba
 
 `fleetops availability --slo 99.5` holds every model behind a gateway to an SLO: requests, failures, the error budget spent and the days (or hours, `--by hour`) that spent it. Models whose every request failed (a misspelled name, nothing deployed) and models below `--min-requests` are listed apart, not averaged in. On the SwissAI serving trace's month (2.6 million requests, 110 model names), 9 of 25 judged models met 99.5%; the busiest, Qwen3-32B, ran at 91.6% with one day at 27%, and 27 model names never served a request. See [docs/AVAILABILITY.md](docs/AVAILABILITY.md).
 
+## ClusterProof contracts
+
+`fleetops contract validate contract.yaml` reads what a GPU cluster provider promised a tenant, as a versioned file: uptime per node and per cluster, delivered throughput, interconnect and storage bandwidth, stragglers, maintenance windows, exclusions and credits, every quantity with its unit. Each error comes with its line and what to write instead. `fleetops contract explain` says each term in plain English, such as the downtime a target allows per month and the share of the chip's peak a throughput promise is. Checking the terms against the fleet's evidence comes next (not built yet). See [docs/CLUSTERPROOF.md](docs/CLUSTERPROOF.md).
+
 ## Measured root-cause accuracy
 
 `fleetops rca bench` scores root-cause analysis on labeled incidents: synthetic scenarios with distractors, faults injected on a test cluster (`fleetops inject`, dry-run unless `--live`, targets limited to an allowlist), and postmortems. It reports top-1/top-3 per cause and whether the right component was named, fits rule weights on real labels (`--fit`), and gates CI. Detection now uses seasonal baselines and CUSUM change-point detection, with grouping. The benchmark's first run found and fixed eight weaknesses in the rules (73% → 99% top-1 on scenarios not used for tuning). See [docs/BENCHMARK.md](docs/BENCHMARK.md), including three ways to test against production traces.
@@ -110,7 +115,7 @@ Findings are ranked by the time they explain: queueing on a saturated pool, thro
 
 ## Service and security
 
-`fleetops serve` also answers a read API (`/api/query`, `/api/series` for Grafana, `/api/incidents`, `/api/diagnose`). Tokens have roles (ingest, read, admin) and tenant scopes (namespaces, pools, clusters, infra); only their hashes are stored. Every read is audited. Prompts, completions and secrets are redacted at ingest. `--on-prem` refuses outbound calls to unlisted hosts. Optimizer guards can query Prometheus at check time. Exporter formats are pinned by contract tests. A Dockerfile, a Kubernetes manifest and a Grafana dashboard are in `Dockerfile` and `deploy/`. See [docs/SERVICE.md](docs/SERVICE.md).
+`fleetops serve` also answers a read API (`/api/query`, `/api/series` for Grafana, `/api/incidents`, `/api/diagnose`). Tokens have roles (ingest, read, admin) and tenant scopes (namespaces, pools, clusters, infra); only their hashes are stored. People can instead sign in with Okta, Google, Entra ID or Keycloak (OIDC), with their groups mapped to the same roles and scopes ([docs/OIDC.md](docs/OIDC.md)). Every read is audited. Prompts, completions and secrets are redacted at ingest. `--on-prem` refuses outbound calls to unlisted hosts. Optimizer guards can query Prometheus at check time. Exporter formats are pinned by contract tests. A Dockerfile, a Kubernetes manifest and a Grafana dashboard are in `Dockerfile` and `deploy/`. See [docs/SERVICE.md](docs/SERVICE.md).
 
 ## Send your traces, get tuning advice, check it worked
 
@@ -190,6 +195,14 @@ tolerates, evictions that do not finish, faulty GPUs with no taint to keep new c
 taint nobody cleared. `--emit` writes a DeviceTaintRule for each faulty untainted GPU, as a dry run. It applies nothing.
 See [docs/DRA-HEALTH.md](docs/DRA-HEALTH.md).
 
+## Serving groups that stopped recovering
+
+`fleetops recovery lws.json dynamo.json` finds the serving groups their controllers have given up on: LeaderWorkerSet
+v1.0 groups that used up `maxGroupRestarts` (Degraded, `ReplicaRestartBudgetExceeded`), which stay down until someone
+sets `leaderworkerset.sigs.k8s.io/recover=true` on the retained leader pod, groups LWS cannot reschedule
+(`GroupUnschedulable`), and Dynamo 1.8 graphs failed with `component_crash_looping`. You get the GPUs each one leaves
+idle and one action, with the annotate command per leader pod. See [docs/RECOVERY.md](docs/RECOVERY.md).
+
 ## NVSentinel coverage
 
 `fleetops nvsentinel-coverage nodes.json [pods.json]` says which GPU nodes NVSentinel's GPU health monitor actually
@@ -198,6 +211,16 @@ or the monitor pod is missing or never Ready. It is at risk when it still runs D
 removal on 30 November 2026. It is partly watched when it has NVLink on DCGM 4.7 or later, which dropped the NVLink
 BER checks, or when the GPU Operator's DCGM operands are paused. You get a status per node, the share of the fleet's
 GPUs that are blind, and one action per finding. See [docs/NVSENTINEL-COVERAGE.md](docs/NVSENTINEL-COVERAGE.md).
+
+## NVSentinel self-check
+
+`fleetops nvsentinel-selfcheck scrapes/*.prom --before earlier.prom,…` says whether NVSentinel itself is working, from
+the metrics its components expose about their own work. A watched node can still lose its faults between detection and
+action. A monitor can skip sends because the platform connector socket is missing. The connector can drop the
+Kubernetes writes for unhealthy events at a deadline. A change stream can use up its reopen budget, or fall behind the
+reference's 900 s. A fault can recommend an action fault-remediation does not support. The tool says, for detect,
+ingest, follow and act, whether events are lost, late or refused, and gives one action per finding. With an earlier
+scrape, counters become increases over the window. See [docs/NVSENTINEL-SELFCHECK.md](docs/NVSENTINEL-SELFCHECK.md).
 
 ## KV-cache memory tiers
 
@@ -289,7 +312,10 @@ src/adapters/time.mjs    timestamps with zones and US Pacific daylight saving
 src/adapters/disagg.mjs  DisaggregatedSet (LeaderWorkerSet P/D) → per-role health, stranded GPUs, pairing checks
 src/dra-health.mjs       DRA device taints, DeviceTaintRules and pod-reported health against the store's fault evidence
 src/nvsentinel-coverage.mjs  which GPU nodes NVSentinel's GPU health monitor watches (labels, monitor pods, DCGM)
+src/recovery.mjs         LeaderWorkerSet restart budgets and unschedulable groups, Dynamo crash-looping graphs → GPUs idle
+src/clusterproof/        ClusterProof contracts: load, validate with line numbers (locate.mjs), normalize, explain
 src/export.mjs           store → gpu-health inputs, FleetScope trace CSV
+src/nvsentinel-selfcheck.mjs  NVSentinel's own /metrics → per-stage event loss (detect, ingest, follow, act)
 src/calibrate.mjs        FleetScope pool and Inference Sizer fits, held-out checks, drift, profiles
 src/rca.mjs              incident detection, causal rules, ranked hypotheses with evidence, evaluation
 src/detect.mjs           seasonal baselines, Poisson and z-score CUSUM, incident grouping
@@ -313,6 +339,7 @@ src/migrate.mjs          schema versions and migrations
 src/pull.mjs             pull windows from Prometheus (query_range) and Loki for backtests and game days
 src/api.mjs              read API (query, series, incidents, diagnose), tenant-scoped
 src/security.mjs         tokens, roles, tenant scopes, redaction, egress allowlist, audit
+src/oidc.mjs             sign-in with an OpenID Connect provider: PKCE, ID token checks, sessions, group mapping
 src/incidents.mjs        lifecycle, paging, timeline page, postmortem draft, labels from confirmed causes
 src/traces.mjs           spans → requests with stages; Kineto traces and step logs → per-rank steps
 tools/bench-scale.mjs    ingest and 24 h root-cause benchmark

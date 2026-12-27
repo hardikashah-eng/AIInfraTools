@@ -1,20 +1,25 @@
 // Serving metrics that arrive by Prometheus remote_write → records, so a collector streams them like GPU exporters:
 //   vLLM (and llm-d's vLLM pods)   vllm:* series        → serving records, one per pool per window
+//   OpenTelemetry GenAI names      gen_ai_server_* and  → the same serving records (src/genai-metrics.mjs), one per model
+//                                  gen_ai_client_*        per window, from targets that send no vllm:* series
 //   LiteLLM proxy                  litellm_* series     → gateway records, one per gateway and model per window
 //   AIInfraTools' LiteLLM plugin   aiinfra_* series     → the same gateway records (prefix breaks, re-prefilled tokens)
 //
 // Counters and histograms only mean something as differences, so each stream keeps the last snapshot it saw per
 // (site, scrape target, model) and emits a record once a window of at least `windowS` (60 s) has passed. A counter
 // that went down (the server restarted) starts a new window. vLLM series go through the same parser as a /metrics file
-// import (fleetscope/src/calibrate.js: fromVllmMetrics), so streamed and imported records match.
+// import (fleetscope/src/calibrate.js: fromVllmMetrics), and KV in use the same way (adapters/live.mjs: kvUsageOf), so
+// streamed and imported records match.
 //
 // The collector keeps only the series these read, and drops LiteLLM's per-user and per-key labels before sending
 // (deploy/cloud/up.sh, the chart's collector): nothing here needs who made a request.
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const Cal = require('../../fleetscope/src/calibrate.js');
+import * as GenAI from './genai-metrics.mjs';
+import { kvUsageOf } from './adapters/live.mjs';
 
-export const VLLM_RE = /^vllm:/, GATEWAY_RE = /^(litellm_|aiinfra_(prefix_breaks|prefix_broken_tokens|dynamic_in_prefix))/;
+export const VLLM_RE = /^vllm:/, GENAI_RE = /^gen_ai_(server|client)_/, GATEWAY_RE = /^(litellm_|aiinfra_(prefix_breaks|prefix_broken_tokens|dynamic_in_prefix))/;
 const esc = v => String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
 const lineOf = (name, labels, v) => `${name}{${Object.entries(labels).filter(([k]) => k !== '__name__').map(([k, x]) => `${k}="${esc(x)}"`).join(',')}} ${v}`;
 const clean = r => { for (const k of Object.keys(r)) if (r[k] === undefined || (typeof r[k] === 'number' && !Number.isFinite(r[k]))) delete r[k]; return r; };
@@ -58,12 +63,29 @@ export function seriesToServing(series, { site, state = new Map(), windowS = 60 
       const base = { t, site: site || L.site, ...scopeLabels(L), pool: poolOf(L), model: L.model_name, node: L.Hostname || L.instance, windowS: t - prev.t, source: 'remote-write:vllm' };
       try {
         const m = Cal.fromVllmMetrics(text, { before: prev.text, windowS: t - prev.t });
-        out.push(clean(Object.assign(base, { rate: m.rate, islMean: m.islMean, oslMean: m.oslMean, ttftP50: m.ttftP50, ttftP99: m.ttftP99, tpotP50: m.tpotP50, tpotP99: m.tpotP99, kvUsage: m.kvUsage, running: m.running, cachedShare: m.cachedShare })));
+        out.push(clean(Object.assign(base, { rate: m.rate, islMean: m.islMean, oslMean: m.oslMean, ttftP50: m.ttftP50, ttftP99: m.ttftP99, tpotP50: m.tpotP50, tpotP99: m.tpotP99, kvUsage: kvUsageOf(Cal.parseProm(text)), running: m.running, cachedShare: m.cachedShare })));
       } catch {
         // no request finished in the window: the pool was idle, which is worth a record too
         const now = Cal.parseProm(text), sum = n => now.filter(s => s.name === n).reduce((a, s) => a + s.value, 0);
-        out.push(clean(Object.assign(base, { rate: 0, running: sum('vllm:num_requests_running'), queued: sum('vllm:num_requests_waiting'), kvUsage: sum('vllm:gpu_cache_usage_perc') || sum('vllm:kv_cache_usage_perc') })));
+        out.push(clean(Object.assign(base, { rate: 0, running: sum('vllm:num_requests_running'), queued: sum('vllm:num_requests_waiting'), kvUsage: kvUsageOf(now) }))); // KV: the engines' mean (adapters/live.mjs)
       }
+    }
+  }
+  // GenAI names (a Collector's prometheusremotewrite exporter): one stream per scrape target; a target that also sends
+  // vllm:* series is read from those above, so a pool is not counted twice
+  const vllmTargets = new Set(series.filter(s => VLLM_RE.test(s.labels.__name__ || '')).map(s => `${s.labels.instance || ''}|${s.labels.job || ''}`));
+  const genai = group(series.filter(s => !vllmTargets.has(`${s.labels.instance || ''}|${s.labels.job || ''}`)), GENAI_RE, L => JSON.stringify(['genai', site || L.site || '', L.instance || '', L.job || '']));
+  for (const [key, at] of genai) {
+    for (const t of [...at.keys()].sort((a, b) => a - b)) {
+      const rows = at.get(t), L = rows[0].labels, text = rows.map(r => lineOf(r.name, r.labels, r.v)).join('\n');
+      const prev = state.get(key);
+      if (!prev || t <= prev.t) { if (!prev) state.set(key, { t, text }); continue; }
+      if (t - prev.t < windowS) continue;
+      state.set(key, { t, text });
+      if (GenAI.requestsIn(text) < GenAI.requestsIn(prev.text)) continue; // the server restarted
+      try {
+        for (const r of GenAI.genaiRecords(text, { before: prev.text, windowS: t - prev.t, t })) out.push(clean(Object.assign(r, { site: site || L.site, node: L.Hostname || L.instance, source: `remote-write:${r.source}` })));
+      } catch { /* no GenAI serving metric in this window's series */ }
     }
   }
   return out;

@@ -9,15 +9,16 @@ export const meta = {
   bool: ['fail-on-change'],
   usage: `
 aiinfra inference spec-decode  (--metrics A.prom [--metrics B.prom] | --prom URL [--window 1h] [--prom-token-env VAR] | --accept 0.8,0.6,0.45)
-       [--select 'model_name="m"'] [--batch N] [--model llama31-8b] [--gpu H100] [--tp 1] [--ctx 4096]
+       [--select 'model_name="m"'] [--batch N] [--model llama31-8b] [--gpu H100] [--tp 1] [--ctx 4096] [--kv-prec bf16|fp8]
        [--method eagle|eagle3|mtp|ngram|suffix|draft-model] [--draft-model ID] [--draft-cost D] [--max-k N] [--json]
 
   --metrics    vLLM /metrics scrapes; two scrapes use the counter increase between them, one uses the totals
   --prom       a Prometheus with vLLM's metrics: increases over --window (default 1h); --prom-token-env names the
                environment variable holding a bearer token for it (managed Prometheus, a proxy with auth)
   --accept     a cumulative acceptance curve to plan with, position 0 first (no server needed)
-  --select     label matchers for one model or pool (in the scrapes: name="value" pairs)
+  --select     label matchers for one model or pool: name="value" or name=value, comma-separated (= only)
   --batch      running sequences per replica (default: the mean of vllm:num_requests_running)
+  --kv-prec    the KV cache precision, for the KV bytes each step reads: bf16 (default) or fp8, any case
   --method     the drafter, for its cost per draft token (default eagle); --draft-cost overrides (relative to a decode step)
   --max-k      the largest k to consider (default: measured + 2, extrapolated past the measured positions)
 
@@ -26,12 +27,42 @@ Exit code 0; with --fail-on-change, 3 when the recommendation differs from the c
 
 const POS = 'vllm:spec_decode_num_accepted_tokens_per_pos';
 
-function matchers(sel) {
+// --kv-prec: the KV cache precisions the sizer's model knows (inference-sizer/src/model.js: bf16 2 bytes, fp8 1 byte per
+// element). Its lookup falls back to 1 byte for any other value, so 'BF16', 'fp9' or a bare --kv-prec would plan as fp8
+// without a word; those are refused here, and the known names are read in any case.
+const KV_PRECS = ['bf16', 'fp8'];
+export function kvPrec(v) {
+  if (v === undefined) return 'bf16';
+  const p = v === true ? '' : String(v).trim().toLowerCase();
+  if (!KV_PRECS.includes(p)) throw new UsageError(`--kv-prec: one of ${KV_PRECS.join(', ')} (got ${v === true ? 'no value' : JSON.stringify(String(v))})`);
+  return p;
+}
+
+// --select: label equality matchers, separated by commas, optionally inside { }: name="value" or name='value' (a PromQL
+// string, with \\ \" and \n escapes) or name=value (a bare value, what's left once a shell has eaten the quotes).
+// Anything else is refused: a matcher that was skipped would let the query pool every model and pool on the server.
+const MATCHER = /^\s*([a-zA-Z_]\w*)\s*(=~|!=|!~|=)\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|([^\s"',{}=~!]+))\s*(?:,|$)/;
+export function matchers(sel) {
   const m = {};
   if (!sel || sel === true) return m;
-  for (const x of String(sel).matchAll(/([a-zA-Z_]\w*)\s*=\s*"([^"]*)"/g)) m[x[1]] = x[2];
+  let rest = String(sel).trim();
+  if (rest.startsWith('{') && rest.endsWith('}')) rest = rest.slice(1, -1);
+  while (rest.trim()) {
+    const x = rest.match(MATCHER);
+    if (!x) throw new UsageError(`--select: can't read ${JSON.stringify(rest.trim())}; give label matchers as name="value" or name=value, separated by commas`);
+    if (x[2] !== '=') throw new UsageError(`--select: only = matchers are supported (${x[1]}${x[2]}…): the scrapes are matched by exact label values`);
+    if (x[1] in m) throw new UsageError(`--select: ${x[1]} is given twice`);
+    const q = x[3] ?? x[4];
+    m[x[1]] = q !== undefined ? q.replace(/\\(.)/g, (_, c) => (c === 'n' ? '\n' : c)) : x[5];
+    rest = rest.slice(x[0].length);
+  }
   return m;
 }
+
+// the matchers as a PromQL label selector body: values written as PromQL strings (\\, " and newline escaped), so a
+// value can neither break the query nor add matchers of its own
+export const promString = v => '"' + String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
+export const promSelector = sel => Object.entries(sel).map(([k, v]) => `${k}=${promString(v)}`).join(',');
 
 function fromScrapes(files, sel) {
   const s = files.map(f => parseProm(readText(f)));
@@ -48,7 +79,7 @@ function fromScrapes(files, sel) {
 }
 
 async function fromProm(url, window, sel, headers) {
-  const lab = Object.entries(sel).map(([k, v]) => `${k}="${v}"`).join(',');
+  const lab = promSelector(sel);
   const inc = async (q, by) => promQuery(url, `sum${by ? ` by (${by})` : ''}(increase(${q}{${lab}}[${window}]))`, { headers });
   const d = await inc('vllm:spec_decode_num_drafts_total');
   const pp = (await inc(POS + '_total', 'position')).sort((x, y) => Number(x.metric.position) - Number(y.metric.position));
@@ -59,6 +90,7 @@ async function fromProm(url, window, sel, headers) {
 
 export async function run(o) {
   const sel = matchers(o.select);
+  const kvprec = kvPrec(o['kv-prec']); // before any scrape or query is read
   let m;
   if (o.accept && o.accept !== true) {
     const acc = String(o.accept).split(',').map(Number);
@@ -75,7 +107,7 @@ export async function run(o) {
   const batch = num(o, 'batch', m.batch ?? 1);
   if (!(batch >= 1)) throw new UsageError('--batch must be at least 1');
   const model = o.model && o.model !== true ? o.model : 'llama31-8b';
-  const step = stepModel({ model, gpu: o.gpu && o.gpu !== true ? o.gpu : 'H100', tp: num(o, 'tp', 1), ctx: num(o, 'ctx', 4096), kvprec: o['kv-prec'] || 'bf16' });
+  const step = stepModel({ model, gpu: o.gpu && o.gpu !== true ? o.gpu : 'H100', tp: num(o, 'tp', 1), ctx: num(o, 'ctx', 4096), kvprec });
   const method = o.method && o.method !== true ? o.method : 'eagle';
   if (!(method in METHODS)) throw new UsageError(`--method: one of ${Object.keys(METHODS).join(', ')}`);
   const d = o['draft-cost'] !== undefined ? num(o, 'draft-cost') : draftCost(method, step.model, o['draft-model'] && o['draft-model'] !== true ? modelFacts(o['draft-model'], { gpu: step.gpu }) : null);

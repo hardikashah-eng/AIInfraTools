@@ -28,10 +28,11 @@ export function claudeCode(text, { file } = {}) {
   const out = [], byToolId = new Map();
   for (const o of lines(text)) {
     const m = o.message || {};
+    // a subagent's lines (sidechain), its API errors included, are a session of their own under the parent
+    const sid = o.sessionId || (file && file.replace(/^.*[\\/]|\.jsonl$/g, '')) || 'unknown';
+    const side = o.isSidechain ? (o.agentId || 'subagent') : null;
     if (o.type === 'assistant' && m.usage && m.model !== '<synthetic>') {
       const u = m.usage, cr = num(u.cache_read_input_tokens), cw = num(u.cache_creation_input_tokens);
-      const sid = o.sessionId || (file && file.replace(/^.*[\\/]|\.jsonl$/g, '')) || 'unknown';
-      const side = o.isSidechain ? (o.agentId || 'subagent') : null;
       const toolCalls = (Array.isArray(m.content) ? m.content : []).filter(b => b && b.type === 'tool_use').map(b => {
         const tc = { name: b.name, id: b.id, argHash: hash(b.input) }; if (b.id) byToolId.set(b.id, tc); return tc; });
       out.push(call({ t: toSec(o.timestamp), harness: 'claude-code', session: side ? `${sid}:${side}` : sid, parent: side ? sid : null, agent: side || 'main',
@@ -39,7 +40,7 @@ export function claudeCode(text, { file } = {}) {
         input: (num(u.input_tokens) || 0) + (cr || 0) + (cw || 0), cacheRead: cr ?? 0, cacheWrite: cw ?? 0, output: num(u.output_tokens) || 0,
         toolCalls, finish: m.stop_reason, costUSD: num(o.costUSD), source: 'claude-code-jsonl' }));
     } else if (o.type === 'assistant' && o.isApiErrorMessage) {
-      out.push(call({ t: toSec(o.timestamp), harness: 'claude-code', session: o.sessionId || 'unknown', id: o.uuid, model: null, error: 'api_error', agent: o.isSidechain ? (o.agentId || 'subagent') : 'main', source: 'claude-code-jsonl' }));
+      out.push(call({ t: toSec(o.timestamp), harness: 'claude-code', session: side ? `${sid}:${side}` : sid, parent: side ? sid : null, id: o.uuid, model: null, error: 'api_error', agent: side || 'main', source: 'claude-code-jsonl' }));
     } else if (o.type === 'user' && Array.isArray(m.content)) {
       for (const b of m.content) if (b && b.type === 'tool_result') {
         const tc = byToolId.get(b.tool_use_id); if (!tc) continue;
@@ -58,9 +59,14 @@ function codexToolError(output) {
   if (o && typeof o === 'object') { if (o.success === false) return true; const ec = o.metadata && o.metadata.exit_code; if (ec != null && Number(ec) !== 0) return true; }
   return undefined;
 }
+// The session id from a rollout's file name, for files with no session_meta line. Codex names them
+// rollout-YYYY-MM-DDThh-mm-ss-<uuid>.jsonl; the timestamp's shape is matched exactly so that a UUID whose first
+// segments are all digits (common in UUIDv7 ids) stays whole. Other rollout-<digits>-<id> names read as before.
+const codexFileSession = file => (file && (file.match(/rollout-\d{4}-\d{2}-\d{2}T\d{2}[-:]\d{2}[-:]\d{2}-(.+)\.jsonl$/)
+  || file.match(/rollout-[\dT:-]+-(.+)\.jsonl$/) || [])[1]) || null;
 export function codex(text, { file } = {}) {
   const rows = lines(text);
-  let session = (file && (file.match(/rollout-[\dT:-]+-(.+)\.jsonl$/) || [])[1]) || null, parent = null, sub = false, model = null;
+  let session = codexFileSession(file), parent = null, sub = false, model = null;
   const out = [], byCallId = new Map(); let pending = [], prevTotal = null;
   const hasRecords = rows.some(o => o.type === 'token_usage_record');
   const emit = (t, id, u, extra = {}) => {
@@ -180,6 +186,11 @@ function langfuseUsage(o) {
   const input = inclusive != null ? inclusive : (g('input') || 0) + cacheRead + cacheWrite;
   return { input, cacheRead, cacheWrite, output: g('output', 'completion_tokens', 'completionTokens') || 0, reasoning: g('output_reasoning_tokens', 'output_reasoning', 'reasoning_tokens') };
 }
+// A tool call a GENERATION asked for, in the shapes Langfuse exports hold: OpenAI's ({id, function: {name, arguments}},
+// or flat {id, name, arguments}) and the Vercel AI SDK's ({toolCallId, toolName, args}; AI SDK 5 calls args input).
+// Without the AI SDK keys every such call had no name and hashed as null arguments, so any two read as a repeat.
+const langfuseToolCall = tc => ({ name: tc.name || (tc.function && tc.function.name) || tc.toolName, id: tc.id ?? tc.toolCallId,
+  argHash: hash(tc.arguments || (tc.function && tc.function.arguments) || tc.args || tc.input || null) });
 export function langfuse(input, { harness = 'langfuse' } = {}) {
   let docs = typeof input === 'string' ? (() => { try { return JSON.parse(input); } catch { return lines(input); } })() : input;
   if (docs && !Array.isArray(docs)) docs = docs.data || docs.observations || [docs];
@@ -187,7 +198,7 @@ export function langfuse(input, { harness = 'langfuse' } = {}) {
   for (const d of docs.flat()) { if (!d) continue; if (Array.isArray(d.observations)) for (const o of d.observations) obs.push({ ...o, sessionId: o.sessionId ?? d.sessionId, traceId: o.traceId ?? d.id }); else obs.push(d); }
   const calls = [], gens = obs.filter(o => o.type === 'GENERATION').map(o => {
     const u = langfuseUsage(o), t = toSec(o.startTime), end = toSec(o.endTime) ?? t;
-    const toolCalls = (((o.output && (o.output.tool_calls || o.output.toolCalls)) || [])).map(tc => ({ name: tc.name || (tc.function && tc.function.name), id: tc.id, argHash: hash(tc.arguments || (tc.function && tc.function.arguments) || null) }));
+    const toolCalls = (((o.output && (o.output.tool_calls || o.output.toolCalls)) || [])).filter(tc => tc && typeof tc === 'object').map(langfuseToolCall);
     const tools = (o.modelParameters && o.modelParameters.tools) || (o.input && o.input.tools);
     const c = call({ t, harness: (o.metadata && o.metadata.harness) || harness, session: o.sessionId || o.traceId, id: o.id, traceId: o.traceId, model: o.model || o.providedModelName,
       ...u, toolCalls, toolsOffered: Array.isArray(tools) ? tools.map(x => x.name || (x.function && x.function.name)).filter(Boolean) : null, toolDefTokens: Array.isArray(tools) ? estTokens(tools) : null,

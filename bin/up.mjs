@@ -27,6 +27,7 @@ const USAGE = `aiinfra up [TARGET] [options]: AIInfraTools on this cluster or ma
                       version changed since, or the plan is over 7 days old
   Options for deploy/cloud/up.sh: --hub URL --hub-token T (this site sends to a hub) · --site NAME · --namespace NS
            --expose private|internal|public · --image-tag TAG · --values FILE · --no-node-agent · --dry-run
+           Every option takes its value after a space or an =; an option up.sh does not know is refused here
 
 Then: aiinfra doctor   (is every signal arriving? It finds fleetops and its token on the cluster or this machine)
 `;
@@ -64,24 +65,80 @@ export function detect(p = probe) {
   };
 }
 
-export function main(argv, p = probe, run = (args) => spawnSync('bash', args, { stdio: 'inherit' })) {
-  const args = argv.slice();
-  if (args.includes('-h') || args.includes('--help')) { process.stdout.write(USAGE); return 0; }
-  if (args.includes('--from-plan')) return fromPlan(args, p, run);
-  if (args.includes('--plan')) {
-    const i = args.indexOf('--plan'), f = args[i + 1] && !args[i + 1].startsWith('--') && !TARGETS.includes(args[i + 1]) ? args[i + 1] : 'aiinfra-plan.json';
-    args.splice(i, f === args[i + 1] ? 2 : 1);
-    return Plan.main([...args, '--out', f], { probe: p });
+// Every flag aiinfra up reads: its own (-h/--help, --detect, --plan [FILE], --from-plan FILE) and the options it hands to
+// deploy/cloud/up.sh (Plan.OPTIONS, which tests/plan.test.mjs checks against up.sh). Its callers: the usage above,
+// docs/DEPLOY.md, the deploy page (site/deploy/options.mjs writes `npx aiinfra-tools up TARGET …`), tests/up-doctor and
+// tests/plan; bin/aiinfra.mjs passes the rest of the command line through, and the MCP server never runs it (a person
+// does). Before, --plan and --from-plan were found with args.includes/indexOf, so `--plan=FILE` and `--from-plan=FILE`
+// were not seen: a target was detected and the flag went on to up.sh as one of its options, instead of the plan being
+// written or checked. An up.sh option given as --option=VALUE is handed on as two words, the only form up.sh reads.
+// → { target, help, detect, plan, fromPlan, up: [up.sh's options, in order], bad: [..] }
+export function parseArgs(argv) {
+  const o = { up: [] }, bad = [], seen = new Set();
+  const once = k => { if (seen.has(k)) { bad.push(`${k} is given twice`); return false; } seen.add(k); return true; };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-h') { o.help = true; continue; }
+    if (!a.startsWith('--')) {
+      if (!TARGETS.includes(a)) bad.push(`unexpected argument ${a} (the target is one of ${TARGETS.join(', ')})`);
+      else if (o.target !== undefined) bad.push(`two targets, ${o.target} and ${a}`);
+      else o.target = a;
+      continue;
+    }
+    const eq = a.indexOf('='), k = eq < 0 ? a : a.slice(0, eq), inline = eq < 0 ? undefined : a.slice(eq + 1);
+    const next = () => (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : '');
+    if (k === '--help' || k === '--detect') {
+      if (inline !== undefined) bad.push(`${k} takes no value`); else o[k.slice(2)] = true;
+      continue;
+    }
+    if (k === '--plan') { // FILE is optional: a target after it is the target, not the file
+      const v = inline ?? (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !TARGETS.includes(argv[i + 1]) ? argv[++i] : 'aiinfra-plan.json');
+      if (v === '') bad.push('--plan= needs a file name');
+      else if (once(k)) o.plan = v;
+      continue;
+    }
+    if (k === '--from-plan') {
+      const v = inline ?? next();
+      if (v === '') bad.push('--from-plan needs the plan file');
+      else if (once(k)) o.fromPlan = v;
+      continue;
+    }
+    const kind = Plan.OPTIONS[k];
+    if (!kind) { bad.push(`unknown option ${k}`); continue; }
+    if (kind === 'flag') {
+      if (inline !== undefined) bad.push(`${k} takes no value`);
+      else if (once(k)) o.up.push(k);
+      continue;
+    }
+    const v = inline ?? next();
+    if (v === '') bad.push(`${k} needs a value`);
+    else if (kind === 'file' || once(k)) o.up.push(k, v); // --values can be given more than once, as up.sh allows
   }
-  const onlyDetect = args.includes('--detect'); if (onlyDetect) args.splice(args.indexOf('--detect'), 1);
-  let target = TARGETS.includes(args[0]) ? args.shift() : null;
+  if (bad.length) o.bad = bad;
+  return o;
+}
+
+export function main(argv, p = probe, run = (args) => spawnSync('bash', args, { stdio: 'inherit' }), err = s => process.stderr.write(s)) {
+  const o = parseArgs(argv);
+  if (o.help) { process.stdout.write(USAGE); return 0; }
+  if (o.bad) { err(`aiinfra up: ${o.bad.join('; ')}\n\n${USAGE}`); return 2; }
+  if (o.fromPlan !== undefined) {
+    if (o.target || o.up.length || o.detect || o.plan !== undefined) { err('aiinfra up --from-plan FILE takes the plan file and nothing else: every option is in the plan\n'); return 2; }
+    return fromPlan(['--from-plan', o.fromPlan], p, run);
+  }
+  if (o.plan !== undefined) {
+    if (o.detect) { err('aiinfra up: --detect and --plan each stop before installing; give one of them\n'); return 2; }
+    return Plan.main([...(o.target ? [o.target] : []), ...o.up, '--out', o.plan], { probe: p });
+  }
+  const args = o.up;
+  let target = o.target ?? null;
   if (!target) {
     const d = detect(p);
     if (!d.target) { process.stderr.write(`aiinfra up: ${d.why}. Pick one:\n${d.next.map(x => `  - ${x}`).join('\n')}\n`); return 2; }
     process.stdout.write(`aiinfra up: ${d.target} (${d.why})\n`);
     target = d.target;
   }
-  if (onlyDetect) return 0;
+  if (o.detect) return 0;
   // every target runs from the npm package: the single-machine hub pulls the published images there (a clone builds them)
   const r = run([path.join(ROOT, 'deploy', 'cloud', 'up.sh'), target, ...args]);
   if (r.error) { process.stderr.write(`aiinfra up: ${r.error.message}\n`); return 1; }

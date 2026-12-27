@@ -1,8 +1,11 @@
 # Single-file aiinfra executables (Node.js single executable applications; docs/BINARIES.md): one per platform,
 # built and smoke-tested on that platform. On a PR that touches the build, and by hand, they are workflow artifacts.
-# On a release tag they are also attached to that tag's GitHub release (created by release.yml), with SHA256SUMS.
-# Unsigned: Windows SmartScreen and macOS Gatekeeper warn on first run. Actions are pinned by tag, as in the other
-# workflows; no cache is restored into the release build.
+# On a release tag they are also attached to that tag's GitHub release (created by release.yml), with SHA256SUMS, each
+# file signed with cosign, keyless (Sigstore: a short-lived certificate for this workflow's GitHub OIDC identity, logged
+# in Rekor), one <file>.sigstore.json bundle per file, verified before upload. The verify job then downloads the
+# release on a fresh runner and runs docs/BINARIES.md's own verify block. Nothing is signed on a pull request.
+# Not Apple- or Authenticode-signed: Windows SmartScreen and macOS Gatekeeper still warn on first run. Actions are
+# pinned by tag, as in the other workflows; no cache is restored into the release build.
 name: Binaries
 on:
   pull_request:
@@ -61,23 +64,68 @@ jobs:
     timeout-minutes: 40
     permissions:
       contents: write
+      id-token: write   # keyless signing: the job's OIDC token gets a signing certificate from Sigstore
     steps:
       - uses: actions/download-artifact@v6
         with:
           path: binaries
           merge-multiple: true
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: Checksums, then sign every file (keyless)
+        working-directory: binaries
+        run: |
+          set -euo pipefail
+          cat ./*.sha256 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          mapfile -t files < <(ls aiinfra-* | grep -v '\.sha256$'; echo SHA256SUMS)
+          for f in "${files[@]}"; do cosign sign-blob --yes --bundle "$f.sigstore.json" "$f" > /dev/null; done
+      - name: Verify every signature (as a user would)
+        working-directory: binaries
+        run: |
+          set -euo pipefail
+          # exactly this run's workflow file and tag, as docs/BINARIES.md tells users to check; a missing bundle fails
+          ID="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/.github/workflows/binaries.yml@$GITHUB_REF"
+          mapfile -t files < <(ls aiinfra-* | grep -v -e '\.sha256$' -e '\.sigstore\.json$'; echo SHA256SUMS)
+          for f in "${files[@]}"; do
+            cosign verify-blob "$f" --bundle "$f.sigstore.json" --certificate-identity "$ID" --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          done
       - name: Attach to the release
+        working-directory: binaries
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cd binaries
-          cat ./*.sha256 > SHA256SUMS
-          sha256sum -c SHA256SUMS
           # release.yml creates the release after its own tests; wait for it (up to 30 minutes)
           for _ in $(seq 1 60); do gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1 && break; sleep 30; done
           gh release view "$TAG" --repo "$REPO" > /dev/null
-          mapfile -t bins < <(ls aiinfra-* | grep -v '\.sha256$')
-          gh release upload "$TAG" --repo "$REPO" --clobber "${bins[@]}" SHA256SUMS
+          mapfile -t bins < <(ls aiinfra-* | grep -v -e '\.sha256$' -e '\.sigstore\.json$')
+          gh release upload "$TAG" --repo "$REPO" --clobber "${bins[@]}" SHA256SUMS ./*.sigstore.json
+
+  verify:
+    # a fresh runner with nothing from this run: download the release as a user would and run the verify block from
+    # docs/BINARIES.md (the one after <!-- ci:verify-binaries -->) with this tag, so the documented steps are tested
+    needs: release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/BINARIES.md
+          sparse-checkout-cone-mode: false
+      - uses: sigstore/cosign-installer@v4.1.4
+      - name: docs/BINARIES.md's verify steps, on the published release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          awk '/<!-- ci:verify-binaries -->/{m=1;next} m&&/^```bash$/{p=1;next} p&&/^```$/{exit} p' docs/BINARIES.md > "$RUNNER_TEMP/verify.sh"
+          grep -q 'cosign verify-blob' "$RUNNER_TEMP/verify.sh"
+          sed -i "s/^TAG=.*/TAG=$TAG/" "$RUNNER_TEMP/verify.sh"
+          mkdir "$RUNNER_TEMP/clean" && cd "$RUNNER_TEMP/clean"
+          bash -euo pipefail "$RUNNER_TEMP/verify.sh"

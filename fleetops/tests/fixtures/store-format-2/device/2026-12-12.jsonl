@@ -1,0 +1,6 @@
+{"t":1797062400,"node":"node-01","gpu":"0","vendor":"nvidia","kind":"gpu","sku":"H100","sm":0.6,"tempC":61,"powerW":540,"faults":[],"source":"dcgm"}
+{"t":1797062400,"node":"node-01","gpu":"1","vendor":"nvidia","kind":"gpu","sku":"H100","sm":0.6,"tempC":61,"powerW":540,"faults":[],"source":"dcgm"}
+{"t":1797063000,"node":"node-01","gpu":"0","vendor":"nvidia","kind":"gpu","sku":"H100","sm":0.6,"tempC":61,"powerW":540,"faults":[],"source":"dcgm"}
+{"t":1797063000,"node":"node-01","gpu":"1","vendor":"nvidia","kind":"gpu","sku":"H100","sm":0.6,"tempC":61,"powerW":540,"faults":[],"source":"dcgm"}
+{"t":1797063600,"node":"node-01","gpu":"0","vendor":"nvidia","kind":"gpu","sku":"H100","sm":0.6,"tempC":61,"powerW":540,"faults":[],"source":"dcgm"}
+{"t":1797063600,"node":"node-01","gpu":"1","vendor":"nvidia","kind":"gpu","sku":"H100","sm":0.6,"tempC":61,"powerW":540,"faults":[],"source":"dcgm"}

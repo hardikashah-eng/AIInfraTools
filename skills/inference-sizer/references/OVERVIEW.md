@@ -38,7 +38,7 @@ Develop: `npm test`, then `npm run build` to rebuild `dist/index.html` from `src
 
 ## What it covers
 
-- **GPUs:** B200, B300, GB200 NVL72, GB300 NVL72, H200, H100, A100, L40S, MI300X, MI325X and MI355X built in, from the shared [accelerator registry](ACCELERATORS.md), plus Intel Gaudi 3, AWS Trainium2 and Trainium3, SambaNova SN50 and Intel Crescent Island marked **estimated**: each names the figures no datasheet gives yet ([Estimated chips](ACCELERATORS.md#estimated-chips)). The model reads everything from a spec sheet: HBM size and bandwidth; BF16, FP8 and FP4 dense TFLOPS; link speeds; GPUs per scale-up domain (8 for HGX, 72 for NVL72); power; price.
+- **GPUs:** B200, B300, GB200 NVL72, GB300 NVL72, H200, H100, A100, L40S, MI300X, MI325X, MI355X and Intel Gaudi 2 built in, from the shared [accelerator registry](ACCELERATORS.md), plus Intel Gaudi 3, AWS Trainium2, Trainium3 and Inferentia2, SambaNova SN50 and SN40L and Intel Crescent Island marked **estimated**: each names the figures no datasheet gives yet ([Estimated chips](ACCELERATORS.md#estimated-chips)). The model reads everything from a spec sheet: HBM size and bandwidth; BF16, FP8 and FP4 dense TFLOPS; link speeds; GPUs per scale-up domain (8 for HGX, 72 for NVL72); power; price.
 - **Models:** 12 built in, dense and MoE, including GQA, MLA (DeepSeek, Kimi) and sliding-window attention (gpt-oss, Llama 4). From 8B to the 1T-parameter Kimi K2.
 - **Precision:** BF16, FP8 or FP4 weights; BF16 or FP8 KV cache. A GPU without FP4 or FP8 tensor cores keeps the memory saving but computes at the next precision up.
 - **Context window:** it caps the longest request, and one full-length request must fit an instance. With *reserve the full context per session*, the window sets KV memory for every session.
@@ -48,6 +48,9 @@ Develop: `npm test`, then `npm run build` to rebuild `dist/index.html` from `src
   - context-parallel prefill for long prompts.
 - **Serving architectures:** aggregated (chunked prefill) or disaggregated prefill/decode with KV transfer; auto picks the cheaper.
 - **Fleet:** instances packed into nodes or racks, with room for one spare instance (N+1).
+- **Host CPUs:** cores per GPU, hosts per pool, the CPU:accelerator ratio and host memory (with a CPU KV tier), from
+  vLLM's process model; warns when the tokenizer, the API server or the scheduler, not the accelerator, limits the plan.
+  `--cpu-only XEON` estimates serving a small model on Xeon (AMX) or EPYC sockets alone. See [docs/HOST-CPU.md](docs/HOST-CPU.md).
 
 ## Screenshots
 
@@ -95,6 +98,7 @@ In FleetScope, **Load graph JSON** runs it. The same recommendation replays at 9
 | --- | --- |
 | `src/catalog.js` | Built-in GPUs and models, field schemas, spec-sheet and `config.json` import |
 | `src/model.js` | The sizing model (`plan(s)`) |
+| `src/hostcpu.js` | Host CPUs for a plan, and CPU-only serving ([docs/HOST-CPU.md](docs/HOST-CPU.md)) |
 | `src/fleetscope.js` | Export to a FleetScope graph |
 | `src/fit.js` | Fit and capacity: which models fit given hardware, and how much load each carries (shared with `fleetops serving`) |
 | `src/ui.js`, `src/fit-ui.js`, `src/index.src.html` | The page: the sizing view and the "What fits" view |

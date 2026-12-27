@@ -19,6 +19,8 @@
    VENDORS       per vendor: Kubernetes resource and labels, telemetry tools, collective library, serving images
                  (k8sResource null where the vendor publishes no device plugin resource; images without vllm where no
                  validated vLLM image is known: serving manifests then ask for --image)
+   HOST_CPUS     host CPU sockets (cores, memory channels and bandwidth, TDP, matrix TFLOPS) for host-CPU and CPU-only sizing
+   HOST_PLATFORMS  the host a chip ships in where the vendor's system spec names it (CPU, sockets, GPUs per host, memory)
    INSTANCES     cloud instance types → { cloud, chip (registry id or SKU), gpus }, for bills and node labels
 
    Order matters for match: more specific names first (GB200 before B200, H100 PCIe before H100). */
@@ -60,6 +62,23 @@
     sambanova: {
       name: 'SambaNova', kind: 'rdu', k8sResource: null, productLabels: [],
       smi: 'SNFM (SambaNova Fault Management)', exporter: 'SambaNova hardware-monitoring exporter', collectives: 'SambaNova runtime', images: {},
+    },
+    // Huawei Ascend NPUs (910B, 910C, the A3 SuperPoD, 950): MindCluster's Ascend Device Plugin reports chips as
+    // huawei.com/Ascend910 and labels nodes accelerator=huawei-Ascend910 (huawei-Ascend310P for inference cards);
+    // NPU-Exporter publishes the metrics. vLLM runs through the vllm-ascend plugin from quay.io/ascend/vllm-ascend, whose
+    // tag suffix picks the series (none for A2, -a3 for A3, -a5 for 950DT). Sources: hiascend.com MindCluster docs
+    // (dlug_api_039, dlug_installation_038) and docs.vllm.ai/projects/ascend (installation, v0.30.0).
+    ascend: {
+      name: 'Huawei Ascend', kind: 'npu', k8sResource: 'huawei.com/Ascend910', productLabels: ['accelerator', 'servertype', 'accelerator-type'],
+      smi: 'npu-smi', exporter: 'NPU-Exporter', collectives: 'HCCL', images: { vllm: 'quay.io/ascend/vllm-ascend' },
+    },
+    // Hygon DCUs (Z100, BW1100): HAMi's DCU device plugin requests whole cards as hygon.com/dcunum (with hygon.com/dcumem
+    // and hygon.com/dcucores for shares) and needs hy-smi and the DTK driver; TKE ships a dcu-exporter DaemonSet. No
+    // validated vLLM image is recorded here, so serving manifests ask for --image. Sources: HAMi's Hygon DCU guide
+    // (project-hami.github.io/HAMi/docs/hygon-dcu-support.html) and Tencent Cloud TKE's DCU component page.
+    hygon: {
+      name: 'Hygon', kind: 'dcu', k8sResource: 'hygon.com/dcunum', productLabels: [],
+      smi: 'hy-smi', exporter: 'dcu-exporter', collectives: 'DTK collectives (not recorded here)', images: {},
     },
     // Intel data-center GPUs (Crescent Island, Xe3P): Intel's GPU device plugin with the xe driver
     intel: {
@@ -126,6 +145,11 @@
       source: 'https://docs.cloud.google.com/tpu/docs/tpu7x' }),
     A({ id: 'MI300X', label: 'AMD Instinct MI300X (8-GPU)', vendor: 'AMD', vendorKey: 'amd', hbmGB: 192, hbmTBs: 5.3, tfBf16: 1307, tfFp8: 2615, scaleUpGBs: 448, domain: 8, nicGbps: 400, nodeKW: 10, tdpW: 750, price: 2.6, onprem: 1.5, match: 'MI300X',
       source: 'https://www.amd.com/en/products/accelerators/instinct/mi300/mi300x.html' }),
+    // Gaudi 2 OAM (HL-225H), Intel's Gaudi 3 white paper, Table 1 and Table 8: 96 GB HBM2e at 2.46 TB/s, 432 BF16 and
+    // 865 FP8 TFLOPS on the matrix engines, 600 W, 24 × 100 GbE RoCE. 21 ports form the all-to-all inside an 8-card
+    // server (21 × 100 Gb/s = 262.5 GB/s per direction), 3 go out (300 Gb/s). Prices: Gaudi 3's placeholders × 2.46/3.7.
+    A({ id: 'Gaudi2', label: 'Intel Gaudi 2 OAM (8 per node)', vendor: 'Intel', vendorKey: 'gaudi', kind: 'hpu', hbmGB: 96, hbmTBs: 2.46, tfBf16: 432, tfFp8: 865, scaleUpGBs: 262.5, domain: 8, nicGbps: 300, tdpW: 600, price: 1.5, onprem: 0.9, match: 'Gaudi ?2\\b|HL-225',
+      source: 'https://cdrdv2-public.intel.com/817486/gaudi-3-ai-accelerator-white-paper.pdf', portSource: 'https://www.intel.com/content/www/us/en/developer/articles/technical/habana-gaudi2-processor-for-deep-learning.html' }),
     // ---- estimated: from announcements and spec sheets, not yet from a measured run (see `estimated` above) ----
     // Gaudi 3 OAM (HL-325L): 128 GB HBM2e at 3.7 TB/s, 1,835 TFLOPS FP8 on the matrix engines, 24 × 200 GbE RoCE on die,
     // 900 W. Scale-up: 21 of the 24 ports form the all-to-all inside an 8-card node (21 × 200 Gb/s = 525 GB/s per
@@ -153,6 +177,16 @@
     A({ id: 'CrescentIsland', short: 'CRI', label: 'Intel Crescent Island 160 GB (PCIe, 8 per server) (estimated)', vendor: 'Intel', vendorKey: 'intel', hbmGB: 160, hbmTBs: 0.684, tfBf16: 164, tfFp8: 328, tfFp4: 656, scaleUpGBs: 64, domain: 8, nicGbps: 200, tdpW: 350, price: 1.0, onprem: 0.6, match: 'Crescent ?Island',
       estimated: E('Intel announcement and Hot Chips 2026 disclosure (memory, power, form factor only)', ['hbmTBs', 'tfBf16', 'tfFp8', 'tfFp4', 'scaleUpGBs', 'nicGbps'], 'Bandwidth assumes 10.7 Gb/s LPDDR5X on a 640-bit bus (684 GB/s). Throughput assumes 256 XMX engines at about 2.5 GHz with Xe2-class XMX rates (BF16 164 TF, doubling for FP8 and FP4). Scale-up is PCIe Gen5 x16 (64 GB/s per direction). Replace these when Intel publishes a datasheet.'),
       source: 'https://www.servethehome.com/intel-crescent-island-160gb-to-480gb-lpddr5x-ai-gpu-at-hot-chips-2026/' }),
+    // Inferentia2 (inference only): 32 GB HBM, 820 GB/s, 190 TFLOPS FP16/BF16/cFP8, NeuronLink 384 GB/s per device (AWS
+    // blog); inf2.48xlarge: 12 chips, 9.8 TB/s in all, 100 Gb/s network, $12.98/h on demand (AWS page) → $1.08 per chip.
+    A({ id: 'Inferentia2', short: 'Inf2', label: 'AWS Inferentia2 (12 per inf2.48xlarge) (estimated)', vendor: 'AWS', vendorKey: 'neuron', kind: 'neuron', hbmGB: 32, hbmTBs: 0.82, tfBf16: 190, tfFp8: 190, scaleUpGBs: 192, domain: 12, nicGbps: 8.3, price: 1.08, match: 'Inferentia ?2|\\binf2\\b',
+      estimated: E('AWS Inferentia2 blog and Inf2 instance page', ['scaleUpGBs', 'nicGbps'], 'AWS does not say whether 190 TFLOPS is dense; it is taken as dense. NeuronLink is 384 GB/s per device, taken as 192 GB/s per direction (the instance page\'s figure); scale-out is the instance\'s 100 Gb/s over 12 chips.'),
+      source: 'https://aws.amazon.com/blogs/machine-learning/aws-inferentia2-builds-on-aws-inferentia1-by-delivering-4x-higher-throughput-and-10x-lower-latency/' }),
+    // SambaNova SN40L RDU (two dies per socket): 638 BF16 TFLOPS, 64 GB HBM at 1.8 TB/s (Table II; the text says about
+    // 2 TB/s), 520 MB SRAM, up to 1.5 TB DDR at 200 GB/s; 8 sockets per SN40L node. No FP8. Price: SN50's × 1.8/2.0.
+    A({ id: 'SN40L', label: 'SambaNova SN40L RDU (8 per node) (estimated)', vendor: 'SambaNova', vendorKey: 'sambanova', kind: 'rdu', hbmGB: 64, hbmTBs: 1.8, tfBf16: 638, tfFp8: 0, scaleUpGBs: 100, domain: 8, nicGbps: 400, price: 3.6, match: '\\bSN40L\\b',
+      estimated: E('SambaNova SN40L paper (arXiv 2405.07518)', ['scaleUpGBs', 'nicGbps'], 'The paper gives no RDU-to-RDU or network bandwidth: SN50\'s assumed 800 GbE scale-up and 400 GbE scale-out per RDU are used. 638 TFLOPS is the paper\'s peak, taken as dense. The DDR tier is not modelled, so capacity is understated.'),
+      source: 'https://arxiv.org/abs/2405.07518' }),
   ];
 
   const OTHER_SKUS = [
@@ -168,7 +202,48 @@
     { id: 'MI350X', vendorKey: 'amd', kind: 'gpu', tdpW: 1000, match: 'MI350' },
     { id: 'MI250', vendorKey: 'amd', kind: 'gpu', tdpW: 560, match: 'MI250' },
     { id: 'TPU-v5e', vendorKey: 'tpu', kind: 'tpu', match: 'v5e|v5-?lite' },
+    // Ascend and Hygon chips are recognized (vendor, kind) but not sized: no complete spec sheet is recorded here
+    { id: 'Ascend-950', vendorKey: 'ascend', kind: 'npu', match: 'Ascend[- ]?950|\\b950(DT|PR)\\b' },
+    { id: 'Ascend-910C', vendorKey: 'ascend', kind: 'npu', match: 'Ascend[- ]?910C|\\b910C\\b' },
+    { id: 'Ascend-910B', vendorKey: 'ascend', kind: 'npu', match: 'Ascend[- ]?910B|\\b910B\\d?\\b' },
+    { id: 'Ascend-910', vendorKey: 'ascend', kind: 'npu', match: 'Ascend[- ]?910' },
+    { id: 'Ascend-310P', vendorKey: 'ascend', kind: 'npu', match: 'Ascend[- ]?310P' },
+    { id: 'Hygon-BW1100', vendorKey: 'hygon', kind: 'dcu', match: 'BW1100' },
+    { id: 'Hygon-Z100', vendorKey: 'hygon', kind: 'dcu', match: 'Hygon.*Z100|\\bZ100L?\\b' },
   ];
+
+  // ---------- host CPUs ----------
+  // Per socket, from the spec page (source): cores, baseGHz, memChannels, memMTs, memBWGBs (vendor's, else channels ×
+  // MT/s × 8 B), tdpW, sockets per server. tfBf16/tfInt8: matrix TFLOPS at base clock; AMX does 1,024 BF16 and 2,048
+  // INT8 ops/cycle/core (amxSource). assumed: fields no source gives (see note). price: placeholder $/socket-hour.
+  const AMX_SOURCE = 'https://www.intel.com/content/dam/www/central-libraries/us/en/documents/2022-12/accelerate-ai-with-amx-sb.pdf';
+  const amx = (cores, ghz) => ({ tfBf16: +(cores * ghz * 1024 / 1000).toFixed(1), tfInt8: +(cores * ghz * 2048 / 1000).toFixed(1) });
+  const HOST_CPUS = [
+    Object.assign({ id: 'Xeon-8480+', label: 'Intel Xeon Platinum 8480+ (Sapphire Rapids)', vendor: 'Intel', cores: 56, baseGHz: 2.0, memChannels: 8, memMTs: 4800, memBWGBs: 307.2, tdpW: 350, amx: true, sockets: 2, price: 0.6,
+      assumed: ['tfBf16 clock'], note: 'AMX TFLOPS at the 2.0 GHz base clock; AMX may run below it under load.', amxSource: AMX_SOURCE,
+      source: 'https://www.intel.com/content/www/us/en/products/sku/231746/intel-xeon-platinum-8480-processor-105m-cache-2-00-ghz/specifications.html' }, amx(56, 2.0)),
+    Object.assign({ id: 'Xeon-8570', label: 'Intel Xeon Platinum 8570 (Emerald Rapids)', vendor: 'Intel', cores: 56, baseGHz: 2.1, memChannels: 8, memMTs: 5600, memBWGBs: 358.4, tdpW: 350, amx: true, sockets: 2, price: 0.6,
+      assumed: ['tfBf16 clock'], note: 'AMX TFLOPS at the 2.1 GHz base clock; AMX may run below it under load.', amxSource: AMX_SOURCE,
+      source: 'https://www.intel.com/content/www/us/en/products/sku/237264/intel-xeon-platinum-8570-processor-300m-cache-2-10-ghz/specifications.html' }, amx(56, 2.1)),
+    Object.assign({ id: 'Xeon-6980P', label: 'Intel Xeon 6980P (Granite Rapids, Xeon 6)', vendor: 'Intel', cores: 128, baseGHz: 2.0, memChannels: 12, memMTs: 6400, memBWGBs: 614.4, tdpW: 500, amx: true, sockets: 2, price: 1.2,
+      assumed: ['tfBf16 clock'], note: 'Bandwidth at DDR5-6400; MRDIMM-8800 (also on the spec page) gives 844.8 GB/s. AMX TFLOPS at the 2.0 GHz base clock.', amxSource: AMX_SOURCE,
+      source: 'https://www.intel.com/content/www/us/en/products/sku/240777/intel-xeon-6980p-processor-504m-cache-2-00-ghz/specifications.html' }, amx(128, 2.0)),
+    { id: 'EPYC-9655', label: 'AMD EPYC 9655 (Turin, Zen 5)', vendor: 'AMD', cores: 96, baseGHz: 2.6, memChannels: 12, memMTs: 6400, memBWGBs: 614, tdpW: 400, amx: false, sockets: 2, price: 1.0,
+      tfBf16: 31.9, tfInt8: 63.9, assumed: ['tfBf16', 'tfInt8'],
+      note: 'AMD publishes no per-cycle matrix rate: assumed two 512-bit FMA pipes with AVX-512 BF16 dot products (128 BF16 FLOPs per cycle per core) and VNNI at twice that for INT8, at the 2.6 GHz base clock.',
+      source: 'https://www.amd.com/en/products/processors/server/epyc/9005-series/amd-epyc-9655.html' },
+    // per GB200 superchip: 1 Grace (72 cores, up to 480 GB LPDDR5X at up to 512 GB/s), 2 GPUs
+    { id: 'Grace', label: 'NVIDIA Grace (GB200 superchip, 72 Arm cores)', vendor: 'NVIDIA', cores: 72, baseGHz: null, memChannels: null, memMTs: null, memBWGBs: 512, memGB: 480, tdpW: null, amx: false, sockets: 1, price: 0,
+      tfBf16: 0, tfInt8: 0, assumed: ['tdpW', 'tfBf16'], note: 'Paired with Blackwell GPUs, not sold to serve on its own: no CPU-only estimate (no matrix rate given here). NVIDIA gives no Grace-only power in GB200.',
+      source: 'https://www.nvidia.com/en-us/data-center/gb200-nvl72/' },
+  ];
+  // the host a chip ships in where the vendor's system spec names it; others get a generic host with no CPU named
+  const HOST_PLATFORMS = {
+    B200: { system: 'NVIDIA DGX B200', cpu: 'Xeon-8570', sockets: 2, gpusPerHost: 8, memGB: 2048, source: 'https://www.nvidia.com/en-us/data-center/dgx-b200/' },
+    'GB200-NVL72': { system: 'GB200 NVL72 compute tray (2 GB200 superchips)', cpu: 'Grace', sockets: 2, gpusPerHost: 4, memGB: 960, assumed: ['gpusPerHost'], source: 'https://www.nvidia.com/en-us/data-center/gb200-nvl72/' },
+  };
+  const hostCpuOf = id => HOST_CPUS.find(x => x.id === id || x.id.toLowerCase() === String(id || '').toLowerCase()) || null;
+  const hostPlatformOf = id => { const a = ACCELERATORS.find(x => x.id === id || x.short === id); return HOST_PLATFORMS[a ? a.id : id] || null; };
 
   // ---------- cloud instance types ----------
   // AWS: docs.aws.amazon.com/AWSEC2/latest/UserGuide/accelerated-computing-instances.html and aws.amazon.com/ec2/instance-types/p6/
@@ -186,6 +261,7 @@
   add('aws', 'L4', sizes('g6', ['xlarge', '2xlarge', '4xlarge', '8xlarge', '16xlarge'], [['12xlarge', 4], ['24xlarge', 4], ['48xlarge', 8]]));
   add('aws', 'A10G', sizes('g5', ['xlarge', '2xlarge', '4xlarge', '8xlarge', '16xlarge'], [['12xlarge', 4], ['24xlarge', 4], ['48xlarge', 8]]));
   add('aws', 'Trainium2', [['trn2.3xlarge', 1], ['trn2.48xlarge', 16]]); // Trn2 UltraServers: 4 × trn2.48xlarge
+  add('aws', 'Inferentia2', [['inf2.xlarge', 1], ['inf2.8xlarge', 1], ['inf2.24xlarge', 6], ['inf2.48xlarge', 12]]); // aws.amazon.com/ec2/instance-types/inf2/
   add('aws', 'T4', sizes('g4dn', ['xlarge', '2xlarge', '4xlarge', '8xlarge', '16xlarge'], [['12xlarge', 4], ['metal', 8]]));
   // GCP: docs.cloud.google.com/compute/docs/gpus and /compute/docs/tpus/tpu-machines; GKE TPU machine types
   const gpuN = (fam, chip, ns) => add('gcp', chip, ns.map(n => [`${fam}-${n}g`, n]));
@@ -249,7 +325,7 @@
     return Object.assign({ key: k }, VENDORS[k]);
   }
 
-  const api = { VENDORS, ACCELERATORS, OTHER_SKUS, INSTANCES, instanceOf, tpuTopology, match, byId, tdpOf, vendorKeyOf, vendor };
+  const api = { VENDORS, ACCELERATORS, OTHER_SKUS, HOST_CPUS, HOST_PLATFORMS, hostCpuOf, hostPlatformOf, INSTANCES, instanceOf, tpuTopology, match, byId, tdpOf, vendorKeyOf, vendor };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.AIInfraAccelerators = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

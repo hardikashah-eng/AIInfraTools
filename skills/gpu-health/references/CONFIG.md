@@ -10,7 +10,7 @@ Pass `--config my.json`. The file is deep-merged over the defaults in `src/confi
 ```
 
 - **Prices** are keyed by the `sku` in your samples and drive every $/week figure. Use your blended cost: amortized capex plus power for on-prem, the contract rate for neocloud.
-- **Partitions** are the GPU fractions a small workload can be given. Use the shapes your partitioning actually offers. MIG profiles are not exact powers of two, so map each to the nearest fraction of memory.
+- **Partitions** are the GPU fractions a small workload can be given. Use the shapes your partitioning actually offers. MIG profiles are not exact powers of two, so map each to the nearest fraction of memory. Each entry must be a number above 0: `analyze` refuses a list with a 0 or negative entry and names it. The list can be in any order and need not include 1: a job goes onto the smallest listed partition that holds its need, and onto a whole GPU when none does.
 
 ## Thresholds
 
@@ -142,6 +142,17 @@ Executors can use `{instance}`, `{zone}` and `{project}`. A platform's executors
 ```
 
 What each one means is in [FLAKINESS.md](FLAKINESS.md#what-it-measures).
+
+## Node acceptance
+
+```json
+{ "accept": { "busbwGBs": { "H100": 360 }, "pcie": { "H100": { "speedGTs": 32, "width": 16 } }, "gpusPerNode": {},
+              "ib": { "devices": ["/^mlx5_[0-7]$/"], "rateGbps": 400, "maxErrors": null }, "require": null } }
+```
+
+Thresholds for `gpu-health accept check` where no vendor publishes one, by catalog id. Nothing here has a default: an
+unset threshold leaves its check `unchecked`, never passed. The values above are examples, not vendor numbers. What each
+key does and which numbers are built in, with their sources: [ACCEPTANCE.md](ACCEPTANCE.md#thresholds-and-their-sources).
 
 ## Metric names
 

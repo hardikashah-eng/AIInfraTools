@@ -278,7 +278,8 @@ no code in a query to run.
 only as the endpoint's bearer token, and never stored, logged, put in an error, written to output or sent to the
 page. The endpoint must be https, or http on localhost; credentials in the URL, a query string and redirects are
 refused. A call times out after 30 s and a reply over 256 KB is refused. A server that rejects JSON mode
-(`response_format`) is asked again without it.
+(`response_format`) is asked again without it. With an egress allowlist set (`FLEETOPS_EGRESS_ALLOW`, or `--on-prem`),
+the endpoint must be on it too, or the fallback is refused before anything is sent.
 
 **Where it runs.** On the server or the CLI, never in the browser: the Ask box on a connected server shows a note when
 the server has the fallback on (a flag only: no endpoint, model or key) and labels model-written answers; the hosted
@@ -301,7 +302,8 @@ every dataset is about 20 KB of prompt.
 level), a message (or summary, title, reason) and an action (or fix, advice) is read the same way. Items without a
 severity or a message are skipped and counted, never guessed. Then `FROM finding` (or the `critical_findings` saved
 query) is "what needs a person now" across every tool. On a fleetops server, findings are visible to infra-scoped
-tokens only.
+tokens only. `fleetops data export otel-metrics|datadog --out FILE` writes each command's current findings as gauges
+for an OpenTelemetry collector or Datadog (docs/FINDINGS-METRICS.md in the repository).
 
 ## For agents
 

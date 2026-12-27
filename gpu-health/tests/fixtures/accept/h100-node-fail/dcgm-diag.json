@@ -1,0 +1,430 @@
+{
+  "DCGM Diagnostic": {
+    "test_categories": [
+      {
+        "category": "Deployment",
+        "tests": [
+          {
+            "name": "software",
+            "results": [
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 0,
+                "status": "Pass"
+              }
+            ],
+            "test_summary": {
+              "status": "Pass"
+            }
+          }
+        ]
+      },
+      {
+        "category": "Integration",
+        "tests": [
+          {
+            "name": "pcie",
+            "results": [
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 0,
+                "status": "Pass",
+                "info": [
+                  "GPU 0 GPU to Host bandwidth:\t\t55.21 GB/s",
+                  "GPU 0 Host to GPU bandwidth:\t\t53.88 GB/s"
+                ]
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 1,
+                "status": "Pass",
+                "info": [
+                  "GPU 1 GPU to Host bandwidth:\t\t55.21 GB/s",
+                  "GPU 1 Host to GPU bandwidth:\t\t53.88 GB/s"
+                ]
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 2,
+                "status": "Pass",
+                "info": [
+                  "GPU 2 GPU to Host bandwidth:\t\t55.21 GB/s",
+                  "GPU 2 Host to GPU bandwidth:\t\t53.88 GB/s"
+                ]
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 3,
+                "status": "Pass",
+                "info": [
+                  "GPU 3 GPU to Host bandwidth:\t\t55.21 GB/s",
+                  "GPU 3 Host to GPU bandwidth:\t\t53.88 GB/s"
+                ]
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 4,
+                "status": "Pass",
+                "info": [
+                  "GPU 4 GPU to Host bandwidth:\t\t55.21 GB/s",
+                  "GPU 4 Host to GPU bandwidth:\t\t53.88 GB/s"
+                ]
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 5,
+                "status": "Pass",
+                "info": [
+                  "GPU 5 GPU to Host bandwidth:\t\t55.21 GB/s",
+                  "GPU 5 Host to GPU bandwidth:\t\t53.88 GB/s"
+                ]
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 6,
+                "status": "Pass",
+                "info": [
+                  "GPU 6 GPU to Host bandwidth:\t\t55.21 GB/s",
+                  "GPU 6 Host to GPU bandwidth:\t\t53.88 GB/s"
+                ]
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 7,
+                "status": "Pass",
+                "info": [
+                  "GPU 7 GPU to Host bandwidth:\t\t55.21 GB/s",
+                  "GPU 7 Host to GPU bandwidth:\t\t53.88 GB/s"
+                ]
+              }
+            ],
+            "test_summary": {
+              "status": "Pass"
+            }
+          }
+        ]
+      },
+      {
+        "category": "Hardware",
+        "tests": [
+          {
+            "name": "memory",
+            "results": [
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 0,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 1,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 2,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 3,
+                "status": "Fail",
+                "warnings": [
+                  {
+                    "error_category": "Memory",
+                    "error_id": "DCGM_FR_UNCORRECTABLE_ROW_REMAP",
+                    "error_severity": "Isolate",
+                    "warning": "GPU 3 had uncorrectable memory errors and row remapping failed. Run a field diagnostic on the GPU."
+                  }
+                ]
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 4,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 5,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 6,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 7,
+                "status": "Pass"
+              }
+            ],
+            "test_summary": {
+              "status": "Fail"
+            }
+          },
+          {
+            "name": "diagnostic",
+            "results": [
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 0,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 1,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 2,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 3,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 4,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 5,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 6,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 7,
+                "status": "Pass"
+              }
+            ],
+            "test_summary": {
+              "status": "Pass"
+            }
+          }
+        ]
+      },
+      {
+        "category": "Stress",
+        "tests": [
+          {
+            "name": "memory_bandwidth",
+            "results": [
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 0,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 1,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 2,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 3,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 4,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 5,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 6,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 7,
+                "status": "Pass"
+              }
+            ],
+            "test_summary": {
+              "status": "Pass"
+            }
+          },
+          {
+            "name": "targeted_stress",
+            "results": [
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 0,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 1,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 2,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 3,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 4,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 5,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 6,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 7,
+                "status": "Pass"
+              }
+            ],
+            "test_summary": {
+              "status": "Pass"
+            }
+          },
+          {
+            "name": "targeted_power",
+            "results": [
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 0,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 1,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 2,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 3,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 4,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 5,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 6,
+                "status": "Pass"
+              },
+              {
+                "entity_group": "GPU",
+                "entity_group_id": 1,
+                "entity_id": 7,
+                "status": "Pass"
+              }
+            ],
+            "test_summary": {
+              "status": "Pass"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "metadata": {
+    "DCGM Version": "4.2.3",
+    "Driver Version Detected": "570.172.08",
+    "GPU Device IDs": [
+      "2330",
+      "2330",
+      "2330",
+      "2330",
+      "2330",
+      "2330",
+      "2330",
+      "2330"
+    ]
+  }
+}

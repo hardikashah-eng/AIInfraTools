@@ -37,7 +37,20 @@ fallback again.
 token limits (`itpm`/`otpm`) on recorded requests or spend logs before they are turned on: per deployment, the 429s a
 value would cause, how many of them are output reservations only (callers with no or a large `max_tokens`), and the
 smallest values that fit the traffic.
-It also runs [in the browser](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample) on a local file;
+[Exact cache scope replay](docs/CACHE-SCOPE.md) (`aiinfra hybrid cache-scope`) replays LiteLLM's per-key exact
+response cache (v1.114.0, backported to v1.108.32, v1.112.8 and v1.113.6) and `exact_cache_scope: team` on recorded
+logging payloads or spend logs: per model group and caller, the cache hits that become provider calls, what they cost,
+and whether team scope keeps them.
+[NVIDIA Dynamo on the hybrid timeline](docs/DYNAMO.md) (`aiinfra hybrid dynamo`) reads Dynamo 1.8 request trace
+files, OTLP traces and metrics. It joins them to other sites' traces (vLLM or llm-d on AMD or Intel) on the
+`x-request-id`, corrects the clocks, and shows where each request's time went: queue, prefill, KV transfer and decode,
+by site.
+[Bedrock quota headroom](docs/BEDROCK-QUOTA.md) (`aiinfra hybrid bedrock-quota`) reads CloudWatch's `AWS/Bedrock`
+metrics (`EstimatedTPMQuotaUsage`, token counts, throttles, `TimeToFirstToken`) for the models a fleet spills to or
+serves on Bedrock. Per model it shows peak and p95 quota use per minute, how much faster the output burndown spends the
+quota than the token counts suggest, and throttles that came below the estimated quota. With `max_tokens`, it shows the
+reservation that caused them and the largest `max_tokens` that fits. It also writes the GetMetricData queries to run.
+The Path Doctor also runs [in the browser](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample) on a local file;
 nothing is uploaded.
 
 ## Quick look

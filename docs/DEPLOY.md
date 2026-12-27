@@ -105,7 +105,7 @@ Docker which target fits. The plan lists:
 | Part | What it says |
 | --- | --- |
 | Steps | each step in order, marked `[changes]` or `[reads]`: create the cluster or use it, add a kubeconfig context, `helm upgrade --install` with every `--set` and `-f` |
-| Runs | each Deployment, CronJob and DaemonSet with its image and requests from `values.yaml`, the total, the per-GPU-node agent and the volume |
+| Runs | each Deployment, CronJob and DaemonSet with its image and requests from `values.yaml` with your `--values` files merged over it (Kubernetes targets, as helm merges them), the total, the per-GPU-node agent and the volume |
 | Kubernetes permissions | the chart's cluster-wide read-only rules |
 | Privileges, egress | the node agent's one capability and host network; which registries the nodes pull from; where a site sends |
 | Billed | what the cloud bills for what is created (a new cluster, the store's disk), without guessing a price |
@@ -262,10 +262,31 @@ Each root takes `expose`, `site`, `image_tag` (empty: the chart's release), `hub
 
 `ghcr.io/hardikashah-eng/aiinfratools-fleetops` and `…-web`, for linux/amd64 and linux/arm64. The
 [images workflow](../.github/workflows/images.yml) pushes them on every commit to main (`main`, `sha-…`) and for every
-release (`0.7.0`, `latest`). The chart installs the images of its own release unless `image.tag` says otherwise. Grafana and the collector use their upstream images (`grafana/grafana`, `prom/prometheus`).
+release (`0.8.1`, `latest`). The chart installs the images of its own release unless `image.tag` says otherwise. Grafana and the collector use their upstream images (`grafana/grafana`, `prom/prometheus`).
 
 - **Air-gapped or sovereign.** `aiinfra airgap` does this for you (below).
 - **Private registry.** Set `imagePullSecrets`.
+
+### Verify an image
+
+Every image the workflow pushes (from the first release after 0.7.0, and every `main` build from this change on) is
+signed by digest with [cosign](https://docs.sigstore.dev/cosign/verifying/verify/), without a key: the images
+workflow gets a short-lived Sigstore certificate for its GitHub Actions identity, and the signature is recorded in
+Sigstore's public transparency log. The workflow verifies each image before its run passes. To check one yourself
+with cosign 3 or later ([install](https://docs.sigstore.dev/cosign/system_config/installation/)):
+
+```bash
+TAG=v0.8.0   # a release
+cosign verify "ghcr.io/hardikashah-eng/aiinfratools-fleetops:${TAG#v}" \
+  --certificate-identity "https://github.com/hardikashah-eng/AIInfraTools/.github/workflows/images.yml@refs/tags/$TAG" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Use `aiinfratools-web` for the pages image. For a `main` or `sha-…` image, the identity ends in `@refs/heads/main`. A
+tag can be moved, so for a deployment pin the digest that `cosign verify` checked (`…-fleetops@sha256:…`); the
+signature is on the multi-platform index, which names both architectures' manifests by digest (verify the tag or the
+index digest, not one platform's manifest). To enforce signatures in the cluster, a policy controller (Sigstore's
+policy-controller, Kyverno) can require the same identity and issuer. The binaries are signed the same way: [BINARIES.md](BINARIES.md#verify-a-download).
 
 ### Air-gapped and sovereign clusters: `aiinfra airgap`
 

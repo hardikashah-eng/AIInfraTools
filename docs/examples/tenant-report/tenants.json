@@ -1,0 +1,15 @@
+[
+  {
+    "name": "acme",
+    "scope": { "namespaces": ["acme-train", "acme-infer"] },
+    "pricePerGpuHour": 2.5,
+    "currency": "USD",
+    "sla": { "target": 99.5, "credits": [{ "below": 99.5, "percent": 10 }, { "below": 99.0, "percent": 30 }, { "below": 95.0, "percent": 100 }] }
+  },
+  {
+    "name": "globex",
+    "scope": { "owners": ["globex-ml"], "pools": ["globex-chat"] },
+    "bill": 120000,
+    "sla": { "target": 99.0, "credits": [{ "below": 99.0, "percent": 10 }, { "below": 95.0, "percent": 25 }] }
+  }
+]

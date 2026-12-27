@@ -1,0 +1,5 @@
+# TYPE nic_health_monitor_poll_cycle_last_completed_timestamp_seconds gauge
+nic_health_monitor_poll_cycle_last_completed_timestamp_seconds{node="gpu-c04",category="state"} 1798113590
+nic_health_monitor_poll_cycle_last_completed_timestamp_seconds{node="gpu-c04",category="counter"} 1798112400
+# TYPE nic_health_monitor_port_state_blips_total counter
+nic_health_monitor_port_state_blips_total{node="gpu-c04",check="port_state",device="mlx5_3",port="1"} 5

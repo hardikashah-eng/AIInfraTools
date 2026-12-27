@@ -53,7 +53,8 @@ models:
 For each provider, every deployment on it is removed. Each model that loses capacity is then repaired the way
 `survive` repairs: repeatedly add one unit at the surviving deployment or allowed alternative with the lowest cost per
 req/s (ties go to the shorter lead time) until the model carries its peak. Existing API deployments can't be grown,
-and an API alternative is added once.
+and an API alternative is added once. Each deployment and alternative is its own add, with its own site, provider and
+lead time, even when two share a name; the text report then names such adds by site (`vllm@b`).
 
 | Verdict | Meaning |
 | --- | --- |

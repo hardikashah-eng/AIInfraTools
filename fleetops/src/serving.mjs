@@ -35,9 +35,22 @@ export function workloadFromStore(store, pool, { from, to }) {
   return { isl: q(rq.map(r => r.isl), 0.5), islP99: q(rq.map(r => r.isl), 0.99), osl: q(rq.map(r => r.osl), 0.5), oslP99: q(rq.map(r => r.osl), 0.99), rate: q([...bins.values()], 0.99) / 300, requests: rq.length, source: `measured: ${rq.length} requests of ${pool}` };
 }
 
+// KEDA replica bounds given on the command line: honoured as given, never swapped for the default (0 used to read as
+// unset). 0 is refused, not clamped: the trigger reads vllm:num_requests_waiting, which only the vLLM pods export, so at
+// zero pods there is no series and KEDA never scales back up (docs/design/2026-12-22-autoscale-replica-bounds.md).
+function replicaBounds(min, max) {
+  for (const [flag, v] of [['--min-replicas', min], ['--max-replicas', max]]) {
+    if (v == null) continue;
+    if (v === 0 && flag === '--max-replicas') throw new Error('--max-replicas 0 would never run a replica: give 1 or more');
+    if (v === 0) throw new Error(`--min-replicas 0: scale-to-zero can't work here: the autoscaler scales on vllm:num_requests_waiting, which only running vLLM pods report, so with no pod there is nothing to scale back up on. Give 1 or more.`);
+    if (!Number.isInteger(v) || v < 1) throw new Error(`${flag} must be a whole number of replicas, 1 or more (got ${v})`);
+  }
+  if (min != null && max != null && min > max) throw new Error(`--min-replicas ${min} is more than --max-replicas ${max}`);
+}
+
 // ---------- the deployment ----------
 // opts: { model, gpu, nodes?|gpus?, rate?, isl, osl, islP99?, oslP99?, ttftS, tpotS, name, namespace, image, hfSecret,
-//         cachePvc, maxModelLen, autoscale, prometheus, gpusPerNode, weights: 'fp8'|'bf16', createNamespace }
+//         cachePvc, maxModelLen, autoscale, prometheus, minReplicas, maxReplicas, gpusPerNode, weights: 'fp8'|'bf16', createNamespace }
 export function planDeployment(opts) {
   const m = SC.MODELS.find(x => x.id === opts.model), g = SC.GPUS.find(x => x.id === opts.gpu);
   if (!m) throw new Error(`unknown model ${opts.model} (fleetops serving models)`);
@@ -46,6 +59,7 @@ export function planDeployment(opts) {
   if (!NAME_RE.test(name)) throw new Error(`name must be a DNS label (lowercase letters, digits, -): ${name}`);
   const ns = opts.namespace || 'serving';
   if (!NAME_RE.test(ns)) throw new Error(`namespace must be a DNS label: ${ns}`);
+  if (opts.autoscale) replicaBounds(opts.minReplicas, opts.maxReplicas);
   const per = opts.gpusPerNode || g.domain, hw = opts.nodes != null ? { gpu: g.id, nodes: +opts.nodes, gpusPerNode: per } : opts.gpus != null ? { gpu: g.id, gpus: +opts.gpus, gpusPerNode: per, nodes: Math.floor(+opts.gpus / per) || undefined } : null;
   const wl = { isl: opts.isl || 2000, osl: opts.osl || 400, islP99: opts.islP99, oslP99: opts.oslP99, rate: opts.rate };
   const tg = { ttftS: opts.ttftS || 2, tpotS: opts.tpotS || 0.05 };
@@ -150,7 +164,9 @@ export function planDeployment(opts) {
   docs.push({ apiVersion: 'v1', kind: 'Service', metadata: { name, namespace: ns, labels: { app: name } },
     spec: { selector: Object.assign({ app: name, 'gpu-health.aiinfra/serving': 'true' }, multiNode ? { role: 'leader' } : {}), ports: [{ name: 'http', port: 8000, targetPort: 8000 }], type: 'ClusterIP' } });
   if (opts.autoscale) {
-    const min = Math.max(1, opts.minReplicas || Math.ceil(lay.instances / 4)), max = Math.max(min, opts.maxReplicas || lay.instances);
+    // a bound given is kept as given; the default floor (a quarter of the sized instances) stays under a --max-replicas given
+    const min = opts.minReplicas != null ? opts.minReplicas : Math.min(Math.max(1, Math.ceil(lay.instances / 4)), opts.maxReplicas != null ? opts.maxReplicas : Infinity);
+    const max = Math.max(min, opts.maxReplicas != null ? opts.maxReplicas : lay.instances);
     docs.push({ apiVersion: 'keda.sh/v1alpha1', kind: 'ScaledObject', metadata: { name, namespace: ns },
       spec: { scaleTargetRef: { apiVersion: workload.apiVersion, kind: workload.kind, name }, minReplicaCount: min, maxReplicaCount: max, cooldownPeriod: 600, pollingInterval: 30,
         // requests waiting per replica: scale before TTFT grows, not on CPU

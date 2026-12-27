@@ -1,6 +1,6 @@
 // aiinfra inference exit: could each provider be left, on its notice, without the fleet falling short?
 import { readText, parseYaml, emit, fmt, table, need, num } from '../cli.mjs';
-import { exitReadiness } from '../exit.mjs';
+import { exitReadiness, addLabel } from '../exit.mjs';
 
 export const meta = {
   name: 'exit',
@@ -33,7 +33,7 @@ export async function run(o) {
     ...x.providers.flatMap(p => [
       `\n${p.provider} (${p.verdict}):`,
       ...p.models.map(m => `  ${m.model}: ${fmt.pct(m.share)} of its capacity; without ${p.provider} ${fmt.n(m.capacityWithout, 1)} of ${fmt.n(m.demand, 1)} req/s` +
-        (m.lockedIn ? ' — no other path' : m.adds.length ? `; add ${m.adds.map(a => `${a.alternative ? 'new ' : '+'}${a.replicas > 1 || !a.alternative ? `${a.replicas} × ` : ''}${a.deployment}${a.leadTimeDays != null ? ` (${a.leadTimeDays} d)` : ' (lead time ?)'}`).join(', ')}` : '')),
+        (m.lockedIn ? ' — no other path' : m.adds.length ? `; add ${m.adds.map(a => `${a.alternative ? 'new ' : '+'}${a.replicas > 1 || !a.alternative ? `${a.replicas} × ` : ''}${addLabel(a, m.adds)}${a.leadTimeDays != null ? ` (${a.leadTimeDays} d)` : ' (lead time ?)'}`).join(', ')}` : '')),
       ...p.reasons.map(s => `  ${p.verdict === 'not-ready' ? '✗' : '!'} ${s}`),
       ...p.models.flatMap(m => m.excluded.map(e => `  · ${m.model}: alternative ${e.name} not considered: ${e.why}`)),
     ]),

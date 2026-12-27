@@ -10,7 +10,7 @@
 // runs today (--from, else its ai-dynamo image tag) and the target. Read-only; nothing is started.
 //
 // Every rule comes from the ledger; each finding names its release (since) and, where the ledger gives one, its
-// upstream pull request. Entries the ledger marks Upcoming (v1.8.0, v1.9.0) are reported as such.
+// upstream pull request. v1.8.0 went GA on 17 December 2026; entries the ledger marks Upcoming (v1.9.0) are reported as such.
 import path from 'node:path';
 import { parseYaml, UsageError } from './cli.mjs';
 import { words } from './drift.mjs';
@@ -18,9 +18,10 @@ import { words } from './drift.mjs';
 export const LEDGER = 'https://docs.nvidia.com/dynamo/dev/reference/releases/deprecations';
 const AT = v => `${LEDGER}#v${v.replace(/\./g, '')}`;
 const PR = n => `https://github.com/ai-dynamo/dynamo/pull/${n}`;
-export const RELEASED = ['1.6.0', '1.7.0'];
-export const UPCOMING = ['1.8.0', '1.9.0'];
-export const SCOPE = 'Known Dynamo changes from the release ledger (v1.6.0 and v1.7.0 released; v1.8.0 and v1.9.0 upcoming and subject to change): not a startup, engine or cluster check. Stage the upgrade before rollout.';
+export const RELEASED = ['1.6.0', '1.7.0', '1.8.0'];
+export const UPCOMING = ['1.9.0'];
+export const RELEASE_NOTES_180 = 'https://docs.nvidia.com/dynamo/latest/reference/releases/v1-8-0';
+export const SCOPE = 'Known Dynamo changes from the release ledger (v1.6.0, v1.7.0 and v1.8.0 released; v1.9.0 upcoming and subject to change): not a startup, engine or cluster check. Stage the upgrade before rollout.';
 const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 // ---- versions ----------------------------------------------------------------------------------------------------
@@ -232,7 +233,26 @@ function componentRules(c) {
     add('1.7.0', 'changed', 'error', 'multinode-roles', 'multinode', 'From v1.7.0 a multinode component with a runtime init container needs explicit roles[] templates for leader and worker; automatic placement is gone.', `Add roles[] for leader and worker${c.backendFramework ? '' : ' and set backendFramework explicitly'}.`, `${AT('1.7.0')} ${PR(16685)}`);
   }
 
-  // v1.8.0 (upcoming)
+  // v1.8.0 (GA 17 December 2026)
+  const R18 = n => `${AT('1.8.0')} ${PR(n)}`;
+  if (c.module === 'sglang' && 'enable-dp-attention' in f) add('1.8.0', 'removed', 'error', 'sglang-dp-attention', '--enable-dp-attention',
+    'v1.8.0 runs SGLang 1.0.0, which removed --enable-dp-attention: the worker fails at startup.', `Replace --enable-dp-attention plus --data-parallel-size with --attention-data-parallel-size (or --attn-dp-size)${f['data-parallel-size'] !== undefined && f['data-parallel-size'] !== true ? ` ${f['data-parallel-size']}` : ''}.`, R18(19471));
+  if (f.connector === 'kvbm' || /--connector[= ]kvbm\b/.test(words2(c.argv))) add('1.8.0', 'removed', 'error', 'kvbm', '--connector kvbm', 'v1.8.0 removes the --connector kvbm option and the kvbm.trtllm_integration package.', 'Remove --connector kvbm and the KVBM settings, and use --publish-kv-events for KV-event publishing.', R18(17229));
+  if (/\bDynamoConnector\b|kvbm\.vllm_integration/.test(words2(c.argv))) add('1.8.0', 'removed', 'error', 'kvbm-vllm-connector', 'DynamoConnector in --kv-transfer-config', 'v1.8.0 removes KVBM: the DynamoConnector (kvbm.vllm_integration.connector) a vLLM worker names in --kv-transfer-config no longer exists.', 'Remove DynamoConnector from --kv-transfer-config; for offload use LMCacheMPConnector or vLLM\'s OffloadingConnector.', R18(17229));
+  const mistral = ['dyn-tool-call-parser', 'dyn-reasoning-parser'].filter(k => f[k] === 'mistral');
+  if (mistral.length && !/^1$/.test(String(c.env.DYN_PARSER_VERSION ?? ''))) add('1.8.0', 'changed', 'warning', 'mistral-parser', mistral.map(k => `--${k} mistral`).join(', '),
+    'From v1.8.0 the mistral tool-call and reasoning parsers map to the Mistral v11+ (Tekken) mistral_4 family; pre-v11 tokenizers are rejected at registration under DYN_PARSER_VERSION=auto or 2.', 'For a pre-v11 checkpoint (Mistral-7B-Instruct, for example) set DYN_PARSER_VERSION=1, or move to a v11+ checkpoint.', R18(18417));
+  if (isFrontend(c)) {
+    if ('default-chat-template-kwargs' in f) add('1.8.0', 'changed', 'warning', 'chat-template-kwargs-scope', '--default-chat-template-kwargs',
+      'From v1.8.0 the frontend\'s --default-chat-template-kwargs merges into every chat, Responses and Anthropic request for all backends.', 'Review the values (such as {"enable_thinking": false}): they now reach every model this frontend serves.', R18(16570));
+    const mode = f['router-mode'] ?? c.env.DYN_ROUTER_MODE ?? ('router-policy-config' in f ? 'kv' : null);
+    if (mode === 'kv' && !('router-host-cache-hit-weight' in f) && !envSet(c, 'DYN_ROUTER_HOST_CACHE_HIT_WEIGHT')) add('1.8.0', 'changed', 'info', 'host-cache-hit-weight', 'router host_cache_hit_weight (default 0.75)',
+      'From v1.8.0 the KV router ranks workers by device blocks plus 0.75 × host-cached blocks (DYN_ROUTER_HOST_CACHE_HIT_WEIGHT defaults to 0.75); before, it ranked by device blocks only, so routing can shift toward workers with a warm host cache.', 'Set --router-host-cache-hit-weight 0.0 (DYN_ROUTER_HOST_CACHE_HIT_WEIGHT, router.host_cache_hit_weight) to keep device-only ranking.', R18(15689));
+    const legacy = ['DYN_REQUEST_CONTROL_TOKENS_AS_TEXT', 'DYN_RESPONSES_LEGACY_REASONING_REPLAY'].filter(k => envSet(c, k));
+    if (legacy.length < 2) add('1.8.0', 'changed', 'info', 'frontend-request-encoding', `frontend request encoding${legacy.length ? ` (${legacy[0]} set)` : ' (defaults)'}`,
+      `From v1.8.0 the frontend${legacy.includes('DYN_REQUEST_CONTROL_TOKENS_AS_TEXT') ? '' : ' encodes control-token text in prompts as ordinary text,'} answers 400 for NUL bytes in rendered chat prompts and rejects duplicate JSON keys${legacy.includes('DYN_RESPONSES_LEGACY_REASONING_REPLAY') ? '' : ', and emits Responses encrypted_content in a new replay encoding'}.`,
+      `Clients that relied on the old behaviour: ${legacy.includes('DYN_REQUEST_CONTROL_TOKENS_AS_TEXT') ? '' : 'DYN_REQUEST_CONTROL_TOKENS_AS_TEXT=0 restores the previous control-token tokenization; '}${legacy.includes('DYN_RESPONSES_LEGACY_REASONING_REPLAY') ? '' : 'DYN_RESPONSES_LEGACY_REASONING_REPLAY=1 restores the legacy reasoning payloads; '}NUL bytes and duplicate keys have no switch.`, `${R18(18159)} ${PR(18307)}`);
+  }
   if (/LMCacheConnectorV1\b/.test(words2(c.argv))) add('1.8.0', 'removed', 'error', 'lmcache-in-process', 'LMCacheConnectorV1', 'The ledger lists the legacy in-process LMCache connector (LMCacheConnectorV1 on vLLM CUDA) as removed in v1.8.0.', 'Move to LMCacheMPConnector with an lmcache server, or vLLM\'s OffloadingConnector for single-worker CPU offload.', `${AT('1.8.0')} ${PR(20224)}`);
   const anthropic = ['enable-anthropic-api', 'no-enable-anthropic-api'].filter(k => k in f).map(k => '--' + k).concat(envSet(c, 'DYN_ENABLE_ANTHROPIC_API') ? ['env DYN_ENABLE_ANTHROPIC_API'] : []);
   if (anthropic.length) {
@@ -308,9 +328,21 @@ export function preflight({ components = [], documents = [] }, { target, from = 
   for (const d of documents) keep(documentRules(d), `${d.file}${d.kind !== 'values' ? ` (${d.kind} ${d.name})` : ''}`, f);
   // across the fleet: frontends whose metric labels change shape (v1.8.0)
   const fronts = comps.filter(isFrontend);
-  if (fronts.length && vcmp(t.version, '1.8.0') >= 0) findings.push({ id: 'worker-id-labels', component: fronts.map(c => c.name).join(', '), severity: 'info', setting: 'worker_id, router_worker_id, router_id labels',
-    message: 'The ledger changes the Prometheus labels for discovery instance IDs to lowercase hex in v1.8.0 (worker_id="123" becomes worker_id="7b"): dashboards and alerts that select a decimal worker_id stop matching.',
-    advice: 'Update dashboard and alert selectors on worker_id, router_worker_id and router_id; gpu-health metrics-lint lists the queries that use them.', source: `${AT('1.8.0')} ${PR(19460)}`, since: '1.8.0', kind: 'changed', upcoming: true });
+  if (fronts.length && vcmp(t.version, '1.9.0') >= 0) findings.push({ id: 'worker-id-labels', component: fronts.map(c => c.name).join(', '), severity: 'info', setting: 'worker_id, router_worker_id, router_id labels',
+    message: 'The ledger changes the Prometheus labels for discovery instance IDs to lowercase hex in v1.9.0 (worker_id="123" becomes worker_id="7b"): dashboards and alerts that select a decimal worker_id stop matching.',
+    advice: 'Update dashboard and alert selectors on worker_id, router_worker_id and router_id; gpu-health metrics-lint lists the queries that use them.', source: `${AT('1.9.0')} ${PR(19460)}`, since: '1.9.0', kind: 'changed', upcoming: UPCOMING.includes('1.9.0') });
+  // v1.8.0: a standalone KV indexer refcounts repeated block stores by default; SGLang event sources need idempotent stores
+  const reaches18 = vcmp(t.version, '1.8.0') >= 0, older = c => c.version.current === null || vcmp(c.version.current, '1.8.0') < 0;
+  const indexers = comps.filter(c => /indexer/.test(c.module || '') && older(c) && !('idempotent-stores' in flagsOf(c.argv)));
+  const sglangKv = comps.filter(c => c.module === 'sglang' && ('kv-events-config' in flagsOf(c.argv) || 'publish-kv-events' in flagsOf(c.argv)));
+  if (reaches18 && indexers.length && sglangKv.length) findings.push({ id: 'indexer-idempotent-stores', component: indexers.map(c => c.name).join(', '), severity: 'warning', setting: 'idempotent_stores (default false)',
+    message: `From v1.8.0 the standalone KV indexer refcounts repeated block store events by default (idempotent_stores=false), so a block stays indexed until its last remove. SGLang event sources (${sglangKv.map(c => c.name).join(', ')}) need idempotent stores, or single removes no longer evict their blocks and routing sees cache that is gone.`,
+    advice: 'Register the SGLang event sources with idempotent_stores: true, or start the indexer with --idempotent-stores; leave it false for vLLM.', source: `${AT('1.8.0')} ${PR(18476)}`, since: '1.8.0', kind: 'changed', upcoming: false });
+  // v1.8.0: a crash-looping graph is failed, not pending
+  const graphs = [...new Set(comps.filter(c => c.from === 'DynamoGraphDeployment' && older(c)).map(c => c.name.split('/')[0]))];
+  if (reaches18 && graphs.length) findings.push({ id: 'graph-failed-state', component: graphs.join(', '), severity: 'info', setting: 'DynamoGraphDeployment status',
+    message: 'From v1.8.0 a DynamoGraphDeployment whose component crash-loops reports failed with reason component_crash_looping (it stayed pending before), and a DynamoComponentDeployment sets Available=False with reason ContainerCrashLooping.',
+    advice: 'Update Argo CD health checks, CI waits and alerts that assumed a crash-looping graph stays pending.', source: `${RELEASE_NOTES_180} ${PR(16426)}`, since: '1.8.0', kind: 'changed', upcoming: false });
   findings.sort((a, b) => RANK[a.severity] - RANK[b.severity] || vcmp(a.since, b.since));
   const counts = { error: 0, warning: 0, info: 0 };
   for (const x of findings) counts[x.severity]++;

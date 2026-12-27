@@ -25,6 +25,18 @@ function who(req, tokens) {
   return null;
 }
 const body = req => new Promise((res, rej) => { let d = ''; req.on('data', c => { d += c; if (d.length > 1e5) { rej(new Error('body too large')); req.destroy(); } }); req.on('end', () => { try { res(d ? JSON.parse(d) : {}); } catch (e) { rej(e); } }); });
+// ?days= on /api/flakiness: absent or empty keeps the config's window; anything else is whole days from 1 to
+// MAX_WINDOW_DAYS. A negative, zero or fractional window used to be passed through: days=-5 answered 200 with a window
+// that ends before it starts, days=0.5 a 400 "Cannot read properties of undefined", days=abc the 60-day default.
+// 3650 days (ten years) is longer than a GPU server's service life: Microsoft and Alphabet depreciate servers over six
+// years (their FY2022 and 2023 annual reports; from memory), and it bounds the per-day array the page draws.
+export const MAX_WINDOW_DAYS = 3650;
+export function windowDays(raw) {
+  if (raw == null || raw === '') return undefined;
+  const d = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (Number.isInteger(d) && d >= 1 && d <= MAX_WINDOW_DAYS) return d;
+  return new Error(`days must be a whole number of days from 1 to ${MAX_WINDOW_DAYS}, not ${JSON.stringify(String(raw).slice(0, 32))}`);
+}
 const send = (res, code, obj, type = 'application/json') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(type === 'application/json' ? JSON.stringify(obj) : obj); };
 
 export function createServer({ stateDir, cfg, tokens = parseTokens(), allowLive = false }) {
@@ -44,7 +56,9 @@ export function createServer({ stateDir, cfg, tokens = parseTokens(), allowLive 
         return send(res, 200, { you: u.name, needName: !u.named, live: allowLive && cfg.policy.dryRun === false, summary, actions: store.list().slice().reverse().slice(0, 300) });
       }
       if (url.pathname === '/api/flakiness' && req.method === 'GET') {
-        const days = +url.searchParams.get('days') || undefined, f = flakinessFromState(stateDir, cfg, { days });
+        const days = windowDays(url.searchParams.get('days'));
+        if (days instanceof Error) return send(res, 400, { error: days.message });
+        const f = flakinessFromState(stateDir, cfg, { days });
         return url.searchParams.get('format') === 'html' ? send(res, 200, flakinessHtml(f), 'text/html; charset=utf-8') : send(res, 200, flakinessDigest(f));
       }
       const m = url.pathname.match(/^\/api\/actions\/([^/]+)\/(approve|reject|execute)$/);

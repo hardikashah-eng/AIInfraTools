@@ -63,9 +63,13 @@ spec:
         - name: fleetops
           image: {{ include "ait.image" (list . .Values.fleetops.image) }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          args: [serve, --agent, --host, 0.0.0.0, --port, "9400", --store, /data, --backend, parquet, --tokens, /etc/fleetops/tokens.jsonl, --site, {{ include "ait.site" . | quote }}{{ if .Values.fleetops.watchKubernetes }}, --watch-k8s, {{ .Values.fleetops.watchKubernetes | int | max 15 | quote }}{{ end }}]
+          args: [serve, --agent, --host, 0.0.0.0, --port, "9400", --store, /data, --backend, parquet, --tokens, /etc/fleetops/tokens.jsonl, --site, {{ include "ait.site" . | quote }}{{ if .Values.fleetops.watchKubernetes }}, --watch-k8s, {{ .Values.fleetops.watchKubernetes | int | max 15 | quote }}{{ end }}{{ if .Values.fleetops.oidc.enabled }}, --oidc, /etc/fleetops-oidc/oidc.json{{ end }}]
           env:
             - { name: FLEETOPS_EGRESS_ALLOW, value: {{ .Values.fleetops.egressAllow | quote }} }
+            {{- if .Values.fleetops.oidc.enabled }}
+            - { name: FLEETOPS_OIDC_CLIENT_SECRET_FILE, value: /etc/fleetops-oidc/client-secret }
+            - { name: FLEETOPS_OIDC_SESSION_KEY_FILE, value: /etc/fleetops-oidc/session-key }
+            {{- end }}
           ports: [{ name: http, containerPort: 9400 }]
           readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 30, failureThreshold: 5 }
@@ -74,11 +78,18 @@ spec:
           volumeMounts:
             - { name: data, mountPath: /data }
             - { name: tokens, mountPath: /etc/fleetops, readOnly: true }
+            {{- if .Values.fleetops.oidc.enabled }}
+            - { name: oidc, mountPath: /etc/fleetops-oidc, readOnly: true }
+            {{- end }}
             - { name: tmp, mountPath: /tmp }
       volumes:
         - { name: data, persistentVolumeClaim: { claimName: fleetops-data } }
         - name: tokens
           secret: { secretName: {{ include "ait.tokenSecret" . }}, defaultMode: 0400, items: [{ key: tokens.jsonl, path: tokens.jsonl }] }
+        {{- if .Values.fleetops.oidc.enabled }}
+        - name: oidc
+          secret: { secretName: {{ .Values.fleetops.oidc.existingSecret | quote }}, defaultMode: 0400, items: [{ key: oidc.json, path: oidc.json }, { key: client-secret, path: client-secret }, { key: session-key, path: session-key }] }
+        {{- end }}
         - { name: tmp, emptyDir: { sizeLimit: 2Gi } }
 ---
 apiVersion: v1

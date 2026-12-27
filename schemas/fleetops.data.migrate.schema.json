@@ -1,0 +1,170 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/fleetops.data.migrate.schema.json",
+ "title": "aiinfra fleetops data migrate --plan --store DIR --json",
+ "type": "object",
+ "properties": {
+  "migrate": {
+   "type": "object",
+   "properties": {
+    "applied": {
+     "type": "boolean"
+    },
+    "backend": {
+     "type": "string"
+    },
+    "backup": {
+     "type": "null"
+    },
+    "folders": {
+     "type": "array"
+    },
+    "from": {
+     "type": "number"
+    },
+    "migrations": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "description": {
+        "type": "string"
+       },
+       "from": {
+        "type": "number"
+       },
+       "id": {
+        "type": "string"
+       },
+       "kinds": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "bytes": {
+           "type": "number"
+          },
+          "changed": {
+           "type": "number"
+          },
+          "days": {
+           "type": "number"
+          },
+          "daysChanged": {
+           "type": "number"
+          },
+          "kind": {
+           "type": "string"
+          },
+          "records": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "bytes",
+          "changed",
+          "days",
+          "daysChanged",
+          "kind",
+          "records"
+         ]
+        }
+       },
+       "to": {
+        "type": "number"
+       },
+       "why": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "description",
+       "from",
+       "id",
+       "kinds",
+       "to",
+       "why"
+      ]
+     }
+    },
+    "pending": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "resumed": {
+     "type": "boolean"
+    },
+    "steps": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "bytes": {
+        "type": "number"
+       },
+       "changed": {
+        "type": "number"
+       },
+       "day": {
+        "type": "string"
+       },
+       "id": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string"
+       },
+       "records": {
+        "type": "number"
+       },
+       "to": {
+        "type": "number"
+       },
+       "what": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "bytes",
+       "changed",
+       "day",
+       "id",
+       "kind",
+       "records",
+       "to",
+       "what"
+      ]
+     }
+    },
+    "store": {
+     "type": "string"
+    },
+    "subStores": {
+     "type": "array"
+    },
+    "to": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "applied",
+    "backend",
+    "backup",
+    "folders",
+    "from",
+    "migrations",
+    "pending",
+    "resumed",
+    "steps",
+    "store",
+    "subStores",
+    "to"
+   ]
+  }
+ },
+ "required": [
+  "migrate"
+ ]
+}

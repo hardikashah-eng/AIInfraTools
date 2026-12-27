@@ -1,0 +1,10 @@
+# The issue chooser: the two pilot forms, plus these links. Blank issues stay on, as before this file existed.
+# Syntax: https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/configuring-issue-templates-for-your-repository
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/hardikashah-eng/AIInfraTools/security/advisories/new
+    about: "Privately, never as a public issue. SECURITY.md says what is in scope."
+  - name: Where to get help
+    url: https://github.com/hardikashah-eng/AIInfraTools/blob/main/SUPPORT.md
+    about: "What is supported, where to ask, and what to put in a bug report."

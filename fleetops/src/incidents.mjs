@@ -38,7 +38,9 @@ export function state(store, id) {
     if (e.severity) s.severity = e.severity;
     if (e.owner) s.owner = e.owner;
     if (e.event === 'resolved' && e.cause) Object.assign(s, { cause: e.cause, component: e.component || null });
-    if (e.event === 'reopened') { delete s.cause; delete s.component; }
+    // a reopen starts a new cycle: the earlier acknowledgement, mitigation and resolution no longer hold (the events
+    // keep them), so the postmortem doesn't time "resolution" to a resolution that was undone
+    if (e.event === 'reopened') { delete s.cause; delete s.component; delete s.acknowledgedAt; delete s.mitigatedAt; delete s.resolvedAt; }
   }
   for (const s of out.values()) s.diagnosis = diags.get(s.id) || null;
   return id ? out.get(id) || null : [...out.values()].sort((a, b) => b.openedAt - a.openedAt);

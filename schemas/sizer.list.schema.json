@@ -105,6 +105,105 @@
     ]
    }
   },
+  "hostCpus": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "amx": {
+      "type": "boolean"
+     },
+     "amxSource": {
+      "type": "string"
+     },
+     "assumed": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "baseGHz": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "cores": {
+      "type": "number"
+     },
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     },
+     "memBWGBs": {
+      "type": "number"
+     },
+     "memChannels": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "memGB": {
+      "type": "number"
+     },
+     "memMTs": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "note": {
+      "type": "string"
+     },
+     "price": {
+      "type": "number"
+     },
+     "sockets": {
+      "type": "number"
+     },
+     "source": {
+      "type": "string"
+     },
+     "tdpW": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "tfBf16": {
+      "type": "number"
+     },
+     "tfInt8": {
+      "type": "number"
+     },
+     "vendor": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "amx",
+     "assumed",
+     "baseGHz",
+     "cores",
+     "id",
+     "label",
+     "memBWGBs",
+     "memChannels",
+     "memMTs",
+     "note",
+     "price",
+     "sockets",
+     "source",
+     "tdpW",
+     "tfBf16",
+     "tfInt8",
+     "vendor"
+    ]
+   }
+  },
   "inputs": {
    "type": "array",
    "items": {
@@ -237,6 +336,7 @@
  },
  "required": [
   "gpus",
+  "hostCpus",
   "inputs",
   "models"
  ]

@@ -41,7 +41,7 @@ test('leads: failing, dns, handshake, distance, server, ok and insufficient; wor
     samples: [
       ...many(30, i => sample({ from: 'gw', to: 'slow-dns', dnsMs: 120 + i })),
       ...many(30, () => sample({ from: 'gw', to: 'new-conns', connectMs: 60, tlsMs: 110 })),
-      ...many(30, () => sample({ from: 'gw', to: 'pooled', connectMs: 70, tlsMs: 110, reused: true })),
+      ...many(30, i => sample({ from: 'gw', to: 'pooled', ...(i < 10 ? { connectMs: 70, tlsMs: 110 } : { dnsMs: 0, connectMs: 0.1, tlsMs: 0, reused: true }) })),
       ...many(30, () => sample({ from: 'gw', to: 'far', connectMs: 80, tlsMs: 0 })),
       ...many(30, () => sample({ from: 'gw', to: 'busy', serverMs: 900 })),
       ...many(30, () => sample({ from: 'gw', to: 'fine' })),
@@ -63,7 +63,7 @@ test('leads: failing, dns, handshake, distance, server, ok and insufficient; wor
   assert.match(by('unresolved').next, /resolver/);
   assert.match(by('new-conns').why, /connect \+ TLS take 170 ms at p95 on 100% new connections/);
   assert.match(by('new-conns').next, /keep connections alive/);
-  assert.equal(by('pooled').reusedShare, 1, 'pooled connections do not pay the handshake, so it is not the lead');
+  assert.equal(by('pooled').reusedShare, 0.7, 'pooled connections do not pay the handshake, so it is not the lead');
   assert.match(by('busy').next, /not the network/);
   assert.match(by('thin').why, /5 sample\(s\); at least 20 needed/);
   assert.deepEqual(r.excluded, { samples: 2, curl: 1, blackbox: 1 });
@@ -80,4 +80,27 @@ test('the example: curl and blackbox legs in the report, only when the section i
   assert.deepEqual(r.network.legs.map(l => [l.from, l.to, l.lead]), [['onprem', 'cloud', 'failing'], ['onprem', 'neocloud', 'handshake'], ['cloud', 'onprem', 'distance'], ['gateway', 'onprem', 'server']]);
   assert.ok(!('network' in diagnoseEvidence({})), 'older evidence files report exactly as before');
   assert.doesNotMatch(JSON.stringify(r.network), /https?:|\.internal/);
+});
+
+test('connect, TLS and DNS percentiles count only probes that opened a new connection', () => {
+  // A far site probed in one curl run: the first probe connects (num_connects 1), the next 29 reuse it (num_connects 0).
+  // Reused probes do no lookup, connect or handshake, so their near-zero phases must not pull the percentiles down.
+  const far = many(30, i => ({ from: 'gw', to: 'far', ...curl(i % 3 === 0
+    ? { time_namelookup: 0.002, time_connect: 0.082, time_appconnect: 0.112, time_pretransfer: 0.1122, time_starttransfer: 0.1322, time_total: 0.1342 }
+    : { time_namelookup: 0.0001, time_connect: 0.0002, time_appconnect: 0.0003, time_pretransfer: 0.0004, time_starttransfer: 0.0204, time_total: 0.0224, num_connects: 0 }) }));
+  const leg = analyzeNetwork({ curl: far }).legs[0];
+  assert.equal(leg.reusedShare, 0.7);
+  assert.equal(leg.newConnections, 10);
+  assert.equal(leg.p50.connectMs, 80, 'the median TCP connect is a new connection’s, not a reused one’s ~0');
+  assert.equal(leg.p50.tlsMs, 30);
+  assert.equal(leg.p50.dnsMs, 2);
+  assert.equal(leg.p50.serverMs, 20, 'server and transfer still count every probe');
+  assert.equal(leg.lead, 'distance');
+  assert.match(leg.why, /80 ms at p50 over 10 new connections/);
+
+  // Every probe reused a connection: nothing measured the handshake, and the leg says so instead of reporting ~0 ms.
+  const pooled = analyzeNetwork({ samples: many(30, () => sample({ to: 'pooled', connectMs: 0.1, tlsMs: 0, dnsMs: 0, reused: true })) }).legs[0];
+  assert.equal(pooled.newConnections, 0);
+  assert.deepEqual([pooled.p50.dnsMs, pooled.p50.connectMs, pooled.p50.tlsMs, pooled.p95.connectMs, pooled.p95.tlsMs], [null, null, null, null, null]);
+  assert.match(pooled.why, /DNS, connect and TLS not measured: every probe reused a connection/);
 });

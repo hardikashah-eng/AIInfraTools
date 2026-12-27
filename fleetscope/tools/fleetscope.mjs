@@ -12,6 +12,10 @@
 //   node tools/fleetscope.mjs examples                                    what-if phrasings `ask` understands
 //   node tools/fleetscope.mjs power SOURCE [--cap POOL=PCT,...] [--budget SITE=KW,...] [--alpha-compute 0.35] [--json]
 //        power per pool and site (IT kW against budgets), tokens per MWh, and what power caps do to latency and power
+//   node tools/fleetscope.mjs vendors SOURCE [--trace FILE] [--chips B200,MI355X,Gaudi3] [--hold slo|gpus] [--target 0.95]
+//        [--pools ID,...] [--price CHIP=USD,...] [-o cheapest-graph.json] [--json]
+//        replay the same traffic with each vendor's chip on the pools; rank by $ per million output tokens among the
+//        chips that meet the SLO target (docs/VENDORS.md). --hold slo sizes each chip to the target; gpus keeps GPU counts
 //
 // SOURCE is one of: --scenario DIR (graph.json, cluster.json, training.json, kueue.yaml), --graph FILE (also an
 // Inference Sizer export), or --template ID. --trace replays your own request log (vLLM OTLP/Jaeger, gateway JSON, CSV)
@@ -22,7 +26,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const E = require('../src/engine.js'), P = require('../src/plan.js'), A = require('../src/ask.js'), TP = require('../src/templates.js'), IN = require('../src/ingest.js'), C = require('../src/calibrate.js');
+const E = require('../src/engine.js'), P = require('../src/plan.js'), A = require('../src/ask.js'), TP = require('../src/templates.js'), IN = require('../src/ingest.js'), C = require('../src/calibrate.js'), V = require('../src/vendors.js');
 
 const argv = process.argv.slice(2), opt = {}, pos = [];
 for (let i = 0; i < argv.length; i++) {
@@ -188,4 +192,34 @@ if (cmd === 'templates') {
   else lines.push('', `Tokens per MWh (facility): ${kw(base.p.tokensPerMWh)}. Try --cap POOL=70 to see what a cap does.`);
   lines.push('', `Model: busy GPUs draw ${base.p.assumptions.busyDraw * 100}% of board power or the cap, idle ${base.p.assumptions.idleDraw * 100}%; GPUs are ${base.p.assumptions.gpuShare * 100}% of IT power; PUE ${base.p.assumptions.pue}. A cap slows compute-bound prefill as cap^${base.p.assumptions.alphaCompute}, memory-bound decode as cap^${base.p.assumptions.alphaMemory} (fleetops power fit measures it). Uncalibrated.`);
   print(res, lines.join('\n'));
-} else die(`Unknown command "${cmd}". Commands: templates, template, run, ask, compare, examples, power`);
+} else if (cmd === 'vendors') {
+  const sc = source(); if (!sc.graph) die('vendors needs a fleet graph (--graph, --template, or a scenario with graph.json)');
+  const t = traceOptions(sc), list = v => (typeof v === 'string' ? v.split(',').map(x => x.trim()).filter(Boolean) : null);
+  const prices = {};
+  for (const x of list(opt.price) || []) { const i = x.indexOf('='); if (i < 1) die(`--price takes CHIP=USD per GPU-hour, not "${x}"`); prices[x.slice(0, i)] = x.slice(i + 1) === '' ? NaN : +x.slice(i + 1); }
+  let r;
+  try { r = V.compareVendors(sc.graph, { chips: list(opt.chips), pools: list(opt.pools), hold: String(opt.hold || 'slo'), target: opt.target === undefined ? 0.95 : +opt.target, prices, traceLookup: t.traceLookup }); } catch (e) { die(e.message); }
+  const res = Object.assign({ scenario: sc.name }, t.traceInfo ? { trace: t.traceInfo } : {}, r);
+  const pick = r.rows.find(x => x.chip === r.pick);
+  if (opt.out && pick) { writeFileSync(opt.out, JSON.stringify(V.applyRow(sc.graph, pick), null, 1)); res.wrote = opt.out; }
+  const ms = v => (Number.isFinite(v) ? Math.round(v * 1000) + ' ms' : '–');
+  const who = x => (x.chip === 'as drawn' ? 'the chips as drawn (' + x.label.replace('As drawn: ', '') + ')' : x.chip + ' (' + x.vendor + ')');
+  const fleet = x => x.pools.map(p => (p.auto ? `${p.min}–${p.max}` : String(p.min)) + '×' + p.gpusPerInstance).join(' + ');
+  const lines = [`FleetScope vendors: ${sc.name} (${t.traceInfo ? `replaying ${t.traceInfo.requests} requests from ${t.traceInfo.file}` : 'built-in synthetic traffic'})`,
+    `Model ${r.model}. SLO: TTFT ≤ ${r.slo.ttft} s and TPOT ≤ ${Math.round(r.slo.tpot * 1000)} ms for ${pct(r.target)} of requests. Chips go on pools ${r.pools.join(', ')}.`,
+    r.hold === 'slo' ? 'Held constant: the SLO. Each chip\'s pools are sized to the smallest fleet that meets the target on this trace (--hold gpus keeps GPU counts).'
+      : 'Held constant: the GPU count. Each pool keeps its instances × GPUs per instance on every chip (--hold slo sizes each chip to the target).',
+    '', '#  Chip      Vendor     Figures      Fleet (inst×GPUs)  SLO     TTFT p50 / p99   TPOT p50 / p99    out tok/s  peak GPUs  $/hour   $/M out  first bottleneck'];
+  for (const x of r.rows) lines.push(`${String(x.rank).padEnd(2)} ${x.chip.padEnd(9)} ${x.vendor.padEnd(10)} ${x.figures.padEnd(12)} ${fleet(x).padEnd(18)} ${(pct(x.slo) + (x.meets ? '' : '*')).padEnd(7)} ${(sec(x.ttftP50) + ' / ' + sec(x.ttftP99)).padEnd(16)} ${(ms(x.tpotP50) + ' / ' + ms(x.tpotP99)).padEnd(17)} ${String(Math.round(x.outTokPerS)).padStart(9)}  ${String(x.peakGpus).padStart(9)}  ${money(x.costPerHr).padEnd(8)} ${money(x.costPerMTok).padEnd(8)} ${x.bottleneck ? x.bottleneck.where + ': ' + x.bottleneck.what : 'none'}`);
+  const next = r.rows.find(x => x.meets && x !== pick);
+  lines.push('', pick ? `Cheapest that meets ${pct(r.target)}: ${who(pick)}, ${money(pick.costPerMTok)} per million output tokens and ${money(pick.costPerHr)}/hour${next ? `; next is ${who(next)} at ${money(next.costPerMTok)}` : ''}.${pick.figures === 'estimated' ? ' Its figures are estimated, not from a datasheet: check them before acting on this.' : ''}`
+    : `No chip meets ${pct(r.target)} ${r.hold === 'slo' ? 'even at 8× the GPU-equivalent fleet' : 'at this GPU count'}.`);
+  if (r.rows.some(x => !x.meets)) lines.push('* misses the target.');
+  for (const x of r.rows.filter(y => y.estimated)) lines.push(`${x.chip}: estimated from ${x.estimated.basis}; assumed ${x.estimated.assumed.join(', ')}.`);
+  if (opt.out) lines.push(pick ? `Graph for ${who(pick)} written to ${opt.out}.` : 'Nothing written: no chip meets the target.');
+  const un = {}; for (const u of r.unsupported) (un[u.vendor] = un[u.vendor] || []).push(u.id);
+  lines.push(`Not simulated (the accelerator registry gives no board power): ${Object.entries(un).map(([v, ids]) => `${ids.join(', ')} (${v})`).join('; ') || 'none'}.`,
+    `Prices are the registry's placeholders, not quotes${Object.keys(r.prices).length ? `, except yours: ${Object.entries(r.prices).map(([k, v]) => `${k} $${v}/GPU-hour`).join(', ')}` : ''}.`,
+    'Uncalibrated: spec-sheet roofline estimates. Treat as directional until calibrated against telemetry.');
+  print(res, lines.join('\n'));
+} else die(`Unknown command "${cmd}". Commands: templates, template, run, ask, compare, examples, power, vendors`);

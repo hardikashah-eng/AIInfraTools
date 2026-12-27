@@ -99,6 +99,9 @@ applies nothing. Over MCP, `fleetops dra-health` runs through `run_command` and 
 
 - It reads a snapshot. `--at` sets the moment for the stuck-eviction checks; by default it is the newest timestamp in
   the input.
+- `--at` takes a time (ISO, a date or epoch seconds), `--lookback` a duration above 0 and `--stuck` a duration
+  (`90s`, `10m`, `6h`, `2d`; `--stuck 0` calls every eviction in progress stuck). Any other value, or the flag with no
+  value, is a usage error (exit 2) naming the flag, not a report on the default.
 - Health comes from the kubelet's pod status, which needs the `ResourceHealthStatus` gate (on by default from 1.36)
   and a driver that reports health. The NVIDIA driver reports it with its `NVMLDeviceHealthCheck` gate.
 - Partitions inherit their GPU's evidence; the GPU's own taint does not cover its partitions in DRA, so they are

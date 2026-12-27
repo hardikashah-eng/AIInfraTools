@@ -52,6 +52,21 @@ test('NVSentinel: every event shape becomes a log record, XIDs through gpu-healt
   assert.equal(remediating(r.logs, { now: 1795172400 + 3 * 86400 }).size, 0, 'old events expire');
 });
 
+// NVSentinel v1.37.0: USE_ESCALATION_LADDER (28) names its actions in escalationActions, first tier first; readers act on the first
+test('NVSentinel: an escalation ladder reads as its first action, and keeps the ladder', () => {
+  const base = { version: 1, agent: 'syslog-health-monitor', componentClass: 'GPU', checkName: 'SysLogsXIDError', nodeName: 'n1', isFatal: true, isHealthy: false,
+    errorCode: ['79'], entitiesImpacted: [{ entityType: 'GPU', entityValue: '2' }], processingStrategy: 'EXECUTE_REMEDIATION', generatedTimestamp: '2026-12-21T00:00:00Z' };
+  const ce = o => JSON.stringify({ specversion: '1.0', type: 'com.nvidia.nvsentinel.health.v1', data: { healthEvent: Object.assign({}, base, o) } });
+  const { logs } = nvsentinelEvents([
+    ce({ recommendedAction: 28, escalationActions: ['COMPONENT_RESET', 'RESTART_BM'] }),
+    ce({ recommendedAction: 'USE_ESCALATION_LADDER', escalationActions: ['my-drain-runbook', 'REPLACE_VM'], nodeName: 'n2' }),
+    ce({ recommendedAction: 'RESTART_BM', nodeName: 'n3' })].join('\n'));
+  assert.deepEqual(logs.map(l => [l.node, l.recommendedAction, l.escalationActions, l.remediating]), [
+    ['n1', 'COMPONENT_RESET', ['COMPONENT_RESET', 'RESTART_BM'], true],
+    ['n2', 'my-drain-runbook', ['my-drain-runbook', 'REPLACE_VM'], true],
+    ['n3', 'RESTART_BM', undefined, true]]);
+});
+
 // Which healthy event clears which fault: the rules NVSentinel v1.35.0's health_event.proto writes down for its platform connector
 test('NVSentinel: a healthy event clears only the faults it names (check entry, error code, identity entities)', () => {
   const t0 = Date.parse('2026-12-01T00:00:00Z') / 1000;

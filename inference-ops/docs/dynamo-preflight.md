@@ -1,8 +1,9 @@
 # NVIDIA Dynamo upgrade preflight
 
 NVIDIA Dynamo keeps a [breaking-change ledger](https://docs.nvidia.com/dynamo/dev/reference/releases/deprecations)
-for every release. v1.6.0 (October 2026) listed 41 entries and v1.7.0 (November 23, 2026) listed 40. The ledger
-already has v1.8.0 and v1.9.0 sections marked Upcoming. Some entries fail loudly: GlobalPlanner's per-setting flags
+for every release. v1.6.0 (October 2026) listed 41 entries and v1.7.0 (November 23, 2026) listed 40. v1.8.0 went GA
+on December 17, 2026 ([release notes](https://docs.nvidia.com/dynamo/latest/reference/releases/v1-8-0)), pinning
+vLLM 0.35.0, SGLang 1.0.0 and NIXL 1.5.2, and the ledger now has a v1.9.0 section marked Upcoming. Some entries fail loudly: GlobalPlanner's per-setting flags
 and the power-of-two router mode stop the process at startup, and workers refuse `--default-chat-template-kwargs`.
 Others fail quietly. `DYN_ENABLE_RUST_NVTX` and `DYN_DISABLE_FRONTEND_ADMIN_API` are ignored, `NATS_SERVER` alone no
 longer carries KV events, the admin routes leave the inference port, and a `grovePreflight.enabled` value no longer
@@ -14,7 +15,8 @@ starting anything.
 
 ```bash
 aiinfra inference dynamo-preflight --profile <(kubectl get dynamographdeployments,dgdr,deploy -A -o yaml) --profile values.yaml --target 1.7
-aiinfra inference dynamo-preflight --profile frontend.sh --target 1.8 --from 1.7     # what the Upcoming 1.8 entries change
+aiinfra inference dynamo-preflight --profile frontend.sh --target 1.8 --from 1.7     # what the v1.8.0 GA entries change
+aiinfra inference dynamo-preflight --profile frontend.sh --target 1.9 --from 1.8     # what the Upcoming 1.9 entries change
 ```
 
 The example ([examples/dynamo-upgrade.yaml](../examples/dynamo-upgrade.yaml) and
@@ -49,7 +51,7 @@ deprecated, only the later finding is kept. Documents use `--from`, or every rel
 ## Checks
 
 Each finding has `since` (the release), `kind` (`removed`, `deprecated` or `changed`, as the ledger labels it), and
-`upcoming` (true for v1.8.0 and v1.9.0, whose entries may still change). Sources are the ledger's section for that
+`upcoming` (true for v1.9.0, whose entries may still change). Sources are the ledger's section for that
 release and, where the ledger gives one, the Dynamo pull request.
 
 | id | release | severity | when |
@@ -64,7 +66,7 @@ release and, where the ledger gives one, the Dynamo pull request.
 | `planner-power-awareness` | 1.6.0 deprecated | warning | the `planner.powerAwareness.enabled` Helm value |
 | `global-planner-flags` | 1.7.0 removed | error | `--max-total-gpus`, `--min-total-gpus`, `--managed-namespaces`, `--no-operation`, `--environment`, `--intent-cache-ttl-seconds` on a `dynamo.*planner*` component: use one `--config` |
 | `router-power-of-two` | 1.7.0 removed | error | `--router-mode power-of-two` or `DYN_ROUTER_MODE=power-of-two` |
-| `kvbm` | 1.7.0 removed | error | `--connector kvbm`: KVBM is no longer built or shipped; `dynamo.vllm.pd_connector` for disaggregated LMCache or FlexKV |
+| `kvbm` | 1.7.0 removed, 1.8.0 removed | error | `--connector kvbm`: KVBM is no longer built or shipped (1.7.0); v1.8.0 removes the option and `kvbm.trtllm_integration` ([#17229](https://github.com/ai-dynamo/dynamo/pull/17229)): use `--publish-kv-events` for KV events |
 | `nvtx-env` | 1.7.0 removed | warning | `DYN_ENABLE_RUST_NVTX` is ignored: use `DYN_NVTX` |
 | `grove-preflight` | 1.7.0 removed | warning | the operator chart's `grovePreflight.enabled` is ignored |
 | `prefill-busy-threshold` | 1.7.0 deprecated | warning | `--active-prefill-tokens-threshold`, `DYN_ACTIVE_PREFILL_TOKENS_THRESHOLD` or a policy's `prefill_busy_threshold`: use the `_frac` forms |
@@ -78,13 +80,21 @@ release and, where the ledger gives one, the Dynamo pull request.
 | `multinode-roles` | 1.7.0 changed | error | a `multinode` component with a `runtime` init container and no `roles[]` leader template |
 | `grove-crd-installer` | 1.7.0 changed | warning | `grove.crdInstaller.enabled`: use `crdInstaller.upgradeCRDs` |
 | `gpu-sku-default` | 1.7.0 changed | info | a DGDR without `gpuSku`: it now picks the node type with the most GPUs |
-| `lmcache-in-process` | 1.8.0 removed (upcoming) | error | `LMCacheConnectorV1`: use `LMCacheMPConnector` with an lmcache server, or vLLM's `OffloadingConnector` |
-| `anthropic-api-option` | 1.8.0 deprecated, 1.9 removed (upcoming) | warning, then error | `--enable-anthropic-api`, `--no-enable-anthropic-api`, `DYN_ENABLE_ANTHROPIC_API` |
-| `policy-with-router-mode` | 1.8.0 changed (upcoming) | error | `--router-policy-config` with a `--router-mode` other than `kv` |
-| `dgdr-v1beta2-gate` | 1.8.0 changed (upcoming) | warning | `--dgdr-v1beta2-enabled`, or `dgdrV1Beta2.enabled` and `dgdrV1Beta2.plannerLiveRetune` in Helm values |
-| `ais-perf-inputs` | 1.8.0 deprecated, 1.9.0 removed (upcoming) | warning, then error | the separate `--ais-*` and `--aic-*` inputs and their `DYN_AIS_*` variables: use `--ais-perf-model`; old and new together is already an error |
-| `response-plane-default` | 1.8.0 deprecated (upcoming) | info | a frontend or worker with no response plane set: tcp stops being the default in v2.0.0 |
-| `worker-id-labels` | 1.8.0 changed (upcoming) | info | once per fleet with a frontend: `worker_id`, `router_worker_id` and `router_id` labels become lowercase hex, so dashboard and alert selectors stop matching |
+| `lmcache-in-process` | 1.8.0 removed | error | `LMCacheConnectorV1`: use `LMCacheMPConnector` with an lmcache server, or vLLM's `OffloadingConnector` |
+| `anthropic-api-option` | 1.8.0 deprecated, 1.9 removed | warning, then error | `--enable-anthropic-api`, `--no-enable-anthropic-api`, `DYN_ENABLE_ANTHROPIC_API` |
+| `policy-with-router-mode` | 1.8.0 changed | error | `--router-policy-config` with a `--router-mode` other than `kv` |
+| `dgdr-v1beta2-gate` | 1.8.0 changed | warning | `--dgdr-v1beta2-enabled`, or `dgdrV1Beta2.enabled` and `dgdrV1Beta2.plannerLiveRetune` in Helm values |
+| `ais-perf-inputs` | 1.8.0 deprecated, 1.9.0 removed | warning, then error | the separate `--ais-*` and `--aic-*` inputs and their `DYN_AIS_*` variables: use `--ais-perf-model`; old and new together is already an error |
+| `response-plane-default` | 1.8.0 deprecated | info | a frontend or worker with no response plane set: tcp stops being the default in v2.0.0 |
+| `worker-id-labels` | 1.9.0 changed (upcoming) | info | once per fleet with a frontend: `worker_id`, `router_worker_id` and `router_id` labels become lowercase hex, so dashboard and alert selectors stop matching |
+| `sglang-dp-attention` | 1.8.0 removed | error | `--enable-dp-attention` on a `dynamo.sglang` worker: SGLang 1.0.0 removed it ([#19471](https://github.com/ai-dynamo/dynamo/pull/19471)); use `--attention-data-parallel-size` (`--attn-dp-size`) |
+| `kvbm-vllm-connector` | 1.8.0 removed | error | `DynamoConnector` or `kvbm.vllm_integration` in a vLLM worker's `--kv-transfer-config` ([#17229](https://github.com/ai-dynamo/dynamo/pull/17229)) |
+| `mistral-parser` | 1.8.0 changed | warning | `--dyn-tool-call-parser mistral` or `--dyn-reasoning-parser mistral` without `DYN_PARSER_VERSION=1`: they map to `mistral_4` (v11+ Tekken) and pre-v11 tokenizers are rejected at registration ([#18417](https://github.com/ai-dynamo/dynamo/pull/18417)) |
+| `chat-template-kwargs-scope` | 1.8.0 changed | warning | a frontend's `--default-chat-template-kwargs`: it now merges into every chat, Responses and Anthropic request for all backends ([#16570](https://github.com/ai-dynamo/dynamo/pull/16570)) |
+| `indexer-idempotent-stores` | 1.8.0 changed | warning | once per fleet: a standalone KV indexer (a `dynamo.*indexer*` module) without `--idempotent-stores` while SGLang workers publish KV events: repeated stores are refcounted by default, so single removes no longer evict SGLang's blocks ([#18476](https://github.com/ai-dynamo/dynamo/pull/18476)) |
+| `host-cache-hit-weight` | 1.8.0 changed | info | a frontend in KV router mode (`--router-mode kv`, `DYN_ROUTER_MODE=kv`, or a policy file) without `--router-host-cache-hit-weight`: ranking adds 0.75 × host-cached blocks; 0.0 keeps device-only ([#15689](https://github.com/ai-dynamo/dynamo/pull/15689)) |
+| `frontend-request-encoding` | 1.8.0 changed | info | a frontend: control-token text encodes as ordinary text, NUL bytes answer 400, duplicate JSON keys are rejected, Responses `encrypted_content` uses a new replay encoding; names the switches not yet set ([#18159](https://github.com/ai-dynamo/dynamo/pull/18159), [#18307](https://github.com/ai-dynamo/dynamo/pull/18307)) |
+| `graph-failed-state` | 1.8.0 changed | info | once per fleet with DynamoGraphDeployments below 1.8: a crash-looping graph now reports `failed` with `component_crash_looping` (it stayed `pending`), so Argo CD and CI waits change ([#16426](https://github.com/ai-dynamo/dynamo/pull/16426)) |
 | `mocker-sglang-aliases` | 1.9.0 removed (upcoming) | error | the mocker's `--sglang-page-size` and `--sglang-schedule-policy fcfs` |
 
 ## Output
@@ -105,8 +115,15 @@ arguments and inputs exit 2, and an unreadable file exits 1.
 - The v1.6.0 ledger names `--load-aware` and `DYN_SHARED_CACHE_MULTIPLIER` among the deprecated Router flags, but not
   the six scoring flags. Those six are not matched. The ledger says the flags were slated for removal in v1.7.0, but
   its v1.7.0 section doesn't list the removal, so the finding stays a warning.
-- v1.8.0 and v1.9.0 come from the ledger's Upcoming sections, which can change before release. The v1.8.0 section is
-  read up to its eighth entry.
+- v1.8.0 is GA: its entries come from the ledger's v1.8.0 section and the v1.8.0 release notes. v1.9.0 comes from the
+  ledger's Upcoming section, which can change before release; the lowercase-hex `worker_id` labels (#19460) sit there,
+  not under v1.8.0. The ledger's v1.7.0 section planned the policy-family format's removal for v1.8.0; the v1.8.0
+  section read here does not list it, so `router-policy-family` keeps its 1.8.0 error until the ledger says otherwise.
+- The standalone KV indexer is matched on a module name containing `indexer`, and an SGLang event source as a
+  `dynamo.sglang` worker with `--publish-kv-events` or `--kv-events-config`: the release notes name the setting, not
+  the module. Indexer registrations in config files are not read.
+- `graph-failed-state` and `frontend-request-encoding` are behaviour changes a manifest cannot show: they are reported
+  as info so the people who own the waits and the clients know.
 - The GlobalPlanner flags are matched on any `dynamo.*planner*` module, because the ledger names the component, not
   its module path. Router policies passed by path are read only when the file is given as a `--profile`.
 - Workers' metric renames for dashboards (`service="kv_dc_relay"`, `worker_id`) are reported once. `gpu-health

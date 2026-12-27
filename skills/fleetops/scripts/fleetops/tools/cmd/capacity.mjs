@@ -7,7 +7,7 @@ import * as Opt from '../../src/optimize.mjs';
 import * as Power from '../../src/power.mjs';
 import * as Adm from '../../src/admission.mjs';
 import { loadConfig as ghConfig } from '../../../gpu-health/src/config.mjs';
-import { J, OUT, say, read, time } from './common.mjs';
+import { J, OUT, say, read, time, usageError } from './common.mjs';
 
 // What the fleet costs per week now: GPUs in the inventory (or, without one, distinct GPUs seen) × 168 h × price.
 export function baselineWeekly(store, from, to, price) {
@@ -16,7 +16,27 @@ export function baselineWeekly(store, from, to, price) {
   if (!n) { const g = new Set(); for (const r of store.scan('device', { from, to })) g.add(`${r.node}:${r.gpu}`); n = g.size; }
   return n * 168 * price;
 }
+// fleetops power: --cap, --now, --hours, --fit-alpha, --max-slowdown, --gpu-share and --save-kw are checked before
+// anything is read, planned or queued. Each went through `+v` or parseFloat unchecked, with exit 0: `--cap abc`
+// printed "cap NaN W → 0.0% slower"; `--max-slowdown 1%` was NaN, so `plan` took caps of any slowdown (4.7% on the
+// demo) and queued them for approval; `--fit-alpha abc` printed "NaN% slower"; `--gpu-share 0` or `abc` left every kW
+// as –; `--hours abc` read an empty window; `--save-kw abc` was dropped; a bare `--now` was `+true`, 1 (1970). Exit 2.
+const NUM = /^\d+(?:\.\d+)?$/, got = v => (v === true ? 'no value' : `got ${JSON.stringify(String(v))}`);
+const POWER_FLAGS = [
+  ['cap', v => /^\d+(?:\.\d+)?(?:%|W)?$/i.test(v) && parseFloat(v) > 0, 'a share of the power limit or watts above 0, such as 70% or 500W'],
+  ['now', v => NUM.test(v), 'epoch seconds, such as 1795154400'],
+  ['hours', v => NUM.test(v) && +v > 0, 'a number of hours above 0, such as 24'],
+  ['fit-alpha', v => NUM.test(v), `the exponent \`fleetops power fit\` prints, 0 or more, such as ${Power.POWER_DEFAULTS.alphaCompute}`],
+  ['max-slowdown', v => NUM.test(v), `a fraction of 0 or more, such as ${Power.POWER_DEFAULTS.maxSlowdown} for ${Power.POWER_DEFAULTS.maxSlowdown * 100}%`],
+  ['gpu-share', v => NUM.test(v) && +v > 0 && +v <= 1, `the GPUs' share of node power, above 0 and at most 1, such as ${Power.POWER_DEFAULTS.gpuShare}`],
+  ['save-kw', v => NUM.test(v) && +v > 0, 'kilowatts above 0, such as 5'],
+];
+export function powerFlagError(o) {
+  for (const [k, ok, want] of POWER_FLAGS) if (o[k] !== undefined && (o[k] === true || !ok(String(o[k])))) return `--${k} takes ${want} (${got(o[k])})`;
+  return null;
+}
 export async function powerCmd(store, cmd, o) {
+  const bad = powerFlagError(o); if (bad) throw usageError(`fleetops power${cmd ? ` ${cmd}` : ''}: ${bad}`);
   const opt = k => (o[k] != null && o[k] !== true ? o[k] : undefined), json = k => (opt(k) ? JSON.parse(read(opt(k))) : undefined), now = o.now ? +o.now : Math.floor(Date.now() / 1000);
   const to = time(opt('to')) ?? now, from = time(opt('from')) ?? to - (opt('hours') ? +opt('hours') * 3600 : 24 * 3600);
   const opts = Object.assign({}, json('options'), opt('fit-alpha') ? { alphaCompute: +opt('fit-alpha') } : {}, opt('max-slowdown') ? { maxSlowdown: +opt('max-slowdown') } : {}, opt('gpu-share') ? { gpuShare: +opt('gpu-share') } : {});

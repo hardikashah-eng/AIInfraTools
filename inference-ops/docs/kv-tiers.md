@@ -42,7 +42,8 @@ million (`--max-reads`) it asks for a coarser cache block rather than run out of
 S seconds before this one arrives, or to be still in flight (its request will write it). That is the lifetime of a
 provider's prompt cache (often 5 minutes) or an engine's eviction timer, and the rule the FreeInference release's own
 cache replay uses. `--ttls 1,60,300,none` tabulates the hit rate per lifetime, at the tiers given and with every tier
-unlimited (the reuse the trace allows at that lifetime).
+unlimited (the reuse the trace allows at that lifetime). Each entry of `--ttls` and of `--sizes` must be a number of
+0 or more (`none` or `inf` for no lifetime in `--ttls`); an empty, unreadable or negative entry exits 2.
 
 **Models.** Identical prefixes are one block by default. `--by-model` keeps each model's blocks apart, since KV isn't
 shared across models (on FreeInference, prefixes reused across models are 0.3% of the reads).
@@ -56,8 +57,15 @@ once per stream with Mattson's algorithm and a Fenwick tree, O(*N* log *N*), so 
 
 - **Node-local tiers** (HBM, host DRAM, NVMe) see their replica's stream. `--routing affinity` sends a session (or,
   without session ids, a first block) to one replica, as prefix-aware routing does; `round-robin` scatters them.
-  The tiers act as one inclusive LRU: a block at distance *d* is served from HBM when *d* < *C*<sub>HBM</sub>, from
-  DRAM when it is within HBM + DRAM, and so on.
+  The tiers are inclusive, as the engines run them: vLLM's offloading connector writes a block to CPU once it is
+  computed ([vLLM blog, 2026-01-08](https://vllm.ai/blog/2026-01-08-kv-offloading-connector)), LMCache writes disk
+  and remote from its CPU copy, so its CPU tier "can only store a subset of the disk KV cache"
+  ([LMCache local storage](https://docs.lmcache.ai/zh_CN/kv_cache/storage_backends/local_storage.html)), and Dynamo's
+  KVBM offloads by copying device blocks to host and host blocks to disk
+  ([KVBM design](https://docs.nvidia.com/dynamo/v1.1.1/design-docs/component-design/kvbm-design)). Each tier then
+  holds the most recent *C*<sub>t</sub> blocks, and the node holds the largest tier's worth, not the sum: a block at
+  distance *d* is served from HBM when *d* < *C*<sub>HBM</sub>, from DRAM when *d* < max(*C*<sub>HBM</sub>,
+  *C*<sub>DRAM</sub>), from NVMe when *d* < the largest of the three. A DRAM tier no larger than HBM serves nothing.
 - **A shared tier** (`--shared-gb`) sees every replica's stream, so it catches the reuse that round-robin routing
   scatters.
 - **Output tokens** are inserted as fresh blocks: they take room but the trace has no hashes to reuse them by
@@ -66,7 +74,8 @@ once per stream with Mattson's algorithm and a Fenwick tree, O(*N* log *N*), so 
 HBM left for KV per replica is HBM × 0.9 − weights − the sizer's reserve, from the Inference Sizer's catalog (override
 with `--gpu-kv-gb`). Per token, the KV bytes come from the model's shape; prefill time from the active parameters and
 attention at the mean prompt length, at the sizer's achieved prefill efficiency; load time from each tier's
-bandwidth into the replica (defaults: 25 GB/s per GPU over PCIe, 12 GB/s NVMe, 12.5 GB/s network; `--bw-*` in GB/s).
+bandwidth into the replica (defaults: 25 GB/s per GPU over PCIe, 12 GB/s NVMe, 12.5 GB/s network; `--bw-*` in GB/s,
+`--bw-cpu` per GPU like its default, so the replica loads from DRAM at `--tp` times it).
 
 ## Reading the result
 
@@ -98,6 +107,9 @@ The providers that report cache reads (89.6% of the calls) read 97.4% of their p
 
 ## Limits
 
-LRU is an approximation of each engine's eviction policy, and tiers are modeled as inclusive. TTFT saved assumes the
+LRU is an approximation of each engine's eviction policy, and tiers are modeled as inclusive (every tier ages a block
+on every read; an engine whose lower tier misses the reads the tier above serves keeps a slightly staler copy there).
+An exclusive hierarchy, where a block moves down only when the tier above evicts it (a swap space), holds the sum of
+the tiers and would serve more than reported here. TTFT saved assumes the
 prefill would have run at the achieved rate with no queueing; under load the saving is larger. A trace from a
 different time of day or tenant mix reuses differently: size from your busiest hour.

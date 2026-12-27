@@ -20,7 +20,9 @@ fleetops serve --host 0.0.0.0 --store /data --backend parquet --tokens tokens.js
 | `GET /api/incidents[?status=S]`, `/api/incidents/ID`, `…/timeline` (HTML), `…/postmortem` (Markdown) | the incident workflow |
 | `GET /api/diagnose?symptom=S&from=T&to=T&pool=P&job=J&nodes=a,b` | a diagnosis on demand |
 | `POST /api/fleet-query/scope` | bounded selector values from the token-visible data; optional UTC range |
-| `GET /query` | the query page (no data in it; its calls carry the token) |
+| `GET /query` | the query page (no data in it; its calls carry the token, or the sign-in session) |
+| `GET /studio/`, `GET /infrascry/` | Intelligence Studio and Infrascry, as on the Pages site (no data in them) |
+| `GET /auth/login`, `GET /auth/callback`, `GET\|POST /auth/logout`, `GET /auth/me` | sign-in with your identity provider, when `--oidc` is on ([OIDC.md](OIDC.md)); `/auth/me` says who the caller is |
 | `POST /api/fleet-query`, `GET /api/fleet-query/schema`, `GET\|POST /api/fleet-query/saved` | the query layer, scoped to the token's tenant ([QUERY.md](QUERY.md#the-api)) |
 
 **Grafana:** `deploy/grafana-dashboard.json` uses the Infinity data source. Point it at `http://fleetops:9400` with
@@ -40,7 +42,8 @@ fleetops' own `/metrics` (ingest, drops by reason, redactions, queue depth) can 
 | **Tokens** | `Authorization: Bearer fo_…`. Only the SHA-256 is stored (`token create` prints the token once), and comparisons are constant-time. |
 | **Roles** | `ingest` (the write endpoints), `read` (the API and `/metrics`), `admin` (both). |
 | **Tenant scope** | `*`, or any of `namespaces`, `owners`, `pools`, `clusters`, plus `infra: true` for the shared hardware records (device, log, topology, inventory, health). A team token sees its own pools, jobs (through their placement's namespace), changes in its namespaces and incidents on its pools. It can diagnose only its own pools. |
-| **Open mode** | Without `--tokens` there is no auth, and `serve` refuses to listen on anything but localhost unless `--no-auth` is given. |
+| **Sign-in (OIDC)** | Off by default. With `--oidc FILE`, people sign in through Okta, Google, Entra ID, Keycloak or another OpenID Connect provider at `/auth/login`. Their groups map to these roles and tenant scopes, and the browser gets a session cookie. Bearer tokens work beside it, unchanged. Studio and Infrascry are served at `/studio/` and `/infrascry/`. See [OIDC.md](OIDC.md). |
+| **Open mode** | Without `--tokens` (and without `--oidc`) there is no auth, and `serve` refuses to listen on anything but localhost unless `--no-auth` is given. |
 | **Audit** | Every API call goes to `<store>/audit/api.jsonl`: who, tenant, path, status, records returned. Refusals are logged too. |
 
 ## Data protection

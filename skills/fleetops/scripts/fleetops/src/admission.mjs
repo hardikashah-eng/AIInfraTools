@@ -12,7 +12,7 @@
 //   gpu-perf     every GPU's GEMM, HBM and host↔device throughput within perfFrac of the same SKU's GPUs elsewhere and of
 //                its own last qualification (tools/gpu-qualify.py; src/qualify.mjs). Reported always; gates when required
 // Any fail rejects; otherwise anything missing leaves the node waiting (incomplete) with what to run.
-import { medianUpper as median } from './stats.mjs';
+import { medianUpper as median, maxOf } from './stats.mjs';
 import { perfCheck } from './qualify.mjs';
 const H = 3600, DAY = 86400;
 export const ADMISSION_POLICY = {
@@ -30,6 +30,33 @@ function latestInventory(store, to) {
     inv.set(r.node, Object.assign({ firstSeen: p ? p.firstSeen : r.t }, p || {}, r, { versions: Object.assign({}, p && p.versions, r.versions) }));
   }
   return inv;
+}
+// New uncorrectable ECC errors in the window: each GPU's counter in time order, adding only its rises. The counter is a
+// running total per GPU, so one GPU's old errors are not new errors (comparing across GPUs rejected a node for a count
+// it had before the window), a sample without the field is not a zero, and a counter reset (a reboot zeroes DCGM's
+// volatile counters) is not a rise.
+export function newDbe(dev) {
+  const by = new Map();
+  for (const d of dev) if (Number.isFinite(d.eccDbeTotal)) { const k = String(d.gpu); if (!by.has(k)) by.set(k, []); by.get(k).push(d); }
+  let n = 0;
+  for (const a of by.values()) { a.sort((x, y) => x.t - y.t); for (let i = 1; i < a.length; i++) n += Math.max(0, a[i].eccDbeTotal - a[i - 1].eccDbeTotal); }
+  return n;
+}
+// Seconds under load from the loaded device samples. The sampling interval is each GPU's own step (the median gap
+// between that GPU's distinct timestamps), not the gap between any two of the node's timestamps: GPUs sampled a second
+// apart in each scrape (per-GPU exporter targets, OTLP points or rows each with their own time) would otherwise give a
+// 1 s step and count a 60 s scrape as 8 s. Each loaded sample then covers [t, t + step), and the node's time under load
+// is the length of their union, so GPUs loaded at the same moment count once and a gap without load counts nothing.
+// 60 s when no GPU has two samples (as before).
+export function loadedSeconds(loaded) {
+  const by = new Map();
+  for (const d of loaded) { const k = String(d.gpu); if (!by.has(k)) by.set(k, new Set()); by.get(k).add(d.t); }
+  const gaps = [];
+  for (const s of by.values()) { const a = [...s].sort((x, y) => x - y); for (let i = 1; i < a.length; i++) gaps.push(a[i] - a[i - 1]); }
+  const step = gaps.length ? median(gaps) : 60, ts = [...new Set(loaded.map(d => d.t))].sort((a, b) => a - b);
+  let total = 0, end = -Infinity;
+  for (const t of ts) { total += t >= end ? step : t + step - end; end = t + step; }
+  return total;
 }
 function lastAdmissions(store, to) { const m = new Map(); for (const a of store.query('admission', { to })) m.set(a.node, a); return m; }
 
@@ -65,14 +92,18 @@ export function evaluate(store, node, { now = Math.floor(Date.now() / 1000), pol
   const dev = store.query('device', { from, to: now, where: d => d.node === node });
   const loaded = dev.filter(d => (d.tensor ?? d.sm ?? 0) >= P.burnInLoad);
   if (loaded.length) {
-    const ts = [...new Set(loaded.map(d => d.t))].sort((a, b) => a - b), step = ts.length > 1 ? median(ts.slice(1).map((t, i) => t - ts[i])) : 60, hours = ts.length * step;
-    const hot = Math.max(...loaded.map(d => d.tempC ?? -Infinity)), memHot = Math.max(...loaded.map(d => d.memTempC ?? -Infinity));
-    const dbe = Math.max(...dev.map(d => d.eccDbeTotal ?? 0)) - Math.min(...dev.map(d => d.eccDbeTotal ?? 0)), remap = dev.some(d => d.remapPending);
+    const hours = loadedSeconds(loaded);
+    // a loop, not Math.max(...): three days of 8 GPUs scraped every 15 s pass the ~125,000 arguments a spread can carry.
+    // Only readings count: a sample without a temperature is no reading, and with no reading at all the evidence says
+    // so instead of "max -Infinity°C".
+    const hottest = k => maxOf(loaded.map(d => (d[k] == null ? NaN : Number(d[k]))).filter(Number.isFinite));
+    const hot = hottest('tempC'), memHot = hottest('memTempC');
+    const dbe = newDbe(dev), remap = dev.some(d => d.remapPending);
     const faults = [...new Set(dev.flatMap(d => d.faults || []).concat(logs.map(l => l.code)))];
     const problems = [hot > P.maxTempC && `GPU at ${hot}°C (limit ${P.maxTempC})`, memHot > P.maxMemTempC && `HBM at ${memHot}°C (limit ${P.maxMemTempC})`, dbe > 0 && `${dbe} new uncorrectable ECC error(s)`, remap && 'row remap pending', faults.length && `faults: ${faults.join(', ')}`].filter(Boolean);
     if (problems.length) add('burn-in', 'fail', problems.join('; '));
     else if (hours < P.burnInS) add('burn-in', 'missing', `${(hours / H).toFixed(1)} h under load of ${P.burnInS / H} h`, `keep the burn-in running (tools/admit-node.sh --burn-in ${P.burnInS / H}h)`);
-    else add('burn-in', 'pass', `${(hours / H).toFixed(1)} h at ≥ ${P.burnInLoad * 100}% load, max ${hot}°C${Number.isFinite(memHot) ? ` (HBM ${memHot}°C)` : ''}, no faults`);
+    else add('burn-in', 'pass', `${(hours / H).toFixed(1)} h at ≥ ${P.burnInLoad * 100}% load, ${Number.isFinite(hot) ? `max ${hot}°C` : 'no GPU temperature in the samples'}${Number.isFinite(memHot) ? ` (HBM ${memHot}°C)` : ''}, no faults`);
   } else {
     const b = chk('burn-in').pop();
     if (!b) add('burn-in', 'missing', 'no load on the node in the window', `tools/admit-node.sh --burn-in ${P.burnInS / H}h`);
@@ -94,7 +125,9 @@ export function evaluate(store, node, { now = Math.floor(Date.now() / 1000), pol
   else add('sdc-canary', 'pass', `${gpusCovered} GPU(s), ${can.length} result(s), all agree`);
   // NCCL all-reduce bus bandwidth against the same SKU
   const nc = chk('nccl-allreduce').map(c => c.value).filter(Number.isFinite);
-  const peerBw = store.query('check', { to: now, where: c => c.check === 'nccl-allreduce' && c.ok !== false && admittedPeers.some(p => p.node === c.node) }).map(c => c.value);
+  // only results with a number: a peer's record without a value (the schema allows one) is no bandwidth, so it neither
+  // counts towards the three a median needs nor turns the reference into NaN (which failed every node with "NaN%")
+  const peerBw = store.query('check', { to: now, where: c => c.check === 'nccl-allreduce' && c.ok !== false && admittedPeers.some(p => p.node === c.node) }).map(c => c.value).filter(Number.isFinite);
   const ref = peerBw.length >= 3 ? median(peerBw) : (P.ncclRef[sku] ?? null), refWhy = peerBw.length >= 3 ? `median of ${peerBw.length} admitted ${sku} result(s)` : 'the policy reference';
   if (!nc.length) add('nccl', 'missing', 'no all-reduce result', 'tools/admit-node.sh (runs nccl-tests all_reduce_perf when installed)');
   else if (ref == null) add('nccl', 'missing', `${median(nc).toFixed(0)} GB/s but nothing to compare with`, `set ncclRef.${sku} in the policy or admit peers first`);

@@ -30,8 +30,22 @@ export function filesStore(files, o = {}) {
   return st;
 }
 
-// fleetops logs [TARGET] [--files F…] [--from T --to T | --around T --window 30m] [--severity hard|soft|all] [--source S] [--html FILE]
+// The window and --limit flags, checked before anything is read. A value that is not a time, a duration or a count
+// used to give a wrong view with exit 0: --from/--to/--since/--window junk widened the window to every event,
+// --around junk moved it to 1970 ("nothing in the window"), and --limit -3 dropped the 3 oldest events (the first
+// hard event of the story among them) instead of keeping the newest. Now each is a usage error, exit 2.
+export function logsFlagError(o) {
+  const got = k => (o[k] === true ? 'no value' : `got ${JSON.stringify(String(o[k]))}`);
+  for (const k of ['from', 'to', 'around']) if (o[k] !== undefined && (o[k] === true || time(o[k]) == null)) return `--${k} takes a time such as 2026-12-09T03:00:00Z, a date or epoch seconds (${got(k)})`;
+  for (const k of ['window', 'since']) if (o[k] !== undefined && (o[k] === true || dur(o[k]) === undefined)) return `--${k} takes a duration such as 90s, 30m, 6h or 2d (${got(k)})`;
+  if (o.limit !== undefined && (o.limit === true || !/^\d+$/.test(String(o.limit)) || +o.limit < 1)) return `--limit takes a whole number of events, 1 or more (${got('limit')})`;
+  return null;
+}
+
+// fleetops logs [TARGET] [--files F…] [--from T --to T | --around T --window 30m | --since 24h] [--severity hard|soft|all] [--source S] [--limit N] [--html FILE]
 export function logsCmd(store, args, o) {
+  const bad = logsFlagError(o);
+  if (bad) { const msg = `fleetops logs: ${bad}`; if (J) console.log(JSON.stringify({ error: msg })); else console.error(msg); process.exitCode = 2; return; }
   let st = store;
   // positionals: files (with --files) and at most one TARGET (anything that is not an existing file), or --target
   const files = o.files ? [...(o.files !== true ? [o.files] : []), ...args.filter(a => fs.existsSync(a))] : [];
@@ -42,13 +56,13 @@ export function logsCmd(store, args, o) {
     st = filesStore(files, o);
   }
   let from = time(o.from), to = time(o.to);
-  if (o.around && o.around !== true) { const c = time(o.around), w = o.window && o.window !== true ? dur(o.window) : 1800; from = c - w; to = c + w; }
+  if (o.around !== undefined) { const c = time(o.around), w = o.window !== undefined ? dur(o.window) : 1800; from = c - w; to = c + w; }
   if (to == null) to = Math.floor(Date.now() / 1000) + 86400 * 365;
-  if (from == null) from = o.since && o.since !== true ? to - dur(o.since) : -Infinity;
+  if (from == null) from = o.since !== undefined ? to - dur(o.since) : -Infinity;
   const sev = o.severity === 'all' ? 'ignore' : o.severity && o.severity !== true ? o.severity : 'soft';
   let ev = logView(st, { from, to, severity: sev, target: target || undefined });
   if (o.source && o.source !== true) { const want = String(o.source).split(','); ev = ev.filter(e => want.some(w => e.source.includes(w) || e.kind === w)); }
-  if (o.limit) ev = ev.slice(-+o.limit);
+  if (o.limit !== undefined) ev = ev.slice(-+o.limit);
   const story = storyOf(ev);
   if (o.html && o.html !== true) { fs.writeFileSync(o.html, logsPage(ev, { target, story })); say(`wrote ${o.html}: ${ev.length} event(s)`); return; }
   if (J) { OUT.logs = { target: target || null, story, events: ev }; return; }

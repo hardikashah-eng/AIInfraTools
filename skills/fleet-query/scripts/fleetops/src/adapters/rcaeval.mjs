@@ -13,6 +13,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { csvRows } from './tracelens.mjs';
+import { csvRecords } from './openrca.mjs';
+import { maxOf, minOf } from '../stats.mjs';
 
 const num = v => { if (v == null || v === '') return NaN; const n = typeof v === 'number' ? v : Number(v); return Number.isFinite(n) ? n : NaN; };
 // seconds from epoch seconds, milliseconds or microseconds
@@ -27,15 +29,15 @@ export function splitColumn(col) {
 
 // A wide metrics table → metric records, averaged per `step` seconds (1 keeps every row).
 export function metricsWide(text, { step = 1, source = 'rcaeval' } = {}) {
-  const lines = String(text).replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+  const lines = [...csvRecords([String(text)])];
   if (!lines.length) return [];
-  const head = lines[0].split(',').map(s => s.trim());
+  const head = lines[0].map(s => s.trim());
   const ti = head.findIndex(h => ['time', 'timestamp'].includes(h.toLowerCase()));
   if (ti < 0) throw new Error('expected a time (or timestamp) column and <service>_<metric> columns');
   const cols = head.map((h, k) => (k === ti || !h ? null : splitColumn(h)));
   const bins = new Map();
-  for (const l of lines.slice(1)) {
-    const c = l.split(','), t = secs(c[ti]);
+  for (const c of lines.slice(1)) {
+    const t = secs(c[ti]);
     if (!Number.isFinite(t)) continue;
     const b = step > 1 ? Math.floor(t / step) * step : t;
     if (!bins.has(b)) bins.set(b, cols.map(() => [0, 0]));
@@ -115,13 +117,14 @@ export function readCase(dir, { step = 1, logStep = 60 } = {}) {
   const f = n => path.join(dir, n), has = n => fs.existsSync(f(n));
   const metricsFile = ['metrics.csv', 'data.csv', 'simple_metrics.csv'].find(has);
   if (!metricsFile && !has('logs.csv') && !has('traces.csv')) throw new Error(`${dir}: no metrics.csv, logs.csv or traces.csv (export the Parquet files to CSV first)`);
-  const records = [];
-  if (metricsFile) records.push(...metricsWide(fs.readFileSync(f(metricsFile), 'utf8'), { step }));
-  if (has('logs.csv')) records.push(...logsToMetrics(fs.readFileSync(f('logs.csv'), 'utf8'), { step: logStep }));
-  if (has('traces.csv')) records.push(...tracesToMetrics(fs.readFileSync(f('traces.csv'), 'utf8'), { step: logStep }));
+  // concat, not push(...): a case's metrics alone can pass the ~125,000 arguments a spread can carry
+  let records = [];
+  if (metricsFile) records = records.concat(metricsWide(fs.readFileSync(f(metricsFile), 'utf8'), { step }));
+  if (has('logs.csv')) records = records.concat(logsToMetrics(fs.readFileSync(f('logs.csv'), 'utf8'), { step: logStep }));
+  if (has('traces.csv')) records = records.concat(tracesToMetrics(fs.readFileSync(f('traces.csv'), 'utf8'), { step: logStep }));
   const name = path.basename(path.resolve(dir)), meta = parseCaseName(name);
   const inject = has('inject_time.txt') ? secs(fs.readFileSync(f('inject_time.txt'), 'utf8').trim()) : NaN;
-  const ts = records.map(r => r.t), end = ts.length ? Math.max(...ts) : NaN, start = ts.length ? Math.min(...ts) : NaN;
+  const ts = records.map(r => r.t), end = ts.length ? maxOf(ts) : NaN, start = ts.length ? minOf(ts) : NaN;
   const label = meta && Number.isFinite(inject) ? { incident: { id: name, symptom: 'service', from: inject, to: end, start }, cause: 'component', component: meta.service, fault: meta.fault } : null;
   return { case: name, meta, inject: Number.isFinite(inject) ? inject : null, start, end, records, label };
 }

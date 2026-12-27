@@ -1,0 +1,2 @@
+# TYPE node_drainer_processing_errors_total counter
+node_drainer_processing_errors_total{error_type="eviction",node="gpu-a03"} 1

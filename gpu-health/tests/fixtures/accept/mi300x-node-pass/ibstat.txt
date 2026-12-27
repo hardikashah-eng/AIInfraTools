@@ -1,0 +1,136 @@
+CA 'mlx5_0'
+	CA type: MT4129
+	Number of ports: 1
+	Firmware version: 28.43.1014
+	Hardware version: 0
+	Node GUID: 0x9c63c003007a2000
+	System image GUID: 0x9c63c003007a2000
+	Port 1:
+		State: Active
+		Physical state: LinkUp
+		Rate: 400
+		Base lid: 0
+		LMC: 0
+		SM lid: 1
+		Capability mask: 0xa751e848
+		Port GUID: 0x9c63c003007a2000
+		Link layer: Ethernet
+CA 'mlx5_1'
+	CA type: MT4129
+	Number of ports: 1
+	Firmware version: 28.43.1014
+	Hardware version: 0
+	Node GUID: 0x9c63c003007a2100
+	System image GUID: 0x9c63c003007a2100
+	Port 1:
+		State: Active
+		Physical state: LinkUp
+		Rate: 400
+		Base lid: 0
+		LMC: 0
+		SM lid: 1
+		Capability mask: 0xa751e848
+		Port GUID: 0x9c63c003007a2100
+		Link layer: Ethernet
+CA 'mlx5_2'
+	CA type: MT4129
+	Number of ports: 1
+	Firmware version: 28.43.1014
+	Hardware version: 0
+	Node GUID: 0x9c63c003007a2200
+	System image GUID: 0x9c63c003007a2200
+	Port 1:
+		State: Active
+		Physical state: LinkUp
+		Rate: 400
+		Base lid: 0
+		LMC: 0
+		SM lid: 1
+		Capability mask: 0xa751e848
+		Port GUID: 0x9c63c003007a2200
+		Link layer: Ethernet
+CA 'mlx5_3'
+	CA type: MT4129
+	Number of ports: 1
+	Firmware version: 28.43.1014
+	Hardware version: 0
+	Node GUID: 0x9c63c003007a2300
+	System image GUID: 0x9c63c003007a2300
+	Port 1:
+		State: Active
+		Physical state: LinkUp
+		Rate: 400
+		Base lid: 0
+		LMC: 0
+		SM lid: 1
+		Capability mask: 0xa751e848
+		Port GUID: 0x9c63c003007a2300
+		Link layer: Ethernet
+CA 'mlx5_4'
+	CA type: MT4129
+	Number of ports: 1
+	Firmware version: 28.43.1014
+	Hardware version: 0
+	Node GUID: 0x9c63c003007a2400
+	System image GUID: 0x9c63c003007a2400
+	Port 1:
+		State: Active
+		Physical state: LinkUp
+		Rate: 400
+		Base lid: 0
+		LMC: 0
+		SM lid: 1
+		Capability mask: 0xa751e848
+		Port GUID: 0x9c63c003007a2400
+		Link layer: Ethernet
+CA 'mlx5_5'
+	CA type: MT4129
+	Number of ports: 1
+	Firmware version: 28.43.1014
+	Hardware version: 0
+	Node GUID: 0x9c63c003007a2500
+	System image GUID: 0x9c63c003007a2500
+	Port 1:
+		State: Active
+		Physical state: LinkUp
+		Rate: 400
+		Base lid: 0
+		LMC: 0
+		SM lid: 1
+		Capability mask: 0xa751e848
+		Port GUID: 0x9c63c003007a2500
+		Link layer: Ethernet
+CA 'mlx5_6'
+	CA type: MT4129
+	Number of ports: 1
+	Firmware version: 28.43.1014
+	Hardware version: 0
+	Node GUID: 0x9c63c003007a2600
+	System image GUID: 0x9c63c003007a2600
+	Port 1:
+		State: Active
+		Physical state: LinkUp
+		Rate: 400
+		Base lid: 0
+		LMC: 0
+		SM lid: 1
+		Capability mask: 0xa751e848
+		Port GUID: 0x9c63c003007a2600
+		Link layer: Ethernet
+CA 'mlx5_7'
+	CA type: MT4129
+	Number of ports: 1
+	Firmware version: 28.43.1014
+	Hardware version: 0
+	Node GUID: 0x9c63c003007a2700
+	System image GUID: 0x9c63c003007a2700
+	Port 1:
+		State: Active
+		Physical state: LinkUp
+		Rate: 400
+		Base lid: 0
+		LMC: 0
+		SM lid: 1
+		Capability mask: 0xa751e848
+		Port GUID: 0x9c63c003007a2700
+		Link layer: Ethernet

@@ -54,7 +54,9 @@ export function normalizeExit(fleet) {
 
 const capacity = ds => ds.reduce((a, d) => a + d.replicas * d.rps, 0);
 
-// the cheapest adds that carry the model without the provider; an API (existing or alternative) adds at most once
+// the cheapest adds that carry the model without the provider; an API (existing or alternative) adds at most once.
+// Adds are kept per deployment entry, not per name: two deployments, or a deployment and an alternative, may share a
+// name (`vllm` at two sites) and still differ in site, provider and lead time.
 function plan(m, provider) {
   const ds = m.deployments.map(d => Object.assign({}, d));
   const alive = ds.filter(d => d.provider !== provider);
@@ -66,8 +68,8 @@ function plan(m, provider) {
     if (!cand.length) break;
     const d = cand[0];
     d.replicas += 1; left += d.rps;
-    if (!adds.has(d.name)) adds.set(d.name, { deployment: d.name, site: d.site, provider: d.provider, alternative: d.alternative, replicas: 0, rps: 0, costPerHour: 0, leadTimeDays: d.leadTimeDays });
-    const a = adds.get(d.name);
+    if (!adds.has(d)) adds.set(d, { deployment: d.name, site: d.site, provider: d.provider, alternative: d.alternative, replicas: 0, rps: 0, costPerHour: 0, leadTimeDays: d.leadTimeDays });
+    const a = adds.get(d);
     a.replicas += 1; a.rps += d.rps; a.costPerHour += d.costPerHour || 0;
   }
   return { adds: [...adds.values()], capacityAfter: left, shortfallAfter: Math.max(0, m.demand - left) };
@@ -122,7 +124,7 @@ export function exitReadiness(fleet, { only = null, defaultNoticeDays = null } =
     else if (notice == null || maxLead == null || maxLead > notice) {
       verdict = 'at-risk';
       if (notice == null) reasons.push(`no notice period is set for ${p} (providers.${p}.notice_days), so the adds can't be checked against it`);
-      if (maxLead == null) reasons.push(`the lead time of ${rows.flatMap(r => r.adds).filter(a => a.leadTimeDays == null).map(a => a.deployment).join(', ')} is unknown (lead_time_days)`);
+      if (maxLead == null) reasons.push(`the lead time of ${rows.flatMap(r => r.adds.filter(a => a.leadTimeDays == null).map(a => addLabel(a, r.adds))).join(', ')} is unknown (lead_time_days)`);
       else if (notice != null) reasons.push(`the slowest addition takes ${maxLead} days against a ${notice}-day notice: ${maxLead - notice} days short`);
     } else verdict = 'ready-with-adds';
     const pSpend = models.reduce((a, m) => a + spend(m.deployments.filter(d => !d.alternative && d.provider === p)), 0);
@@ -137,3 +139,6 @@ export function exitReadiness(fleet, { only = null, defaultNoticeDays = null } =
 }
 
 const fmtNum = v => (Math.round(v * 10) / 10).toString();
+
+// an add's name, with its site when another add for the same model has the same name
+export const addLabel = (a, adds) => (adds.some(x => x !== a && x.deployment === a.deployment) ? `${a.deployment}@${a.site}` : a.deployment);

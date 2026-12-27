@@ -312,3 +312,20 @@ test('the CLI: flags only; text and --json; MCP\'s run_command refuses --llm fla
   } finally { await m.close(); }
   for (const f of ['--llm-endpoint=https://x', '--llm', '--llm-model', '--llm-key-env=K']) assert.throws(() => runArgv('fleetops query saved', [f]), /refused/, f);
 });
+
+test('the egress allowlist covers the model: --on-prem or FLEETOPS_EGRESS_ALLOW refuses an outside endpoint', async () => {
+  const o = h => ({ 'llm-endpoint': h, 'llm-model': 'm' });
+  const refused = e => e instanceof LlmError && /not on the egress allowlist/.test(e.message);
+  assert.throws(() => llmConfig(o('https://api.openai.com/v1'), { env: { FLEETOPS_EGRESS_ALLOW: '' } }), refused, '--on-prem: nothing but this machine');
+  assert.throws(() => llmConfig(o('https://api.openai.com/v1'), { env: { FLEETOPS_EGRESS_ALLOW: '*.svc.cluster.local' } }), refused, 'the chart\'s default');
+  assert.ok(llmConfig(o('https://vllm.models.svc.cluster.local/v1'), { env: { FLEETOPS_EGRESS_ALLOW: '*.svc.cluster.local' } }), 'a model inside the list');
+  for (const h of ['http://localhost:8000/v1', 'http://127.0.0.1:8000/v1', 'http://[::1]:8000/v1']) assert.ok(llmConfig(o(h), { env: { FLEETOPS_EGRESS_ALLOW: '' } }), h);
+  assert.ok(llmConfig(o('https://api.openai.com/v1'), { env: {} }), 'no allowlist set: as before');
+  // the CLI's --on-prem reaches the check before anything is sent (the refusal comes before any connection)
+  const out = await new Promise(resolve => {
+    const p = spawn(process.execPath, [CLI, 'query', 'ask', NOT_UNDERSTOOD, '--store', store.dir, '--llm-endpoint', 'https://llm.example.com/v1', '--llm-model', 'm', '--on-prem'],
+      { env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== 'FLEETOPS_EGRESS_ALLOW')) });
+    let e = ''; p.stderr.on('data', d => { e += d; }); p.on('close', code => resolve({ code, e }));
+  });
+  assert.notEqual(out.code, 0); assert.match(out.e, /llm\.example\.com is not on the egress allowlist/);
+});

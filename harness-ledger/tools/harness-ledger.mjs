@@ -8,12 +8,12 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { importText, importAll, detect, IMPORTERS, tracelabCall } from '../src/importers.mjs';
 import { rows as mooncakeRows, reuseCurve, routing, toMooncake } from '../src/mooncake.mjs';
-import { dedupe } from '../src/record.mjs';
+import { dedupe, parseTime } from '../src/record.mjs';
 import { ledger, text, loadOutcomes } from '../src/ledger.mjs';
 import { DEFAULT_PRICES } from '../src/prices.mjs';
 import { html } from '../src/html.mjs';
 import { demoInputs } from '../src/demo.mjs';
-import { tasksFromSwebench, tasksFromRows, outcomeReport, outcomeText } from '../src/outcomes.mjs';
+import { tasksFromSwebench, tasksFromRows, tasksFromCsv, outcomeReport, outcomeText } from '../src/outcomes.mjs';
 import { economics, economicsText } from '../src/economics.mjs';
 import { fromRest as opencostRest, fromPrometheus as opencostProm, toSelfHostPrice } from '../src/opencost.mjs';
 import { profile, profileText, CLASSES } from '../src/profile.mjs';
@@ -147,7 +147,7 @@ function walk(p, out = []) {
 function since(v) {
   if (!v) return -Infinity;
   const m = String(v).match(/^(\d+(?:\.\d+)?)([hdw])$/); if (m) return Date.now() / 1000 - Number(m[1]) * { h: 3600, d: 86400, w: 604800 }[m[2]];
-  const t = Date.parse(v); if (!Number.isFinite(t)) throw new Error(`--since: can't read ${v}`); return t / 1000;
+  const t = parseTime(v); if (!Number.isFinite(t)) throw new Error(`--since: can't read ${v}`); return t / 1000; // no zone: UTC
 }
 
 // Large line-per-call traces (TraceLab is 650 MB inflated) are streamed instead of read whole.
@@ -170,8 +170,8 @@ async function load(paths, o) {
     if (!kind) { skipped.push(f); continue; }
     try {
       const r = importAll(txt, { kind, file: f, harness: o.harness, model: o.model || undefined, cacheTokens: o['cache-tokens'] ? Number(o['cache-tokens']) : undefined, stepGapS: o['step-gap'] ? Number(o['step-gap']) : undefined });
-      calls.push(...r.calls); requests.push(...r.requests);
-      if (kind === 'mooncake') mooncake.push(...mooncakeRows(txt));
+      for (const c of r.calls) calls.push(c); for (const q of r.requests) requests.push(q); // a spread throws past ~125,000
+      if (kind === 'mooncake') for (const m of mooncakeRows(txt)) mooncake.push(m);
     } catch (e) { skipped.push(`${f} (${e.message})`); }
   }
   const from = since(o.since);
@@ -199,7 +199,17 @@ function classMapOf(o) {
 }
 async function engineMetrics(src) {
   if (!src) return null;
-  const s = String(src), txt = /^https?:\/\//.test(s) ? await (await fetch(/\/metrics\/?$/.test(s) ? s : `${s.replace(/\/$/, '')}/metrics`)).text() : read(s);
+  const s = String(src);
+  let txt;
+  if (/^https?:\/\//.test(s)) {
+    const url = /\/metrics\/?$/.test(s) ? s : `${s.replace(/\/$/, '')}/metrics`;
+    // an error page (a 503 from a proxy in front of the engine, a 404 from the wrong port) is not metrics: say its status,
+    // not "no metrics"; the URL is shown without user:password or query, which can carry credentials
+    const shown = URL.canParse(url) ? (u => `${u.origin}${u.pathname}`)(new URL(url)) : 'the URL given';
+    const r = await fetch(url).catch(e => { throw new Error(`--engine-metrics: cannot reach ${shown} (${(e.cause && (e.cause.code || e.cause.message)) || String(e.message).split(url).join(shown)})`); });
+    if (!r.ok) throw new Error(`--engine-metrics: HTTP ${r.status}${r.statusText ? ` ${r.statusText}` : ''} from ${shown}`);
+    txt = await r.text();
+  } else txt = read(s);
   const m = prefixCacheFromProm(txt);
   if (!m) throw new Error(`--engine-metrics: no prefix-cache metrics in ${s}`);
   return m;
@@ -295,20 +305,24 @@ async function suggestCmd(paths, o) {
     const A = assess(P.r, { ...P.opts, goals });
     const sug = Sg.suggestions(P.r, A, { scope: o.scope && o.scope !== true ? String(o.scope) : 'all', minGain: o['min-gain'] ? Number(o['min-gain']) : undefined, inputs: o.demo ? '--demo' : paths.join(' '), requests: o.demo ? false : o.requests || null });
     const noState = !!o['no-state'], st = noState ? { version: 1, items: {}, feedback: [] } : Sg.loadState(stateFile), T = Sg.triage(sug, st);
+    // a Slack, Lark or Langfuse sink that was a dry run or failed delivered nothing: the fresh ones stay new
     const sent = [];
+    let undelivered = false;
     if (o.jsonl) { fs.appendFileSync(String(o.jsonl), T.fresh.map(x => JSON.stringify({ t: Math.floor(Date.now() / 1000), ...x })).join('\n') + (T.fresh.length ? '\n' : '')); }
     if (o.store) { const { DataStore } = await import('../../fleetops/src/store.mjs'); const recs = Sg.storeRecords(T); const w = new DataStore(String(o.store)).append('suggestion', recs, { source: 'aiinfra-suggest' }); sent.push(`${w.written ?? recs.length} records → fleetops store ${o.store}`); }
     const link = o.link && o.link !== true ? String(o.link) : null, live = !!o.live;
     for (const kind of ['slack', 'lark']) {
       const url = o[kind] && o[kind] !== true ? String(o[kind]) : o[kind] === true ? process.env[kind === 'slack' ? 'SLACK_WEBHOOK_URL' : 'LARK_WEBHOOK_URL'] : null;
       if (o[kind] && !url) { process.stderr.write(`--${kind}: give the webhook URL, or set ${kind === 'slack' ? 'SLACK_WEBHOOK_URL' : 'LARK_WEBHOOK_URL'}\n`); return 2; }
-      if (url) { const res = await Sg.sendWebhook(kind, url, T.fresh, { live, link }); sent.push(res.dryRun ? `dry run: would send ${res.would} (add --live)` : `${res.sent} sent to ${kind}${res.error ? ` (failed: ${res.error})` : ''}`); if (res.error) code = 1; }
+      if (url) { const res = await Sg.sendWebhook(kind, url, T.fresh, { live, link }); sent.push(res.dryRun ? `dry run: would send ${res.would} (add --live)` : `${res.sent} sent to ${kind}${res.error ? ` (failed: ${res.error})` : ''}`); if (res.error) code = 1; if (res.dryRun || res.error) undelivered = true; }
     }
     if (o.langfuse) {
       const res = await Sg.sendLangfuse(T.fresh, { host: process.env.LANGFUSE_HOST || process.env.LANGFUSE_BASE_URL, publicKey: process.env.LANGFUSE_PUBLIC_KEY, secretKey: process.env.LANGFUSE_SECRET_KEY, projectId: o['langfuse-project'] && o['langfuse-project'] !== true ? String(o['langfuse-project']) : null, live });
       sent.push(res.dryRun ? `dry run: would post ${res.would} (add --live)` : `${res.sent} Langfuse comments${res.errors && res.errors.length ? `; failed: ${res.errors.slice(0, 3).join(', ')}` : ''}${res.error ? `; ${res.error}` : ''}`);
       if (res.error || (res.errors && res.errors.length)) code = 1;
+      if (res.dryRun || res.error || (res.errors && res.errors.length)) undelivered = true;
     }
+    if (undelivered && T.fresh.length) { Sg.unraise(st, T); if (!noState) sent.push(`not marked as raised: the next run raises ${T.fresh.length === 1 ? 'it' : 'these'} again`); }
     if (!noState) Sg.saveState(stateFile, st);
     if (o.json) process.stdout.write(JSON.stringify({ kind: 'harness-ledger.suggest', cycle, state: noState ? null : stateFile, fresh: T.fresh, open: T.open, silenced: T.silenced.map(x => ({ id: x.id, change: x.change, status: x.status })), sinks: sent }, null, 1) + '\n');
     else process.stdout.write((watch ? `--- ${new Date().toISOString()}\n` : '') + Sg.suggestText(T, { all: !!o.all }) + (sent.length ? sent.map(x => `  ${x}`).join('\n') + '\n' : ''));
@@ -341,7 +355,22 @@ export async function main(argv) {
     return report(calls, o, { engine: d.engine, replicas: d.replicas, outcomes: new Map(Object.entries(d.outcomes)) });
   }
   if (cmd === 'scan') {
+    // scan reads only its own two folders: a path given to it would be dropped and the report be about ~/.claude/projects
+    // instead, exit 0, so refuse it and name the commands that do take a path
+    if (rawPaths.length) {
+      process.stderr.write(`harness-ledger scan: takes no paths (got ${rawPaths.join(' ')}); it reads ~/.claude/projects and ~/.codex/sessions.\n` +
+        '  For other logs: harness-ledger report PATH…, or scan --claude DIR / --codex DIR\n');
+      return 2;
+    }
     const home = os.homedir(), dirs = [o.claude || path.join(process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'), 'projects'), o.codex || path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'sessions')].filter(d => fs.existsSync(d));
+    // a folder named with --claude or --codex that is not there is an error, as a missing path is for report: dropping
+    // it would report on the other harness's logs alone, exit 0, as if the named folder had been read and was empty
+    const unread = ['claude', 'codex'].filter(k => o[k] != null && (typeof o[k] !== 'string' || !fs.existsSync(o[k])));
+    if (unread.length) {
+      process.stderr.write(`harness-ledger scan: ${unread.map(k => typeof o[k] === 'string' && o[k] ? `--${k} ${o[k]} does not exist` : `--${k} needs a folder`).join('; ')}.\n` +
+        '  Give a folder that exists, or leave the flag out to read the default (~/.claude/projects, ~/.codex/sessions).\n');
+      return 2;
+    }
     if (!dirs.length) { process.stderr.write('harness-ledger scan: no ~/.claude/projects or ~/.codex/sessions here; pass --claude DIR or --codex DIR, or use "report PATH"\n'); return 1; }
     const { calls, files, skipped } = await load(dirs, { ...o, since: o.since || '30d' });
     process.stderr.write(`scanned ${files} files in ${dirs.join(', ')}${skipped.length ? `; ${skipped.length} not recognised` : ''}\n`);
@@ -360,7 +389,13 @@ export async function main(argv) {
     const ocPick = { model: o['opencost-model'] || null, namespace: o['opencost-namespace'] || null };
     if (o.opencost) {
       const src = String(o.opencost);
-      const j = /^https?:\/\//.test(src) ? await (await fetch(`${src.replace(/\/$/, '')}/inferenceCost/total?window=${o['opencost-window'] || '7d'}&aggregate=model_name,namespace&costBasis=allocation`)).json() : readJson(src);
+      let j;
+      if (/^https?:\/\//.test(src)) {
+        // the window is one query value: an RFC 3339 offset's "+" would read as a space, an "&" would start a parameter
+        const r = await fetch(`${src.replace(/\/$/, '')}/inferenceCost/total?window=${encodeURIComponent(o['opencost-window'] || '7d')}&aggregate=model_name,namespace&costBasis=allocation`);
+        if (!r.ok) throw new Error(`opencost: HTTP ${r.status}${r.statusText ? ` ${r.statusText}` : ''} from /inferenceCost/total`);
+        j = await r.json();
+      } else j = readJson(src);
       selfHostPrice = toSelfHostPrice(opencostRest(j, ocPick));
     } else if (o['opencost-prom']) selfHostPrice = toSelfHostPrice(await opencostProm(String(o['opencost-prom']), { ...ocPick, window: o['opencost-window'] || '24h' }));
     const E = economics(r.calls, r.report, { model: o['self-host-model'] || undefined, gpu: o.gpu || undefined, ttft: n('ttft'), tpot: n('tpot'), gpuRate: n('gpu-rate'),
@@ -402,7 +437,7 @@ export async function main(argv) {
     const tasks = [];
     for (const f of paths.flatMap(p => walk(p)).concat(paths.flatMap(p => (fs.statSync(p).isDirectory() ? fs.readdirSync(p).filter(x => x.endsWith('.csv')).map(x => path.join(p, x)) : p.endsWith('.csv') ? [p] : [])))) {
       const run = path.basename(f).replace(/\.(json|csv)(\.gz)?$/, '').replace(/^per_instance_details$/, path.basename(path.dirname(f)));
-      if (f.endsWith('.csv')) { const [h, ...ls] = read(f).trim().split(/\r?\n/); const ks = h.split(',').map(x => x.trim()); tasks.push(...tasksFromRows(ls.map(l => Object.fromEntries(l.split(',').map((v, i) => [ks[i], v.trim()]))), { run })); continue; }
+      if (f.endsWith('.csv')) { tasks.push(...tasksFromCsv(read(f), { run })); continue; }
       const j = readJson(f);
       if (Array.isArray(j)) { tasks.push(...tasksFromRows(j, { run })); continue; }
       // a sibling metadata.yaml (SWE-bench experiments layout) names the model

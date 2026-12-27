@@ -1,0 +1,142 @@
+{
+ "resourceMetrics": [
+  {
+   "resource": {
+    "attributes": [
+     {
+      "key": "service.name",
+      "value": {
+       "stringValue": "dynamo"
+      }
+     },
+     {
+      "key": "service.instance.id",
+      "value": {
+       "stringValue": "dyn-fe-1"
+      }
+     },
+     {
+      "key": "site",
+      "value": {
+       "stringValue": "neocloud"
+      }
+     },
+     {
+      "key": "aiinfra.evidence",
+      "value": {
+       "stringValue": "synthetic"
+      }
+     }
+    ]
+   },
+   "scopeMetrics": [
+    {
+     "scope": {
+      "name": "synthetic"
+     },
+     "metrics": [
+      {
+       "name": "dynamo_frontend_time_to_first_token_seconds",
+       "unit": "s",
+       "histogram": {
+        "aggregationTemporality": 2,
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "model",
+            "value": {
+             "stringValue": "llama-3.3-70b-instruct"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1797786000000000000",
+          "timeUnixNano": "1797789600000000000",
+          "count": "1200",
+          "sum": 186,
+          "bucketCounts": [],
+          "explicitBounds": []
+         }
+        ]
+       }
+      },
+      {
+       "name": "dynamo_frontend_request_duration_seconds",
+       "unit": "s",
+       "histogram": {
+        "aggregationTemporality": 2,
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "model",
+            "value": {
+             "stringValue": "llama-3.3-70b-instruct"
+            }
+           }
+          ],
+          "startTimeUnixNano": "1797786000000000000",
+          "timeUnixNano": "1797789600000000000",
+          "count": "1200",
+          "sum": 612,
+          "bucketCounts": [],
+          "explicitBounds": []
+         }
+        ]
+       }
+      },
+      {
+       "name": "dynamo_component_router_kv_transfer_estimated_latency_seconds",
+       "unit": "s",
+       "histogram": {
+        "aggregationTemporality": 2,
+        "dataPoints": [
+         {
+          "count": "1180",
+          "sum": 7.43
+         }
+        ]
+       }
+      },
+      {
+       "name": "dynamo_frontend_queued_requests",
+       "gauge": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "model",
+            "value": {
+             "stringValue": "llama-3.3-70b-instruct"
+            }
+           }
+          ],
+          "asInt": "41"
+         }
+        ]
+       }
+      },
+      {
+       "name": "dynamo_frontend_active_requests",
+       "gauge": {
+        "dataPoints": [
+         {
+          "attributes": [
+           {
+            "key": "model",
+            "value": {
+             "stringValue": "llama-3.3-70b-instruct"
+            }
+           }
+          ],
+          "asInt": "64"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -56,7 +56,7 @@ export async function run(o) {
   emit(o, r, x => [
     `Residency: ${x.counts.ok} paths allowed, ${x.counts.violation} leave their region, ${x.counts.unknown} unverifiable, ${x.counts.missing} to a group with no deployment`,
     '',
-    table(x.rows, [['class', y => y.class], ['group', y => y.group], ['path', y => y.path.join(' → ').replace(/ → (\w*\s?fallback|default_fallbacks|alias|wildcard)/g, ' ⇢ $1')], ['deployment', y => y.deployment || '–'], ['region', y => y.region || '?'], ['verdict', y => y.verdict]]),
+    table(x.rows, [['class', y => y.class], ['group', y => y.group], ['path', y => y.path.join(' → ').replace(/ → ((?:"\*" )?\w*\s?fallback|default_fallbacks|alias|wildcard)/g, ' ⇢ $1')], ['deployment', y => y.deployment || '–'], ['region', y => y.region || '?'], ['verdict', y => y.verdict]]),
     bad.length ? '\nTo fix:' : '',
     ...bad.map(y => `  ${y.verdict === 'violation' ? '✗' : '?'} ${y.class}: ${y.group}${y.path.length > 1 ? ` via ${y.path.slice(1).join(', ')}` : ''}: ${y.why}${y.verdict === 'violation' ? (y.path.length > 1 ? '. Remove that fallback or point it at an in-region group.' : '. Move the deployment in region or out of the group.') : y.verdict === 'unknown' ? '. Set model_info.region on the deployment or add a host pattern to the policy.' : '. Add a deployment or remove the fallback.'}`),
     x.uncovered.length ? `\nGroups no class covers (not checked): ${x.uncovered.join(', ')}` : '',

@@ -21,6 +21,11 @@ node tools/agentic.mjs synth coding.json --sessions-per-hour 2000 --hours 2 -o l
 node tools/agentic.mjs validate tracelab --hours 4 --markdown            # how well a profile stands in for real sessions
 ```
 
+Numeric flags must be numbers it can use, or the tool stops with exit 2 and names the flag: `--hours`,
+`--sessions-per-hour`, `--cache-ttl`, `--ttft`, `--tpot`, `--cpu-kv-gb` and `--pcie-gbs` more than 0; `--seed` a whole
+number from 1 to 4294967295; `--seeds` a whole number, 1 or more; `--holdout` between 0 and 1. A flag left out keeps its
+default.
+
 ## Inputs
 
 | Trace | Where from | What it gives |

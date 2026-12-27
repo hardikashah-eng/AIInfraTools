@@ -59,7 +59,11 @@ In order, the first that answers:
 1. `--cuda IMAGE=VERSION`: the exact image reference, then its repository (so `my/engine=13.0.2` covers every tag).
    `=rocm` marks an AMD image.
 2. The container's `CUDA_VERSION`, then `NVIDIA_REQUIRE_CUDA` (`cuda>=12.9 …`), which NVIDIA's CUDA base images set.
-3. The tag: `cu130`, `cu128`, `cu12.8`, `cuda13.0.2`, `cuda-13.2`, `-cuda13`. An image with `rocm` in its name is AMD.
+3. The tag: `cu130`, `cu128`, `cu12.8`, `cuda13.0.2`, `cuda-13.2`, `-cuda13`, and the major alone, as in
+   `lmsysorg/sglang:dev-cu13` ([SGLang install guide](https://sgl-project.github.io/_sources/get_started/install.md):
+   "On B300/GB300 (SM103) or CUDA 13 environment, we recommend using the nightly image at
+   `lmsysorg/sglang:dev-cu13`"). Two digits from `cu10` up are a major; below it they stay major.minor (`cu92` is 9.2).
+   An image with `rocm` in its name is AMD.
 4. A short table of images whose tag does not say, each from the project's own notes:
 
 | image | CUDA | source |
@@ -75,8 +79,19 @@ Anything else, including vLLM before 0.35 and an image pinned by digest only, is
 ## Which nodes an engine can be scheduled to
 
 The GPU nodes that match the pod's `nodeSelector` and any one of its required `nodeSelectorTerms` (the expressions of
-a term all hold). `In`, `NotIn`, `Exists` and `DoesNotExist` are evaluated. A term with another operator (`Gt`, `Lt`)
-or `matchFields` cannot be: every GPU node is then counted, and the engine says so. A container that requests
+a term all hold). `In`, `NotIn`, `Exists`, `DoesNotExist`, `Gt` and `Lt` are evaluated. `Gt` and `Lt` compare as the
+scheduler does: the node's label value and the one requirement value are each parsed as a base-10 64-bit integer
+(`strconv.ParseInt(s, 10, 64)` in `k8s.io/apimachinery`'s `labels.Requirement.Matches`), and a missing label, a value
+that does not parse (`580.95`) or other than one requirement value is no match ([Kubernetes API reference,
+NodeSelectorRequirement](https://kubernetes.io/docs/reference/kubernetes-api/common-definitions/node-selector-requirement/):
+"If the operator is Gt or Lt, the values array must have a single element, which will be interpreted as an
+integer"). So the `driver-below-floor` advice, `nvidia.com/cuda.driver.major Gt 579`, takes the old-driver nodes out of
+the count once it is applied. A term's `matchFields` are evaluated too, as the scheduler reads them: the node's name
+(`metadata.name`) with `In` or `NotIn` and one value; anything else there matches nothing. A term with neither
+`matchExpressions` nor `matchFields` matches no node ([Kubernetes API reference,
+NodeSelectorTerm](https://kubernetes.io/docs/reference/kubernetes-api/core/pod-v1/#NodeAffinity): "A null or empty node
+selector term matches no objects"), so an engine whose only terms are empty is scheduled nowhere, and it says so. Any
+other expression operator cannot be evaluated: every GPU node is then counted, and the engine says so. A container that requests
 `nvidia.com/gpu` or `amd.com/gpu` is limited to nodes of that vendor. Taints, tolerations and preferred affinity are
 not read.
 

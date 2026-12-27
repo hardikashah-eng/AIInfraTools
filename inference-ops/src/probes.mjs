@@ -14,6 +14,7 @@ export const SOURCES = {
   probes: 'https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/',
   termination: 'https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination',
   vllm035: 'https://ai-tldr.dev/releases/vllm-v0-35-0/',
+  ngc: 'https://docs.nvidia.com/deeplearning/frameworks/support-matrix/index.html',
   vllmServer: 'https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html',
   sglang: 'https://www.lmsys.org/blog/2026-12-04-sglang-v1',
   lws: 'https://github.com/kubernetes-sigs/lws/tree/main/docs/examples/vllm',
@@ -61,11 +62,22 @@ export function repoOf(image) {
   return colon > slash ? s.slice(0, colon) : s;
 }
 
-// "v0.35.0", "0.35", "v0.35.0-cu130" → [0, 35, 0]; nightly, latest or a digest → null
+// NVIDIA's NGC containers are tagged by their monthly release, YY.MM, then a variant: nvcr.io/nvidia/vllm:25.09-py3,
+// tritonserver:24.05-vllm-python-py3. That is the container's release, not the vLLM version inside it (NGC's support
+// matrix maps one to the other), so it is never read as one. Known from the registry (nvcr.io), the name
+// (tritonserver, for mirrors) or NGC's -py3 suffix; the same rule as the inference BOM's.
+export function ngcReleaseOf(image) {
+  const s = String(image || '').replace(/@sha256:.*$/, '');
+  const tag = s.split('/').pop().split(':')[1];
+  const m = tag && /^(\d{2}\.(?:0[1-9]|1[0-2]))(?![\d.])/.exec(tag);
+  return m && (/^nvcr\.io\//i.test(s) || /(^|\/)tritonserver(:|$)/i.test(s) || /-py3$/i.test(tag)) ? m[1] : null;
+}
+
+// "v0.35.0", "0.35", "v0.35.0-cu130" → [0, 35, 0]; nightly, latest, a digest or an NGC release (25.09-py3) → null
 export function versionOf(image) {
   const s = String(image || '').replace(/@sha256:.*$/, '');
   const slash = s.lastIndexOf('/'), colon = s.lastIndexOf(':');
-  if (colon <= slash) return null;
+  if (colon <= slash || ngcReleaseOf(s)) return null;
   const m = /^v?(\d+)\.(\d+)(?:\.(\d+))?/.exec(s.slice(colon + 1));
   return m ? [Number(m[1]), Number(m[2]), Number(m[3] || 0)] : null;
 }
@@ -244,6 +256,11 @@ export function checkEngine(e, { loadSeconds = DEFAULT_LOAD_SECONDS, loadAssumed
   if (!worker && !pr.readiness) {
     add('warning', 'readiness-missing', 'readiness', `No readinessProbe: the pod counts as Ready once the container starts, and the Service sends requests while the model is still loading.`,
       `Add a readinessProbe on port ${port}, path /health${e.engine === 'vllm' && version && atLeast(version, [0, 35, 0]) ? ' or /health_generate' : ''}.`, SOURCES.probes);
+  }
+  const release = e.engine === 'vllm' && /vllm/i.test(repoOf(e.image).split('/').pop()) ? ngcReleaseOf(e.image) : null;
+  if (!worker && release) {
+    add('info', 'version-unknown', 'image', `The tag ${release} is the NGC container's release (year.month), not the version of the vLLM inside it: the vLLM version is unknown, so whether it serves /health_generate (vLLM 0.35 and later) is not judged either way.`,
+      `Look up the vLLM version NGC ships in the ${release} container (NGC's support matrix and release notes list it) before probing /health_generate.`, SOURCES.ngc);
   }
   if (!worker && e.engine === 'vllm' && version && atLeast(version, [0, 35, 0]) && pr.readiness && pr.readiness.path === '/health') {
     add('info', 'health-generate-available', 'readiness', `This image is vLLM ${version.join('.')}: /health_generate (new in 0.35) checks that the engine can generate, where /health checks that it is up.`,

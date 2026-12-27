@@ -21,7 +21,8 @@ const COMPOSE = process.env.AIINFRATOOLS_COMPOSE_DIR
     : path.join(process.env.AIINFRATOOLS_STATE || path.join(os.homedir(), '.aiinfratools'), 'compose'));
 const USAGE = `aiinfra doctor [--url URL] [--token T] [--k8s [--namespace NS]] [--json]
   checks that fleetops answers and that GPU metrics, GPU inventory, NIC counters, the kernel log and Kubernetes
-  arrive from every GPU node; each problem comes with its fix. Exit 1 when something is broken.
+  arrive from every GPU node; each problem comes with its fix. Exit 1 when something is broken, 2 on an argument
+  it cannot read.
 `;
 const MIN = 60, HOUR = 3600;
 const ago = s => (s < 90 ? `${Math.round(s)} s` : s < 2 * HOUR ? `${Math.round(s / MIN)} min` : s < 2 * 86400 ? `${Math.round(s / HOUR)} h` : `${Math.round(s / 86400)} d`);
@@ -85,13 +86,37 @@ function portForward(ns) {
   });
 }
 
-const opt = (argv, k) => { const i = argv.indexOf(k); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
+// Every flag doctor reads (the usage above, bin/up.mjs's next step, site/deploy/options.mjs's DOCTOR_FLAGS, the docs and
+// tests; the MCP server has no doctor tool). Before, `--url=URL`, `--token=T` and `--namespace=NS` were not found by
+// argv.indexOf, so doctor checked http://127.0.0.1:9400 with the local tokens file (or, with --k8s, the Secret and
+// Service in namespace aiinfratools): a verdict on the wrong fleetops. A misspelt flag, a bare argument and a value
+// flag with nothing after it were dropped the same way.
+const BOOL = new Set(['json', 'k8s', 'help']), VALUE = new Set(['url', 'token', 'namespace']);
+export function args(argv) {
+  const o = {}, bad = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '-h') { o.help = true; continue; }
+    if (!a.startsWith('--')) { bad.push(`unexpected argument ${a}`); continue; }
+    const eq = a.indexOf('='), k = eq < 0 ? a.slice(2) : a.slice(2, eq);
+    if (BOOL.has(k)) { if (eq >= 0) bad.push(`--${k} takes no value`); else o[k] = true; continue; }
+    if (!VALUE.has(k)) { bad.push(`unknown flag --${k}`); continue; }
+    const v = eq >= 0 ? a.slice(eq + 1) : argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') ? argv[++i] : '';
+    if (v === '') bad.push(`--${k} needs a value`);
+    else if (k in o) bad.push(`--${k} is given twice`);
+    else o[k] = v;
+  }
+  if (bad.length) o.bad = bad;
+  return o;
+}
 
-export async function run(argv, { log = s => process.stdout.write(s) } = {}) {
-  if (argv.includes('-h') || argv.includes('--help')) { log(USAGE); return 0; }
-  const json = argv.includes('--json'), k8s = argv.includes('--k8s'), ns = opt(argv, '--namespace') || 'aiinfratools';
-  let url = opt(argv, '--url'), pf = null;
-  const token = opt(argv, '--token') || process.env.FLEETOPS_TOKEN || (k8s ? k8sToken(ns) : tokenFile());
+export async function run(argv, { log = s => process.stdout.write(s), err = s => process.stderr.write(s) } = {}) {
+  const o = args(argv);
+  if (o.help) { log(USAGE); return 0; }
+  if (o.bad) { err(`aiinfra doctor: ${o.bad.join('; ')}\n\n${USAGE}`); return 2; }
+  const json = !!o.json, k8s = !!o.k8s, ns = o.namespace || 'aiinfratools';
+  let url = o.url, pf = null;
+  const token = o.token || process.env.FLEETOPS_TOKEN || (k8s ? k8sToken(ns) : tokenFile());
   const checks = [], fail = (name, detail, fix) => checks.push({ name, status: 'fail', detail, fix });
   try {
     if (!url && k8s) { pf = await portForward(ns); url = pf.url; }

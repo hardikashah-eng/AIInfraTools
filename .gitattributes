@@ -1,2 +1,4 @@
 fleetscope/dist/index.html linguist-generated=true
 inference-sizer/dist/index.html linguist-generated=true
+# ClusterProof evidence fixtures: hashed byte for byte, so no line-ending conversion
+fleetops/tests/fixtures/clusterproof-evidence/** -text

@@ -64,7 +64,10 @@
   // tpFixed: GPUs per instance set on the pool (0 or absent = smallest power of two whose share of the weights fits).
   function profile(gpuKey, m, tpFixed) {
     const G = GPUS[gpuKey];
-    const wBytes = m.params * 1e9 * (m.wPrec === 'bf16' ? 2 : m.wPrec === 'fp4' ? 0.5625 : 1);
+    // Bytes per weight: BF16 2, FP8 1, FP4 0.5625 (4-bit values plus one 8-bit scale per 16-value block, NVFP4;
+    // the Inference Sizer's figure, inference-sizer/src/model.js). Used for the weights held and the weights read.
+    const bpw = m.wPrec === 'bf16' ? 2 : m.wPrec === 'fp4' ? 0.5625 : 1;
+    const wBytes = m.params * 1e9 * bpw;
     const kvElem = m.kvPrec === 'bf16' ? 2 : 1;
     const kvBytesPerToken = kvDimTotal(m) * kvElem * (m.kvScale > 0 ? m.kvScale : 1);
     let tp = 1;
@@ -73,7 +76,7 @@
     const tflops = (m.wPrec === 'bf16' ? G.bf16 : G.fp8) * 1e12;
     const bw = G.bw * 1e12 * 0.75;
     const prefill = tp * tflops * 0.45 / (2 * m.active * 1e9);
-    const weightRead = Math.min(wBytes, m.active * 1e9 * (m.wPrec === 'bf16' ? 2 : 1) * (m.params > m.active ? 3 : 1));
+    const weightRead = Math.min(wBytes, m.active * 1e9 * bpw * (m.params > m.active ? 3 : 1));
     const a = weightRead / (tp * bw) + 0.003;
     const b0 = 2 * m.active * 1e9 / (tp * tflops * 0.5);
     const c = kvBytesPerToken / (tp * bw);
@@ -1000,11 +1003,15 @@
       const nx = run.ses.turns[r.turn].next;
       if (nx != null) future.push({ t: t + run.ses.turns[nx].gap, replayTurn: { run, idx: nx } });
     }
+    // Prompt tokens a queued request adds to its pool's backlog (what estWait divides by prefill speed). The same amount
+    // leaves the backlog when the request is admitted or rejected, even if admission then changes its cache hit (another
+    // instance holds the session's prefix) or adds an offload load: those change the prefill work, not what was queued.
+    function queueTokens(p, r) { r.qTok = Math.max(1, r.isl - r.cached); p.qTokens += r.qTok; }
     function enq(p, r, t) {
       if (p.role === 'decode') { r.tXferEnd = t; r.dPool = p.id; } else r.tEnq = t;
       r._t = t;
       p.q.push(r);
-      if (p.role !== 'decode') p.qTokens += Math.max(1, r.isl - r.cached);
+      if (p.role !== 'decode') queueTokens(p, r);
     }
     let doneCount = 0, outTokens = 0, genTokens = 0;
     function finish(r, t) {
@@ -1047,7 +1054,7 @@
       if (!cand.length) return;
       while (p.q.length) {
         const r = p.q.peek();
-        if (p.role !== 'prefill' && r.isl + r.dec > p.P.kvCap) { p.q.shift(); if (p.role !== 'decode') p.qTokens -= Math.max(1, r.isl - r.cached); failReq(r, t, 'Context does not fit in one instance’s KV cache', 'kv'); continue; }
+        if (p.role !== 'prefill' && r.isl + r.dec > p.P.kvCap) { p.q.shift(); if (p.role !== 'decode') p.qTokens -= r.qTok; failReq(r, t, 'Context does not fit in one instance’s KV cache', 'kv'); continue; }
         let best = null, bl = Infinity;
         const cap = p.loraAdapters > p.loraSlots ? Math.max(1, Math.floor(p.maxBatch * p.loraSlots / p.loraAdapters)) : p.maxBatch;
         for (const x of cand) {
@@ -1081,7 +1088,7 @@
         }
         if (p.role !== 'decode') {
           const work = Math.max(1, r.isl - r.cached) + (r.loadS ? r.loadS * p.P.prefill : 0);
-          p.qTokens -= work;
+          p.qTokens -= r.qTok;
           r.tAdmit = t; r.preRem = work;
           best.pre.push(r); best.preTok += work;
           if (p.role === 'agg') { r.kvRes = r.isl + r.dec; best.kvUsed += r.kvRes; }
@@ -1223,7 +1230,7 @@
         for (const r of x.pre) {
           if (p.role === 'agg') x.kvUsed -= r.kvRes;
           r.tAdmit = NaN; r.retries = (r.retries || 0) + 1; retried++;
-          p.q.push(r); p.qTokens += Math.max(1, r.isl - r.cached);
+          p.q.push(r); queueTokens(p, r);
         }
         for (const r of x.batch) failReq(r, t, 'Stream lost: its instance failed during the outage', 'outage');
         x.pre = []; x.batch = []; x.preTok = 0; x.kvUsed = 0; x.ctxTok = 0;

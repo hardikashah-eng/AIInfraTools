@@ -33,9 +33,12 @@ export const familyOf = name => { for (const [f, re] of KPI_FAMILIES) if (re.tes
 export const ERROR_LINE = /error|exception|fail|oom|outofmemory|refused|timeout/i;
 
 // ---- CSV, streamed (log lines carry commas, quotes and newlines) ------------------------------------------------------
-export function* csvRows(chunks) {
-  let row = [], cell = '', q = false, header = null, pending = '';
-  const emit = function* () { row.push(cell); cell = ''; const r = row; row = []; if (r.length === 1 && r[0] === '') return; if (!header) { header = r.map(h => h.trim()); return; } yield Object.fromEntries(header.map((h, i) => [h, r[i] ?? ''])); };
+// RFC 4180 records as arrays of cells, the header included: a quoted cell keeps its commas, doubled quotes and line
+// breaks; a record of blank cells only (an empty or whitespace line) is skipped. A UTF-8 byte order mark is trimmed
+// with the header (trim() removes U+FEFF). fleetops' other CSV importers read through this too.
+export function* csvRecords(chunks) {
+  let row = [], cell = '', q = false, pending = '';
+  const emit = function* () { row.push(cell); cell = ''; const r = row; row = []; if (r.every(x => x.trim() === '')) return; yield r; };
   for (const chunk of chunks) {
     const s = pending + chunk; pending = '';
     for (let i = 0; i < s.length; i++) {
@@ -49,6 +52,14 @@ export function* csvRows(chunks) {
     }
   }
   if (cell !== '' || row.length) yield* emit();
+}
+// the same records as objects keyed by the (trimmed) header
+export function* csvRows(chunks) {
+  let header = null;
+  for (const r of csvRecords(chunks)) {
+    if (!header) { header = r.map(h => h.trim()); continue; }
+    yield Object.fromEntries(header.map((h, i) => [h, r[i] ?? '']));
+  }
 }
 export function* fileChunks(f, size = 1 << 22) {
   const fd = fs.openSync(f, 'r'), buf = Buffer.alloc(size), dec = new StringDecoder('utf8'); // keeps split characters whole

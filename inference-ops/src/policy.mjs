@@ -14,7 +14,7 @@ export const RULES = {
   'gateway/wildcard-deployment': ['error', 'A wildcard deployment admits models nobody approved'],
   'gateway/no-limits': ['warning', 'A deployment sets no rpm or tpm limit'],
   'gateway/no-fallback': ['error', 'A model group that must have a fallback has none'],
-  'gateway/default-fallbacks': ['error', 'default_fallbacks applies to every model group, whatever data it carries'],
+  'gateway/default-fallbacks': ['error', 'default_fallbacks (or a fallbacks "*" entry) applies to every model group, whatever data it carries'],
   'workload/registry': ['error', 'A container image comes from a registry that is not allowed'],
   'workload/unpinned-image': ['error', 'A container image is not pinned to a digest'],
   'workload/forbidden-arg': ['error', 'A container runs with a forbidden argument'],
@@ -69,10 +69,19 @@ export function checkGateway(cfg, policy, { file = 'gateway config', text = '' }
     if (g.require_limits && lp.rpm == null && lp.tpm == null && !name.includes('*')) out.push(finding('gateway/no-limits', Object.assign({}, where, { message: `${name}: no rpm or tpm limit on ${(d.model_info && d.model_info.id) || model}`, fix: 'Set litellm_params.rpm or tpm to the deployment\'s measured capacity.' })));
   });
   const { edges, dflt } = fallbackEdges(cfg);
+  // LiteLLM (v1.60.0 router_utils/fallback_event_handlers.py get_fallback_model_group) looks a failed group up in
+  // fallbacks by its own key first, and the first such entry wins, even an empty one; only a group with no entry of its
+  // own takes a generic "*" entry. The Router adds default_fallbacks as one more "*" entry (router.py), so a "*" entry
+  // is default_fallbacks by another name, for the forbid and for the require.
+  const star = edges.filter(e => e.kind === 'fallbacks' && e.from === '*');
+  const generic = [...star.flatMap(e => e.to), ...dflt];
   if (g.forbid_default_fallbacks && dflt.length) out.push(finding('gateway/default-fallbacks', { file, line: lineOf(text, /default_fallbacks\s*:/), object: 'default_fallbacks', message: `default_fallbacks → ${dflt.join(', ')} applies to every group, including ones whose data may not go there`, fix: 'Replace it with fallbacks on the groups that need them.' }));
+  const starTo = star.flatMap(e => e.to);
+  if (g.forbid_default_fallbacks && starTo.length) out.push(finding('gateway/default-fallbacks', { file, line: lineOf(text, /["']\*["']\s*:/), object: 'fallbacks "*"', message: `fallbacks "*" → ${starTo.join(', ')} applies to every group without a fallbacks entry of its own, as default_fallbacks does, including ones whose data may not go there`, fix: 'Replace the "*" entry with fallbacks on the groups that need them.' }));
   const groups = [...new Set(cfg.model_list.map(d => String(d.model_name)).filter(n => !n.includes('*')))];
   for (const want of [].concat(g.require_fallback || [])) for (const grp of groups.filter(x => matches([want], x))) {
-    if (!edges.some(e => e.from === grp && e.kind === 'fallbacks' && e.to.length) && !dflt.length) out.push(finding('gateway/no-fallback', { file, line: groupLine(grp), object: grp, message: `${grp} has no fallback: when its deployments fail, requests fail`, fix: 'Add a fallbacks entry to an approved group in an allowed region.' }));
+    const own = edges.find(e => e.from === grp && e.kind === 'fallbacks');
+    if (!(own ? own.to.length : generic.length)) out.push(finding('gateway/no-fallback', { file, line: groupLine(grp), object: grp, message: own ? `${grp} has an empty fallbacks entry, which overrides "*" and default_fallbacks: when its deployments fail, requests fail` : `${grp} has no fallback: when its deployments fail, requests fail`, fix: 'Add a fallbacks entry to an approved group in an allowed region.' }));
   }
   return out;
 }
@@ -109,14 +118,24 @@ export function podOf(obj) {
   return null;
 }
 
-// the region values a pod spec pins through nodeSelector or required node affinity, or null when it pins none
+// the region values a pod spec pins through nodeSelector or required node affinity, or null when it pins none.
+// Kubernetes ORs nodeSelectorTerms and ANDs the expressions inside one term (docs: "Assigning Pods to Nodes", node
+// affinity; a null or empty term matches no node). So the pod is pinned only when every term that can match a node has
+// an In on the region key; one term without it (a GPU-model term, an Exists or NotIn on the region) lets the pod
+// schedule in any region. Two In expressions on the key in one term pin it to the values both name.
 export function pinnedRegions(spec, key) {
   if (spec.nodeSelector && spec.nodeSelector[key] != null) return [String(spec.nodeSelector[key])];
   const req = spec.affinity && spec.affinity.nodeAffinity && spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution;
-  const terms = (req && req.nodeSelectorTerms) || [];
+  const terms = ((req && req.nodeSelectorTerms) || []).filter(t => t && ((t.matchExpressions || []).length || (t.matchFields || []).length));
+  if (!terms.length) return null;
   const vals = [];
-  for (const t of terms) for (const e of t.matchExpressions || []) if (e.key === key && e.operator === 'In') vals.push(...(e.values || []).map(String));
-  return vals.length ? [...new Set(vals)] : null;
+  for (const t of terms) {
+    let inTerm = null;
+    for (const e of t.matchExpressions || []) if (e.key === key && e.operator === 'In') { const v = (e.values || []).map(String); inTerm = inTerm ? inTerm.filter(x => v.includes(x)) : v; }
+    if (!inTerm) return null; // this term admits a node in any region
+    vals.push(...inTerm);
+  }
+  return [...new Set(vals)];
 }
 
 const registryOf = image => {
@@ -141,7 +160,11 @@ export function checkManifests(docs, policy, { file = 'manifests' } = {}) {
       else {
         const pins = pinnedRegions(pod.spec, regionKey), allowed = [].concat(c.allowed || []);
         if (!pins && allowed.includes('*')) { /* a class allowed everywhere needs no pin */ }
-        else if (!pins) out.push(finding('workload/region-unpinned', { file, line: start, object: obj, message: `${obj} carries ${cls} but has no ${regionKey} node selector or required affinity: it can run in any region`, fix: `Pin it with nodeSelector ${regionKey}: <an allowed region>.` }));
+        else if (!pins) {
+          const req = pod.spec.affinity && pod.spec.affinity.nodeAffinity && pod.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution;
+          const termed = !!(req && (req.nodeSelectorTerms || []).some(t => t && t.matchExpressions && t.matchExpressions.some(e => e.key === regionKey)));
+          out.push(finding('workload/region-unpinned', { file, line: start, object: obj, message: termed ? `${obj} carries ${cls} but one of its required node affinity terms sets no ${regionKey} In, and the terms are alternatives: it can run in any region` : `${obj} carries ${cls} but has no ${regionKey} node selector or required affinity: it can run in any region`, fix: termed ? `Put a ${regionKey} In <allowed regions> in every nodeSelectorTerms entry, or pin it with nodeSelector ${regionKey}: <an allowed region>.` : `Pin it with nodeSelector ${regionKey}: <an allowed region>.` }));
+        }
         else for (const r of pins.filter(r => !matches(allowed, r))) out.push(finding('workload/region', { file, line: at(new RegExp(esc(r))), object: obj, message: `${obj} carries ${cls} and may run in ${r}, outside ${allowed.join(', ')}`, fix: 'Pin it to an allowed region.' }));
       }
     }

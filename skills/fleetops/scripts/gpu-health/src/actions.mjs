@@ -19,6 +19,14 @@ import { run } from './executors.mjs';
 import { ladderFor, supports, noun } from './vendors.mjs';
 
 const OPEN = new Set(['proposed', 'approved', 'suggested']);
+// What an id given by a person or a caller names: that action and its instances queued again after it ran (`ID#2`,
+// `ID#3`, …). Only when no action has that id, a shorter id names the actions under it up to a separator
+// (`swap-at-checkpoint:train` → `swap-at-checkpoint:train@n1/3`, `quarantine:n1` → `quarantine:n1/3`). Never an id
+// that only shares its first characters: `reclaim-idle:job-1` is not `reclaim-idle:job-10`, `quarantine:n1/1` is
+// not `quarantine:n1/12`.
+const own = (id, given) => id === given || id.startsWith(given + '#');
+const under = (id, given) => id.startsWith(given) && '@/:'.includes(id[given.length]);
+const named = (actions, given) => { const o = actions.filter(a => own(a.id, given)); return o.length ? o : actions.filter(a => under(a.id, given)); };
 // what an external remediator already does for a node: quarantine, drain, diagnose, repair, release
 const DEFERRED = new Set(['quarantine', 'release', 'run-diag', 'deep-diag-next-boundary', 'gpu-reset', 'node-reboot', 'fabric-restart', 'rma', 'reseat', 'config-reset', 'firmware-align', 'drain-inference', 'swap-at-checkpoint', 'drain-replica', 'restart-without-node', 'avoid-large-jobs', 'cordon-node', 'uncordon-node']);
 const ladderKinds = cfg => new Set([cfg.ladder || {}, ...Object.values(cfg.vendors || {}).map(v => (v && v.ladder) || {})].flatMap(l => Object.values(l).flat()).filter(x => typeof x === 'string'));
@@ -117,7 +125,8 @@ export class Store {
   constructor(dir) { this.dir = dir; fs.mkdirSync(dir, { recursive: true }); this.file = path.join(dir, 'actions.json'); this.auditFile = path.join(dir, 'audit.jsonl'); this.data = fs.existsSync(this.file) ? JSON.parse(fs.readFileSync(this.file, 'utf8')) : { actions: [] }; }
   save() { const tmp = this.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(this.data, null, 1)); fs.renameSync(tmp, this.file); }
   audit(a, event, extra = {}) { return append(this.auditFile, Object.assign({ t: Math.floor(Date.now() / 1000), id: a.id, kind: a.kind, target: a.target, event }, extra)); }
-  get(id) { return this.data.actions.find(a => a.id === id) || this.data.actions.find(a => a.id.startsWith(id) && OPEN.has(a.status)); }
+  get(id) { return this.data.actions.find(a => a.id === id) || this.data.actions.find(a => own(a.id, id) && OPEN.has(a.status)) ||
+    (this.data.actions.some(a => own(a.id, id)) ? undefined : this.data.actions.find(a => under(a.id, id) && OPEN.has(a.status))); }
   list(status) { return this.data.actions.filter(a => !status || (status === 'open' ? OPEN.has(a.status) : a.status === status)); }
 
   // Merge the latest suggestions into the queue.
@@ -125,7 +134,7 @@ export class Store {
     const latest = new Set(suggestions.map(s => s.id));
     const cd = cfg.policy.cooldownSec || { rejected: 7 * 86400, executed: 86400 };
     for (const s of suggestions) {
-      const prior = this.data.actions.filter(a => a.id === s.id || a.id.startsWith(s.id + '#'));
+      const prior = this.data.actions.filter(a => own(a.id, s.id));
       const open = prior.find(a => OPEN.has(a.status));
       if (open) { Object.assign(open, { reason: s.reason, evidence: s.evidence, weekly: s.weekly, params: s.params, lastSeen: now, analyzedAt: now }); continue; }
       const last = prior.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
@@ -173,7 +182,8 @@ export class Store {
   // Execute approved actions, within the blast-radius limits.
   async execute(cfg, { ids, live = false, now = Math.floor(Date.now() / 1000), runner, poster, fleetSize = 0 } = {}) {
     const dryRun = !(live && cfg.policy.dryRun === false); // two locks: --live and policy.dryRun=false
-    const todo = this.data.actions.filter(a => a.status === 'approved' && (!ids || ids.some(i => a.id === i || a.id.startsWith(i))));
+    const picked = ids && new Set(ids.flatMap(i => named(this.data.actions, i)));
+    const todo = this.data.actions.filter(a => a.status === 'approved' && (!picked || picked.has(a)));
     const lim = cfg.policy.limits || {};
     const maxQ = Math.max(lim.minQuarantinePerRun ?? 2, Math.floor((lim.maxQuarantineShare ?? 0.1) * fleetSize));
     let q = 0, reboots = 0, cordons = 0;

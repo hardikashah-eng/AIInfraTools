@@ -36,13 +36,18 @@
     return { mode: 'disagg', prefill: { tp: P.c.tpl, pp: P.c.pp, gpusPerInstance: P.c.g, instances: P.N, label: P.label }, decode: { tp: D.c.tpl, pp: D.c.pp, gpusPerInstance: D.c.g, instances: D.N, label: D.label }, concurrency: D.Bop * D.N, instances: P.N + D.N };
   }
 
-  // Does the plan for settings s fit on hw? (provisioned nodes, spare included, within the nodes there are)
+  // Does the plan for settings s fit on hw? (provisioned nodes, spare included, within the nodes there are). On part of
+  // a node (--gpus below one node's worth) it counts GPUs: the serving GPUs plus, with N+1, one more instance of the
+  // largest layout, the spare plan() keeps (model.js spareFor). It used to add a second copy of every serving GPU, so
+  // 7 H100s carried 3 one-GPU instances (and 4 spares) where 8 carry 7 and a spare.
   function fits(s, hw) {
     const p = SM.plan(s, { noSens: true });
     if (!p.chosen) return { ok: false, p };
     const D = s.domain, have = hw.nodes != null ? hw.nodes : Math.floor((hw.gpus || 0) / D);
-    const ok = have >= 1 ? p.chosen.totalNodes <= have : (p.chosen.gpus + (s.nPlus1 ? p.chosen.gpus : 0)) <= (hw.gpus || 0);
-    return { ok, p };
+    if (have >= 1) return { ok: p.chosen.totalNodes <= have, p, need: p.chosen.totalNodes, unit: 'node' };
+    const spare = !s.nPlus1 ? 0 : p.chosen.mode === 'agg' ? p.agg.best.c.g : Math.max(p.dis.P.c.g, p.dis.D.c.g);
+    const need = p.chosen.gpus + spare;
+    return { ok: need <= (hw.gpus || 0), p, need, unit: 'GPU' };
   }
 
   // The highest request rate (req/s) the hardware carries within the targets: a doubling then a bisection on rate.
@@ -55,7 +60,7 @@
     if (!first.ok) {
       // can't carry even a trickle: say why (weights, one full-context sequence, a latency floor)
       const rows = (first.p.agg && first.p.agg.rows) || [];
-      const why = first.p.chosen ? `needs ${first.p.chosen.totalNodes} node(s) even at the lowest load` : (rows.find(r => r.why) || {}).why || 'no layout meets the targets';
+      const why = first.p.chosen ? `needs ${first.need} ${first.unit}(s)${first.unit === 'GPU' && first.p.s.nPlus1 ? ' with the N+1 spare' : ''} even at the lowest load` : (rows.find(r => r.why) || {}).why || 'no layout meets the targets';
       return { rate: 0, why, floors: { ttftS: first.p.ttftFloor, tpotS: first.p.tpotFloor } };
     }
     best = { rate: hi, p: first.p };

@@ -97,6 +97,20 @@ test('rca: detection finds a failure spike and a latency regression', () => {
   assert.equal(reg.length, 1); assert.equal(reg[0].pool, 'chat'); assert.equal(reg[0].metric, 'ttftP99');
 });
 
+test('rca: a TTFT and TPOT regression at the same time is one incident per metric, not one per window', () => {
+  const s = new DataStore(tmp());
+  serving(s, 'chat', t => (t <= ON + H ? { ttftP99: 3, tpotP99: 0.2 } : {}));
+  const reg = R.detectServingRegressions(s, { from: T0 + 25 * H, targets: { chat: { ttftP99: 1, tpotP99: 0.1 } } });
+  assert.deepEqual(reg.map(i => i.metric), ['ttftP99', 'tpotP99']);
+  for (const i of reg) { assert.equal(i.from, ON); assert.equal(i.to, ON + H); }
+  assert.equal(reg[0].peak, 3); assert.equal(reg[1].peak, 0.2);
+  // without targets too (1.5× the trailing median), and through the CLI's --method threshold
+  assert.equal(R.detectServingRegressions(s, { from: T0 + 25 * H }).length, 2);
+  const r = spawnSync('node', [CLI, 'rca', 'detect', '--store', s.dir, '--from', String(T0 + 25 * H), '--method', 'threshold', '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).incidents.map(i => i.id), [`latency:chat:ttftP99@${new Date(ON * 1000).toISOString().replace('.000Z', 'Z')}`, `latency:chat:tpotP99@${new Date(ON * 1000).toISOString().replace('.000Z', 'Z')}`]);
+});
+
 test('rca: CLI detects, diagnoses and stores incidents', () => {
   const s = build('workload');
   const r = spawnSync('node', [CLI, 'rca', 'detect', '--store', s.dir, '--from', String(T0 + 25 * H), '--min-failures', '20', '--diagnose', '--json'], { encoding: 'utf8' });

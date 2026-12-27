@@ -159,6 +159,21 @@ test('aiinfra up --plan writes the plan and runs nothing; --from-plan runs exact
   assert.equal(quiet(() => Up.main(['--from-plan', path.join(tmp, 'none.json')], k8s, run)).r, 2);
 });
 
+test('--json before the target keeps the target (it takes no value)', () => {
+  // kubectl reaches a cluster here, so auto-detect would pick k8s: the plan must still be for the vm the command names
+  const both = probe({ has: ['kubectl', 'docker'], context: 'prod-east', reaches: true, docker: '27.1' });
+  for (const argv of [['--json', 'vm'], ['vm', '--json'], ['--json', 'vm', '--site', 'edge-1']]) {
+    let text = '';
+    const r = Plan.main(argv, { probe: both, log: s => { text += s; }, err: s => { text += s; } });
+    assert.equal(r, 0, `${argv.join(' ')}: ${text}`);
+    const p = JSON.parse(text);
+    assert.equal(p.target, 'vm', `${argv.join(' ')} plans for vm`); assert.equal(p.why, 'given on the command line');
+  }
+  let out = '', written = null;
+  assert.equal(Plan.main(['--json', 'vm', '--out', 'p.json'], { probe: both, log: s => { out += s; }, err: s => { out += s; }, write: (f, s) => { written = [f, s]; } }), 0);
+  assert.equal(JSON.parse(out).target, 'vm'); assert.equal(written[0], 'p.json'); assert.equal(JSON.parse(written[1]).target, 'vm');
+});
+
 test('aiinfra plan is a CLI tool and an MCP tool that only reads', () => {
   assert.equal(TOOLS.plan.file, 'bin/plan.mjs');
   assert.equal(CATALOG.plan, 'run_command');

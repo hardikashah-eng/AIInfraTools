@@ -1,0 +1,286 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/aiinfra.review.schema.json",
+ "title": "aiinfra review review FILE (or --demo) --json",
+ "type": "object",
+ "properties": {
+  "findings": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string"
+     },
+     "severity": {
+      "type": "string"
+     },
+     "site": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     },
+     "workload": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "severity",
+     "why",
+     "workload"
+    ]
+   }
+  },
+  "gateway": {
+   "type": "object",
+   "properties": {
+    "counts": {
+     "type": "object",
+     "properties": {
+      "missing": {
+       "type": "number"
+      },
+      "ok": {
+       "type": "number"
+      },
+      "unknown": {
+       "type": "number"
+      },
+      "violation": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "missing",
+      "ok",
+      "unknown",
+      "violation"
+     ]
+    },
+    "file": {
+     "type": "string"
+    },
+    "uncovered": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [
+    "counts",
+    "file",
+    "uncovered"
+   ]
+  },
+  "name": {
+   "type": "string"
+  },
+  "sites": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "gpu": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "gpus": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "gpusLeft": {
+      "type": [
+       "null",
+       "number"
+      ]
+     },
+     "kind": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "region": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "gpu",
+     "gpus",
+     "gpusLeft",
+     "kind",
+     "name",
+     "region"
+    ]
+   }
+  },
+  "sources": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "totals": {
+   "type": "object",
+   "properties": {
+    "currentPerYear": {
+     "type": "number"
+    },
+    "proposedPerYear": {
+     "type": "number"
+    },
+    "savingsPerYear": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "currentPerYear",
+    "proposedPerYear",
+    "savingsPerYear"
+   ]
+  },
+  "violations": {
+   "type": "number"
+  },
+  "workloads": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "allowedRegions": {
+      "type": [
+       "array",
+       "null"
+      ],
+      "items": {
+       "type": "string"
+      }
+     },
+     "class": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "classSource": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "current": {
+      "type": "string"
+     },
+     "currentPerYear": {
+      "type": "number"
+     },
+     "isl": {
+      "type": "number"
+     },
+     "model": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "options": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "allowed": {
+         "type": "boolean"
+        },
+        "fits": {
+         "type": "boolean"
+        },
+        "gpus": {
+         "type": "number"
+        },
+        "mode": {
+         "type": "string"
+        },
+        "perMOutputTokens": {
+         "type": "number"
+        },
+        "perMTokens": {
+         "type": "number"
+        },
+        "perYear": {
+         "type": "number"
+        },
+        "pricePerGpuHour": {
+         "type": "number"
+        },
+        "region": {
+         "type": "string"
+        },
+        "site": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "allowed",
+        "fits",
+        "gpus",
+        "perMOutputTokens",
+        "perMTokens",
+        "perYear",
+        "region",
+        "site"
+       ]
+      }
+     },
+     "osl": {
+      "type": "number"
+     },
+     "proposed": {
+      "type": "string"
+     },
+     "proposedPerYear": {
+      "type": "number"
+     },
+     "rps": {
+      "type": "number"
+     },
+     "savingsPerYear": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "allowedRegions",
+     "class",
+     "classSource",
+     "current",
+     "currentPerYear",
+     "isl",
+     "model",
+     "name",
+     "options",
+     "osl",
+     "proposed",
+     "proposedPerYear",
+     "rps",
+     "savingsPerYear"
+    ]
+   }
+  }
+ },
+ "required": [
+  "findings",
+  "gateway",
+  "name",
+  "sites",
+  "sources",
+  "totals",
+  "violations",
+  "workloads"
+ ]
+}

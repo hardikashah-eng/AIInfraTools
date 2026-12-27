@@ -1,0 +1,381 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://github.com/hardikashah-eng/AIInfraTools/schemas/fleetscope.vendors.schema.json",
+ "title": "aiinfra fleetscope vendors --template T [--trace F] [--chips C1,C2,…] [--hold slo|gpus] --json",
+ "type": "object",
+ "properties": {
+  "chips": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "hold": {
+   "type": "string"
+  },
+  "model": {
+   "type": "string"
+  },
+  "pick": {
+   "type": "string"
+  },
+  "pools": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "prices": {
+   "type": "object",
+   "properties": {}
+  },
+  "rows": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "bottleneck": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "at": {
+        "type": "number"
+       },
+       "what": {
+        "type": "string"
+       },
+       "where": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "at",
+       "what",
+       "where"
+      ]
+     },
+     "chip": {
+      "type": "string"
+     },
+     "completed": {
+      "type": "number"
+     },
+     "costPerHr": {
+      "type": "number"
+     },
+     "costPerMTok": {
+      "type": "number"
+     },
+     "drawn": {
+      "type": "boolean"
+     },
+     "estimated": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "assumed": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "basis": {
+        "type": "string"
+       },
+       "note": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "assumed",
+       "basis",
+       "note"
+      ]
+     },
+     "factor": {
+      "type": "number"
+     },
+     "figures": {
+      "type": "string"
+     },
+     "gpuHours": {
+      "type": "number"
+     },
+     "hbmGB": {
+      "type": "number"
+     },
+     "hbmTBs": {
+      "type": "number"
+     },
+     "kind": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "label": {
+      "type": "string"
+     },
+     "lost": {
+      "type": "number"
+     },
+     "meets": {
+      "type": "boolean"
+     },
+     "outTokPerS": {
+      "type": "number"
+     },
+     "peakGpus": {
+      "type": "number"
+     },
+     "pools": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "auto": {
+         "type": "boolean"
+        },
+        "calibrated": {
+         "type": "boolean"
+        },
+        "gpu": {
+         "type": "string"
+        },
+        "gpusPerInstance": {
+         "type": "number"
+        },
+        "id": {
+         "type": "string"
+        },
+        "max": {
+         "type": "number"
+        },
+        "min": {
+         "type": "number"
+        },
+        "name": {
+         "type": "string"
+        },
+        "swapped": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "auto",
+        "calibrated",
+        "gpu",
+        "gpusPerInstance",
+        "id",
+        "max",
+        "min",
+        "name",
+        "swapped"
+       ]
+      }
+     },
+     "price": {
+      "type": [
+       "null",
+       "object"
+      ],
+      "properties": {
+       "onprem": {
+        "type": "number"
+       },
+       "rent": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "onprem",
+       "rent"
+      ]
+     },
+     "rank": {
+      "type": "number"
+     },
+     "rejected": {
+      "type": "number"
+     },
+     "reqPerS": {
+      "type": "number"
+     },
+     "requests": {
+      "type": "number"
+     },
+     "simulations": {
+      "type": "number"
+     },
+     "slo": {
+      "type": "number"
+     },
+     "source": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "tfBf16": {
+      "type": "number"
+     },
+     "tfFp8": {
+      "type": "number"
+     },
+     "tpotP50": {
+      "type": "number"
+     },
+     "tpotP99": {
+      "type": "number"
+     },
+     "ttftP50": {
+      "type": "number"
+     },
+     "ttftP99": {
+      "type": "number"
+     },
+     "vendor": {
+      "type": "string"
+     },
+     "vendorKey": {
+      "type": [
+       "null",
+       "string"
+      ]
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    },
+    "required": [
+     "bottleneck",
+     "chip",
+     "completed",
+     "costPerHr",
+     "costPerMTok",
+     "drawn",
+     "estimated",
+     "factor",
+     "figures",
+     "gpuHours",
+     "kind",
+     "label",
+     "lost",
+     "meets",
+     "outTokPerS",
+     "peakGpus",
+     "pools",
+     "price",
+     "rank",
+     "rejected",
+     "reqPerS",
+     "requests",
+     "simulations",
+     "slo",
+     "source",
+     "tpotP50",
+     "tpotP99",
+     "ttftP50",
+     "ttftP99",
+     "vendor",
+     "vendorKey",
+     "warnings"
+    ]
+   }
+  },
+  "scenario": {
+   "type": "string"
+  },
+  "seed": {
+   "type": "number"
+  },
+  "slo": {
+   "type": "object",
+   "properties": {
+    "tpot": {
+     "type": "number"
+    },
+    "ttft": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "tpot",
+    "ttft"
+   ]
+  },
+  "target": {
+   "type": "number"
+  },
+  "trace": {
+   "type": "object",
+   "properties": {
+    "file": {
+     "type": "string"
+    },
+    "format": {
+     "type": "string"
+    },
+    "notes": {
+     "type": "array"
+    },
+    "requests": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "file",
+    "format",
+    "notes",
+    "requests"
+   ]
+  },
+  "uncalibrated": {
+   "type": "boolean"
+  },
+  "unsupported": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "vendor": {
+      "type": "string"
+     },
+     "why": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "vendor",
+     "why"
+    ]
+   }
+  }
+ },
+ "required": [
+  "chips",
+  "hold",
+  "model",
+  "pick",
+  "pools",
+  "prices",
+  "rows",
+  "scenario",
+  "seed",
+  "slo",
+  "target",
+  "uncalibrated",
+  "unsupported"
+ ]
+}

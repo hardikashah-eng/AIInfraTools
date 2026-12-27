@@ -18,7 +18,7 @@
 // cooling), otherwise same-SKU GPUs at similar power. Windowed signals must fire in N of the last K windows
 // (persistence), and a signal that cleared stays quiet for a cooldown, so one noisy hour doesn't flip a GPU.
 import { indexByGpu, pct, speedIndex, intervalSec } from './efficiency.mjs';
-import { faultDef, ladderFor } from './vendors.mjs';
+import { faultDef, ladderFor, peerPcieWidths, skuKey } from './vendors.mjs';
 
 const med = a => pct(a, 0.5);
 const n = v => (typeof v === 'number' && !Number.isNaN(v) ? v : null);
@@ -43,14 +43,16 @@ export function jobIndex(jobs) {
 }
 
 // Metrics that depend on the window and on peers. Computed for the whole lookback and for each persistence window.
-function windowMetrics(byGpu, from, to, jobOf) {
+// pcieRef: same-SKU peer link widths (peerPcieWidths) for exporters that report no max width
+function windowMetrics(byGpu, from, to, jobOf, pcieRef = new Map()) {
   const per = new Map();
   for (const [k, arr] of byGpu) {
     const w = arr.filter(s => s.t > from && s.t <= to);
     if (!w.length) continue;
     const busy = w.filter(s => (n(s.sm) ?? 0) > 0.2);
-    const pcieBad = busy.filter(s => (n(s.pcieWidthMax) && n(s.pcieWidth) != null && s.pcieWidth < s.pcieWidthMax) || (n(s.pcieGenMax) && n(s.pcieGen) != null && s.pcieGen < s.pcieGenMax));
-    const last = w[w.length - 1];
+    const last = w[w.length - 1], peerW = pcieRef.get(skuKey(last));
+    const maxW = s => n(s.pcieWidthMax) ?? peerW;
+    const pcieBad = busy.filter(s => (maxW(s) && n(s.pcieWidth) != null && s.pcieWidth < maxW(s)) || (n(s.pcieGenMax) && n(s.pcieGen) != null && s.pcieGen < s.pcieGenMax));
     per.set(k, {
       node: last.node, sku: last.sku || '', site: last.site || '', job: (jobOf.get(k) || {}).job,
       temp: med(vals(w, 'tempC')), memTemp: med(vals(w, 'memTempC')), power: med(vals(w, 'powerW')),
@@ -58,7 +60,8 @@ function windowMetrics(byGpu, from, to, jobOf) {
       throttleBusy: busy.length ? busy.reduce((t, s) => t + (n(s.throttle) || 0), 0) / busy.length : 0,
       brakeBusy: busy.length ? busy.reduce((t, s) => t + (n(s.powerBrake) || 0), 0) / busy.length : 0,
       pcieDowntrained: busy.length >= 3 && pcieBad.length / busy.length > 0.5,
-      pcieNow: last.pcieWidth != null ? `x${last.pcieWidth}/x${last.pcieWidthMax} gen${last.pcieGen}/${last.pcieGenMax}` : null,
+      pcieNow: last.pcieWidth == null ? null : n(last.pcieWidthMax) == null && peerW ? `x${last.pcieWidth} where same-SKU peers train to x${peerW}`
+        : `x${last.pcieWidth}/x${last.pcieWidthMax ?? '?'}${last.pcieGen != null ? ` gen${last.pcieGen}/${last.pcieGenMax ?? '?'}` : ''}`,
     });
   }
   // peers: same node + same job when at least 2 others, else same SKU and site at similar power
@@ -113,10 +116,11 @@ export function evidence(samples, probes, cfg, now, { jobs = [], results = [], l
   const sdc = resultsByGpu(results, jobs, 'sdc');
   // Fault events from logs or a vendor's fault manager (TPU, SambaNova SNFM, XIDs from dmesg): { t, kind: 'fault', node, gpu, code }
   const faultEvents = resultsByGpu(results, jobs, 'fault');
-  const full = windowMetrics(byGpu, now - lookbackH * 3600, now, jobOf);
+  const pcieRef = peerPcieWidths(samples);
+  const full = windowMetrics(byGpu, now - lookbackH * 3600, now, jobOf, pcieRef);
   // persistence windows, newest first
   const winSec = h.persistWindowMin * 60;
-  const wins = Array.from({ length: h.persistK }, (_, i) => windowMetrics(byGpu, now - (i + 1) * winSec, now - i * winSec, jobOf));
+  const wins = Array.from({ length: h.persistK }, (_, i) => windowMetrics(byGpu, now - (i + 1) * winSec, now - i * winSec, jobOf, pcieRef));
   // telemetry thinning per GPU over the last hour, and per node
   const thin = new Map();
   for (const [k, arr] of byGpu) {

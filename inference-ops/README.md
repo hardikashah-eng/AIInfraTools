@@ -53,6 +53,16 @@ an engine:
   manifests and `kubectl get nodes` or DRA ResourceSlices; rollouts that would half-fail and the driver that clears them.
 - [dynamo-preflight](docs/dynamo-preflight.md): NVIDIA Dynamo's breaking-change ledger (v1.6, v1.7, and the upcoming
   v1.8 and v1.9) against DynamoGraphDeployments, Helm values, Router policies and command lines, per component.
+- [trtllm-preflight](docs/trtllm-preflight.md): TensorRT-LLM 1.3 and the 1.4 release candidate across a fleet's
+  trtllm-serve servers, their `--config` YAML (files or ConfigMaps), disaggregated configs and scrapes: the renamed and
+  removed media variables, `--media_io_kwargs` and DoRA adapters 1.4 rejects, KV cache manager V1 and the C++ cache
+  transceiver (UCX, MPI and MOONCAKE moving to NIXL), `/perf_metrics` probes and scrapes, and context and generation
+  servers that must move to 1.4 together.
+- [litellm-preflight](docs/litellm-preflight.md): LiteLLM v1.114 across a gateway's proxy `config.yaml`, the workloads
+  and in-house images that run it, and its key, team and user exports: the `[proxy]` extra a plain pip install now
+  stops at startup without, `/fal_ai` routes, `-latest` aliases that now resolve before access, budgets and limits,
+  repriced aliases, Claude Code's high default effort, per-caller exact caching, `/audit` roles and the spend table
+  migration.
 - [lmcache-preflight](docs/lmcache-preflight.md): LMCache v0.5.7.post1 and v0.5.9 across a fleet's servers,
   coordinators and engines: the server's move from ZMQ to gRPC and the engines that can no longer reach it, server URLs
   without a scheme, chunk sizes that must now agree, the coordinator's `/metrics` behind the API key (and the

@@ -7,7 +7,7 @@ import { samplesFromExporter, detectVendor } from '../src/ingest.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { assessHealth } from '../src/health.mjs';
 import { plan } from '../src/executors.mjs';
-import { VENDORS, faultDef, ladderFor, supports, coverage, noun } from '../src/vendors.mjs';
+import { VENDORS, faultDef, ladderFor, supports, coverage, noun, peerPcieWidths } from '../src/vendors.mjs';
 
 const cfg = loadConfig();
 
@@ -149,4 +149,67 @@ test('vendor kit: every profile meets the contract, and the coverage table names
   assert.ok(cov.gaudi.checks.includes('utilization'));
   assert.equal(cov.neuron.kind, 'neuron');
   assert.ok(cov.neuron.blind.includes('temperature') && cov.neuron.blind.includes('power'));
+});
+
+// Intel's Gaudi exporter reports habanalabs_pci_link_width but no max width (docs.habana.ai, Prometheus Metric
+// Exporter, 1.24.3), so the PCIe check compares each device with the width its same-SKU peers train to.
+const gaudiScrapes = (widths, sm = 0.7, now = 100000) => widths.flatMap((w, gpu) => Array.from({ length: 24 }, (_, i) => samplesFromExporter(
+  `habanalabs_utilization{Hostname="g3-01",ModelName="HL-325L",device="${gpu}"} ${sm * 100}\nhabanalabs_pci_link_width{Hostname="g3-01",ModelName="HL-325L",device="${gpu}"} ${w}\n`,
+  { t: now - (23 - i) * 600 }))).flat();
+
+test('vendor kit: a Gaudi link trained down under load is caught against its same-SKU peers', () => {
+  const samples = gaudiScrapes([16, 16, 16, 8]);
+  assert.equal(samples[0].pcieWidthMax, undefined, 'the exporter gives no max width');
+  assert.deepEqual([...peerPcieWidths(samples)], [['gaudi|HL-325L', 16]]);
+  const h = assessHealth({ samples, cfg, now: 100000 });
+  const sig = h.gpus['g3-01/3'].signals.find(s => s.key === 'pcie');
+  assert.equal(h.gpus['g3-01/3'].state, 'suspect');
+  assert.match(sig.why, /x8 where same-SKU peers train to x16/);
+  for (const g of ['0', '1', '2']) assert.equal(h.gpus['g3-01/' + g].state, 'serving');
+  assert.ok(coverage(samples, cfg)[0].checks.includes('pcie'), 'with peers the PCIe check runs');
+});
+
+test('vendor kit: the peer width needs two devices, ignores idle links and leaves exporter max widths alone', () => {
+  const two = gaudiScrapes([16, 8]);
+  assert.equal(peerPcieWidths(two).get('gaudi|HL-325L'), 8, 'one wide device does not set the bar');
+  assert.equal(assessHealth({ samples: two, cfg, now: 100000 }).gpus['g3-01/1'].state, 'serving');
+  const lone = gaudiScrapes([8]);
+  assert.equal(peerPcieWidths(lone).size, 0);
+  assert.ok(coverage(lone, cfg)[0].blind.includes('pcie'), 'a lone device: blind, not healthy');
+  const idle = gaudiScrapes([16, 16, 8], 0.05);
+  assert.equal(peerPcieWidths(idle).size, 0, 'links seen only at idle set no width');
+  assert.equal(assessHealth({ samples: idle, cfg, now: 100000 }).gpus['g3-01/2'].state, 'serving');
+  const nv = [16, 16, 8].map((w, gpu) => ({ t: 1, node: 'n', gpu: String(gpu), vendor: 'nvidia', sku: 'H100', sm: 0.9, pcieWidth: w, pcieWidthMax: 8 }));
+  assert.equal(peerPcieWidths(nv).size, 0, 'an exporter max width is used as it is');
+});
+
+// NPU-Exporter on an Atlas 800 (Ascend 910B): one series per chip, memory in MB, the chip's error code as a gauge
+const ASCEND = `# HELP npu_chip_info_utilization the ai core utilization
+npu_chip_info_utilization{container_name="vllm",id="0",model_name="910B3",namespace="serve",pcie_bus_info="0000:c1:00.0",pod_name="qwen-0",vdie_id="AAA",instance="a2-07:8082"} 64
+npu_chip_info_utilization{container_name="",id="1",model_name="910B3",namespace="",pcie_bus_info="0000:01:00.0",pod_name="",vdie_id="BBB",instance="a2-07:8082"} 0
+npu_chip_info_hbm_used_memory{id="0",model_name="910B3",pod_name="qwen-0",vdie_id="AAA",instance="a2-07:8082"} 49152
+npu_chip_info_hbm_total_memory{id="0",model_name="910B3",pod_name="qwen-0",vdie_id="AAA",instance="a2-07:8082"} 65536
+npu_chip_info_temperature{id="0",model_name="910B3",vdie_id="AAA",instance="a2-07:8082"} 52
+npu_chip_info_power{id="0",model_name="910B3",vdie_id="AAA",instance="a2-07:8082"} 287.5
+npu_chip_info_error_code{id="0",model_name="910B3",vdie_id="AAA",instance="a2-07:8082"} 0
+npu_chip_info_error_code{id="1",model_name="910B3",vdie_id="BBB",instance="a2-07:8082"} 2149842945
+npu_chip_info_health_status{id="1",model_name="910B3",vdie_id="BBB",instance="a2-07:8082"} 0
+`;
+
+test('vendor kit: Ascend NPU-Exporter text is detected and normalized (MB, percent, error codes as faults)', () => {
+  assert.equal(detectVendor(ASCEND), 'ascend');
+  const s = samplesFromExporter(ASCEND, { t: 1000 });
+  assert.equal(s.length, 2);
+  const c0 = s.find(x => x.gpu === '0'), c1 = s.find(x => x.gpu === '1');
+  assert.deepEqual([c0.node, c0.vendor, c0.kind, c0.sku, c0.job], ['a2-07', 'ascend', 'npu', '910B3', 'qwen-0']);
+  assert.equal(c0.sm, 0.64); assert.equal(c0.tensor, 0.64, 'AI Core utilization stands in for the matrix units');
+  assert.equal(c0.memUsedGB, 48); assert.equal(c0.memTotalGB, 64);
+  assert.equal(c0.tempC, 52); assert.equal(c0.powerW, 287.5);
+  assert.deepEqual(c0.faults, [], 'error code 0 is no fault');
+  assert.deepEqual(c1.faults, ['ascend_err_2149842945']);
+  assert.equal(c1.memUsedGB, undefined, 'absent stays absent, never 0');
+  const cfg = loadConfig();
+  assert.deepEqual(faultDef(cfg, 'ascend', 'ascend_err_2149842945'), { class: 'default', severity: 'soft' }, 'unclassified codes stay soft until the config names them');
+  assert.equal(supports(cfg, 'ascend', 'repartition'), false);
+  assert.equal(noun('npu'), 'NPU');
 });

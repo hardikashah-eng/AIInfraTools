@@ -36,7 +36,7 @@ export function gpuStats(arr, from, to, cfg) {
     idleFrac: w.length ? w.filter(isIdle).length / w.length : 0, idleHours: w.filter(isIdle).length * dt / 3600, idleTailMin: tail * dt / 60,
     throttleBusy: (() => { const b = w.filter(s => (num(s.sm) ?? 0) > 0.2); return b.length ? b.reduce((t, s) => t + (num(s.throttle) ?? 0), 0) / b.length : 0; })(),
     cpuWait: (() => { const c = w.map(s => num(s.cpuWait)).filter(v => v != null); return c.length ? c.reduce((a, b) => a + b, 0) / c.length : null; })(),
-    memPeakGB: fw.length ? Math.max(...fw) : used.length ? pct(used, 0.99) : null,
+    memPeakGB: fw.length ? fw.reduce((m, v) => Math.max(m, v), -Infinity) : used.length ? pct(used, 0.99) : null,
     memSource: fw.length ? 'framework' : used.length ? 'driver (upper bound: frameworks reserve memory)' : 'none',
     memTotalGB: memTotal,
   };
@@ -60,10 +60,14 @@ export const CLASS_TEXT = {
 };
 
 // Straggler from step timings (framework hook): a rank whose compute time per step sits well above its job's median.
+// opts.from / opts.to (epoch s, inclusive, as in gpuStats) keep only the steps inside the report window, so a replay with
+// --now before the last step record neither names a straggler from later steps nor misses one that the later steps hide.
+// A step with no numeric t can't be placed in time and is kept, as before.
 export function stragglersFromSteps(steps, jobs, opts = {}) {
   const out = [];
   const byJob = new Map();
-  for (const s of steps || []) { if (!byJob.has(s.job)) byJob.set(s.job, new Map()); const r = byJob.get(s.job); if (!r.has(s.rank)) r.set(s.rank, []); r.get(s.rank).push(s); }
+  const outside = s => typeof s.t === 'number' && ((opts.from != null && s.t < opts.from) || (opts.to != null && s.t > opts.to));
+  for (const s of steps || []) { if (outside(s)) continue; if (!byJob.has(s.job)) byJob.set(s.job, new Map()); const r = byJob.get(s.job); if (!r.has(s.rank)) r.set(s.rank, []); r.get(s.rank).push(s); }
   for (const [job, ranks] of byJob) {
     if (ranks.size < 3) continue;
     const perRank = [...ranks.entries()].map(([rank, arr]) => ({ rank: +rank, ms: med(arr.slice().sort((a, b) => a.step - b.step).slice(-(opts.lastSteps || 50)).map(x => x.computeMs)) }));
@@ -121,11 +125,13 @@ export function analyzeJobs(samples, jobs, cfg, window) {
     const gpus = job.gpus.map((g, rank) => ({ node: g.node, gpu: String(g.gpu), rank, st: gpuStats(byGpu.get(g.node + '/' + g.gpu) || [], from, to, cfg) })).filter(g => g.st.samples > 0);
     if (!gpus.length) continue;
     const pick = k => med(gpus.map(g => g.st[k]).filter(v => v != null && !Number.isNaN(v)));
+    // Peak memory is unknown (null), not 0, when no GPU reported usage: rightSize then sizes on the whole GPU's memory.
+    const memPeaks = gpus.map(g => g.st.memPeakGB).filter(v => v != null);
     const st = {
       tensorP50: pick('tensorP50'), smP50: pick('smP50'), dramP50: pick('dramP50'), dramP95: pick('dramP95'), effP50: pick('effP50'), effP95: pick('effP95'),
       idleTailMin: Math.min(...gpus.map(g => g.st.idleTailMin)), cpuWait: pick('cpuWait'),
       hours: pick('hours'), idleGpuHours: gpus.reduce((t, g) => t + g.st.idleHours, 0),
-      memPeakGB: Math.max(...gpus.map(g => g.st.memPeakGB ?? 0)), memTotalGB: pick('memTotalGB'),
+      memPeakGB: memPeaks.length ? Math.max(...memPeaks) : null, memTotalGB: pick('memTotalGB'),
       memSource: gpus.every(g => g.st.memSource === 'framework') ? 'framework' : gpus[0].st.memSource,
     };
     const cls = classify(Object.assign({}, st, { cpuWait: Number.isNaN(st.cpuWait) ? null : st.cpuWait }), cfg);

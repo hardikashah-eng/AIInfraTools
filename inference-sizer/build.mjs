@@ -1,4 +1,4 @@
-// Builds dist/index.html: one self-contained page with the catalog, model, FleetScope exporter and UI inlined.
+// Builds dist/index.html: one self-contained page with the catalog, model, host-CPU sizing, FleetScope exporter and UI inlined.
 // Usage: node build.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -11,6 +11,7 @@ const inlined = {
   '/*ACCELERATORS*/': read('src/accelerators.js'),
   '/*CATALOG*/': read('src/catalog.js'),
   '/*MODEL*/': read('src/model.js'),
+  '/*HOSTCPU*/': read('src/hostcpu.js'),
   '/*SUGGEST*/': read('src/suggest.js'),
   '/*FLEETSCOPE*/': read('src/fleetscope.js'),
   '/*UI*/': read('src/ui.js'),

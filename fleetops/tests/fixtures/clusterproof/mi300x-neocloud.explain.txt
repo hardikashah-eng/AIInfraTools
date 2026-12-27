@@ -1,0 +1,44 @@
+example-mi300x-inference (clusterproof.aiinfratools/v0): an EXAMPLE contract, not a real offer
+Example GPU Cloud (example) promises Example Inference Co. (example) 16 nodes × 8 MI300X (128 GPUs) on RoCE v2, 400 Gb/s per GPU, from 2027-03-01 to 2027-08-31 (184 days, UTC).
+Terms are measured over every rolling 30-day window unless a term says otherwise. 6 term(s): node-uptime (availability), serving-capacity (availability), fp8-gemm (throughput), decode-throughput (throughput), xgmi-allreduce (bandwidth), stragglers (straggler).
+
+node-uptime (availability)
+  Each node is up at least 99% of the time, over every rolling 30-day window: each node may be down at most 7 h 12 min in any rolling 30-day window.
+  Measured by the provider's health check every 30 s; down once it has failed for 2 min. Down means: the node fails amd-smi or RVS health checks, loses a GPU, or its RoCE ports are down.
+  Not counted as down: scheduled maintenance inside the maintenance windows, with the notice given; failures the tenant's own workload or configuration caused; networks outside the provider's control (the internet, the tenant's own links).
+  Credits: below 99% → 10% of the monthly fee; below 95% → 30% of the monthly fee.
+
+serving-capacity (availability)
+  At least 90% of the 16 nodes (15) are healthy at the same time for 99.5% of the time, over every rolling 30-day window: the cluster may run short of that for at most 3 h 36 min in any rolling 30-day window.
+  Measured by a probe of the tenant's endpoint every 60 s; down once it has failed for 5 min. Down means: fewer than minHealthyNodes nodes answer the tenant's health endpoint within 2 s.
+  Not counted as down: scheduled maintenance inside the maintenance windows, with the notice given; failures the tenant's own workload or configuration caused; networks outside the provider's control (the internet, the tenant's own links).
+  Credits: below 99.5% → 10% of the monthly fee.
+
+fp8-gemm (throughput)
+  Each GPU sustains at least 1,300 TFLOPS of dense FP8 compute for 20 min on FP8 GEMM, 8192 x 8192 x 8192, judged by the median across GPUs.
+  Workload: hipBLASLt bench on every GPU of a node at once, after a 60 s warm-up (example).
+  The MI300X's catalog peak is 2,615 TFLOPS dense FP8 per GPU (https://www.amd.com/en/products/accelerators/instinct/mi300/mi300x.html), so this promises 50% of peak.
+  Credits: any breach → 5% of the monthly fee.
+
+decode-throughput (throughput)
+  Each node sustains at least 9,000 tokens/s (FP8) for 30 min on Llama 3.3 70B, 1,000 input and 1,000 output tokens per request, 256 concurrent (llama33-70b), judged by the median across nodes.
+  Workload: vLLM serving benchmark (benchmarks/benchmark_serving.py) against the node's vLLM, ROCm image pinned by the provider (example).
+  Credits: any breach → 5% of the monthly fee.
+
+xgmi-allreduce (bandwidth)
+  All-reduce bus bandwidth across the 8 GPUs of each node is at least 300 GB/s at 8 GiB messages, judged by the median, over every rolling 30-day window.
+  Test: rccl-tests all_reduce_perf -b 8 -e 8G -f 2 -g 8, bus bandwidth at the largest size.
+  Credits: any breach → 5% of the monthly fee.
+
+stragglers (straggler)
+  At most 10% of the 16 nodes (1) may run more than 8% slower than the median node on dense GEMM throughput for longer than 30 min, over every rolling 30-day window.
+  Slowdown is 1 − node/median throughput (for step time, 1 − median/node time).
+  Credits: any breach → 5% of the monthly fee.
+
+Maintenance
+  monthly firmware: on day 1 of every month at 04:00 UTC, for 6 h.
+  Notice: at least 5 d before each window.
+  At most 6 h of maintenance per rolling 30-day window.
+
+Credits
+  Credits are a share of the monthly fee, at most 30% in total per window.

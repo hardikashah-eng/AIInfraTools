@@ -18,7 +18,8 @@ fleetops rca bench --from-incidents                  # root-cause accuracy on co
 ## Lifecycle
 
 - **States:** open → acknowledged → mitigated → resolved. A mitigated incident can go back to acknowledged; a
-  resolved one can be reopened, which clears its confirmed cause.
+  resolved one can be reopened, which clears its confirmed cause and the times it was acknowledged, mitigated and
+  resolved (the events keep them), so its postmortem times the new cycle, not the resolution that was undone.
 - **Any time:** `assign --owner`, `severity --severity sev1..sev4`, `note`.
 - **Only legal transitions are accepted,** and every event names who did it (`--by`).
 - **Storage:** an append-only log of `incident_event` records. An incident's state is the fold of its events, and its

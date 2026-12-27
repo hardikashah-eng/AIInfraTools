@@ -36,6 +36,18 @@ test('claude code: Anthropic usage → inclusive input, one record per response,
   assert.ok(!J(cs).includes('yyyy'), 'no tool output text in records');
 });
 
+test('claude code: a subagent\'s API error lands in the subagent\'s session, and a file without sessionId keeps its errors with its calls', () => {
+  const ok = (side, t) => ({ type: 'assistant', sessionId: 's1', isSidechain: !!side, agentId: side, timestamp: `2026-11-01T10:00:0${t}Z`, requestId: `r${t}`, message: { id: `m${t}`, model: 'claude-haiku-4-5', content: [], usage: { input_tokens: 10, output_tokens: 5 } } });
+  const err = (side, t) => ({ type: 'assistant', sessionId: 's1', isSidechain: !!side, agentId: side, timestamp: `2026-11-01T10:00:0${t}Z`, isApiErrorMessage: true, uuid: `e${t}`, message: { model: '<synthetic>', content: [] } });
+  const cs = claudeCode([ok(null, 0), ok('agent-a', 1), err('agent-a', 2), err(null, 3)].map(J).join('\n'));
+  const e = cs.filter(c => c.error === 'api_error').map(c => [c.session, c.parent ?? null, c.agent]);
+  assert.deepEqual(e, [['s1:agent-a', 's1', 'agent-a'], ['s1', null, 'main']]);
+  // no sessionId on any line: the file names the session for errors as it does for calls
+  const strip = o => { delete o.sessionId; return o; };
+  const byFile = claudeCode([ok(null, 0), err(null, 1)].map(strip).map(J).join('\n'), { file: '/p/abc.jsonl' });
+  assert.deepEqual([...new Set(byFile.map(c => c.session))], ['abc']);
+});
+
 test('codex: ccusage fixtures give the same totals ccusage reports (subagent; fork with inherited history)', () => {
   const a = codex(FX('codex-ccusage-issue_1970.jsonl'));
   assert.equal(sumBy(a, 'input') + sumBy(a, 'output'), 1010);   // ccusage: totalTokens 1010

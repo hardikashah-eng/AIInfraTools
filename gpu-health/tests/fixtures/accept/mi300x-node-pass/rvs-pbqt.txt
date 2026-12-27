@@ -1,0 +1,66 @@
+[RESULT] [604730.115211] Action name :action_1
+Module name :pbqt
+[RESULT] [604813.843000] [action_1] p2p [GPU:: 28851 - 0] [GPU:: 53090 - 1] peers:true distance:15 xGMI:15
+[RESULT] [604815.574000] [action_1] p2p [GPU:: 28851 - 0] [GPU:: 1314 - 2] peers:true distance:15 xGMI:15
+[RESULT] [604817.305000] [action_1] p2p [GPU:: 28851 - 0] [GPU:: 33295 - 3] peers:true distance:15 xGMI:15
+[RESULT] [604819.036000] [action_1] p2p [GPU:: 28851 - 0] [GPU:: 26386 - 4] peers:true distance:15 xGMI:15
+[RESULT] [604820.767000] [action_1] p2p [GPU:: 28851 - 0] [GPU:: 41234 - 5] peers:true distance:15 xGMI:15
+[RESULT] [604822.498000] [action_1] p2p [GPU:: 28851 - 0] [GPU:: 5694 - 6] peers:true distance:15 xGMI:15
+[RESULT] [604824.229000] [action_1] p2p [GPU:: 28851 - 0] [GPU:: 64386 - 7] peers:true distance:15 xGMI:15
+[RESULT] [604825.960000] [action_1] p2p [GPU:: 53090 - 1] [GPU:: 28851 - 0] peers:true distance:15 xGMI:15
+[RESULT] [604829.422000] [action_1] p2p [GPU:: 53090 - 1] [GPU:: 1314 - 2] peers:true distance:15 xGMI:15
+[RESULT] [604831.153000] [action_1] p2p [GPU:: 53090 - 1] [GPU:: 33295 - 3] peers:true distance:15 xGMI:15
+[RESULT] [604832.884000] [action_1] p2p [GPU:: 53090 - 1] [GPU:: 26386 - 4] peers:true distance:15 xGMI:15
+[RESULT] [604834.615000] [action_1] p2p [GPU:: 53090 - 1] [GPU:: 41234 - 5] peers:true distance:15 xGMI:15
+[RESULT] [604836.346000] [action_1] p2p [GPU:: 53090 - 1] [GPU:: 5694 - 6] peers:true distance:15 xGMI:15
+[RESULT] [604838.077000] [action_1] p2p [GPU:: 53090 - 1] [GPU:: 64386 - 7] peers:true distance:15 xGMI:15
+[RESULT] [604839.808000] [action_1] p2p [GPU:: 1314 - 2] [GPU:: 28851 - 0] peers:true distance:15 xGMI:15
+[RESULT] [604841.539000] [action_1] p2p [GPU:: 1314 - 2] [GPU:: 53090 - 1] peers:true distance:15 xGMI:15
+[RESULT] [604845.001000] [action_1] p2p [GPU:: 1314 - 2] [GPU:: 33295 - 3] peers:true distance:15 xGMI:15
+[RESULT] [604846.732000] [action_1] p2p [GPU:: 1314 - 2] [GPU:: 26386 - 4] peers:true distance:15 xGMI:15
+[RESULT] [604848.463000] [action_1] p2p [GPU:: 1314 - 2] [GPU:: 41234 - 5] peers:true distance:15 xGMI:15
+[RESULT] [604850.194000] [action_1] p2p [GPU:: 1314 - 2] [GPU:: 5694 - 6] peers:true distance:15 xGMI:15
+[RESULT] [604851.925000] [action_1] p2p [GPU:: 1314 - 2] [GPU:: 64386 - 7] peers:true distance:15 xGMI:15
+[RESULT] [604853.656000] [action_1] p2p [GPU:: 33295 - 3] [GPU:: 28851 - 0] peers:true distance:15 xGMI:15
+[RESULT] [604855.387000] [action_1] p2p [GPU:: 33295 - 3] [GPU:: 53090 - 1] peers:true distance:15 xGMI:15
+[RESULT] [604857.118000] [action_1] p2p [GPU:: 33295 - 3] [GPU:: 1314 - 2] peers:true distance:15 xGMI:15
+[RESULT] [604860.580000] [action_1] p2p [GPU:: 33295 - 3] [GPU:: 26386 - 4] peers:true distance:15 xGMI:15
+[RESULT] [604862.311000] [action_1] p2p [GPU:: 33295 - 3] [GPU:: 41234 - 5] peers:true distance:15 xGMI:15
+[RESULT] [604864.042000] [action_1] p2p [GPU:: 33295 - 3] [GPU:: 5694 - 6] peers:true distance:15 xGMI:15
+[RESULT] [604865.773000] [action_1] p2p [GPU:: 33295 - 3] [GPU:: 64386 - 7] peers:true distance:15 xGMI:15
+[RESULT] [604867.504000] [action_1] p2p [GPU:: 26386 - 4] [GPU:: 28851 - 0] peers:true distance:15 xGMI:15
+[RESULT] [604869.235000] [action_1] p2p [GPU:: 26386 - 4] [GPU:: 53090 - 1] peers:true distance:15 xGMI:15
+[RESULT] [604870.966000] [action_1] p2p [GPU:: 26386 - 4] [GPU:: 1314 - 2] peers:true distance:15 xGMI:15
+[RESULT] [604872.697000] [action_1] p2p [GPU:: 26386 - 4] [GPU:: 33295 - 3] peers:true distance:15 xGMI:15
+[RESULT] [604876.159000] [action_1] p2p [GPU:: 26386 - 4] [GPU:: 41234 - 5] peers:true distance:15 xGMI:15
+[RESULT] [604877.890000] [action_1] p2p [GPU:: 26386 - 4] [GPU:: 5694 - 6] peers:true distance:15 xGMI:15
+[RESULT] [604879.621000] [action_1] p2p [GPU:: 26386 - 4] [GPU:: 64386 - 7] peers:true distance:15 xGMI:15
+[RESULT] [604881.352000] [action_1] p2p [GPU:: 41234 - 5] [GPU:: 28851 - 0] peers:true distance:15 xGMI:15
+[RESULT] [604883.083000] [action_1] p2p [GPU:: 41234 - 5] [GPU:: 53090 - 1] peers:true distance:15 xGMI:15
+[RESULT] [604884.814000] [action_1] p2p [GPU:: 41234 - 5] [GPU:: 1314 - 2] peers:true distance:15 xGMI:15
+[RESULT] [604886.545000] [action_1] p2p [GPU:: 41234 - 5] [GPU:: 33295 - 3] peers:true distance:15 xGMI:15
+[RESULT] [604888.276000] [action_1] p2p [GPU:: 41234 - 5] [GPU:: 26386 - 4] peers:true distance:15 xGMI:15
+[RESULT] [604891.738000] [action_1] p2p [GPU:: 41234 - 5] [GPU:: 5694 - 6] peers:true distance:15 xGMI:15
+[RESULT] [604893.469000] [action_1] p2p [GPU:: 41234 - 5] [GPU:: 64386 - 7] peers:true distance:15 xGMI:15
+[RESULT] [604895.200000] [action_1] p2p [GPU:: 5694 - 6] [GPU:: 28851 - 0] peers:true distance:15 xGMI:15
+[RESULT] [604896.931000] [action_1] p2p [GPU:: 5694 - 6] [GPU:: 53090 - 1] peers:true distance:15 xGMI:15
+[RESULT] [604898.662000] [action_1] p2p [GPU:: 5694 - 6] [GPU:: 1314 - 2] peers:true distance:15 xGMI:15
+[RESULT] [604900.393000] [action_1] p2p [GPU:: 5694 - 6] [GPU:: 33295 - 3] peers:true distance:15 xGMI:15
+[RESULT] [604902.124000] [action_1] p2p [GPU:: 5694 - 6] [GPU:: 26386 - 4] peers:true distance:15 xGMI:15
+[RESULT] [604903.855000] [action_1] p2p [GPU:: 5694 - 6] [GPU:: 41234 - 5] peers:true distance:15 xGMI:15
+[RESULT] [604907.317000] [action_1] p2p [GPU:: 5694 - 6] [GPU:: 64386 - 7] peers:true distance:15 xGMI:15
+[RESULT] [604909.048000] [action_1] p2p [GPU:: 64386 - 7] [GPU:: 28851 - 0] peers:true distance:15 xGMI:15
+[RESULT] [604910.779000] [action_1] p2p [GPU:: 64386 - 7] [GPU:: 53090 - 1] peers:true distance:15 xGMI:15
+[RESULT] [604912.510000] [action_1] p2p [GPU:: 64386 - 7] [GPU:: 1314 - 2] peers:true distance:15 xGMI:15
+[RESULT] [604914.241000] [action_1] p2p [GPU:: 64386 - 7] [GPU:: 33295 - 3] peers:true distance:15 xGMI:15
+[RESULT] [604915.972000] [action_1] p2p [GPU:: 64386 - 7] [GPU:: 26386 - 4] peers:true distance:15 xGMI:15
+[RESULT] [604917.703000] [action_1] p2p [GPU:: 64386 - 7] [GPU:: 41234 - 5] peers:true distance:15 xGMI:15
+[RESULT] [604919.434000] [action_1] p2p [GPU:: 64386 - 7] [GPU:: 5694 - 6] peers:true distance:15 xGMI:15
+[RESULT] [604950.592000] [action_1] p2p-bandwidth[1] [GPU:: 28851 - 0] [GPU:: 53090 - 1] bidirectional: true 97.400 GBps duration: 2.015 secs
+[RESULT] [604952.323000] [action_1] p2p-bandwidth[1] [GPU:: 53090 - 1] [GPU:: 1314 - 2] bidirectional: true 98.000 GBps duration: 2.015 secs
+[RESULT] [604954.054000] [action_1] p2p-bandwidth[1] [GPU:: 1314 - 2] [GPU:: 33295 - 3] bidirectional: true 98.600 GBps duration: 2.015 secs
+[RESULT] [604955.785000] [action_1] p2p-bandwidth[1] [GPU:: 33295 - 3] [GPU:: 26386 - 4] bidirectional: true 97.400 GBps duration: 2.015 secs
+[RESULT] [604957.516000] [action_1] p2p-bandwidth[1] [GPU:: 26386 - 4] [GPU:: 41234 - 5] bidirectional: true 98.000 GBps duration: 2.015 secs
+[RESULT] [604959.247000] [action_1] p2p-bandwidth[1] [GPU:: 41234 - 5] [GPU:: 5694 - 6] bidirectional: true 98.600 GBps duration: 2.015 secs
+[RESULT] [604960.978000] [action_1] p2p-bandwidth[1] [GPU:: 5694 - 6] [GPU:: 64386 - 7] bidirectional: true 97.400 GBps duration: 2.015 secs
+[RESULT] [604962.709000] [action_1] p2p-bandwidth[1] [GPU:: 64386 - 7] [GPU:: 28851 - 0] bidirectional: true 98.000 GBps duration: 2.015 secs

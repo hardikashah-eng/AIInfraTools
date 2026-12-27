@@ -45,11 +45,19 @@ export const INFERENCE = {
   },
   'dynamo-preflight': {
     name: 'inference_dynamo_preflight', title: 'NVIDIA Dynamo upgrade preflight from the breaking-change ledger', annotations: T,
-    description: 'Check NVIDIA Dynamo deployments (DynamoGraphDeployment and DynamoGraphDeploymentRequest manifests, Kubernetes workloads running python -m dynamo.<component>, operator and platform Helm values, Router policy YAML, or command lines) against Dynamo\'s breaking-change ledger for v1.6.0 and v1.7.0 (released) and v1.8.0 and v1.9.0 (upcoming, marked so), without running anything: removed GlobalPlanner flags, the power-of-two router mode, KVBM, the KV DC Relay rename, workers refusing --default-chat-template-kwargs, the frontend admin API moving off the inference port, probes with no single handler, multinode components without roles, deprecated router scoring flags and environment variables, NATS_SERVER no longer opening NATS, the gb200_sxm SKU, the policy-family format, the Anthropic API options and the worker_id label change. Each component is checked only for the releases after the version it runs (from, else its ai-dynamo image tag); deprecations always.',
+    description: 'Check NVIDIA Dynamo deployments (DynamoGraphDeployment and DynamoGraphDeploymentRequest manifests, Kubernetes workloads running python -m dynamo.<component>, operator and platform Helm values, Router policy YAML, or command lines) against Dynamo\'s breaking-change ledger for v1.6.0, v1.7.0 and v1.8.0 (released) and v1.9.0 (upcoming, marked so), without running anything: removed GlobalPlanner flags, the power-of-two router mode, KVBM, the KV DC Relay rename, workers refusing --default-chat-template-kwargs, the frontend admin API moving off the inference port, probes with no single handler, multinode components without roles, deprecated router scoring flags and environment variables, NATS_SERVER no longer opening NATS, the gb200_sxm SKU, the policy-family format, the Anthropic API options and the worker_id label change. Each component is checked only for the releases after the version it runs (from, else its ai-dynamo image tag); deprecations always.',
     input: { type: 'object', required: ['profiles', 'target'], properties: {
       profiles: strs('Paths to manifests, Helm values, Router policy files or command lines'),
       target: str('Target Dynamo version, 1.6 or later'), from: str('The Dynamo version the components run today (default: per component from its ai-dynamo image tag, else unknown: every release up to the target)') } },
     cli: i => ['inference', 'dynamo-preflight', ...flags(i, { profiles: '--profile', target: '--target', from: '--from' }), '--json'],
+  },
+  'trtllm-preflight': {
+    name: 'inference_trtllm_preflight', title: 'TensorRT-LLM 1.3 and 1.4 upgrade preflight across a fleet\'s trtllm-serve servers', annotations: T,
+    description: 'Check TensorRT-LLM servers (Kubernetes workloads running trtllm-serve or on tensorrt-llm images, the YAML they pass as --config or --extra_llm_api_options as files or ConfigMaps, disaggregated configs, LoRA adapter configs, ServiceMonitors, PodMonitors and scrape configs, or command lines) against the 1.3 release notes and the 1.4 release candidate (marked candidate), without running anything: the removed TensorRT backend, /perf_metrics probes and scrapes, removed options and config fields, TRTLLMSampler, the renamed and removed media environment variables, format or device in --media_io_kwargs, DoRA adapters, KV cache manager V1, the C++ cache transceiver and UCX, MPI or MOONCAKE transfers moving to NIXL, in-flight cancellation, probes shorter than a cold-cache warmup, context and generation servers on both sides of 1.4, flags that override the YAML, and usage telemetry on by default. Each server is checked only for the releases after the version it runs (from, else its tensorrt-llm image tag); deprecations always.',
+    input: { type: 'object', required: ['profiles', 'target'], properties: {
+      profiles: strs('Paths to manifests, ConfigMaps, --config YAML files, disaggregated configs, adapter configs, scrape objects or command lines'),
+      target: str('Target TensorRT-LLM version, 1.3 or later (1.4 is a release candidate)'), from: str('The TensorRT-LLM version the servers run today (default: per server from its tensorrt-llm image tag, else unknown: every release up to the target)') } },
+    cli: i => ['inference', 'trtllm-preflight', ...flags(i, { profiles: '--profile', target: '--target', from: '--from' }), '--json'],
   },
   'lmcache-preflight': {
     name: 'inference_lmcache_preflight', title: 'LMCache v0.5.7.post1 and v0.5.9 upgrade preflight across servers, coordinators and engines', annotations: T,
@@ -58,6 +66,14 @@ export const INFERENCE = {
       profiles: strs('Paths to Kubernetes manifests (workloads, Services, ServiceMonitors, PodMonitors, operator resources) or command lines'),
       target: str('Target LMCache version, 0.5.7.post1 or later'), from: str('The LMCache version everything runs today (default: per container from its lmcache/* image tag, else unknown: every release up to the target)') } },
     cli: i => ['inference', 'lmcache-preflight', ...flags(i, { profiles: '--profile', target: '--target', from: '--from' }), '--json'],
+  },
+  'litellm-preflight': {
+    name: 'inference_litellm_preflight', title: 'LiteLLM v1.114 upgrade preflight across a gateway\'s proxy config, workloads, install files and admin exports', annotations: T,
+    description: 'Check a LiteLLM proxy (its config.yaml as a file or ConfigMap; Kubernetes workloads on a LiteLLM image or running litellm --config; Dockerfiles, requirements files or install scripts that install litellm; JSON exports of keys, teams, users and customers from the admin API) against the v1.114.0 release notes, without contacting anything: a pip requirement without the [proxy] extra (meteorjson: the proxy stops at startup), keys and teams without allowed_passthrough_routes where the config serves fal, gpt-sol-latest and gpt-astra-latest billing as GPT-6.2, access, budgets and limits set on provider -latest aliases, Claude Code effort defaulting to high, Claude 5 thinking models and Azure deployments without drop_params, exact cache entries now per caller, spend back on the spend queues, custom auth key model allowlists, pass-through endpoints with auth "true" or 1, stdio MCP servers with true_passthrough auth, model_max_budget on users and customers without a license, /audit readers that are not proxy admins, the database pool that now stops startup, and the LiteLLM_DailyTeamSpend migration lock. Only components older than 1.114 (from, else the image tag or litellm==X pin) are checked.',
+    input: { type: 'object', required: ['profiles', 'target'], properties: {
+      profiles: strs('Paths to the proxy config.yaml, ConfigMaps, workload manifests, Dockerfiles, requirements files, install scripts or admin JSON exports'),
+      target: str('Target LiteLLM version, 1.114 or later'), from: str('The LiteLLM version the proxy runs today (default: per workload from its image tag, per install file from its litellm==X pin, else unknown: checked)') } },
+    cli: i => ['inference', 'litellm-preflight', ...flags(i, { profiles: '--profile', target: '--target', from: '--from' }), '--json'],
   },
   'router-preflight': {
     name: 'inference_router_preflight', title: 'Endpoint picker move from the GIE EPP to llm-d-router v1.0', annotations: WRITES,
@@ -92,9 +108,10 @@ export const INFERENCE = {
       metrics: strs('Paths to vLLM /metrics scrapes (two: the increase between them)'), prom: str('Prometheus base URL with vLLM metrics'), window: str('Prometheus window, e.g. 1h'),
       prom_token_env: str('Name of the environment variable holding a bearer token for the Prometheus'),
       select: str('Label matchers, e.g. model_name="llama-3.3-70b"'), accept: { type: 'array', items: { type: 'number' }, description: 'Cumulative acceptance by position, position 0 first' },
-      batch: num('Running sequences per replica (default: measured)'), ctx: num('Mean context length in tokens'), method: str('Drafter', { enum: ['eagle', 'eagle3', 'mtp', 'ngram', 'suffix', 'draft-model'] }),
+      batch: num('Running sequences per replica (default: measured)'), ctx: num('Mean context length in tokens'),
+      kv_prec: str('KV cache precision the engine runs (vLLM --kv-cache-dtype), for the KV bytes each decode step reads (default bf16)', { enum: ['bf16', 'fp8'] }), method: str('Drafter', { enum: ['eagle', 'eagle3', 'mtp', 'ngram', 'suffix', 'draft-model'] }),
       draft_model: str('Draft model id (method draft-model)'), draft_cost: num('One draft token\'s cost relative to a decode step'), max_k: num('Largest k to consider') }, gpuModel) },
-    cli: i => ['inference', 'spec-decode', ...flags(i, { metrics: '--metrics', prom: '--prom', window: '--window', prom_token_env: '--prom-token-env', select: '--select', batch: '--batch', model: '--model', gpu: '--gpu', tp: '--tp', ctx: '--ctx', method: '--method', draft_model: '--draft-model', draft_cost: '--draft-cost', max_k: '--max-k' }),
+    cli: i => ['inference', 'spec-decode', ...flags(i, { metrics: '--metrics', prom: '--prom', window: '--window', prom_token_env: '--prom-token-env', select: '--select', batch: '--batch', model: '--model', gpu: '--gpu', tp: '--tp', ctx: '--ctx', kv_prec: '--kv-prec', method: '--method', draft_model: '--draft-model', draft_cost: '--draft-cost', max_k: '--max-k' }),
       ...(i.accept ? ['--accept', [].concat(i.accept).join(',')] : []), '--json'],
   },
   'kv-tiers': {
@@ -106,8 +123,10 @@ export const INFERENCE = {
       size: str('Tier to sweep', { enum: ['gpu', 'cpu', 'nvme', 'shared'] }), sizes: { type: 'array', items: { type: 'number' }, description: 'Sizes to sweep, GB' }, block: num('Tokens per hash in the trace (default: from the trace; 16 for FreeInference block_ids, 512 for Mooncake)'),
       cache_block: num('The cache block or chunk size in tokens, a multiple of block'), ttl: num('Seconds a cached block lives after its last read'),
       ttls: { type: 'array', items: { type: 'number' }, description: 'TTLs in seconds to tabulate' }, by_model: bool('Keep each model\'s blocks apart'),
-      kv_prec: str('KV cache precision', { enum: ['bf16', 'fp8'] }) }, gpuModel) },
-    cli: i => ['inference', 'kv-tiers', ...flags(i, { trace: '--trace', model: '--model', gpu: '--gpu', tp: '--tp', replicas: '--replicas', routing: '--routing', cpu_gb: '--cpu-gb', nvme_gb: '--nvme-gb', shared_gb: '--shared-gb', gpu_kv_gb: '--gpu-kv-gb', size: '--size', block: '--block', cache_block: '--cache-block', ttl: '--ttl', by_model: '--by-model', kv_prec: '--kv-prec' }),
+      kv_prec: str('KV cache precision', { enum: ['bf16', 'fp8'] }),
+      bw_cpu: num('Load bandwidth from host DRAM into a replica, GB/s (default 25 per GPU, PCIe)'), bw_nvme: num('Load bandwidth from local NVMe, GB/s (default 12)'),
+      bw_shared: num('Load bandwidth from the shared store, GB/s (default 12.5, network)') }, gpuModel) },
+    cli: i => ['inference', 'kv-tiers', ...flags(i, { trace: '--trace', model: '--model', gpu: '--gpu', tp: '--tp', replicas: '--replicas', routing: '--routing', cpu_gb: '--cpu-gb', nvme_gb: '--nvme-gb', shared_gb: '--shared-gb', gpu_kv_gb: '--gpu-kv-gb', size: '--size', block: '--block', cache_block: '--cache-block', ttl: '--ttl', by_model: '--by-model', kv_prec: '--kv-prec', bw_cpu: '--bw-cpu', bw_nvme: '--bw-nvme', bw_shared: '--bw-shared' }),
       ...(i.sizes ? ['--sizes', [].concat(i.sizes).join(',')] : []), ...(i.ttls ? ['--ttls', [].concat(i.ttls).join(',')] : []), '--json'],
   },
   spill: {
@@ -155,14 +174,17 @@ export const INFERENCE = {
   lora: {
     name: 'inference_lora', title: 'Multi-LoRA placement', annotations: T,
     description: 'Where to place LoRA adapters on replicas of a base model and the vLLM settings (max-loras, max-lora-rank, max-cpu-loras) from their ranks and request rates; how much KV cache the adapter slots take under each placement.',
-    input: { type: 'object', required: ['adapters'], properties: Object.assign({ adapters: str('Path to adapters: rows { name, rank, rps | requests_per_day }'), replicas: num('Replicas of the base model'), duration_s: num('Seconds one request holds its adapter slot') }, gpuModel) },
-    cli: i => ['inference', 'lora', ...flags(i, { adapters: '--adapters', model: '--model', gpu: '--gpu', tp: '--tp', replicas: '--replicas', duration_s: '--duration-s' }), '--json'],
+    input: { type: 'object', required: ['adapters'], properties: Object.assign({ adapters: str('Path to adapters: rows { name, rank, rps | requests_per_day }'), replicas: num('Replicas of the base model'),
+      duration_s: num('Seconds one request holds its adapter slot (default osl × tpot + 0.5)'), osl: num('Mean output tokens per request, for the slot time (default 300)'),
+      tpot: num('Seconds per output token, for the slot time (default 0.03)') }, gpuModel) },
+    cli: i => ['inference', 'lora', ...flags(i, { adapters: '--adapters', model: '--model', gpu: '--gpu', tp: '--tp', replicas: '--replicas', duration_s: '--duration-s', osl: '--osl', tpot: '--tpot' }), '--json'],
   },
   coldstart: {
     name: 'inference_coldstart', title: 'Scale-up time per site', annotations: T,
     description: 'How long a new replica takes to serve at each site (node, image, weights, load, engine start) for six ways of keeping capacity ready (cold, peer, prestaged weights, warm node, sleeping engine, hot standby), their standing cost, and the cheapest that meets a target.',
-    input: { type: 'object', required: ['sites'], properties: { sites: str('Path to the sites YAML/JSON'), model: str('Sizer catalog model id'), wprec: str('Weight precision', { enum: ['bf16', 'fp8', 'fp4'] }), ready_within: num('Target seconds to serve'), standby: num('Replicas\' worth to keep ready per site') } },
-    cli: i => ['inference', 'coldstart', ...flags(i, { sites: '--sites', model: '--model', wprec: '--wprec', ready_within: '--ready-within', standby: '--standby' }), '--json'],
+    input: { type: 'object', required: ['sites'], properties: { sites: str('Path to the sites YAML/JSON'), model: str('Sizer catalog model id'), wprec: str('Weight precision', { enum: ['bf16', 'fp8', 'fp4'] }),
+      weights_gb: num('The weights\' size in GB, for a model the catalog doesn\'t have or a fine-tune with extra heads (default from the catalog)'), ready_within: num('Target seconds to serve'), standby: num('Replicas\' worth to keep ready per site') } },
+    cli: i => ['inference', 'coldstart', ...flags(i, { sites: '--sites', model: '--model', wprec: '--wprec', weights_gb: '--weights-gb', ready_within: '--ready-within', standby: '--standby' }), '--json'],
   },
   mig: {
     name: 'inference_mig', title: 'Pack small models onto MIG', annotations: WRITES,

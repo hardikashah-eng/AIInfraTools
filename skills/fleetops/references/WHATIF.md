@@ -34,7 +34,7 @@ The model applies Amdahl's law to measured time over a window (`--window`, defau
 
 The newest `kernel` profile whose `job` is the job or pool (`data import tracelens`) splits compute into kinds of kernel: GEMM, attention (SDPA and flash), elementwise, and so on. A speedup on a kind of kernel applies to its share of compute. For a serving pool, the same mix applies inside prefill and inside decode. Decode is usually more attention- and memory-bound than prefill, so profile each stage separately when the difference matters. Without a profile, use `compute=`.
 
-New time = Σ part ÷ speedup. Capacity scales with 1 ÷ new time. At today's load, the same work needs that share of the GPUs, so the GPUs serving the job or pool are counted from its live placements (or `--gpus`). Freed GPU-hours = GPUs × 730 h × saving. Dollars use `--gpu-hour`.
+New time = Σ part ÷ speedup. Capacity scales with 1 ÷ new time. At today's load, the same work needs that share of the GPUs, so the GPUs serving the job or pool are counted from its live placements (or `--gpus`). Freed GPU-hours = GPUs × 730 h × saving. Dollars use `--gpu-hour`. `--gpus` is a whole number above 0, `--gpu-hour` a price above 0 and `--window` a duration above 0 (seconds, or `90s`, `30m`, `6h`, `2d`); anything else is a usage error (exit 2) before anything is measured or recorded.
 
 What is left out, on purpose:
 - **Queueing.** A faster service time also shortens queues under load. The model doesn't add that, so for a busy pool the latency gain is a lower bound.

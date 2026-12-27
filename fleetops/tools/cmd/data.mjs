@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { whereFrom } from '../../src/store.mjs';
 import * as Retention from '../../src/retention.mjs';
-import { migrate } from '../../src/migrate.mjs';
+import { migrateAll } from '../../src/migrate.mjs';
 import * as Ingest from '../../src/ingest.mjs';
 import * as Traces from '../../src/traces.mjs';
 import { readLines } from '../../src/lines.mjs';
@@ -19,6 +19,7 @@ import * as RCAEval from '../../src/adapters/rcaeval.mjs';
 import * as SwissAI from '../../src/adapters/swissai.mjs';
 import * as Procure from '../../src/procure.mjs';
 import { writeGpuHealth, toFleetScopeTrace, toGpuLedger } from '../../src/export.mjs';
+import { writeFindingsMetrics, parseTags } from '../../src/findings-metrics.mjs';
 import * as Bench from '../../src/bench.mjs';
 import * as Goodput from '../../src/goodput.mjs';
 import * as Bundle from '../../src/bundle.mjs';
@@ -28,10 +29,12 @@ import * as Flow from '../../src/adapters/flow.mjs';
 import * as Storage from '../../src/adapters/storage.mjs';
 import * as Custom from '../../src/adapters/custom.mjs';
 import * as OpenRCA from '../../src/adapters/openrca.mjs';
-import { FSIN, J, OUT, say, read, time, fmt } from './common.mjs';
+import { FSIN, J, OUT, say, read, time, fmt, dur } from './common.mjs';
 import { HELP } from './help.mjs';
 import * as Mem from '../../src/adapters/memtier.mjs';
 import * as Findings from '../../src/query/findings.mjs';
+import * as GenAI from '../../src/genai-metrics.mjs';
+import { maxOf } from '../../src/stats.mjs';
 
 // PCI address → GPU index per node, from the latest nvidia-smi -q or amd-smi static inventory in the store (for kernel logs).
 export function pciMap(store) {
@@ -39,7 +42,22 @@ export function pciMap(store) {
   for (const r of store.scan('inventory', { where: r => Array.isArray(r.gpus) })) { m[r.node] = m[r.node] || {}; for (const g of r.gpus) if (g.pci) m[r.node][g.pci] = g.gpu; }
   return m;
 }
+// Count flags of data import that cut how many rows are stored, checked before anything is written. Each went straight
+// into its adapter: tracelens --top into slice(0, top) of the op, kernel and roofline rows (--top abc and 0 kept none,
+// -3 dropped the last 3 of each, 2.5 kept 2, a bare --top 1), and azure-llm and acme --limit into `out.length >= limit`
+// after each row (--limit abc stored the whole file, 0, -3 and a bare --limit stored 1 row, 2.5 stored 3).
+const COUNT_FLAGS = { tracelens: { top: 'rows per level' }, 'azure-llm': { limit: 'rows' }, acme: { limit: 'rows' } };
+export function importFlagError(src, o) {
+  for (const [k, what] of Object.entries(COUNT_FLAGS[src] || {})) {
+    const v = o[k];
+    if (v === undefined) continue;
+    if (v === true || !/^\d+$/.test(String(v)) || +v < 1) return `--${k} takes a whole number of ${what}, 1 or more (${v === true ? 'no value' : `got ${JSON.stringify(String(v))}`})`;
+  }
+  return null;
+}
 export function importSource(store, src, files, o) {
+  const bad = importFlagError(src, o);
+  if (bad) throw new Error(`data import ${src}: ${bad}`);
   const from = time(o.from), to = time(o.to), res = [];
   const put = (kind, recs) => { const r = store.append(kind, recs, { dedupe: true }); res.push(r); return r; };
   const tOf = f => (o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000));
@@ -58,6 +76,14 @@ export function importSource(store, src, files, o) {
     switch (src) {
       case 'exporter': put('device', Live.exporterScrape(read(f), { vendor: o.vendor !== true ? o.vendor : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), site: o.site })); break;
       case 'vllm': put('serving', [Live.vllmSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: o.t ? time(o.t) : Math.floor(fs.statSync(f).mtimeMs / 1000), pool: o.pool || 'default', model: o.model, gpu: o.gpu, site: o.site, region: o.region, infrastructureRegion: o['infrastructure-region'], serviceType: o['service-type'] })]); break;
+      // OpenTelemetry GenAI metrics (gen_ai.server.*, gen_ai.client.inference.*): a Prometheus scrape or an OTLP/JSON export
+      // from any stack that emits them (llm-d's GenAI Collector mapping, an engine), as serving or gateway records
+      case 'genai': {
+        const kind = o.kind && o.kind !== true ? String(o.kind) : 'serving', str = k => (o[k] && o[k] !== true ? String(o[k]) : undefined);
+        put(kind, GenAI.genaiRecords(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: o.t ? time(o.t) : undefined, pool: str('pool'), model: str('model'), gpu: str('gpu'),
+          site: str('site'), region: str('region'), infrastructureRegion: str('infrastructure-region'), serviceType: str('service-type'), stack: str('stack'), layer: str('layer'), kind, gateway: str('gateway'), fallbackT: tOf(f) }));
+        break;
+      }
       case 'epp': {
         // llm-d / Inference Gateway endpoint-picker /metrics: flow control per pool and priority band
         const recs = Flow.flowSnapshot(read(f), { before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: tOf(f), pool: o.pool && o.pool !== true ? o.pool : undefined });
@@ -200,7 +226,8 @@ export function importSource(store, src, files, o) {
       case 'requests': {
         const parsed = FSIN.parseTrace(read(f), { maxRows: 5000000, maxSeconds: Number.MAX_SAFE_INTEGER });
         const pool = o.pool && o.pool !== true ? o.pool : path.basename(f).replace(/\.(jsonl?|csv|txt)$/, '');
-        const t0 = time(o.start) ?? tOf(f) - Math.max(0, ...parsed.trace.map(r => +r.t || 0));
+        // the last offset by a loop (maxOf), not Math.max(...): a spread throws past ~125,000 rows, a day of gateway logs
+        const t0 = time(o.start) ?? tOf(f) - Math.max(0, maxOf(parsed.trace.map(r => +r.t || 0)));
         put('request', parsed.trace.filter(r => +r.isl > 0 && +r.osl > 0).map(r => ({ t: r.abs != null ? r.abs : t0 + +r.t, pool, isl: +r.isl, osl: +r.osl, cached: r.cached != null ? +r.cached : undefined, ttft: r.ttft != null ? +r.ttft : undefined, e2e: r.e2e != null ? +r.e2e : undefined, source: 'requests' })));
         break;
       }
@@ -355,6 +382,8 @@ export async function dataCmd(store, cmd, rest, o) {
   if (cmd === 'import') {
     const [src, ...files] = rest;
     if (!src || !files.length) throw new Error('give a SOURCE and at least one FILE');
+    const bad = importFlagError(src, o);
+    if (bad) { const msg = `fleetops data import ${src}: ${bad}`; if (J) console.log(JSON.stringify({ error: msg })); else console.error(msg); process.exitCode = 2; return; }
     const by = importSource(store, src, files, o);
     if (J) { OUT.imported = by; return; }
     for (const [k, b] of Object.entries(by)) {
@@ -392,15 +421,7 @@ export async function dataCmd(store, cmd, rest, o) {
     for (const p of r.plan) say(`  ${p.kind.padEnd(7)} ${p.day}${p.keepWindows ? `  ${p.keepWindows} incident window(s)${p.kept != null ? `: ${p.kept} records kept` : ''}` : ''}${p.dropped ? '  dropped' : ''}`);
     return;
   }
-  if (cmd === 'migrate') {
-    const r = migrate(store, { apply: !!o.apply });
-    if (J) { OUT.migrate = r; return; }
-    if (r.from >= r.to) return say(`store is at schema ${r.to}: nothing to do`);
-    const changed = r.steps.filter(x => x.changed);
-    say(`schema ${r.from} → ${r.to}: ${changed.length} day file(s) with ${changed.reduce((t, x) => t + x.changed, 0)} records to change${r.applied ? ' — done' : ' (dry run: --apply to rewrite)'}`);
-    for (const x of changed.slice(0, 20)) say(`  v${x.to} ${x.kind} ${x.day}: ${x.changed} of ${x.records}  (${x.what})`);
-    return;
-  }
+  if (cmd === 'migrate') return migrateCmd(store, o);
   if (cmd === 'requests') {
     // per-request records (stages, replica, tokens) from the spans in the store
     const from = time(o.from), to = time(o.to), spans = store.query('span', { from, to });
@@ -435,7 +456,44 @@ export async function dataCmd(store, cmd, rest, o) {
     if (what === 'gpu-health') { if (!o.out) throw new Error('--out DIR'); const r = writeGpuHealth(store, o.out, { from: time(o.from), to: time(o.to) }); if (J) OUT.exported = r; else say(`wrote ${r.samples} samples, ${r.jobs} jobs, ${r.results} results to ${r.dir}`); return; }
     if (what === 'fleetscope-trace') { if (!o.out) throw new Error('--out FILE'); const csv = toFleetScopeTrace(store, { from: time(o.from), to: time(o.to), pool: o.pool }); fs.writeFileSync(o.out, csv); const n = csv.split('\n').length - 2; if (J) OUT.exported = { file: o.out, requests: n }; else say(`wrote ${n} requests to ${o.out}`); return; }
     if (what === 'gpu-ledger') { if (!o.out) throw new Error('--out usage.jsonl'); const r = toGpuLedger(store, { from: time(o.from), to: time(o.to), cluster: o.cluster && o.cluster !== true ? o.cluster : null }); fs.writeFileSync(o.out, r.usage.map(x => JSON.stringify(x)).join('\n') + (r.usage.length ? '\n' : '')); if (o.capacity && o.capacity !== true) fs.writeFileSync(o.capacity, JSON.stringify(r.capacity, null, 1)); if (J) OUT.exported = { file: o.out, usage: r.usage.length, capacity: r.capacity }; else say(`wrote ${r.usage.length} usage records to ${o.out}${o.capacity && o.capacity !== true ? ` and capacity to ${o.capacity}` : ''} (gpu-ledger report --usage ${o.out})`); return; }
-    throw new Error('export gpu-health | fleetscope-trace | gpu-ledger');
+    // the current findings as metrics: OTLP/JSON for an OpenTelemetry collector, or Datadog's v2 series payloads (files only)
+    if (what === 'otel-metrics' || what === 'datadog') {
+      if (!o.out || o.out === true) throw new Error('--out FILE');
+      const maxAgeS = o['max-age'] ? dur(o['max-age']) : undefined;
+      if (o['max-age'] && !maxAgeS) throw new Error('--max-age: a duration such as 24h, 90m or 7d');
+      const r = writeFindingsMetrics(store, o.out, { format: what, at: o.at ? time(o.at) : Date.now() / 1000, from: time(o.from), maxAgeS, perEntity: !!o['per-entity'], tags: parseTags(o.tags) });
+      for (const w of r.warnings) console.error('warning: ' + w);
+      if (J) OUT.exported = r; else say(`wrote ${r.series} series (${r.findings} current findings from ${r.commands} command(s)${r.payloads > 1 ? `, ${r.payloads} payloads` : ''}) to ${r.file}`);
+      return;
+    }
+    throw new Error('export gpu-health | fleetscope-trace | gpu-ledger | otel-metrics | datadog');
   }
   throw new Error(`unknown: data ${cmd}\n\n${HELP}`);
+}
+
+// fleetops data migrate [--plan | --apply] [--backup DIR | --no-backup]: the store (and keep/, rollup-N/) to this
+// fleetops' format (src/migrate.mjs, docs/UPGRADES.md). A dry run unless --apply.
+const kb = n => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`);
+async function migrateCmd(store, o) {
+  if (o.plan && o.apply) throw new Error('data migrate: --plan (a dry run, the default) or --apply, not both');
+  if (o['no-backup'] && o.backup) throw new Error('data migrate: --backup DIR or --no-backup, not both');
+  const r = await migrateAll(store, { apply: !!o.apply, backup: o['no-backup'] ? false : o.backup && o.backup !== true ? o.backup : undefined });
+  if (J) { OUT.migrate = r; return; }
+  const all = [Object.assign({ name: '.' }, r), ...r.subStores];
+  if (all.every(x => !x.pending.length)) return say(`store ${r.store} is at format ${r.to}, the current one: nothing to do`);
+  for (const x of all) {
+    const where = x.name === '.' ? `store ${x.store} (${x.backend})` : `  ${x.name}/`;
+    if (!x.pending.length) { say(`${where}: format ${x.to}, current`); continue; }
+    say(`${where}: format ${x.from} → ${x.to}${x.resumed ? ', resuming a stopped migration' : ''}`);
+    for (const m of x.migrations) {
+      say(`  ${m.id}  ${m.from} → ${m.to}  ${m.description}`);
+      for (const k of m.kinds) say(`    ${k.kind.padEnd(10)} ${k.days ? `${k.daysChanged} of ${k.days} day file(s) change, ${k.changed} of ${k.records} record(s)${k.bytes ? ` (${kb(k.bytes)})` : ''}` : 'no day files'}`);
+    }
+    for (const f of x.folders) say(`    ${f.kind.padEnd(10)} ${f.note || ''}`);
+  }
+  const files = all.reduce((t, x) => t + x.steps.filter(s => s.changed).length, 0), recs = all.reduce((t, x) => t + x.steps.reduce((n, s) => n + s.changed, 0), 0);
+  if (r.applied) return say(`done: ${files} day file(s) rewritten, ${recs} record(s) changed; the store is at format ${r.to}${r.backup ? `\noriginals of the rewritten files: ${r.backup} (delete it once you have checked the store)` : ''}`);
+  say(`dry run: nothing was written. --apply rewrites the ${files} day file(s) that change (each written beside the old one and renamed over it),\n`
+    + `copying the originals to ${path.join(r.store, '.migrate-backup', `format-${r.from}`)} first (--backup DIR, --no-backup); if it stops, run it again.\n`
+    + 'Stop `fleetops serve` and anything else writing to this store before --apply.');
 }

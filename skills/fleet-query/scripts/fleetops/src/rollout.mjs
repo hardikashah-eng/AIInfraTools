@@ -56,7 +56,10 @@ export function plan(store, opts) {
   while (queues.some(q => q.length)) for (const q of queues) if (q.length) order.push(q.shift());
   const count = (spec, total) => (String(spec).endsWith('%') ? Math.max(1, Math.ceil(total * parseFloat(spec) / 100)) : Math.max(1, +spec));
   const canaryN = Math.min(order.length, count(opts.canary ?? 2, order.length));
-  const cuts = [canaryN, ...(opts.waves || ['25%', '100%']).map(w => Math.min(order.length, count(w, order.length)))].filter((c, i, a) => i === 0 || c > a[i - 1]);
+  // each wave ends past the last one kept: a wave no larger than the cut before it is dropped, so no wave is empty and
+  // no node lands in two waves (comparing with the wave before it in the list let 3, 1, 2 through as 3, 2)
+  const cuts = [canaryN];
+  for (const w of opts.waves || ['25%', '100%']) { const c = Math.min(order.length, count(w, order.length)); if (c > cuts[cuts.length - 1]) cuts.push(c); }
   const vars = n => ({ node: n, version, field });
   const cmds = (t, ns) => (Array.isArray(t) ? ns.flatMap(n => t.map(argv => fill(argv, vars(n)))) : null);
   const stages = []; let prev = 0;

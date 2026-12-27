@@ -1,0 +1,156 @@
+{
+ "llama33-70b/B200": {
+  "cpu": "Xeon-8570",
+  "ratio": "1:4",
+  "hosts": 3,
+  "coresPerGpu": 2,
+  "recommendedCoresPerGpu": 4,
+  "coresPerSocketNeeded": 16,
+  "memPerHostGB": 253.2,
+  "fit": "ok",
+  "cpuBound": false,
+  "bottlenecks": [
+   "tokenizer-latency"
+  ],
+  "pools": [
+   {
+    "role": "aggregated",
+    "instances": 4,
+    "g": 4,
+    "cores": 6,
+    "apiServers": 1
+   }
+  ]
+ },
+ "deepseek-v3/GB200-NVL72": {
+  "cpu": "Grace",
+  "ratio": "1:2",
+  "hosts": 18,
+  "coresPerGpu": 4.063,
+  "recommendedCoresPerGpu": 5,
+  "coresPerSocketNeeded": 9,
+  "memPerHostGB": 280.75,
+  "fit": "ok",
+  "cpuBound": false,
+  "bottlenecks": [
+   "tokenizer-latency"
+  ],
+  "pools": [
+   {
+    "role": "aggregated",
+    "instances": 1,
+    "g": 16,
+    "cores": 49,
+    "apiServers": 16
+   }
+  ]
+ },
+ "gpt-oss-120b/B200 long prompts": {
+  "cpu": "Xeon-8570",
+  "ratio": "1:4",
+  "hosts": 2,
+  "coresPerGpu": 6.5,
+  "recommendedCoresPerGpu": 7,
+  "coresPerSocketNeeded": 26,
+  "memPerHostGB": 781.6,
+  "fit": "ok",
+  "cpuBound": true,
+  "bottlenecks": [
+   "tokenizer",
+   "tokenizer-latency"
+  ],
+  "pools": [
+   {
+    "role": "aggregated",
+    "instances": 14,
+    "g": 1,
+    "cores": 6,
+    "apiServers": 4
+   }
+  ]
+ },
+ "llama31-8b/H100 short prompts": {
+  "cpu": null,
+  "ratio": "1:4",
+  "hosts": 2,
+  "coresPerGpu": 4.5,
+  "recommendedCoresPerGpu": 5,
+  "coresPerSocketNeeded": 18,
+  "memPerHostGB": 256.24,
+  "fit": "unknown",
+  "cpuBound": true,
+  "bottlenecks": [
+   "frontend"
+  ],
+  "pools": [
+   {
+    "role": "aggregated",
+    "instances": 14,
+    "g": 1,
+    "cores": 4,
+    "apiServers": 2
+   }
+  ]
+ },
+ "llama33-70b/B200 disagg 256 GB offload": {
+  "cpu": "Xeon-8570",
+  "ratio": "1:4",
+  "hosts": 3,
+  "coresPerGpu": 2.75,
+  "recommendedCoresPerGpu": 4,
+  "coresPerSocketNeeded": 16,
+  "memPerHostGB": 2772.8,
+  "fit": "ok",
+  "cpuBound": false,
+  "bottlenecks": [
+   "tokenizer-latency",
+   "host-memory"
+  ],
+  "pools": [
+   {
+    "role": "prefill",
+    "instances": 6,
+    "g": 2,
+    "cores": 4,
+    "apiServers": 1
+   },
+   {
+    "role": "decode",
+    "instances": 4,
+    "g": 1,
+    "cores": 3,
+    "apiServers": 1
+   }
+  ]
+ },
+ "cpu-only llama31-8b/Xeon-6980P": {
+  "found": true,
+  "sockets": 1,
+  "servers": 1,
+  "pools": [
+   {
+    "role": "aggregated",
+    "instances": 1,
+    "layout": "1 socket",
+    "socketsPerInstance": 1
+   }
+  ],
+  "tpotS": 0.032,
+  "ttftPeakS": 2.074
+ },
+ "cpu-only llama31-8b/EPYC-9655": {
+  "found": true,
+  "sockets": 16,
+  "servers": 16,
+  "pools": [
+   {
+    "role": "aggregated",
+    "instances": 1,
+    "layout": "TP2 × PP8",
+    "socketsPerInstance": 16
+   }
+  ],
+  "tpotS": 0.016,
+  "ttftPeakS": 1.331
+ }
+}

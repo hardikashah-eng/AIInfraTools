@@ -1,0 +1,5 @@
+Synthetic sample for tests, not a real run: dcgmi diag -r 3 on one H100 node.
+Deployment: Blacklist Pass | NVML Library Pass | CUDA Main Library Pass | Permissions and OS Blocks Pass
+Hardware: GPU Memory Pass - All | Diagnostic Pass - All
+Integration: PCIe Pass - All
+Stress: Targeted Stress Pass - All | Targeted Power Pass - All | Memory Bandwidth Pass - All

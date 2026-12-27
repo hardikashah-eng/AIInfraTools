@@ -1,0 +1,2 @@
+# TYPE nic_health_monitor_port_state_blips_total counter
+nic_health_monitor_port_state_blips_total{node="gpu-c04",check="port_state",device="mlx5_3",port="1"} 2

@@ -25,9 +25,12 @@ aiinfra inference bom --site dc1=deploy/dc1.yaml --site neocloud=deploy/neocloud
   - `--lora-modules`
   - `--task` or `--runner`
   - the image and its digest
-  - the engine version, from the image tag (`vllm/vllm-openai:v0.11.2`)
-- `--engine-version SITE=VERSION`: for an image pinned by digest only, where the version can't be read from the
-  reference.
+  - the engine version, from the image tag (`vllm/vllm-openai:v0.11.2`). An NGC container tag
+    (`nvcr.io/nvidia/tritonserver:24.05-trtllm-python-py3`, `nvcr.io/nvidia/vllm:25.09-py3`) is the container's
+    year.month release, not the engine's version, so it leaves the version unknown and the site gets a
+    `bom/unknown-engine-version` note.
+- `--engine-version SITE=VERSION`: for an image pinned by digest only, or an NGC container, where the version can't be
+  read from the reference (NGC's support matrix lists the engine version in each container release).
 - `--gateway`: a LiteLLM config. Every deployment it can route to joins the inventory with its provider, endpoint host
   and, with `--policy`, its region (as [residency](residency.md) reads it). This covers the hosted APIs that no
   manifest describes.

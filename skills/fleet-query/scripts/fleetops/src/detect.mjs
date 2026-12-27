@@ -10,7 +10,7 @@
 //   - incidents with overlapping windows and the same symptom (and pool) fold into one; others that overlap are linked.
 
 import { findSdc } from './sdc.mjs';
-import { medianUpper as median } from './stats.mjs';
+import { medianUpper as median, maxOf, minOf } from './stats.mjs';
 
 const iso = t => new Date(t * 1000).toISOString().replace('.000Z', 'Z');
 
@@ -20,7 +20,7 @@ const iso = t => new Date(t * 1000).toISOString().replace('.000Z', 'Z');
 //   first: where observation starts (earlier bins are unknown, not zero); defaults to the first bin with a value
 export function seasonalBaseline(values, bins, { binS, days = 7, trailing = 86400, zeroFill = true, first } = {}) {
   const get = b => (values.has(b) ? values.get(b) : zeroFill ? 0 : NaN);
-  first = first ?? Math.min(...values.keys());
+  first = first ?? minOf(values.keys());
   return bins.map(b => {
     const same = [];
     for (let d = 1; d <= days; d++) { const p = b - d * 86400; if (p >= first) same.push(get(p)); }
@@ -81,7 +81,8 @@ export function detectJobFailures(store, { from, to, binS = 300, ratio = 3, minE
   for (const j of jobs) { const b = Math.floor(j.t / binS) * binS; counts.set(b, (counts.get(b) || 0) + 1); }
   // observation starts with the first job of any outcome: quiet bins before the first failure are zeros, not unknown
   const firstSeen = (store.query('job', { from: from != null ? from - hist : undefined, to, limit: 1, where: j => !where || where(j) })[0] || {}).t;
-  const lo = Math.floor(Math.min(firstSeen ?? Infinity, ...counts.keys()) / binS) * binS, hi = Math.floor((to ?? Math.max(...jobs.map(j => j.t))) / binS) * binS;
+  // loops, not spreads: a spread argument list overflows the call stack past ~125k values (a busy week of failures)
+  const lo = Math.floor(Math.min(firstSeen ?? Infinity, minOf(counts.keys())) / binS) * binS, hi = Math.floor((to ?? maxOf(jobs.map(j => j.t))) / binS) * binS;
   const bins = []; for (let b = lo; b <= hi; b += binS) bins.push(b);
   const base = seasonalBaseline(counts, bins, { binS, days, first: lo });
   const series = bins.map((t, i) => ({ t, x: counts.get(t) || 0, base: base[i] }));

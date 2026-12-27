@@ -6,17 +6,19 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../src/config.mjs';
 import { loadPlatformNodes } from '../src/platforms.mjs';
 import { readSamples, samplesFromExporter, samplesFromCloudMonitoring } from '../src/ingest.mjs';
+import { scrapeExporter, ScrapeError, urlLabel, badScrapeUrls } from '../src/scrape.mjs';
 import { analyze } from '../src/analyze.mjs';
 import { persistable } from '../src/health.mjs';
 import { Store } from '../src/actions.mjs';
 import { verify as verifyAudit, exportLog as exportAudit } from '../src/audit.mjs';
 import { markdown, html, receipt } from '../src/report.mjs';
-import { createServer } from '../src/server.mjs';
+import { createServer, windowDays, MAX_WINDOW_DAYS } from '../src/server.mjs';
 import { demoSamples, demoJobs, demoSteps, demoProbes, demoCluster, demoResults, demoMixed, demoHistory, toJsonl } from '../src/synth.mjs';
 import { flakinessFromState, flakinessHtml, flakinessMarkdown, flakinessDigest, recordTransitions, recordResults } from '../src/flakiness.mjs';
 import { metricsLint, metricsLintText, UsageError } from '../src/metrics-lint.mjs';
 import { collectors, collectorsText } from '../src/collectors.mjs';
 import { fabric, fabricText, readInputs } from '../src/fabric.mjs';
+import { plan as acceptPlan, planText as acceptPlanText, checkDir as acceptCheck, checkText as acceptCheckText } from '../src/accept.mjs';
 
 const HELP = `gpu-health — GPU health, efficiency and savings, with an approval queue for fixes
 
@@ -51,19 +53,70 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
                                                    registration, degraded bandwidth, unhealthy routes, split cliques, short
                                                    domains (FILE: nvidia-smi -q text or dcgm-exporter /metrics text; --fail
                                                    exits 3 when a GPU is degraded or not registered; see docs/FABRIC.md)
+  gpu-health accept plan --sku S [--vendor nvidia|amd] [--node N] [--gpus N] [--diag-level 3] [--burn-in-level 4] [--format sh]
+                                                   node acceptance: the commands to run on one drained node (DCGM or ROCm
+                                                   diag, burn-in, NCCL/RCCL all-reduce, ibstat and port counters, kernel log);
+                                                   prints them, never runs them (see docs/ACCEPTANCE.md)
+  gpu-health accept check DIR [--sku S] [--vendor V] [--node N] [--gpus N] [--fail]
+                                                   per-node pass, warn, fail, missing or unchecked per check from the outputs
+                                                   (DIR: one node's files, or one subdirectory per node); --fail exits 3
+                                                   unless every node passes
 
   Common: --state DIR (default ./gpu-health-state), --config F (JSON, merged over the defaults; see docs/CONFIG.md),
           --json (one JSON object on stdout, for scripts and LLM agents)`;
 
+// Every flag a command reads. A flag not here (a typo, another tool's flag) used to be dropped without a word, and so was
+// every `--flag=value`, so `actions list --state=DIR` read ./gpu-health-state; both are now read or refused. A flag in
+// BOOL never takes the next argument, so `--json actions list` keeps its command and `--fail FILE` keeps its FILE.
+const BOOL = new Set(['json', 'help', 'mixed', 'execute', 'live', 'allow-live', 'fail']);
+const VALUE = new Set(['state', 'config', 'out', 'now', 'days', 'samples', 'jobs', 'prom', 'cloud-monitoring', 'vendor', 'steps',
+  'probes', 'results', 'cluster', 'status', 'by', 'reason', 'head', 'from', 'to', 'format', 'port', 'host', 'scrape', 'interval',
+  'exporter-version', 'expect', 'sku', 'node', 'gpus', 'diag-level', 'burn-in-level']);
+const REPEAT = new Set(['scrape']); // may be given more than once; the values join as one comma list
 function args(argv) {
-  const o = { _: [] };
+  const o = { _: [] }, bad = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a.startsWith('--')) { const k = a.slice(2); const nx = argv[i + 1]; if (nx === undefined || nx.startsWith('--')) o[k] = true; else { o[k] = nx; i++; } }
-    else o._.push(a);
+    if (!a.startsWith('--')) { o._.push(a); continue; }
+    const eq = a.indexOf('='), k = eq < 0 ? a.slice(2) : a.slice(2, eq);
+    if (BOOL.has(k)) { if (eq >= 0) bad.push(`--${k} takes no value`); else o[k] = true; continue; }
+    if (!VALUE.has(k)) { bad.push(`unknown flag ${eq < 0 ? a : a.slice(0, eq)}`); continue; }
+    const v = eq >= 0 ? a.slice(eq + 1) : argv[i + 1] != null && !argv[i + 1].startsWith('--') ? argv[++i] : '';
+    if (v === '') bad.push(`--${k} needs a value`);
+    else o[k] = REPEAT.has(k) && o[k] != null ? `${o[k]},${v}` : v;
   }
+  if (bad.length) o.bad = bad;
   return o;
 }
+// The number flags, checked before any command reads a file or writes state. They used to go through `+v` unchecked:
+// `analyze --now abc` analysed at NaN, so every GPU read as serving and the summary said 32 of 32 serving on the demo
+// fleet that has 5 suspect and 1 quarantined; `--days abc` gave a window from null with effectiveUtil null and $0 of
+// savings; `flakiness --days 0.5` crashed with "Cannot read properties of undefined"; `serve --port abc` stopped with
+// Node.js's own message that does not name the flag; and `watch --interval abc` scraped and re-analysed back to back,
+// since Node.js runs a timer whose delay is NaN, below 1 ms or above 2^31 - 1 ms after 1 ms
+// (nodejs.org/api/timers.html, setInterval/setTimeout: "When delay is larger than 2147483647 or less than 1 or NaN, the
+// delay will be set to 1"). All exited 0 except the last two. Each is now a usage error (exit 2) that names the flag.
+//   --now       epoch seconds as plain digits (the wording `aiinfra enterprise` and `fleetops calibrate` use)
+//   --days      flakiness: whole days 1..MAX_WINDOW_DAYS, as GET /api/flakiness?days= takes them (src/server.mjs);
+//               analyze and watch: more than 0 days, at most MAX_WINDOW_DAYS (a fraction such as 0.5 still works there)
+//   --interval  seconds from 1 to INTERVAL_MAX_S, the longest whole-second delay a Node.js timer keeps
+//               (floor((2^31 - 1) / 1000)); the 1 s floor is this tool's own choice: a scrape loop faster than that
+//               rereads the same exporter values
+//   --port      a TCP port, 1..65535 (RFC 793's 16-bit port field; 0 would print an address nobody can open)
+export const INTERVAL_MAX_S = Math.floor((2 ** 31 - 1) / 1000);
+const DECIMAL = /^\d+(\.\d+)?$/;
+export function numberFlagError(o, cmd) {
+  const got = k => JSON.stringify(String(o[k]).slice(0, 32));
+  if (o.now != null && !DECIMAL.test(o.now)) return `--now takes epoch seconds as plain digits, such as 1798030800 (got ${got('now')})`;
+  if (o.days != null) {
+    if (cmd === 'flakiness') { const d = windowDays(String(o.days)); if (d instanceof Error) return `--${d.message}`; }
+    else if (!DECIMAL.test(o.days) || !(+o.days > 0) || +o.days > MAX_WINDOW_DAYS) return `--days takes a number of days more than 0 and at most ${MAX_WINDOW_DAYS}, such as 7 (got ${got('days')})`;
+  }
+  if (o.interval != null && (!DECIMAL.test(o.interval) || !(+o.interval >= 1) || +o.interval > INTERVAL_MAX_S)) return `--interval takes the seconds between scrapes, from 1 to ${INTERVAL_MAX_S} (about 24.8 days), such as 60 (got ${got('interval')})`;
+  if (o.port != null && (!/^\d+$/.test(o.port) || !(+o.port >= 1 && +o.port <= 65535))) return `--port takes a TCP port from 1 to 65535, such as 8787 (got ${got('port')})`;
+  return null;
+}
+
 let J = false;            // --json: print one JSON object at the end instead of text
 const OUT = {};
 const say = (...a) => { if (!J) console.log(...a); };
@@ -131,6 +184,9 @@ async function main() {
   J = !!o.json;
   const cmd = o._[0];
   if (!cmd || o.help || cmd === 'help') return console.log(HELP);
+  if (o.bad) throw new UsageError(`${o.bad.join('; ')} (gpu-health --help)`);
+  const numErr = numberFlagError(o, cmd);
+  if (numErr) throw new UsageError(`${numErr} (gpu-health --help)`);
 
   if (cmd === 'demo') {
     const out = path.resolve(o.out && o.out !== true ? o.out : 'gpu-health-demo');
@@ -163,11 +219,11 @@ async function main() {
   }
 
   if (cmd === 'analyze') {
-    const samples = [];
-    for (const f of list(o.samples)) samples.push(...readSamples(read(f)));
+    const samples = [], add = got => { for (const s of got) samples.push(s); }; // a spread throws past ~125,000 samples
+    for (const f of list(o.samples)) add(readSamples(read(f)));
     const cfgIn = config(o);
-    for (const f of list(o.prom)) samples.push(...samplesFromExporter(read(f), { t: o.now ? +o.now : undefined, vendor: o.vendor && o.vendor !== true ? o.vendor : undefined, vendors: cfgIn.vendors, mappings: cfgIn.ingest.mappings }));
-    for (const f of list(o['cloud-monitoring'])) samples.push(...samplesFromCloudMonitoring(read(f)));
+    for (const f of list(o.prom)) add(samplesFromExporter(read(f), { t: o.now ? +o.now : undefined, vendor: o.vendor && o.vendor !== true ? o.vendor : undefined, vendors: cfgIn.vendors, mappings: cfgIn.ingest.mappings }));
+    for (const f of list(o['cloud-monitoring'])) add(samplesFromCloudMonitoring(read(f)));
     if (!samples.length) throw new Error('give --samples (JSONL), --prom (exporter text) and/or --cloud-monitoring (Google Cloud Monitoring timeSeries JSON)');
     const input = { samples, jobs: o.jobs ? readJson(o.jobs) : [], steps: o.steps ? readJsonl(o.steps) : [], probes: o.probes ? readJsonl(o.probes) : [],
       results: o.results ? readJsonl(o.results) : [], cluster: o.cluster ? readJson(o.cluster) : null };
@@ -201,8 +257,19 @@ async function main() {
     if (sub === 'execute') {
       const f = path.join(stateDir(o), 'analysis.json');
       const fleet = fs.existsSync(f) ? JSON.parse(read(f)).summary.gpus : 0;
-      const res = await execApproved(store, cfg, o, fleet, o._.length > 2 ? o._.slice(2) : null, o.now ? +o.now : undefined);
-      process.exitCode = res.some(r => !r.ok && !r.skipped) ? 1 : 0;
+      const ids = o._.length > 2 ? o._.slice(2).map(String) : null;
+      const res = await execApproved(store, cfg, o, fleet, ids, o.now ? +o.now : undefined);
+      // An ID that ran nothing used to exit 0 like a run that worked, so a typo in a script's `actions execute ID`
+      // read as success. Each such ID is now named, with why, and the command exits 1: the exit `actions approve` and
+      // `actions reject` give for an ID with no action, and the refusal POST /api/actions/ID/execute already gives
+      // (409) for an action that is not approved (src/server.mjs). An ID counts as having run when a result's id is
+      // it or begins with it, which covers every action Store.execute picks for it.
+      const unmatched = (ids || []).filter(i => !res.some(r => r.id === i || r.id.startsWith(i))).map(i => {
+        const a = store.get(i);
+        return { id: i, reason: !a ? 'no action has that id' : `${a.id} is ${a.status}, not approved` };
+      });
+      if (unmatched.length) { if (J) OUT.unmatched = unmatched; else for (const u of unmatched) console.error(`error: nothing ran for ${u.id}: ${u.reason}`); }
+      process.exitCode = unmatched.length || res.some(r => !r.ok && !r.skipped) ? 1 : 0;
       return;
     }
     throw new Error(`unknown: actions ${sub}`);
@@ -267,17 +334,27 @@ async function main() {
   if (cmd === 'watch') {
     const urls = list(o.scrape), every = +(o.interval || 60) * 1000, dir = stateDir(o), keepDays = +(o.days || 7);
     if (!urls.length) throw new Error('give --scrape with exporter URLs');
+    const bad = badScrapeUrls(urls);
+    if (bad.length) throw new UsageError(`--scrape takes http(s) URLs; entry ${bad.join(', ')} of ${urls.length} is not one`);
     fs.mkdirSync(dir, { recursive: true });
     const sf = path.join(dir, 'samples.jsonl');
     const tick = async () => {
       const t = Math.floor(Date.now() / 1000);
       const got = [];
-      for (const u of urls) { try { const r = await fetch(u, { signal: AbortSignal.timeout(10000) }); got.push(...samplesFromExporter(await r.text(), { t, vendor: o.vendor && o.vendor !== true ? o.vendor : undefined, vendors: config(o).vendors, mappings: config(o).ingest.mappings })); } catch (e) { console.error(`scrape ${u}: ${e.message}`); } }
+      let failed = 0;
+      for (const u of urls) {
+        try {
+          const before = got.length;
+          got.push(...samplesFromExporter(await scrapeExporter(u), { t, vendor: o.vendor && o.vendor !== true ? o.vendor : undefined, vendors: config(o).vendors, mappings: config(o).ingest.mappings }));
+          if (got.length === before) console.error(`scrape ${urlLabel(u)}: answered, but with no GPU metrics gpu-health reads (a GPU exporter's /metrics? --vendor forces one)`);
+        } catch (e) { failed++; console.error(e instanceof ScrapeError ? e.message : `scrape ${urlLabel(u)}: ${e.message}`); }
+      }
       fs.appendFileSync(sf, toJsonl(got));
       const all = readSamples(read(sf)).filter(s => s.t > t - keepDays * 86400);
+      if (!all.length) throw new Error(`no samples: ${failed ? `${failed} of ${urls.length} scrapes failed (above)` : 'the exporters answered with no GPU metrics gpu-health reads'}`);
       if (all.length > got.length * 50) fs.writeFileSync(sf, toJsonl(all)); // trim old samples now and then
       const { a, store, cfg } = runAnalysis(o, { samples: all, jobs: o.jobs ? readJson(o.jobs) : [], cluster: o.cluster ? readJson(o.cluster) : null, now: t });
-      console.log(`${new Date().toISOString()} ${got.length} samples · ${Object.entries(a.summary.states).map(([k, v]) => `${k} ${v}`).join(', ')} · ${store.list('open').length} open actions`);
+      console.log(`${new Date().toISOString()} ${got.length} samples${failed ? ` (${failed} of ${urls.length} scrapes failed)` : ''} · ${Object.entries(a.summary.states).map(([k, v]) => `${k} ${v}`).join(', ')} · ${store.list('open').length} open actions`);
       if (o.execute) await execApproved(store, cfg, o, a.summary.gpus, store.list('approved').filter(x => x.approvedBy === 'policy').map(x => x.id), t);
     };
     await tick();
@@ -285,11 +362,7 @@ async function main() {
     return;
   }
   if (cmd === 'metrics-lint') {
-    const argv = process.argv.slice(2);
-    // --scrape may repeat and take commas; a FILE right after --fail or --json is still a FILE
-    const scrapes = argv.flatMap((a, i) => (a === '--scrape' ? list(argv[i + 1]) : []));
-    if (o.scrape === true) throw new UsageError('--scrape needs a file: the /metrics text of an exporter');
-    const files = o._.slice(1).concat(['fail', 'json'].filter(k => typeof o[k] === 'string').map(k => o[k]));
+    const scrapes = list(o.scrape), files = o._.slice(1); // --scrape may repeat and take commas
     if (!files.length) throw new UsageError('give one or more Grafana dashboard JSON or Prometheus rule files\n\n  gpu-health metrics-lint FILE... [--scrape F[,F]] [--fail] [--json]');
     const load = f => { try { return { file: f, text: read(f) }; } catch (e) { throw new UsageError(`cannot read ${f}: ${e.code || e.message}`); } };
     const r = metricsLint({ files: files.map(load), scrapes: scrapes.map(load) });
@@ -299,11 +372,7 @@ async function main() {
   }
 
   if (cmd === 'collectors') {
-    const argv = process.argv.slice(2);
-    const scrapes = argv.flatMap((a, i) => (a === '--scrape' ? list(argv[i + 1]) : []));
-    if (o.scrape === true) throw new UsageError('--scrape needs a file: the /metrics text of a dcgm-exporter');
-    if (o['exporter-version'] === true) throw new UsageError('--exporter-version takes a version such as 4.8.4');
-    const files = o._.slice(1).concat(['fail', 'json'].filter(k => typeof o[k] === 'string').map(k => o[k]));
+    const scrapes = list(o.scrape), files = o._.slice(1);
     if (!files.length) throw new UsageError('give one or more collector CSVs, ConfigMaps, v1 exporter configs or dcgm-exporter manifests\n\n  gpu-health collectors FILE... [--scrape F[,F]] [--exporter-version V] [--fail] [--json]');
     const load = f => { try { return { file: f, text: read(f) }; } catch (e) { throw new UsageError(`cannot read ${f}: ${e.code || e.message}`); } };
     const r = collectors({ files: files.map(load), scrapes: scrapes.map(load), exporterVersion: o['exporter-version'] ?? null, vendors: config(o).vendors, mappings: config(o).ingest.mappings });
@@ -313,16 +382,33 @@ async function main() {
   }
 
   if (cmd === 'fabric') {
-    // a FILE right after --fail or --json is still a FILE
-    const paths = o._.slice(1).concat(['fail', 'json'].filter(k => typeof o[k] === 'string').map(k => o[k]));
+    const paths = o._.slice(1);
     if (!paths.length) throw new UsageError('give nvidia-smi -q text or dcgm-exporter /metrics text: files or directories\n\n  gpu-health fabric FILE|DIR... [--host H] [--expect N] [--fail] [--json]');
-    if (o.host === true) throw new UsageError('--host takes the host name of an nvidia-smi -q file without one');
-    if (o.expect === true) throw new UsageError('--expect takes the number of GPUs per NVLink domain, such as 72');
     const { files, skipped } = readInputs(paths);
     const r = fabric({ files, skipped, host: o.host != null ? String(o.host) : null, expect: o.expect ?? null, cfg: config(o) });
     if (J) Object.assign(OUT, r); else process.stdout.write(fabricText(r));
     if (o.fail && !r.summary.ok) process.exitCode = 3;
     return;
+  }
+
+  if (cmd === 'accept') {
+    const sub = o._[1];
+    const val = (k, what) => { if (o[k] === true) throw new UsageError(`--${k} takes ${what}`); return o[k] != null ? String(o[k]) : null; };
+    if (sub === 'plan') {
+      const p = acceptPlan({ sku: val('sku', 'a SKU such as H100 or MI300X'), vendor: val('vendor', 'nvidia or amd'), node: val('node', 'a node name'), gpus: val('gpus', 'a number of GPUs'),
+        diagLevel: val('diag-level', 'a DCGM run level, 1-4') ?? 3, burnInLevel: val('burn-in-level', 'a DCGM run level, 1-4') ?? 4, cfg: config(o) });
+      if (J) Object.assign(OUT, p); else process.stdout.write(o.format === 'sh' ? p.script : acceptPlanText(p));
+      return;
+    }
+    if (sub === 'check') {
+      const dirs = o._.slice(2);
+      if (dirs.length !== 1) throw new UsageError('give one directory: the outputs of one node, or one subdirectory per node\n\n  gpu-health accept check DIR [--sku S] [--vendor V] [--node N] [--gpus N] [--fail] [--json]');
+      const r = acceptCheck(dirs[0], { sku: val('sku', 'a SKU such as H100 or MI300X'), vendor: val('vendor', 'nvidia or amd'), node: val('node', 'a node name'), gpus: val('gpus', 'a number of GPUs'), cfg: config(o) });
+      if (J) Object.assign(OUT, r); else process.stdout.write(acceptCheckText(r));
+      if (o.fail && !r.summary.ok) process.exitCode = 3;
+      return;
+    }
+    throw new UsageError('accept plan --sku S, or accept check DIR (see --help)');
   }
 
   throw new Error(`unknown command ${cmd}\n\n${HELP}`);

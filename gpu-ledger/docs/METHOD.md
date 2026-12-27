@@ -78,6 +78,10 @@ Failed and preempted runs lose work. Cancelled runs count as useful unless `canc
 usually stopped on purpose after a checkpoint, and a job cancelled by mistake can't be told apart from the record. The
 lost span sits at the end of the run, so in a report by day it lands on the day the run ended.
 
+A record's output tokens and long-idle GPU-seconds are spread evenly over its span. A record still running (`end`
+null) is taken to run to the ledger's end (`now`, or `--to` if earlier), and a report by day or month splits that one
+span, so its days add up to its totals.
+
 **Unallocated** capacity = capacity × window − allocated, per cluster and GPU type, when `capacity` is given.
 Allocations above capacity are flagged: they usually mean the capacity file is wrong.
 
@@ -91,7 +95,7 @@ capex / (years × 8760) + watts / 1000 × PUE × $/kWh + opexYear / 8760
 
 `watts` should include the GPU's share of the server, network and storage power. Cloud and neocloud take a list
 price per GPU-hour. Commitments `{ provider, gpuType, gpus, rate, from, to }` are compared with use on that provider
-and GPU type.
+and GPU type inside the commitment's own `from`–`to` (work before it starts or after it ends doesn't fill it).
 
 For unallocated on-prem capacity, the insight counts only power as avoidable: the hardware is paid for, and the
 alternatives are powering nodes down, lending them out, or moving cloud work onto them.

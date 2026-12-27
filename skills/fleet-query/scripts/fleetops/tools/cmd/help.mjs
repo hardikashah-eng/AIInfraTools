@@ -16,18 +16,25 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
   fleetops data compact [--raw-days 7] [--apply]                 drop old raw device/request/span days after rolling up,
                                                                  keeping incident windows at full resolution (keep/)
   fleetops data migrate [--apply]                                bring the store to the current schema version
-  fleetops serve [--port 9400] [--host 127.0.0.1] [--tokens FILE] [--on-prem [HOSTS]] [--site S] [--max-queue 200000]
+  fleetops serve [--port 9400] [--host 127.0.0.1] [--tokens FILE] [--oidc FILE] [--on-prem [HOSTS]] [--site S] [--max-queue 200000]
         ingest (remote_write, OTLP over HTTP: protobuf or JSON) and serve the read API (/api/…); tokens scope reads to a tenant; every API read
         is audited in <store>/audit/api.jsonl; request content is redacted at ingest; --on-prem refuses outbound calls
         to hosts not listed (also FLEETOPS_EGRESS_ALLOW); --watch-k8s [SECONDS]: inside a cluster, also read its nodes,
         pods, events and DRA objects every SECONDS (default 120; list-only RBAC, as the Helm chart sets up);
         --cors-origin ORIGIN (repeatable; also FLEETOPS_CORS_ORIGINS): a browser page at ORIGIN, such as the hosted
         Infrascry, may call the query routes (/api/fleet-query…) with a token; off by default, never *
+        --oidc FILE (also FLEETOPS_OIDC_CONFIG, FLEETOPS_OIDC_ISSUER …): people sign in with your identity provider at
+        /auth/login (Okta, Google, Entra ID, Keycloak; OIDC with PKCE), their groups mapped to roles and tenant scopes;
+        bearer tokens keep working; Studio and Infrascry are served at /studio/ and /infrascry/ (docs/OIDC.md)
   fleetops token create --tokens FILE --name N [--roles read,ingest,admin] [--namespaces a,b] [--pools p] [--clusters c] [--infra]
   fleetops token list --tokens FILE
   fleetops data export gpu-health --out DIR [--from T] [--to T]   samples.jsonl, jobs.json, results.jsonl for gpu-health
   fleetops data export fleetscope-trace --out FILE [--pool P]     CSV for FleetScope's Trace replay node
   fleetops data export gpu-ledger --out usage.jsonl [--capacity cap.json] [--cluster C]   usage records for gpu-ledger (billing, waste)
+  fleetops data export otel-metrics|datadog --out FILE [--at T] [--max-age 24h] [--per-entity] [--tags k:v,…]
+                                                                 each command's current findings as gauges (aiinfra.finding.count
+                                                                 by severity and entity type, aiinfra.finding.run.age): an OTLP/JSON
+                                                                 request, or Datadog /api/v2/series payloads (one per line); files only
   fleetops demo --training [--days 7] [--tuned-at D]              training jobs with planted badput (for goodput and tune);
                                                                  --tuned-at applies two recommendations on day D
   fleetops demo [--scenario NAME] [--seed N] [--list] [--now]      a store with one planted cause (a benchmark scenario) to
@@ -37,6 +44,9 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
 Sources (SOURCE):
   exporter         DCGM / AMD / SambaNova exporter text      [--vendor V] [--t EPOCH] [--site S]
   vllm             vLLM /metrics snapshot                   --pool P [--before FILE | --window S] [--model M] [--gpu G] [--t EPOCH] [--site S] [--region R] [--service-type T] [--infrastructure-region R]
+  genai            OpenTelemetry GenAI metrics: a Prometheus    [--before FILE] [--window S] [--pool P] [--model M] [--stack NAME] [--layer server|client]
+                   scrape or OTLP/JSON (gen_ai.server.*,      [--kind serving|gateway] [--gateway G] [--gpu G] [--t EPOCH] [--site S] [--region R]
+                   gen_ai.client.inference.*)                 serving records like vllm's, from any stack that emits the names (docs/GENAI-METRICS.md)
   epp              llm-d / Inference Gateway EPP /metrics   [--before FILE --window S] [--pool P]  flow control per pool and
                                                              priority band: dispatched, shed, no endpoints, wait, tenants
   prom-range       Prometheus query_range JSON              --field ttftP99|tpotP99|rate|kvUsage|… [--pool P] [--site S] [--region R] [--service-type T] [--infrastructure-region R]
@@ -152,13 +162,21 @@ Incidents (lifecycle as incident_event records; paging is a dry run unless --liv
   rca bench --from-incidents    score root-cause analysis on resolved incidents' confirmed causes
 
 Real labels from a real fleet:
-  fleetops pull --from T [--to T] --prom URL [--loki URL] [--loki-query Q]… [--step 60] [--header 'Authorization: Bearer X']
+  fleetops pull --from T [--to T] --prom URL [--loki URL] [--loki-query Q]… [--step 60] [--header 'Authorization: Bearer X']…
         a window of DCGM/AMD/vLLM/NCCL-Inspector series and kernel/NCCL logs from the fleet's own monitoring
         inside a cluster, "pull k8s [--every S]" reads its nodes, pods, events and DRA objects once (or every S seconds)
   fleetops backtest --labels postmortems.jsonl --prom URL [--loki URL] [--lookback 26h] [--weights W]
         pull each confirmed incident's window and score root-cause analysis on it (misses name the incident)
   fleetops gameday PLAN.json --allow FILE [--live] [--cooldown 900] [--prom URL --loki URL]
         run injections one after another on a TEST cluster (dry run unless --live), then score detection and diagnosis
+
+Store format and upgrades (fleetops-store.json records the format; docs/UPGRADES.md):
+  fleetops data migrate --plan [--json]   a dry run: the migrations from this store's format to this fleetops' format,
+        and per kind how many day files and records each would change (keep/ and rollup-N/ too); writes nothing
+  fleetops data migrate --apply [--backup DIR | --no-backup]   make the change: only day files that change are
+        rewritten, each beside the old one and renamed over it; originals go to <store>/.migrate-backup/format-N first;
+        a stopped run is finished by running it again (other commands refuse the store until then). Stop writers first.
+        A store written by a newer fleetops is refused by every command.
 
 Query (one typed catalog over the store; read-only; see docs/QUERY.md):
   fleetops query schema [--dataset X]   the datasets (one per record kind), each field's type, unit and whether it is
@@ -208,6 +226,12 @@ Goodput (where training GPU-hours went; checkpoint interval advice):
   fleetops goodput [--from T] [--to T | --days 7] [--job J] [--targets targets.json] [--format md|html] [--out FILE]
         allocated GPU-hours per job, team and day split into productive, slow steps, data stalls, checkpoint saves,
         lost work, restarts, startup and idle; the fleet's interruption rate; the best checkpoint interval per job
+
+Per-tenant SLA and goodput report (one page per tenant, built only from what the tenant's scope sees; docs/TENANT-REPORT.md):
+  fleetops tenant-report [--tenants FILE] [--tenant NAME] [--month YYYY-MM | --from T --to T | --days 30] [--out DIR]
+        per tenant: GPU-hours allocated, goodput, GPU-hours lost to failures on the provider's side (device, infra), the
+        tenant's (app) or unknown; availability against the SLA target and the credit owed (tiers and price from FILE);
+        the fleet incidents that hit the tenant's attempts. Without --tenants: one tenant per namespace
 
 Tuning (what to change, the expected effect, and afterwards whether it worked):
   fleetops tune [--from T] [--to T | --days 7] [--targets targets.json] [--pools pools.json] [--format md|json] [--out F]
@@ -326,12 +350,42 @@ Kubernetes Dynamic Resource Allocation (no store; dra-health reads one with --st
         that does not finish, a faulty GPU nothing taints (--store), GPUs stranded by a taint, health Unknown.
         --emit writes a DeviceTaintRule per faulty untainted GPU, effect None (a dry run); nothing is applied
 
+NVSentinel self-check (no store):
+  fleetops nvsentinel-selfcheck SCRAPE... [--before SCRAPE[,SCRAPE...]] [--at T] [--lag 15m] [--stall 10m] [--fail] [--json]
+        from the NVSentinel components' /metrics (Prometheus text, one file per pod or a federate dump): whether its own
+        pipeline loses, delays or refuses events, per stage. Detect: sends skipped with no platform connector, dropped
+        events, DCGM probe hangs, a stalled metadata collector or NIC monitor, NIC port flaps inside the hold-down.
+        Ingest: dropped Kubernetes writes for unhealthy events, refused senders. Follow: change streams out of reopen
+        budget, behind --lag (default 900 s), lag unknown, never connected. Act: the breaker open, drains waiting, actions
+        fault-remediation does not support, failed janitor actions. --before (the same file names, scraped earlier)
+        turns counters into increases. --fail exits 3 on a critical or high finding
+
 NVSentinel coverage (no store):
   fleetops nvsentinel-coverage FILE... [--at T] [--monitor REGEX] [--json]
         from kubectl get nodes -o json (and kubectl get pods -A -o json): which GPU nodes NVSentinel's GPU health
         monitor watches. Blind: nvidia.com/gpu.deploy.client left paused or false, no monitor pod, or one not Ready;
         at risk: DCGM 3.x (support removal due 2026-11-30); partial: NVLink with DCGM 4.7+ (no BER checks), the GPU
         Operator's dcgm or dcgm-exporter paused. Per node status, the share of GPUs blind, one action per finding
+
+Serving groups their controllers stopped recovering (no store):
+  fleetops recovery FILE... [--json]
+        from kubectl get leaderworkersets,pods,events -A -o json and kubectl get dynamographdeployments,
+        dynamocomponentdeployments -A -o json: LeaderWorkerSet groups that used up maxGroupRestarts (Degraded,
+        ReplicaRestartBudgetExceeded: nothing comes back until the retained leader pod gets
+        leaderworkerset.sigs.k8s.io/recover=true; the command per pod is given) or that cannot schedule
+        (GroupUnschedulable), and Dynamo 1.8 graphs failed with component_crash_looping and components Available=False
+        with ContainerCrashLooping. Per object, the GPUs left idle; one action per finding. Never annotates
+
+ClusterProof contracts (what a GPU cluster provider promised a tenant, as a checked file; no store; docs/CLUSTERPROOF.md):
+  fleetops contract validate FILE... [--strict] [--json]
+        a contract (YAML or JSON, kind: clusterproof.contract, apiVersion: clusterproof.aiinfratools/v0): uptime per node
+        and per cluster, delivered throughput, interconnect and storage bandwidth, stragglers, maintenance windows,
+        exclusions and credits. Every error with its line: a missing or wrong unit, a negative value, an unknown term or
+        field, a bad window, a straggler share out of range, a duplicate term or key, a credit for a term that does not
+        exist. Exit 1 on an error (--strict: on a warning too). Schema: schemas/clusterproof.contract.schema.json
+  fleetops contract explain FILE [--json]
+        each term in plain English: the downtime a target allows per window, the share of the chip's catalog peak a
+        throughput promise is, what is excluded and the credits owed; --json adds the terms in base units
 
 Disaggregated prefill/decode serving on LeaderWorkerSet (no store):
   fleetops disagg FILE... [--json]
@@ -340,6 +394,16 @@ Disaggregated prefill/decode serving on LeaderWorkerSet (no store):
         with one action: a role down (nothing serves), below its floor, GPUs stranded by the prefill:decode ratio,
         roles at different revisions mid-rollout, a stalled rollout or unsettled canary, and roles that cannot pair
         (model, --block-size, KV connector, kv_role, image)
+
+ClusterProof evidence bundles (no store; format v0, docs/CLUSTERPROOF-EVIDENCE.md in the repository):
+  fleetops proof add DIR --type burn-in|diag|collective|storage|throughput|inventory|availability|note --cluster C
+        [--node N | --nodes N1,N2,…] [--device D] [--vendor nvidia|amd|gaudi|sambanova|neuron|tpu|other] [--sku S]
+        --tool NAME [--tool-version V] [--command TEXT] --verdict pass|fail|info [--t T] [--measure k=v:unit,…]
+        [--raw FILE,…] [--by NAME] [--from RECORD.json]
+        append one hash-chained record to DIR/evidence.jsonl; raw tool output is kept in DIR/raw/ by its SHA-256
+  fleetops proof verify DIR [--head HASH] [--json]
+        check the bundle alone: every field, the chain (an edited, removed, inserted or reordered record), each raw
+        file's digest, and with --head that nothing was cut from the end; prints the records and the head. Exit 1 on a problem
 
 Silent data corruption (GPUs that compute wrong answers without an error):
   fleetops sdc [--from T] [--to T | --days 7] [--format md]

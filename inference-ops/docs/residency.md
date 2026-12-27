@@ -3,7 +3,8 @@
 Gateways route by region, and teams check that each model group's deployments sit in the right place. The leaks
 are elsewhere: in the paths a request takes when its first choice fails. An EU group whose primaries are all in
 Frankfurt, with a `fallbacks` entry to a global group, sends EU personal data to the US exactly when the EU
-deployments are overloaded or down. A `default_fallbacks` entry applies to every group. An alias or a wildcard
+deployments are overloaded or down. A `default_fallbacks` entry, or a `"*"` key in `fallbacks`, applies to every
+group that has no fallbacks of its own. An alias or a wildcard
 deployment (`openai/*`) can serve a name nobody listed. LiteLLM's own multi-region guide notes that location-based
 routing alone does not enforce data residency.
 
@@ -43,9 +44,13 @@ deployments `model_info.region`.
 ## What is walked
 
 From each group a class covers: the group's deployments; the groups its `fallbacks`, `context_window_fallbacks` and
-`content_policy_fallbacks` lead to (in `router_settings` or `litellm_settings`), transitively; `default_fallbacks`
-from every group, since they apply to any; aliases (`model_group_alias`); and wildcard deployments for a name no group
-defines. A fallback to a group with no deployment is reported as *missing*. Groups no class covers are listed, so a
+`content_policy_fallbacks` lead to (in `router_settings` or `litellm_settings`), transitively; and, from every group
+with no entry of its own of that kind, the generic ones: a `"*"` key and `default_fallbacks`, which LiteLLM's Router
+adds as one more `"*"` entry. A group's own entry, even an empty list, overrides them, as in LiteLLM. When both a
+`"*"` key and `default_fallbacks` are set, both are walked (LiteLLM takes the last `"*"`, so the report may list a
+path it would not take; a gate should err that way). A `"*"` key in `context_window_fallbacks` or
+`content_policy_fallbacks` is walked the same way. Also walked: aliases (`model_group_alias`), and wildcard
+deployments for a name no group defines. A fallback to a group with no deployment is reported as *missing*. Groups no class covers are listed, so a
 new group can't slip in unchecked.
 
 ## Agent Router (Envoy AI Gateway)

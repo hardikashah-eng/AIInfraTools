@@ -1,0 +1,6 @@
+# TYPE metadata_collector_collection_completed_timestamp_seconds gauge
+metadata_collector_collection_completed_timestamp_seconds 1798020100
+# TYPE metadata_collector_pod_mapper_failures_total counter
+metadata_collector_pod_mapper_failures_total 0
+# TYPE metadata_collector_pod_mapper_consecutive_failures gauge
+metadata_collector_pod_mapper_consecutive_failures 0

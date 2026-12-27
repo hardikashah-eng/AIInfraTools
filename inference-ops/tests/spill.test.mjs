@@ -47,6 +47,25 @@ test('the simulation: on-prem first, reserved, on-demand with startups and minim
   assert.equal(simulate({ demand: [10], dt: 1, onpremRps: 10, headroom: 0.5, api, isl, osl }).apiReq, 5 * 3600);
 });
 
+test('an on-demand replica past its minimum run keeps running while it is still needed, without a second startup', () => {
+  const isl = 1e6, osl = 0, slow = Object.assign({}, gpu, { startupMin: 30, minHours: 1 });
+  // 20 req/s over on-prem for four hours: two replicas start once; only their first half hour goes to the API
+  const s = simulate({ demand: [30, 30, 30, 30], dt: 1, onpremRps: 10, gpu: slow, api, isl, osl });
+  assert.equal(s.replicaStarts, 2);
+  assert.equal(s.apiReq, 10 * 3600);
+  assert.equal(s.onDemandReq, (10 + 3 * 20) * 3600);
+  assert.equal(s.onDemandCost, 4 * 2 * 8);
+  // the same at 15-minute points with a 7.5-minute startup: no restart every hour
+  const q = simulate({ demand: Array(16).fill(30), dt: 0.25, onpremRps: 10, gpu: Object.assign({}, slow, { startupMin: 7.5 }), api, isl, osl });
+  assert.equal(q.replicaStarts, 2);
+  assert.equal(q.apiReq, 20 * 0.5 * 0.25 * 3600);
+  // not needed after its minimum run: stopped, and started again (with its startup) when the load comes back
+  const dip = simulate({ demand: [30, 30, 5, 30], dt: 1, onpremRps: 10, gpu: slow, api, isl, osl });
+  assert.equal(dip.replicaStarts, 4);
+  assert.equal(dip.onDemandCost, 3 * 2 * 8);
+  assert.equal(dip.apiReq, 2 * 10 * 3600);
+});
+
 test('strategies: steady overflow favours reserved replicas, rare spikes favour the API', () => {
   const isl = 1e6, osl = 0;
   const steady = strategies({ demand: Array(24).fill(30), dt: 1, onpremRps: 10, gpus: [gpu], api, isl, osl, headroom: 0 });

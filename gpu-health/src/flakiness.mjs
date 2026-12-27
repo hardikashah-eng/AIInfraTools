@@ -91,7 +91,8 @@ export function flakiness({ events = [], audit = [], results = [], fleet = [], j
   const repairs = audit.filter(a => a.event === 'executed' && REPAIRS.has(a.kind) && a.t > from && a.t <= now).map(a => {
     const k = String(a.target || '').split(':')[0], list = byKey.get(k) || [];
     const cls = (list.filter(e => e.t <= a.t && e.faultClass).pop() || {}).faultClass || 'default';
-    const fail = list.find(e => e.t > a.t && OUT.has(e.to));
+    // a re-test diag that fails moves the GPU to remediate (next ladder step): the repair didn't hold
+    const fail = list.find(e => e.t > a.t && (OUT.has(e.to) || e.to === 'remediate'));
     const hold = Object.fromEntries(F.holdDays.map(h => {
       const failedIn = fail && fail.t - a.t <= h * DAY;
       return [h, failedIn ? false : now - a.t >= h * DAY ? true : null]; // null: too recent to tell
@@ -194,7 +195,9 @@ export function flakinessMarkdown(f) {
   if (!f.repairTable.length) L.push('| – | | | | no repairs executed in the window |');
   L.push('', '## Where failures cluster', '');
   if (f.hotCohorts.length) for (const c of f.hotCohorts) L.push(`- **${c.dimension} ${c.value}**: ${c.exits} exits on ${c.devicesWithExits} of ${c.devices} GPUs, ${c.ratio.toFixed(1)}× the fleet rate`);
-  else L.push('No group fails at twice the fleet rate or more: failures look like individual parts, not a shared cause.');
+  // The threshold is the configured one (cohortRatio, cohortMinDevices), as the page's lede says: this line used to read
+  // "twice the fleet rate" whatever cohortRatio was, and left out the GPU floor that a fast-failing pair falls under.
+  else L.push(`No group fails at ${f.settings.cohortRatio}× the fleet rate or more with failures on at least ${f.settings.cohortMinDevices} GPUs: failures look like individual parts, not a shared cause.`);
   if (f.badput.length) {
     L.push('', '## Cost of device-caused job failures', '', '| Job | Failures | Lost GPU-hours | Cost | GPUs |', '|---|---|---|---|---|');
     for (const b of f.badput) L.push(`| ${b.job} | ${b.failures} | ${Math.round(b.lostGpuHours)}${b.estimated ? '*' : ''} | ${$(b.cost)} | ${b.devices.join(', ')} |`);
@@ -307,7 +310,8 @@ export function recordTransitions(dir, prev, health) {
   for (const g of Object.values(health.gpus)) {
     const was = ((prev && prev.gpus) || {})[g.key];
     const from = was ? was.state : null;
-    if (from === g.state || (!was && g.state === 'serving')) continue;
+    // remediate → remediate is a failed diag moving to the next ladder step (since changes): record it
+    if ((from === g.state && !(from === 'remediate' && g.since !== was.since)) || (!was && g.state === 'serving')) continue;
     lines.push(JSON.stringify({ t: health.now, key: g.key, node: g.node, gpu: String(g.gpu), sku: g.sku || '', site: g.site || '', vendor: g.vendor || (g.evidence || {}).vendor || '', from, to: g.state, why: g.why || '', faultClass: g.faultClass || '' }));
   }
   if (lines.length) fs.appendFileSync(path.join(dir, 'events.jsonl'), lines.join('\n') + '\n');

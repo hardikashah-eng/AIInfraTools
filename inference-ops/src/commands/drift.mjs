@@ -28,7 +28,13 @@ export async function run(o) {
     const eq = String(sp).indexOf('=');
     if (eq < 1) throw new UsageError(`--site ${sp}: expected NAME=FILE[,FILE…]`);
     const name = sp.slice(0, eq);
-    return siteEntries(name, sp.slice(eq + 1).split(',').map(f => fromFile(readText(f), f)), pick);
+    return siteEntries(name, sp.slice(eq + 1).split(',').map(f => {
+      const p = fromFile(readText(f), f);
+      // a file nothing was read from would drop out of the comparison and leave the gate green: say which one
+      const got = p.kind === 'metrics' ? Object.keys(p.perModel).length : (p.list || [p.settings]).some(st => Object.keys(st).length);
+      if (!got) throw new UsageError(`--site ${name}: nothing read from ${f} (${p.kind === 'metrics' ? 'a /metrics scrape with no vllm:cache_config_info' : p.kind === 'args' ? 'no vllm serve model and no --flags' : 'a manifest with no container args or image'})`);
+      return p;
+    }), pick);
   });
   const r = compare(sites, { model: pick, includeOther: !!o.all });
   const bad = r.reduce((a, m) => a + m.behavior, 0);

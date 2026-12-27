@@ -31,4 +31,6 @@ node tools/live-twin.mjs --prom http://prometheus:9090 --export history.json   #
 node tools/live-twin.mjs --history history.json --now 2026-11-17T17:00:00Z    # backtest a past morning
 ```
 
+`--now` takes an ISO time or epoch seconds; a time without a zone is UTC, as the clock is unless `--utc-offset` moves it. `--hours` (1 to 12), `--utc-offset` (-12 to 14) and `--days` refuse a value they cannot use with exit 2.
+
 `--graph` takes the JSON from **Copy graph JSON**. Without it, the Hybrid chat burst template is used. The exit code is 1 when breaches are predicted, so a scheduler can page on it. `--json` prints the forecast, the projection and the alerts as JSON.

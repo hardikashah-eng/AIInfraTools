@@ -30,6 +30,10 @@ scenarios:                              # failures that take several domains at 
 account's rate limit. List only the deployments a model may use: an EU model lists its EU deployments, so residency
 is part of the check. `kind: api` marks a deployment you can't add replicas to.
 
+A listed scenario names each domain as `site:X`, `zone:Y` or `provider:Z`. The kind ends at the first colon; the
+rest is the name, colons and all, so a site or zone such as `colo:sjc1` or `aws:us-east-1a` is named in full
+(`zone:aws:us-east-1a`).
+
 ## Method
 
 Scenarios: everything up, each site down, each zone down, each provider down, and the listed ones; scenarios that take

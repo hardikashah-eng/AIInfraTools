@@ -36,7 +36,8 @@ ${main}`;
 test('versions: target, --from, ai-dynamo image tags', () => {
   assert.deepEqual(parseTarget('1.7'), { version: '1.7', through: '1.7.0', upcoming: false, beyond: false });
   assert.deepEqual(parseTarget('v1.6.2'), { version: '1.6.2', through: '1.6.0', upcoming: false, beyond: false });
-  assert.deepEqual(parseTarget('1.8'), { version: '1.8', through: '1.8.0', upcoming: true, beyond: false });
+  assert.deepEqual(parseTarget('1.8'), { version: '1.8', through: '1.8.0', upcoming: false, beyond: false }, 'v1.8.0 is GA (17 December 2026)');
+  assert.deepEqual(parseTarget('1.9'), { version: '1.9', through: '1.9.0', upcoming: true, beyond: false });
   assert.equal(parseTarget('2.0').beyond, true);
   for (const t of ['1.5.9', '0.9', 'latest', '', true, undefined]) assert.throws(() => parseTarget(t), UsageError, String(t));
   assert.equal(parseFrom(null), null); assert.equal(parseFrom('v1.6'), '1.6');
@@ -101,17 +102,20 @@ test('gating: removals and changes only past the version today; deprecations alw
   assert.throws(() => preflight({ components: [], documents: [] }, { target: '1.7' }), /nothing to check/);
 });
 
-test('upcoming: 1.8 and 1.9 entries are marked; a later removal supersedes the deprecation', () => {
+test('v1.8.0 released, v1.9.0 upcoming and marked; a later removal supersedes the deprecation', () => {
   const text = 'DYN_ENABLE_ANTHROPIC_API=1 python3 -m dynamo.frontend --router-mode round-robin --router-policy-config p.yaml --ais-tp-size 4 --aic-backend vllm';
   const r8 = cmd(text, '1.8');
-  assert.equal(r8.upcoming, true);
-  assert.deepEqual(ids(r8), ['ais-perf-inputs', 'anthropic-api-option', 'frontend-admin-api', 'policy-with-router-mode', 'response-plane-default', 'worker-id-labels']);
-  assert.equal(find(r8, 'anthropic-api-option').severity, 'warning'); assert.equal(find(r8, 'anthropic-api-option').upcoming, true);
+  assert.equal(r8.upcoming, false);
+  assert.deepEqual(ids(r8), ['ais-perf-inputs', 'anthropic-api-option', 'frontend-admin-api', 'frontend-request-encoding', 'policy-with-router-mode', 'response-plane-default']);
+  assert.equal(find(r8, 'anthropic-api-option').severity, 'warning'); assert.equal(find(r8, 'anthropic-api-option').upcoming, false);
   assert.equal(find(r8, 'ais-perf-inputs').setting, '--ais-tp-size, --aic-backend');
-  assert.equal(r8.blocking, 1); assert.equal(r8.blockingReleased, 0, 'the only error is in an upcoming release');
+  assert.equal(r8.blocking, 1); assert.equal(r8.blockingReleased, 1, 'v1.8.0 is released');
   const r9 = cmd(text, '1.9');
   assert.equal(find(r9, 'anthropic-api-option').severity, 'error'); assert.equal(find(r9, 'anthropic-api-option').since, '1.9.0');
   assert.equal(r9.findings.filter(f => f.id === 'anthropic-api-option').length, 1);
+  assert.equal(r9.upcoming, true); assert.equal(find(r9, 'anthropic-api-option').upcoming, true);
+  assert.equal(find(r9, 'worker-id-labels').since, '1.9.0', 'the ledger lists the hex labels under v1.9.0');
+  assert.equal(r9.blockingReleased, 1, 'the 1.8 policy error is released; the 1.9 removal is not');
   const both = cmd('python3 -m dynamo.frontend --ais-backend vllm --ais-perf-model m.json', '1.8');
   assert.equal(find(both, 'ais-perf-inputs').severity, 'error'); assert.match(find(both, 'ais-perf-inputs').message, /old and new together/);
   assert.equal(find(cmd('DYN_AIS_SYSTEM=h100 python3 -m dynamo.frontend', '1.8'), 'ais-perf-inputs').setting, 'env DYN_AIS_SYSTEM');
@@ -187,10 +191,11 @@ test('CLI: text, --json, repeated --profile, stdin, --fail exit codes and usage 
   assert.equal(t.status, 0, t.stderr);
   assert.match(t.stdout, /Dynamo 1\.7 preflight: blocked \(3 blocking, 8 warnings, 0 info\) across 4 components and 4 documents/);
   assert.match(t.stdout, /removed in 1\.7\.0/); assert.match(t.stdout, /1\.6\.2 \(image\)/);
-  const j = JSON.parse(cli(['--profile', EXAMPLE, '--target', '1.8', '--from', '1.6', '--json']).stdout);
+  const j = JSON.parse(cli(['--profile', EXAMPLE, '--target', '1.9', '--from', '1.6', '--json']).stdout);
   assert.equal(j.from, '1.6'); assert.ok(j.findings.some(f => f.upcoming));
+  assert.ok(JSON.parse(cli(['--profile', EXAMPLE, '--target', '1.8', '--json']).stdout).findings.every(f => !f.upcoming));
   assert.equal(cli(['--profile', EXAMPLE, '--target', '1.7', '--fail']).status, 3);
-  const s = cli(['--profile', '-', '--target', '1.8', '--fail'], 'python3 -m dynamo.frontend --router-mode kv\n');
+  const s = cli(['--profile', '-', '--target', '1.9', '--fail'], 'python3 -m dynamo.frontend --router-mode kv\n');
   assert.equal(s.status, 0, s.stderr); assert.match(s.stdout, /upcoming/); assert.match(s.stdout, /across 1 component and 0 documents/);
   assert.equal(cli(['--profile', EXAMPLE]).status, 2);
   assert.equal(cli(['--profile', EXAMPLE, '--target', '1.5']).status, 2);
@@ -198,4 +203,49 @@ test('CLI: text, --json, repeated --profile, stdin, --fail exit codes and usage 
   assert.equal(cli(['--profile', '-', '--profile', '-', '--target', '1.7'], '').status, 2);
   assert.equal(cli(['--profile', write('bad.sh', 'python3 other.py\n'), '--target', '1.7']).status, 2);
   assert.equal(cli(['--profile', path.join(dir, 'missing.yaml'), '--target', '1.7']).status, 1);
+});
+
+test('v1.8.0 GA: SGLang 1.0 dp-attention, KVBM gone, mistral parsers, frontend defaults, the indexer and the graph state', () => {
+  const dp = find(cmd('python3 -m dynamo.sglang --enable-dp-attention --data-parallel-size 8', '1.8'), 'sglang-dp-attention');
+  assert.equal(dp.severity, 'error'); assert.equal(dp.kind, 'removed'); assert.match(dp.advice, /--attention-data-parallel-size \(or --attn-dp-size\) 8\./);
+  assert.doesNotMatch(find(cmd('python3 -m dynamo.sglang --enable-dp-attention', '1.8'), 'sglang-dp-attention').advice, / true/);
+  assert.equal(find(cmd('python3 -m dynamo.sglang --enable-dp-attention', '1.7'), 'sglang-dp-attention'), undefined, 'not before 1.8');
+  assert.equal(find(cmd('python3 -m dynamo.vllm --enable-dp-attention', '1.8'), 'sglang-dp-attention'), undefined, 'SGLang workers only');
+  const kv8 = cmd('python3 -m dynamo.trtllm --connector kvbm', '1.8');
+  assert.equal(kv8.findings.filter(f => f.id === 'kvbm').length, 1); assert.equal(find(kv8, 'kvbm').since, '1.8.0', 'the 1.8 removal supersedes 1.7');
+  assert.match(find(kv8, 'kvbm').advice, /--publish-kv-events/);
+  assert.equal(find(cmd('python3 -m dynamo.trtllm --connector kvbm', '1.7'), 'kvbm').since, '1.7.0');
+  const dc = cmd(`python3 -m dynamo.vllm --kv-transfer-config '{"kv_connector":"DynamoConnector","kv_connector_module_path":"kvbm.vllm_integration.connector"}'`, '1.8');
+  assert.equal(find(dc, 'kvbm-vllm-connector').severity, 'error');
+  const mi = find(cmd('python3 -m dynamo.frontend --dyn-tool-call-parser mistral --dyn-reasoning-parser mistral', '1.8'), 'mistral-parser');
+  assert.equal(mi.setting, '--dyn-tool-call-parser mistral, --dyn-reasoning-parser mistral'); assert.match(mi.advice, /DYN_PARSER_VERSION=1/);
+  assert.equal(find(cmd('DYN_PARSER_VERSION=1 python3 -m dynamo.frontend --dyn-tool-call-parser mistral', '1.8'), 'mistral-parser'), undefined, 'pinned to V1 already');
+  assert.equal(find(cmd('python3 -m dynamo.frontend --dyn-tool-call-parser mistral_4', '1.8'), 'mistral-parser'), undefined);
+  assert.match(find(cmd(`python3 -m dynamo.frontend --default-chat-template-kwargs '{"enable_thinking": false}'`, '1.8'), 'chat-template-kwargs-scope').message, /every chat, Responses and Anthropic request for all backends/);
+  assert.equal(find(cmd('python3 -m dynamo.frontend --router-mode kv', '1.8'), 'host-cache-hit-weight').severity, 'info');
+  assert.ok(find(cmd('python3 -m dynamo.frontend --router-policy-config p.yaml', '1.8'), 'host-cache-hit-weight'), 'a policy file means kv');
+  assert.ok(find(cmd('DYN_ROUTER_MODE=kv python3 -m dynamo.frontend', '1.8'), 'host-cache-hit-weight'));
+  assert.equal(find(cmd('python3 -m dynamo.frontend --router-mode kv --router-host-cache-hit-weight 0.0', '1.8'), 'host-cache-hit-weight'), undefined);
+  assert.equal(find(cmd('python3 -m dynamo.frontend --router-mode round-robin', '1.8'), 'host-cache-hit-weight'), undefined);
+  const enc = find(cmd('python3 -m dynamo.frontend', '1.8'), 'frontend-request-encoding');
+  assert.match(enc.message, /control-token text/); assert.match(enc.advice, /DYN_REQUEST_CONTROL_TOKENS_AS_TEXT=0/); assert.match(enc.advice, /DYN_RESPONSES_LEGACY_REASONING_REPLAY=1/);
+  const one = find(cmd('DYN_REQUEST_CONTROL_TOKENS_AS_TEXT=0 python3 -m dynamo.frontend', '1.8'), 'frontend-request-encoding');
+  assert.doesNotMatch(one.message, /control-token text/); assert.doesNotMatch(one.advice, /TOKENS_AS_TEXT=0/); assert.match(one.setting, /DYN_REQUEST_CONTROL_TOKENS_AS_TEXT set/);
+  const two = find(cmd('DYN_REQUEST_CONTROL_TOKENS_AS_TEXT=0 DYN_RESPONSES_LEGACY_REASONING_REPLAY=1 python3 -m dynamo.frontend', '1.8'), 'frontend-request-encoding');
+  assert.equal(two, undefined, 'both switches set: nothing left to say');
+  assert.equal(find(cmd('python3 -m dynamo.frontend', '1.7'), 'frontend-request-encoding'), undefined);
+  // the indexer: only with SGLang event sources, and not when it already runs --idempotent-stores
+  const fleet = (indexer, worker) => preflight({ components: [...readInputs(indexer, 'i.sh').components, ...readInputs(worker, 'w.sh').components] }, { target: '1.8' });
+  const ix = find(fleet('python3 -m dynamo.indexer --port 9000', 'python3 -m dynamo.sglang --publish-kv-events'), 'indexer-idempotent-stores');
+  assert.equal(ix.severity, 'warning'); assert.match(ix.message, /w\.sh/); assert.match(ix.advice, /--idempotent-stores/);
+  assert.equal(find(fleet('python3 -m dynamo.indexer --idempotent-stores', 'python3 -m dynamo.sglang --publish-kv-events'), 'indexer-idempotent-stores'), undefined);
+  assert.equal(find(fleet('python3 -m dynamo.indexer', 'python3 -m dynamo.vllm --publish-kv-events'), 'indexer-idempotent-stores'), undefined, 'vLLM stays false');
+  assert.equal(find(preflight(readInputs('python3 -m dynamo.indexer', 'i.sh'), { target: '1.7' }), 'indexer-idempotent-stores'), undefined);
+  // the graph state
+  const g = yaml(dgd('VllmWorker', { args: ['--model', 'm'] }), '1.8');
+  const gs = find(g, 'graph-failed-state');
+  assert.equal(gs.component, 'g'); assert.match(gs.message, /component_crash_looping/); assert.match(gs.advice, /Argo CD/);
+  assert.equal(find(yaml(dgd('VllmWorker', { image: 'nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.8.0', args: ['--model', 'm'] }), '1.8'), 'graph-failed-state'), undefined, 'already on 1.8');
+  assert.equal(find(yaml(dgd('VllmWorker', { args: ['--model', 'm'] }), '1.7'), 'graph-failed-state'), undefined);
+  assert.equal(find(cmd('python3 -m dynamo.frontend', '1.8'), 'worker-id-labels'), undefined, 'the hex labels are v1.9.0');
 });
