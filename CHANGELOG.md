@@ -69,6 +69,28 @@ change the `--json` output, and when it does the change is listed here (see [sch
   3 when a quota is exceeded or reservations throttled requests. Reachable over MCP through `run_command`. See
   [hybrid-tracing/docs/BEDROCK-QUOTA.md](hybrid-tracing/docs/BEDROCK-QUOTA.md).
 
+### Changed: `aiinfra inference sglang-preflight --target 1.0.1` checks SGLang 1.0.1 across a fleet
+
+- **SGLang [1.0.1](https://newreleases.io/project/github/sgl-project/sglang/release/v1.0.1) is a patch release that
+  still stops some servers and changes what others run. `--target 1.0.1` now checks every server and sgl-router on an
+  older or unknown image.** Two findings block the upgrade:
+  - `--schedule-policy priority`, a choice that was never implemented and is now dropped
+    ([#56827](https://github.com/sgl-project/sglang/pull/56827));
+  - any client script in the manifests that imports the removed `sglang.runtime.v1` gRPC bridge
+    ([#52996](https://github.com/sgl-project/sglang/pull/52996)).
+
+  It also reports:
+  - `--enable-shared-experts-attn-tp`, which is deprecated;
+  - ROCm, XPU and CPU tags of `lmsysorg/sglang`, which move to their own repositories (`lmsysorg/sglang-rocm`, and
+    so on), and nightlies, which move to `lmsysorg/sglang-nightly`;
+  - the renamed KDA DWDP and LoRA capacity flags, and the removed delayed sampling;
+  - sgl-router's new defaults: `--chat-routing` `reorg`, and one retry;
+  - FlashInfer AllReduce Fusion, which is no longer turned on automatically on Hopper for tensor-parallel servers;
+  - the CUDA 13.4 / PyTorch 2.15 requirement.
+
+  Each finding carries `since: "1.0.1"`. Targets 1.0 and 0.5 are unchanged. See
+  [inference-ops/docs/sglang-preflight.md](inference-ops/docs/sglang-preflight.md).
+
 ### New: `aiinfra kube-preflight`, what Kubernetes v1.38 breaks or silently changes in a GPU cluster's own files
 
 - **Before moving a GPU cluster to [Kubernetes v1.38](https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/), `aiinfra kube-preflight --target 1.38` reads its control-plane static pod manifests, kubeadm configuration, KubeletConfiguration and serving and batch manifests, offline, and reports per file and field:** the feature gates v1.38 removes (`DynamicResourceAllocation` among them: DRA stays on, but a component that still names the gate will not start) and `PodGroupPreemptionPolicy`, merged into `GenericWorkload`; the removed `metrics.k8s.io/v1alpha1` and `apidiscovery.k8s.io/v2beta1` APIs; IPs and CIDRs that strict validation now rejects (leading zeros, `::ffff:` addresses, host bits set), with the canonical form; Pods that get no swap under `LimitedSwap`; and Jobs whose [gang scheduling](https://kubernetes.io/blog/2026/12/17/kubernetes-v1-38-workload-aware-scheduling/) the API server drops without an error because a gate or the `scheduling.k8s.io/v1beta1` API is off, or whose gang can never form (`minCount` above what the Job runs at once, a topology key no node carries). `--json`, and `--fail` exits 3 for CI; MCP reaches it through `run_command`. See [docs/KUBE-PREFLIGHT.md](docs/KUBE-PREFLIGHT.md).

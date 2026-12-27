@@ -58,7 +58,7 @@ const envOf = e => Object.fromEntries((Array.isArray(e) ? e : []).filter(x => re
     ref: sk ? `secret:${sk.name}/${sk.key}` : ck ? `configmap:${ck.name}/${ck.key}` : vf ? 'valueFrom' : null }];
 }));
 
-const isServer = (argv, image) => {
+export const isServer = (argv, image) => {
   const s = argv.join(' ');
   if (/sgl-?model-?gateway|sgl_model_gateway|sglang_router|sgl-router/.test(s + ' ' + image)) return false;
   return /\bsglang\.launch_server\b/.test(s) || /(^|\s|\/)sglang\s+serve\b/.test(s) || /(^|\/)lmsysorg\/sglang(:|@|$)/.test(image);
@@ -68,7 +68,7 @@ const isGateway = (argv, image) => /sgl-model-gateway|sgl_model_gateway/.test(ar
 export const imageVersion = image => { const m = /(?:^|\/)lmsysorg\/sglang:v?(\d+\.\d+(?:\.\d+)?)/.exec(image || ''); return m ? m[1] : null; };
 
 // every container (and init container) of every pod template in a document, with where it lives
-function containersOf(doc, file) {
+export function containersOf(doc, file) {
   const out = [];
   const owner = `${doc.kind}/${record(doc.metadata) && typeof doc.metadata.name === 'string' ? doc.metadata.name : file}`;
   const namespace = record(doc.metadata) && typeof doc.metadata.namespace === 'string' ? doc.metadata.namespace : 'default';
@@ -92,7 +92,7 @@ function containersOf(doc, file) {
 }
 
 // every string in a document, with its dotted path
-const strings = (x, at = '', out = []) => {
+export const strings = (x, at = '', out = []) => {
   if (typeof x === 'string') out.push([at, x]);
   else if (Array.isArray(x)) x.forEach((v, i) => strings(v, `${at}[${i}]`, out));
   else if (record(x)) for (const [k, v] of Object.entries(x)) strings(v, at ? `${at}.${k}` : k, out);

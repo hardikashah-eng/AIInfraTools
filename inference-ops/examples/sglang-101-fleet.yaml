@@ -1,0 +1,98 @@
+# A fleet on SGLang 1.0.0 before 1.0.1 (aiinfra inference sglang-preflight --manifest … --target 1.0.1):
+# - chat: NVIDIA, tensor parallel 8 on Hopper, still passes --schedule-policy priority (1.0.1 drops that choice: blocked),
+#   the LoRA capacity flags 1.0.1 renames, and --enable-shared-experts-attn-tp (deprecated);
+# - chat-amd: the same model on MI300X from a ROCm tag of lmsysorg/sglang (1.0.1 publishes AMD at lmsysorg/sglang-rocm);
+# - router: sgl-router with default chat routing and retries (both defaults change in 1.0.1);
+# - grpc-client: a ConfigMap script that imports the sglang.runtime.v1 bridge 1.0.1 removes (blocked);
+# - canary: already on lmsysorg/sglang:v1.0.1, so 1.0.1's checks are not repeated for it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat
+  namespace: serving
+spec:
+  replicas: 2
+  template:
+    spec:
+      nodeSelector:
+        nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3
+      containers:
+        - name: sglang
+          image: lmsysorg/sglang:v1.0.0
+          command: ["python3", "-m", "sglang.launch_server"]
+          args:
+            - --model-path
+            - Qwen/Qwen3-235B-A22B
+            - --tp-size
+            - "8"
+            - --schedule-policy
+            - priority
+            - --enable-lora
+            - --max-loras-per-batch
+            - "4"
+            - --max-loaded-loras
+            - "16"
+            - --enable-shared-experts-attn-tp
+          env:
+            - name: SGLANG_ENABLE_DELAY_SAMPLE
+              value: "1"
+          resources:
+            limits:
+              nvidia.com/gpu: "8"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-amd
+  namespace: serving
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: sglang
+          image: lmsysorg/sglang:v1.0.0-rocm700-mi30x
+          command: ["python3", "-m", "sglang.launch_server"]
+          args: ["--model-path", "Qwen/Qwen3-235B-A22B", "--tp-size", "8"]
+          resources:
+            limits:
+              amd.com/gpu: "8"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: router
+  namespace: serving
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: router
+          image: lmsysorg/sgl-router:v0.1.0
+          command: ["sgl-router", "--worker-urls", "http://chat:30000", "http://chat-amd:30000", "--policy", "cache_aware"]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grpc-client
+  namespace: serving
+data:
+  client.py: |
+    from sglang.runtime.v1 import generate_pb2_grpc
+    # streams completions to the batch pipeline over the in-process gRPC bridge
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: canary
+  namespace: serving
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: sglang
+          image: lmsysorg/sglang:v1.0.1
+          command: ["python3", "-m", "sglang.launch_server"]
+          args: ["--model-path", "Qwen/Qwen3-235B-A22B", "--tp-size", "8", "--enable-shared-experts-attn-tp"]
