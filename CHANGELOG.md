@@ -122,10 +122,25 @@ change the `--json` output, and when it does the change is listed here (see [sch
     every count;
   - directories and files no rule covers that are at least as risky as a rule scored above the default.
 
-  It also counts where the bug fixes landed after the proposal. On the current proposal, every reason reproduces, but
-  Forge read 50 of 397 code files, and none of the 38 bug-fix commits since then touched code it scores above the
-  default. The Forge workflow runs it in a read-only job and adds the summary to the run's page; it never blocks. See
-  [docs/FORGE-RISK-CHECK.md](docs/FORGE-RISK-CHECK.md).
+  It also counts where the bug fixes landed after the proposal.
+
+  On the current proposal, every reason reproduces. But Forge read 50 of 397 code files, and only 3 of the 182 bug-fix
+  commits since then touched code it scores above the default. The Forge workflow runs it in a read-only job and adds
+  the summary to the run's page; it never blocks. See [docs/FORGE-RISK-CHECK.md](docs/FORGE-RISK-CHECK.md).
+- **Bug fixes are counted by evidence, not by the word "fix".** `scripts/commit-kind.mjs` weighs several signals,
+  each recorded with its strength:
+  - conventional types and leading verbs;
+  - `Fixed` entries a commit adds to CHANGELOG.md along with code;
+  - pull-request titles, read from merge commits;
+  - compounds such as "fixed-length" and the fix-skew tool's name, left out;
+  - release and docs-only commits, which are not fixes.
+
+  On this repository it counts 194 fixes in the window where Forge's keyword counts 49. Forge's own counts still use
+  the keyword, so its reasons reproduce.
+- **An optional second opinion from [Kev](https://github.com/jaredpalmer/kev)**, an open decision model.
+  `--kev URL` asks a Kev server, once per commit, what kind of change it is. `--labels F` keeps the answers, so later
+  runs work offline with the same result. Kev decides only where no rule signal is strong, and every disagreement is
+  listed. Without these flags nothing leaves the machine.
 
 ### Changed: `aiinfra inference dynamo-preflight` checks NVIDIA Dynamo v1.8.0 as released (GA 17 December 2026)
 

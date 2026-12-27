@@ -163,7 +163,7 @@ test('a shallow clone is refused: its history is cut short', () => {
   assert.throws(() => check(f.profile, { repo: shallow }), /shallow clone.*git fetch --unshallow/);
 });
 
-test('the command line: formats, --fail and usage errors', () => {
+test('the command line: formats, --fail and usage errors', async () => {
   const f = fixture();
   fs.mkdirSync(path.join(f.dir, '.forge'));
   const yaml = [
@@ -171,31 +171,31 @@ test('the command line: formats, --fail and usage errors', () => {
     '- path: a/src/**', '  score: 0.1', '  reason: 1 files; 1 bug-fix and 3 total commits in the window, 3 in the last', '    90 days; most-referenced file used by 1 others', '  confidence: low',
   ].join('\n') + '\n';
   fs.writeFileSync(path.join(f.dir, '.forge', 'risk-profile.proposed.yaml'), yaml);
-  const text = main(['--repo', f.dir]);
+  const text = await main(['--repo', f.dir]);
   assert.equal(text.code, 0, 'warnings do not fail without --fail');
   assert.match(text.out, /Forge reads 2 of 5 code files \(40%\)/);
   assert.match(text.out, /b\/src\/\*\* \(no rule\)/);
-  assert.equal(main(['--repo', f.dir, '--fail']).code, 1);
-  const md = main(['--repo', f.dir, '--markdown']).out;
+  assert.equal((await main(['--repo', f.dir, '--fail'])).code, 1);
+  const md = (await main(['--repo', f.dir, '--markdown'])).out;
   assert.match(md, /^### Forge risk profile/);
   assert.match(md, /<details><summary>Evidence per rule/);
-  const json = JSON.parse(main(['--repo', f.dir, '--json']).out);
+  const json = JSON.parse((await main(['--repo', f.dir, '--json'])).out);
   assert.equal(json.rules[0].path, 'a/src/**');
   assert.equal(json.rules[0].forgeView.total, 3);
   // a saved risk-profile.yaml wins over the proposal
   fs.writeFileSync(path.join(f.dir, '.forge', 'risk-profile.yaml'), yaml.replace('score: 0.1', 'score: 0.15'));
-  assert.equal(JSON.parse(main(['--repo', f.dir, '--json']).out).rules[0].score, 0.15);
-  assert.throws(() => main(['--repo', f.dir, '--nope']), /unknown argument --nope/);
-  assert.throws(() => main(['--repo', f.dir, '--json', '--markdown']), /exclusive/);
-  assert.throws(() => main(['--repo', f.dir, '--profile']), /--profile needs a value/);
-  assert.throws(() => main(['--repo', f.dir, '--profile', path.join(f.dir, 'none.yaml')]), /no profile at/);
+  assert.equal(JSON.parse((await main(['--repo', f.dir, '--json'])).out).rules[0].score, 0.15);
+  await assert.rejects(() => main(['--repo', f.dir, '--nope']), /unknown argument --nope/);
+  await assert.rejects(() => main(['--repo', f.dir, '--json', '--markdown']), /exclusive/);
+  await assert.rejects(() => main(['--repo', f.dir, '--profile']), /--profile needs a value/);
+  await assert.rejects(() => main(['--repo', f.dir, '--profile', path.join(f.dir, 'none.yaml')]), /no profile at/);
 });
 
-test('this repository: every reason in the proposed profile reproduces at its commit', t => {
+test('this repository: every reason in the proposed profile reproduces at its commit', async t => {
   const shallow = execFileSync('git', ['-C', ROOT, 'rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).trim() === 'true';
   const proposed = path.join(ROOT, '.forge', 'risk-profile.proposed.yaml');
   if (shallow || !fs.existsSync(proposed)) { t.skip(shallow ? 'shallow clone: no history to check against' : 'no proposed profile'); return; }
-  const res = JSON.parse(main(['--repo', ROOT, '--profile', proposed, '--json']).out);
+  const res = JSON.parse((await main(['--repo', ROOT, '--profile', proposed, '--json'])).out);
   if (!res.proposedFrom) { t.skip('the proposal commit is not in this clone'); return; }
   assert.deepEqual(byRule(res, 'not-reproduced').map(x => x.path), []);
   assert.equal(res.counts.error, 0);
