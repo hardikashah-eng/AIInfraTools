@@ -17,29 +17,32 @@
 #          --use-existing (never create a cluster; fail if it is missing)  --image-tag TAG (the chart's release)
 #          --values FILE (more Helm values)  --dry-run (print what would run, change nothing)
 #          --no-node-agent (skip the per-node agent: kernel log, GPU inventory, NIC counters to fleetops)
+#          --demo (a new hub filled with a synthetic week, to look around; no collector or node agent, so nothing real
+#          is mixed in. Remove it before installing for real)
 #   vm:    --vllm HOST:PORT[,…] (127.0.0.1:8000)  --litellm HOST:PORT[,…] (127.0.0.1:4000): serving engines and gateways
 #          the collector also scrapes ("none": not at all)
 # Remove with deploy/cloud/down.sh (same target and options).
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-usage() { sed -n '2,22p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,24p' "$0"; exit "${1:-0}"; }
 [ $# -ge 1 ] || usage 2
 TARGET="$1"; shift
 case "$TARGET" in gcp|aws|azure|k8s|vm) ;; -h|--help) usage;; *) echo "unknown target $TARGET" >&2; usage 2;; esac
-NODE_AGENT=1; AUTOPILOT=0; CLUSTER=aiinfratools; NS=aiinfratools; SITE=""; HUB=""; HUB_TOKEN=""; EXPOSE=private; EXISTING=0; TAG=""; VALUES=()
+NODE_AGENT=1; DEMO=0; AUTOPILOT=0; CLUSTER=aiinfratools; NS=aiinfratools; SITE=""; HUB=""; HUB_TOKEN=""; EXPOSE=private; EXISTING=0; TAG=""; VALUES=()
 PROJECT=""; REGION=""; LOCATION=eastus; RG=aiinfratools-rg; PORT=""; VLLM_AT=127.0.0.1:8000; LITELLM_AT=127.0.0.1:4000
 while [ $# -gt 0 ]; do case "$1" in
   --cluster) CLUSTER="$2"; shift 2;; --namespace) NS="$2"; shift 2;; --site) SITE="$2"; shift 2;;
   --hub) HUB="$2"; shift 2;; --hub-token) HUB_TOKEN="$2"; shift 2;; --expose) EXPOSE="$2"; shift 2;;
   --use-existing) EXISTING=1; shift;; --image-tag) TAG="$2"; shift 2;; --values) VALUES+=(-f "$2"); shift 2;;
   --project) PROJECT="$2"; shift 2;; --region) REGION="$2"; shift 2;; --location) LOCATION="$2"; shift 2;;
-  --resource-group) RG="$2"; shift 2;; --port) PORT="$2"; shift 2;; --vllm) VLLM_AT="$2"; shift 2;; --no-node-agent) NODE_AGENT=0; shift;; --litellm) LITELLM_AT="$2"; shift 2;; --dry-run) DRY=1; shift;; -h|--help) usage;; *) die "unknown option $1";; esac; done
+  --resource-group) RG="$2"; shift 2;; --port) PORT="$2"; shift 2;; --vllm) VLLM_AT="$2"; shift 2;; --no-node-agent) NODE_AGENT=0; shift;; --demo) DEMO=1; shift;; --litellm) LITELLM_AT="$2"; shift 2;; --dry-run) DRY=1; shift;; -h|--help) usage;; *) die "unknown option $1";; esac; done
 dns_label "$CLUSTER" --cluster; dns_label "$NS" --namespace
 case "$EXPOSE" in private|internal|public) ;; *) die "--expose private, internal or public";; esac
 [ -z "$HUB" ] || [[ "$HUB" =~ ^https?://[A-Za-z0-9.:-]+(/.*)?$ ]] || die "--hub is the hub's fleetops URL, e.g. https://fleetops.example.com"
 [ -z "$HUB" ] || [ -n "$HUB_TOKEN" ] || [ -n "${AIINFRATOOLS_HUB_TOKEN:-}" ] || die "--hub needs --hub-token (the hub's collector token) or AIINFRATOOLS_HUB_TOKEN"
 HUB_TOKEN="${HUB_TOKEN:-${AIINFRATOOLS_HUB_TOKEN:-}}"
+[ "$DEMO" = 0 ] || [ -z "$HUB" ] || die "--demo fills a new hub with synthetic data; a site (--hub) has no store"
 [ -z "$TAG" ] || [[ "$TAG" =~ ^[A-Za-z0-9._-]+$ ]] || die "--image-tag has unexpected characters"
 mkdir -p "$STATE_DIR"
 
@@ -117,6 +120,9 @@ if [ "$TARGET" = vm ]; then
   if [ -z "$HUB" ]; then
     # a GPU server usually runs dcgm-exporter on :9400, fleetops' default port: take the next free one, and say so.
     # Run again on a machine that already has the hub, it keeps the hub's port (its own fleetops holds it).
+    if [ "$DEMO" = 1 ] && docker ps -a --format '{{.Names}}' 2>/dev/null | grep -x aiinfratools-collector >/dev/null; then
+      die "a collector already runs here (a real install): --demo is for a new hub. Remove this one first: aiinfra down vm"
+    fi
     COMPOSE=$(compose_dir); export AIINFRATOOLS_COMPOSE_DIR="$COMPOSE"
     ENVF="$COMPOSE/.env"; HAD=$(sed -n 's/^FLEETOPS_PORT=//p' "$ENVF" 2>/dev/null || true)
     if [ -n "$PORT" ]; then
@@ -129,7 +135,13 @@ if [ "$TARGET" = vm ]; then
       [ "$PORT" = 9400 ] || say "port 9400 is in use (dcgm-exporter's default): fleetops listens on $PORT"
     fi
     say "hub on this machine: fleetops, Grafana and the pages with Docker Compose, and a collector for this machine's GPUs"
-    run "$ROOT/fleetops/install/install-docker.sh" --port "$PORT" ${TAG:+--image-tag "$TAG"}
+    DEMO_ARG=; [ "$DEMO" = 0 ] || DEMO_ARG=--demo
+    run "$ROOT/fleetops/install/install-docker.sh" --port "$PORT" ${TAG:+--image-tag "$TAG"} ${DEMO_ARG:+"$DEMO_ARG"}
+    if [ "$DEMO" = 1 ]; then
+      say "demo hub: synthetic data only, no collector. Tokens: $COMPOSE/tokens.txt"
+      say "for real: aiinfra down vm && docker volume rm fleetops_fleetops-data && aiinfra up vm"
+      exit 0
+    fi
     TOK=$(sed -n 's/^collector=//p' "$COMPOSE/tokens.txt" 2>/dev/null || true)
     IMG=$(sed -n 's/^FLEETOPS_IMAGE=//p' "$ENVF" 2>/dev/null || true)
     if [ -n "$TOK" ] || [ "$DRY" = 1 ]; then start_collector "http://127.0.0.1:$PORT" "${TOK:-fo_dry_run}"; start_node_agent "${IMG:-fleetops:local}" "http://127.0.0.1:$PORT" "${TOK:-fo_dry_run}"
@@ -202,15 +214,25 @@ case "$EXPOSE" in
   public) SET+=(--set expose.type=LoadBalancer --set expose.internal=false)
           say "public: fleetops, Grafana and the pages get internet-facing addresses. fleetops needs a token; Grafana a password.";;
 esac
+if [ "$DEMO" = 1 ]; then
+  if [ "$DRY" = 0 ] && helm status aiinfratools -n "$NS" >/dev/null 2>&1; then
+    die "aiinfratools is already installed in namespace $NS: --demo is for a new hub. Use another --namespace, or remove it first: aiinfra down $TARGET --namespace $NS"
+  fi
+  SET+=(--set collector.enabled=false --set nodeAgent.enabled=false --set fleetops.watchKubernetes=0)
+fi
 if [ -n "$HUB" ]; then
   say "site $SITE: collector only, sending to $HUB"
   SET+=(--set fleetops.enabled=false --set grafana.enabled=false --set web.enabled=false --set "collector.hub.url=$HUB")
   # the token goes in a values file, not the command line (process lists, shell history)
   tv=$(mktemp); trap 'rm -f "$tv"' EXIT; ( umask 077; printf 'collector:\n  hub:\n    token: "%s"\n' "$HUB_TOKEN" > "$tv" ); VALUES+=(-f "$tv")
 else
-  say "hub $SITE: fleetops, Grafana, the pages and a collector"
+  say "hub $SITE: fleetops, Grafana, the pages$([ "$DEMO" = 1 ] && echo ', and synthetic demo data' || echo ' and a collector')"
 fi
 run helm upgrade --install aiinfratools "$CHART" --namespace "$NS" --create-namespace "${SET[@]}" "${VALUES[@]}" --wait --timeout 15m
+if [ "$DEMO" = 1 ]; then
+  run kubectl -n "$NS" exec -i deploy/fleetops -- sh -s < "$ROOT/fleetops/install/load-demo.sh"
+  say "demo hub: synthetic data only, no collector. For real: aiinfra down $TARGET --namespace $NS, then aiinfra up $TARGET"
+fi
 [ "$DRY" = 1 ] && exit 0
 echo; helm status aiinfratools -n "$NS" --show-resources=false | sed -n '/NOTES:/,$p'
 if [ -z "$HUB" ] && [ "$EXPOSE" != private ]; then

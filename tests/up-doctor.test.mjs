@@ -109,15 +109,17 @@ test('doctor against a live fleetops: feeds, coverage, a refused token, and noth
   assert.match(text, /✗ fleetops answers/); assert.match(text, /fix: aiinfra up/);
 });
 
+// our Grafana image can't be pulled (once GRAFANA_IMAGE names Grafana's own, it can) and isn't on this machine
+const FAIL_GRAFANA = 'case "$*" in *"pull --quiet grafana") grep -q "^GRAFANA_IMAGE=grafana/" "$AIINFRATOOLS_STATE/compose/.env" || exit 1;; "image inspect "*aiinfratools-grafana*) exit 1;; esac\n';
 // install-docker.sh in a copy of the repository laid out as the npm package ships it (no deploy/web/Dockerfile) and
 // as a clone (with it), against a docker that only records what it was asked
-function dockerInstall({ clone, args = [] }) {
+function dockerInstall({ clone, args = [], failGrafana = false }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-pkg-')), bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-bin-'));
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-state-')), log = path.join(bin, 'docker.log');
   for (const f of ['package.json', 'fleetops/install', 'fleetops/deploy/docker-compose.yml', 'fleetops/deploy/grafana-dashboard.json', 'fleetops/deploy/compose/grafana/provisioning'])
     fs.cpSync(path.join(ROOT, f), path.join(root, f), { recursive: true });
   if (clone) { fs.mkdirSync(path.join(root, 'deploy/web'), { recursive: true }); fs.writeFileSync(path.join(root, 'deploy/web/Dockerfile'), 'FROM nginx\n'); }
-  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\necho "$*" >> '${log}'\nexit 0\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\necho "$*" >> '${log}'\n${failGrafana ? FAIL_GRAFANA : ''}exit 0\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'curl'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   const r = spawnSync('bash', [path.join(root, 'fleetops/install/install-docker.sh'), ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: state, AIINFRATOOLS_STATE: state, AIINFRATOOLS_COMPOSE_DIR: '' } });
   return { r, root, state, calls: fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '' };
@@ -130,11 +132,41 @@ test('from the npm package, the single-machine install pulls the published image
   const env = fs.readFileSync(path.join(state, 'compose', '.env'), 'utf8');
   assert.match(env, new RegExp(`^FLEETOPS_IMAGE=ghcr\\.io/hardikashah-eng/aiinfratools-fleetops:${version.replace(/\./g, '\\.')}$`, 'm'));
   assert.match(env, new RegExp(`^WEB_IMAGE=ghcr\\.io/hardikashah-eng/aiinfratools-web:${version.replace(/\./g, '\\.')}$`, 'm'));
+  assert.match(env, /^GRAFANA_IMAGE=ghcr\.io\/hardikashah-eng\/aiinfratools-grafana:\d+\.\d+\.\d+-\d+\.\d+\.\d+$/m); assert.match(env, /^GRAFANA_PLUGINS=$/m, 'the plugin is in the image');
   assert.match(env, new RegExp(`^COMPOSE_STATE=${path.join(state, 'compose').replace(/[.]/g, '\\.')}$`, 'm'));
   assert.ok(fs.existsSync(path.join(state, 'compose', 'tokens.txt')), 'tokens in ~/.aiinfratools/compose');
   assert.ok(fs.existsSync(path.join(state, 'compose', 'grafana/provisioning/datasources/fleetops.yaml')), 'Grafana provisioning copied next to them');
   assert.ok(!fs.existsSync(path.join(root, 'fleetops/deploy/compose/tokens.txt')), 'nothing written inside the package');
-  assert.match(calls, / pull --quiet fleetops web grafana\n/); assert.match(calls, / up -d --no-build\n/); assert.doesNotMatch(calls, /--build\n/);
+  assert.match(calls, / pull --quiet fleetops web\n[\s\S]* pull --quiet grafana\n/); assert.match(calls, / up -d --no-build\n/); assert.doesNotMatch(calls, /--build\n/);
+});
+
+test('when our Grafana image cannot be pulled, the install falls back to Grafana\'s own and its plugin download', () => {
+  const { r, state } = dockerInstall({ clone: false, failGrafana: true });
+  assert.equal(r.status, 0, r.stdout + r.stderr); assert.match(r.stdout, /using grafana\/grafana:\d+\.\d+\.\d+, which downloads its plugin/);
+  const env = fs.readFileSync(path.join(state, 'compose', '.env'), 'utf8');
+  assert.match(env, /^GRAFANA_IMAGE=grafana\/grafana:\d+\.\d+\.\d+$/m); assert.match(env, /^GRAFANA_PLUGINS=yesoreyeram-infinity-datasource \d+\.\d+\.\d+$/m);
+  assert.ok(!fs.existsSync(path.join(state, 'compose', '.env.bak')), 'no copy of the secrets left behind');
+});
+
+test('--demo loads the demo inside the running container, and only when asked', () => {
+  assert.match(dockerInstall({ clone: false, args: ['--demo'] }).calls, / exec -T fleetops sh -s\n/);
+  assert.doesNotMatch(dockerInstall({ clone: false }).calls, / exec /);
+});
+
+test('load-demo.sh: fills an empty store, leaves one with records alone; doctor knows a demo hub', () => {
+  // the script runs in the image at /app/fleetops with the store at /data: here, the same commands on a scratch store
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ait-ld-')), 'store');
+  const sh = fs.readFileSync(path.join(ROOT, 'fleetops/install/load-demo.sh'), 'utf8').replaceAll('/data', dir);
+  const go = () => spawnSync('sh', ['-s'], { input: sh, cwd: path.join(ROOT, 'fleetops'), encoding: 'utf8' });
+  const sum = () => JSON.parse(spawnSync(process.execPath, [FO, 'data', 'summary', '--store', dir, '--json'], { encoding: 'utf8' }).stdout);
+  let r = go(); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /demo loaded/);
+  const a = sum(), kinds = a.summary || a.kinds || a;
+  assert.ok(kinds.step.records > 5000, 'the training week'); assert.deepEqual(Object.keys(kinds.device.sources), ['demo']);
+  r = go(); assert.equal(r.status, 0); assert.match(r.stdout, /demo not loaded, nothing changed/); assert.deepEqual(sum(), a);
+  const none = { metricNodes: new Set(), agentNodes: new Set(), k8sGpuNodes: new Set() };
+  const only = Doctor.judge(kinds, none, {}); assert.deepEqual(only.map(c => [c.name, c.status]), [['Demo data', 'ok'], ['Your own GPUs', 'skip']]);
+  const mixed = Doctor.judge({ ...kinds, device: { ...kinds.device, sources: { demo: 5, 'remote-write:nvidia': 5 } } }, none, {});
+  assert.equal(mixed[0].status, 'warn'); assert.ok(mixed.some(c => c.name === 'GPU metrics'), 'real records are judged as usual');
 });
 
 test('from a clone the single-machine install builds as before; --image-tag pulls; --build outside a clone is refused', () => {

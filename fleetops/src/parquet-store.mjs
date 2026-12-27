@@ -43,7 +43,7 @@ export class ParquetStore {
   }
   append(kind, records, { dedupe = false, source } = {}) {
     if (!KINDS[kind]) throw new Error(`unknown kind "${kind}"`);
-    const out = this.buf[kind] || (this.buf[kind] = []), errors = [];
+    const errors = [];
     let i = 0, written = 0, skipped = 0;
     for (const r0 of records) {
       i++;
@@ -52,10 +52,12 @@ export class ParquetStore {
       if (bad.length) { if (errors.length < 20) errors.push(`#${i}: ${bad.join('; ')}`); continue; }
       const rec = JSON.stringify(r), h = fnv(rec), d = day(r.t);
       if (dedupe) { const s = this.hashSet(kind, d); if (s.has(h)) { skipped++; continue; } s.add(h); }
-      out.push({ t: r.t, day: d, cluster: str(r.cluster || r.site) || 'default', node: str(r.node), gpu: str(r.gpu), job: str(r.job), pool: str(r.pool), code: str(r.code), source: str(r.source), bad: isBad(kind, r), h, rec });
+      // read the buffer now, not once before the loop: with dedupe, the first record of each day flushes it (hashSet),
+      // which replaces the array. Holding the old one lost every record after the first day, and counted it as written.
+      (this.buf[kind] ||= []).push({ t: r.t, day: d, cluster: str(r.cluster || r.site) || 'default', node: str(r.node), gpu: str(r.gpu), job: str(r.job), pool: str(r.pool), code: str(r.code), source: str(r.source), bad: isBad(kind, r), h, rec });
       written++;
     }
-    if (out.length >= this.batch) this.flushKind(kind);
+    if ((this.buf[kind] || []).length >= this.batch) this.flushKind(kind);
     return { kind, written, skipped, invalid: i - written - skipped, errors };
   }
   hashSet(kind, d) {

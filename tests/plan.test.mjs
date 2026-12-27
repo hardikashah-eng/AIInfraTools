@@ -101,6 +101,12 @@ test('cloud, site and vm plans say what is created and billed, and a site plan n
 
   const vm = plan(['vm']);
   assert.deepEqual(vm.steps.map(s => s.id), ['hub', 'collector', 'node-agent']);
+  const dm = plan(['vm', '--demo']);
+  assert.deepEqual(dm.steps.map(s => s.id), ['hub', 'demo']); assert.ok(dm.warnings.some(w => /^demo: .*docker volume rm/.test(w)));
+  const dk = plan(['k8s', '--demo']);
+  assert.deepEqual(dk.workloads.map(w => w.component), ['fleetops', 'fleetops-retention', 'grafana', 'web']); assert.deepEqual(dk.rbac, []);
+  assert.equal(dk.steps[1].sets['collector.enabled'], 'false');
+  assert.throws(() => plan(['vm', '--demo', '--hub', 'https://h.example.com']), /--demo fills a new hub/);
   assert.equal(vm.namespace, null); assert.deepEqual(vm.rbac, []); assert.match(vm.billing, /containers on this machine/);
   assert.equal(plan(['aws']).site, 'aws-<the AWS CLI\'s region>', 'a site name only known at run time says so');
 });

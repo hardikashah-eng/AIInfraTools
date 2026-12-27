@@ -98,6 +98,9 @@ jobs:
             img=ghcr.io/hardikashah-eng/aiinfratools-${i%%:*}:ci
             docker build -q -f "${i#*:}" -t "$img" . && kind load docker-image "$img" --name ait
           done
+          # Grafana has its own tag, not the release's: the one the chart names
+          img=ghcr.io/hardikashah-eng/$(sed -n 's/^  image: \(aiinfratools-grafana:.*\)$/\1/p' deploy/helm/aiinfratools/values.yaml)
+          docker build -q -t "$img" deploy/grafana && kind load docker-image "$img" --name ait
       - name: Hub (up.sh k8s) and a fake GPU exporter
         run: |
           set -e
@@ -197,6 +200,18 @@ jobs:
           set -e
           deploy/cloud/down.sh vm
           if docker ps --format '{{.Names}}' | grep -qE '^(aiinfratools-collector|fleetops-)'; then docker ps; exit 1; fi
+      - name: A demo hub (up.sh vm --demo), and doctor knows it is one
+        run: |
+          set -eo pipefail
+          docker rm -f fake-dcgm fake-amd >/dev/null
+          docker volume rm fleetops_fleetops-data
+          deploy/cloud/up.sh vm --demo | tee demo.log
+          grep -q 'demo loaded' demo.log
+          node bin/doctor.mjs | tee doctor.log
+          grep -qE 'Demo data +[0-9]{4,} synthetic records' doctor.log
+          if docker ps --format '{{.Names}}' | grep -q aiinfratools-collector; then echo "a demo hub collects nothing"; exit 1; fi
+          deploy/cloud/up.sh vm --demo | grep 'demo not loaded, nothing changed'   # again: no second copy
+          deploy/cloud/down.sh vm
       - name: On failure
         if: failure()
         run: |
