@@ -39,6 +39,28 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 - **See which cache hits LiteLLM's per-caller exact cache turns into provider calls, and what they cost, before you upgrade.** [LiteLLM v1.114.0](https://docs.litellm.ai/release_notes/v1.114.0/v1-114-0) keeps exact-match response cache entries per virtual key (semantic caches do not change), and the [caching docs](https://docs.litellm.ai/docs/proxy/caching_controls) say the change was backported to v1.108.32, v1.112.8 and v1.113.6. `aiinfra hybrid cache-scope` reads StandardLoggingPayload JSON lines, spend logs or plain rows (with the proxy config, optionally) and replays them in time order under the per-key default and `exact_cache_scope: team`: per scope, model group and caller, the hits kept and lost, the extra provider calls, and their spend from `saved_cache_cost` or the request that wrote the entry. Findings name keys with no team (team scope cannot keep their hits) and callers with no identity; a semantic cache is reported, not judged. `--json`, and `--fail --max-lost PCT` exits 3 for CI; MCP reaches it through `run_command`. See `hybrid-tracing/docs/CACHE-SCOPE.md`.
 
+### Changed: `aiinfra inference sglang-preflight --target 1.0.1` checks SGLang 1.0.1 across a fleet
+
+- **SGLang [1.0.1](https://newreleases.io/project/github/sgl-project/sglang/release/v1.0.1) is a patch release that
+  still stops some servers and changes what others run. `--target 1.0.1` now checks every server and sgl-router on an
+  older or unknown image.** Two findings block the upgrade:
+  - `--schedule-policy priority`, a choice that was never implemented and is now dropped
+    ([#56827](https://github.com/sgl-project/sglang/pull/56827));
+  - any client script in the manifests that imports the removed `sglang.runtime.v1` gRPC bridge
+    ([#52996](https://github.com/sgl-project/sglang/pull/52996)).
+
+  It also reports:
+  - `--enable-shared-experts-attn-tp`, which is deprecated;
+  - ROCm, XPU and CPU tags of `lmsysorg/sglang`, which move to their own repositories (`lmsysorg/sglang-rocm`, and
+    so on), and nightlies, which move to `lmsysorg/sglang-nightly`;
+  - the renamed KDA DWDP and LoRA capacity flags, and the removed delayed sampling;
+  - sgl-router's new defaults: `--chat-routing` `reorg`, and one retry;
+  - FlashInfer AllReduce Fusion, which is no longer turned on automatically on Hopper for tensor-parallel servers;
+  - the CUDA 13.4 / PyTorch 2.15 requirement.
+
+  Each finding carries `since: "1.0.1"`. Targets 1.0 and 0.5 are unchanged. See
+  [inference-ops/docs/sglang-preflight.md](inference-ops/docs/sglang-preflight.md).
+
 ### New: SGLang's session radix cache, checked across a fleet
 
 - **`aiinfra inference sglang-preflight --manifest` now notes servers that turn on `--enable-session-radix-cache` (SGLang 0.5.17+) where nothing in their namespace calls `/close_session`, and where the workload runs several replicas with no `sgl-router` in front.** The server keeps a session's cache references until `/close_session` releases them and the notes name no timeout; the cache is per server, so a session spread over replicas without session-affine routing gets none of it. Both are info, on any target, and read only the manifests (application code and gateways outside them are not seen). See `inference-ops/docs/sglang-preflight.md`.
@@ -68,28 +90,6 @@ change the `--json` output, and when it does the change is listed here (see [sch
   `--emit-queries --models …` writes the GetMetricData queries, labelled so the results name themselves. `--fail` exits
   3 when a quota is exceeded or reservations throttled requests. Reachable over MCP through `run_command`. See
   [hybrid-tracing/docs/BEDROCK-QUOTA.md](hybrid-tracing/docs/BEDROCK-QUOTA.md).
-
-### Changed: `aiinfra inference sglang-preflight --target 1.0.1` checks SGLang 1.0.1 across a fleet
-
-- **SGLang [1.0.1](https://newreleases.io/project/github/sgl-project/sglang/release/v1.0.1) is a patch release that
-  still stops some servers and changes what others run. `--target 1.0.1` now checks every server and sgl-router on an
-  older or unknown image.** Two findings block the upgrade:
-  - `--schedule-policy priority`, a choice that was never implemented and is now dropped
-    ([#56827](https://github.com/sgl-project/sglang/pull/56827));
-  - any client script in the manifests that imports the removed `sglang.runtime.v1` gRPC bridge
-    ([#52996](https://github.com/sgl-project/sglang/pull/52996)).
-
-  It also reports:
-  - `--enable-shared-experts-attn-tp`, which is deprecated;
-  - ROCm, XPU and CPU tags of `lmsysorg/sglang`, which move to their own repositories (`lmsysorg/sglang-rocm`, and
-    so on), and nightlies, which move to `lmsysorg/sglang-nightly`;
-  - the renamed KDA DWDP and LoRA capacity flags, and the removed delayed sampling;
-  - sgl-router's new defaults: `--chat-routing` `reorg`, and one retry;
-  - FlashInfer AllReduce Fusion, which is no longer turned on automatically on Hopper for tensor-parallel servers;
-  - the CUDA 13.4 / PyTorch 2.15 requirement.
-
-  Each finding carries `since: "1.0.1"`. Targets 1.0 and 0.5 are unchanged. See
-  [inference-ops/docs/sglang-preflight.md](inference-ops/docs/sglang-preflight.md).
 
 ### New: `aiinfra kube-preflight`, what Kubernetes v1.38 breaks or silently changes in a GPU cluster's own files
 
