@@ -288,6 +288,79 @@ test('renamed label: in selectors, grouping, label_values() and legends, by scra
   assert.match(pick(lint([dash], [DYNAMO]), 'renamed', 'DCGM_FI_DRIVER_VERSION')[0].message, /carry neither label/);
 });
 
+// ---- dcgm-exporter's node label (4.6.0-4.8.3, PR #655) ----------------------------------------------------------------
+
+test('Hostname label: dcgm-exporter 4.6.0-4.8.3 renamed it to hostname; error when the scrape has only hostname, info when it still has Hostname', () => {
+  const r = LABEL_RENAMES.find(x => x.from === 'Hostname');
+  assert.deepEqual([r.to, r.meaning, r.release, r.source], ['hostname', 'same', 'dcgm-exporter 4.6.0-4.8.3', SOURCES.dcgmExporterNotes]);
+  assert.match(r.note, /PR #655/);
+  assert.equal(r.upgradeWhen, undefined, 'an exporter release: the default wording');
+  const dash = JSON.stringify({ panels: [{ title: 'T', targets: [{ expr: 'avg by (Hostname) (DCGM_FI_DEV_GPU_TEMP)', legendFormat: '{{Hostname}}' }] }],
+    templating: { list: [{ name: 'node', type: 'query', query: 'label_values(DCGM_FI_DEV_GPU_TEMP, Hostname)' }] } });
+  const w = pick(lint([dash]), 'renamed', 'Hostname');
+  assert.deepEqual(w.map(x => [x.where, x.severity]), [['panel "T"', 'warning'], ['variable $node', 'warning']]);
+  assert.match(w[0].message, /come up empty once the exporter is upgraded/);
+  assert.match(w[0].suggestion, /use the label hostname/);
+  const e = pick(lint([dash], [DCGM_NEW]), 'renamed', 'Hostname');
+  assert.ok(e.length === 2 && e.every(x => x.severity === 'error'));
+  assert.match(e[1].message, /carries hostname and not Hostname.*this variable has no values/);
+  // a scrape relabelled with Hostname from the node name (this repo's Helm collector) still carries it: info, not error
+  const relabelled = 'DCGM_FI_DEV_GPU_TEMP{gpu="0",hostname="gpu-node-1",Hostname="gpu-node-1"} 40\n';
+  assert.ok(pick(lint([dash], [relabelled]), 'renamed', 'Hostname').every(x => x.severity === 'info'));
+  // the new spelling, and other case variants, are not findings
+  assert.equal(pick(lint([panel('avg by (hostname) (DCGM_FI_DEV_GPU_TEMP)')], [DCGM_NEW]), 'renamed').length, 0);
+  assert.equal(pick(lint([panel('avg by (HOSTNAME) (DCGM_FI_DEV_GPU_TEMP)')]), 'renamed').length, 0);
+});
+
+// ---- Kubernetes attributes (OpenTelemetry semantic conventions v1.46.0) ------------------------------------------------
+
+const K8S_OLD = '# TYPE k8s_pod_volume_available gauge\nk8s_pod_volume_available{k8s_pod_name="vllm-0",k8s_volume_name="model-cache",k8s_volume_type="persistentVolumeClaim"} 1e11\n'
+  + '# TYPE k8s_hpa_desired_pods gauge\nk8s_hpa_desired_pods{k8s_hpa_name="vllm",k8s_hpa_scaletargetref_kind="Deployment",k8s_hpa_scaletargetref_name="vllm",k8s_hpa_scaletargetref_api_version="apps/v1"} 4\n';
+const K8S_NEW = K8S_OLD.replace(/k8s_volume_/g, 'k8s_pod_volume_').replace(/k8s_hpa_scaletargetref_/g, 'k8s_hpa_scale_target_ref_');
+
+test('k8s semconv v1.46.0: the map holds the five renamed attributes as Prometheus labels, each with its source and wording', () => {
+  const k = LABEL_RENAMES.filter(x => x.release === 'OpenTelemetry semantic conventions v1.46.0');
+  assert.deepEqual(k.map(x => [x.from, x.to]), [
+    ['k8s_volume_name', 'k8s_pod_volume_name'], ['k8s_volume_type', 'k8s_pod_volume_type'],
+    ['k8s_hpa_scaletargetref_kind', 'k8s_hpa_scale_target_ref_kind'], ['k8s_hpa_scaletargetref_name', 'k8s_hpa_scale_target_ref_name'],
+    ['k8s_hpa_scaletargetref_api_version', 'k8s_hpa_scale_target_ref_api_version']]);
+  for (const x of k) {
+    assert.equal(x.meaning, 'same');
+    assert.equal(x.source, SOURCES.semconv146);
+    assert.match(x.note, /deprecated, not removed/);
+    assert.match(x.upgradeWhen, /semantic conventions v1\.46\.0/);
+  }
+  assert.match(k[0].note, /PR #4156/);
+  assert.match(k[1].note, /local member of k8s\.pod\.volume\.type/);
+  assert.match(k[2].note, /PR #1755/);
+});
+
+test('k8s semconv v1.46.0: model-volume and autoscaler panels, by scrape evidence, worded for an emitter not an exporter', () => {
+  const f = [JSON.stringify({ panels: [
+    { title: 'Model cache free', targets: [{ expr: 'min by (k8s_volume_name) (k8s_pod_volume_available{k8s_volume_type="persistentVolumeClaim"})' }] },
+    { title: 'Engine replicas', targets: [{ expr: 'k8s_hpa_desired_pods{k8s_hpa_scaletargetref_kind="Deployment"}', legendFormat: '{{k8s_hpa_scaletargetref_name}}' }] }] })];
+  const w = lint(f);
+  assert.deepEqual(pick(w, 'renamed').map(x => [x.where, x.label, x.severity]), [
+    ['panel "Model cache free"', 'k8s_volume_name', 'warning'], ['panel "Model cache free"', 'k8s_volume_type', 'warning'],
+    ['panel "Engine replicas"', 'k8s_hpa_scaletargetref_kind', 'warning'], ['panel "Engine replicas"', 'k8s_hpa_scaletargetref_name', 'warning']]);
+  assert.match(pick(w, 'renamed', 'k8s_volume_name')[0].message, /come up empty once the instrumentation or Collector moves to semantic conventions v1\.46\.0/);
+  assert.doesNotMatch(pick(w, 'renamed', 'k8s_volume_name')[0].message, /exporter is upgraded/);
+  assert.match(pick(w, 'renamed', 'k8s_hpa_scaletargetref_name')[0].suggestion, /use the label k8s_hpa_scale_target_ref_name/);
+  // a scrape on the new names: blank today, error
+  assert.ok(pick(lint(f, [K8S_NEW]), 'renamed').every(x => x.severity === 'error'));
+  // a scrape still on the old names: info, with the emitter wording
+  const i = pick(lint(f, [K8S_OLD]), 'renamed');
+  assert.ok(i.length === 4 && i.every(x => x.severity === 'info'));
+  assert.match(i[0].message, /migrate before the instrumentation or Collector moves/);
+  // an emitter in transition carrying both: info (not blank yet)
+  assert.ok(pick(lint(f, [K8S_OLD + K8S_NEW.replace(/vllm-0/, 'vllm-1').replace(/k8s_hpa_name="vllm"/, 'k8s_hpa_name="vllm2"')]), 'renamed').every(x => x.severity === 'info'));
+  // the new names, and unrelated k8s labels, are not findings
+  assert.equal(pick(lint([panel('k8s_pod_volume_available{k8s_pod_volume_name="model-cache", k8s_pod_name="vllm-0"}')], [K8S_NEW]), 'renamed').length, 0);
+  // alert rules and by()/on() groupings are read the same way
+  const r = lint([rules('k8s_pod_volume_available / on (k8s_pod_name, k8s_volume_name) k8s_pod_volume_capacity < 0.1')], [K8S_NEW]);
+  assert.deepEqual(pick(r, 'renamed').map(x => [x.label, x.severity]), [['k8s_volume_name', 'error']]);
+});
+
 // ---- OpenTelemetry GenAI usage metrics (semantic-conventions-genai v0.1.0, PR #374) ----------------------------------
 
 const GENAI_OLD = fx('genai-old-emitter.prom'), GENAI_NEW = fx('genai-new-emitter.prom');
@@ -440,11 +513,11 @@ test('absent: only with a scrape and only for exporters it covers; absent() and 
 
 test('fixtures end to end: dashboard and rules against dcgm-exporter 4.10 and Dynamo scrapes', () => {
   const r = metricsLint({ files: ['dcgm-dashboard.json', 'legacy-rows-api.json', 'gpu-alerts.yaml', 'serving-rules.yml'].map(fx), scrapes: [DCGM_NEW, DYNAMO] });
-  assert.deepEqual({ errors: r.summary.errors, warnings: r.summary.warnings, infos: r.summary.infos }, { errors: 18, warnings: 1, infos: 0 });
+  assert.deepEqual({ errors: r.summary.errors, warnings: r.summary.warnings, infos: r.summary.infos }, { errors: 32, warnings: 1, infos: 0 });
   assert.equal(r.summary.files, 4);
   assert.equal(r.summary.scrapes, 2);
   const by = r.findings.reduce((m, f) => ((m[f.rule] = (m[f.rule] || 0) + 1), m), {});
-  assert.deepEqual(by, { 'unit-change': 3, renamed: 13, 'ratio-threshold': 2, absent: 1 });
+  assert.deepEqual(by, { 'unit-change': 3, renamed: 27, 'ratio-threshold': 2, absent: 1 });
   for (const f of r.findings) for (const k of ['file', 'where', 'kind', 'expr', 'rule', 'severity', 'message', 'suggestion', 'source']) assert.ok(k in f, k);
   assert.deepEqual(r.scrapes.map(s => s.prefixes), [['DCGM'], ['dynamo', 'trtllm']]);
   // errors before warnings within a file
@@ -452,10 +525,10 @@ test('fixtures end to end: dashboard and rules against dcgm-exporter 4.10 and Dy
   assert.deepEqual(alerts, [...alerts].sort((a, b) => ['error', 'warning', 'info'].indexOf(a) - ['error', 'warning', 'info'].indexOf(b)));
   const text = metricsLintText(r);
   assert.match(text, /checked against 2 scrapes/);
-  assert.match(text, /dcgm-dashboard\.json \(Grafana dashboard, 12 queries\): 8 findings/);
+  assert.match(text, /dcgm-dashboard\.json \(Grafana dashboard, 12 queries\): 18 findings/);
   assert.match(text, /gpu-alerts\.yaml \(PrometheusRule, 12 queries\)/);
   assert.match(text, /not checked against a scrape \(no scrape from their exporter\): kube_pod_info/);
-  assert.match(text, /18 errors, 1 warning, 0 info\n$/);
+  assert.match(text, /32 errors, 1 warning, 0 info\n$/);
   const clean = metricsLintText(lint([panel('m')]));
   assert.match(clean, /no --scrape given/);
   assert.match(clean, /f0\.json \(Grafana dashboard, 1 queries\): no findings/);
