@@ -16,6 +16,7 @@ export const SOURCES = {
   dynamo: 'https://docs.nvidia.com/dynamo/dev/reference/observability/metrics-catalog',
   genai: 'https://github.com/open-telemetry/semantic-conventions-genai/pull/374',
   genaiPython: 'https://github.com/open-telemetry/opentelemetry-python-genai/issues/1176',
+  amdExporter: 'https://instinct.docs.amd.com/projects/device-metrics-exporter/en/latest/releasenotes.html',
 };
 
 const DCGM410 = 'dcgm-exporter 4.10.0', DCGM49 = 'dcgm-exporter 4.9.0', DYNAMO = 'NVIDIA Dynamo\'s metrics catalog (old name deprecated)';
@@ -58,6 +59,34 @@ const dottedRename = r => ({ ...r, from: dotted(r.from), to: dotted(r.to), rewri
   variants: Object.fromEntries(Object.entries(r.variants).map(([k, v]) => [k, { to: dotted(v.to), rewrite: quoteDotted(v.rewrite) }])) });
 export const GENAI_DOTTED = n => dotted(n);
 
+// AMD device-metrics-exporter v1.4.0 ("Issues Fixed"): "fixed metric naming discrepancies between config field and
+// exported field", with a table of 17 old → new Prometheus names, listed here exactly as the table gives them (no
+// other neighbor or counter is inferred from the pattern). The notes do not say whether the old names keep working
+// or what the values are; a naming fix is read as the same value under the new name.
+const AMD140 = 'AMD device-metrics-exporter v1.4.0';
+const AMD140_NOTE = 'The release notes call it a fix to "metric naming discrepancies between config field and exported field": the exported name now follows the config field. They do not say whether the old name is still exported; the value is taken to be unchanged.';
+const amd140 = (from, to) => ({ from, to, meaning: 'same', release: AMD140, source: SOURCES.amdExporter, note: AMD140_NOTE });
+const AMD_RENAMES = [
+  amd140('xgmi_neighbor_0_nop_tx', 'gpu_xgmi_nbr_0_nop_tx'),
+  amd140('xgmi_neighbor_1_nop_tx', 'gpu_xgmi_nbr_1_nop_tx'),
+  amd140('xgmi_neighbor_0_request_tx', 'gpu_xgmi_nbr_0_req_tx'),
+  amd140('xgmi_neighbor_0_response_tx', 'gpu_xgmi_nbr_0_resp_tx'),
+  amd140('xgmi_neighbor_1_response_tx', 'gpu_xgmi_nbr_1_resp_tx'),
+  amd140('xgmi_neighbor_0_beats_tx', 'gpu_xgmi_nbr_0_beats_tx'),
+  amd140('xgmi_neighbor_1_beats_tx', 'gpu_xgmi_nbr_1_beats_tx'),
+  amd140('xgmi_neighbor_0_tx_throughput', 'gpu_xgmi_nbr_0_tx_thrput'),
+  amd140('xgmi_neighbor_1_tx_throughput', 'gpu_xgmi_nbr_1_tx_thrput'),
+  amd140('xgmi_neighbor_2_tx_throughput', 'gpu_xgmi_nbr_2_tx_thrput'),
+  amd140('xgmi_neighbor_3_tx_throughput', 'gpu_xgmi_nbr_3_tx_thrput'),
+  amd140('xgmi_neighbor_4_tx_throughput', 'gpu_xgmi_nbr_4_tx_thrput'),
+  amd140('xgmi_neighbor_5_tx_throughput', 'gpu_xgmi_nbr_5_tx_thrput'),
+  amd140('gpu_violation_vr_thermal_tracking_accumulated', 'gpu_violation_vr_thermal_residency_accumulated'),
+  { ...amd140('pcie_nac_received_count', 'pcie_nack_received_count'),
+    note: `${AMD140_NOTE} This one is also a config field: a config.json that names pcie_nac_received_count has to name pcie_nack_received_count instead (the release notes say so).` },
+  amd140('gpu_violation_proc_hot_residency_accumulated', 'gpu_violation_processor_hot_residency_accumulated'),
+  amd140('gpu_violation_soc_thermal_residency_accumulated', 'gpu_violation_socket_thermal_residency_accumulated'),
+];
+
 // metric renames
 export const RENAMES = [
   dcgm410('DCGM_FI_PROF_PCIE_TX_BYTES', 'DCGM_FI_PROF_PCIE_TX_BYTES_PER_SECOND'),
@@ -80,6 +109,7 @@ export const RENAMES = [
     note: 'The replacement is the _count series of the trtllm_kv_transfer_bytes histogram, with the same value as the old counter of successful KV cache transfers; the histogram\'s _sum and _bucket series add bytes moved.' },
   ...GENAI_RENAMES,
   ...GENAI_RENAMES.map(dottedRename),
+  ...AMD_RENAMES,
 ];
 
 // label renames: a label on every series of the exporter
@@ -105,6 +135,46 @@ export const ADDED = [
   { name: 'DCGM_FI_DEV_FB_CAPACITY_BYTES', unit: 'bytes', note: 'framebuffer capacity in bytes, collected by default', release: DCGM49, source: SOURCES.dcgm49 },
 ];
 
+// Series and labels that go blank, or read wrong, only in some configurations: the name is not renamed, so the query
+// is right, but it reports nothing (or something unreliable) where the condition holds. Checked when a query reads
+// them; how sure the finding is depends on the scrape (see metrics-lint.mjs).
+//
+// metric|label   the Prometheus name. AMD's release notes name fields by their config spelling (GPU_AFID_ERRORS,
+//                KFD_PROCESS_ID); the exporter writes them in lower case, as the notes' own gpu_afid_errors and
+//                gpu-health's AMD profile (gpu_ecc_correct_total, gpu_id) show. Both spellings of the label are listed.
+// effect         'blank'      not exported while the condition holds
+//                'unreliable' exported, with a known issue upstream does not describe further
+//                'deprecated' deprecated where the condition holds; replacements, if any, in `replacements`
+// noScrape       the severity without a scrape: 'info' when the condition is a setting most fleets leave off, 'warning'
+//                when an ordinary upgrade brings it
+// fix            what to do about it
+const AMD154 = 'AMD device-metrics-exporter v1.5.4';
+const HIGH_RES = 'high-resolution mode (CommonConfig.HighResolution) is on';
+const HIGH_RES_NOTE = 'High-resolution mode samples between scrapes and serves the latest sample from /metrics; the v1.5.4 known issues list what it turns off.';
+const highRes = x => ({ release: AMD154, when: HIGH_RES, source: SOURCES.amdExporter, noScrape: 'info', ...x });
+const AMD_DEPRECATED_NOTE = 'The v1.4.0 release notes list these three as deprecated from the 6.14.14 driver onwards and name GPU_VCN_BUSY_INSTANTANEOUS and GPU_JPEG_BUSY_INSTANTANEOUS as the fields that replace them, without pairing old and new; nothing is named for MMA activity.';
+const amdDeprecated = metric => ({ metric, effect: 'deprecated', release: AMD140, when: 'the GPU driver is 6.14.14 or later', source: SOURCES.amdExporter, noScrape: 'warning',
+  replacements: ['gpu_vcn_busy_instantaneous', 'gpu_jpeg_busy_instantaneous'], note: AMD_DEPRECATED_NOTE,
+  fix: metric === 'gpu_mma_activity' ? 'no replacement is named for MMA activity: plan the panel or alert around gpu_gfx_activity, or drop it, before the driver moves to 6.14.14'
+    : `on drivers from 6.14.14, query gpu_vcn_busy_instantaneous or gpu_jpeg_busy_instantaneous instead (check on one node which one carries what ${metric} did: the notes don't pair them)` });
+export const CONDITIONAL = [
+  highRes({ metric: 'gpu_afid_errors', effect: 'blank', note: `${HIGH_RES_NOTE} gpu_afid_errors is one of them.`,
+    fix: 'keep high-resolution mode off on the nodes this panel or alert watches, or read AFID errors another way there' }),
+  highRes({ label: 'KFD_PROCESS_ID', effect: 'blank', note: `${HIGH_RES_NOTE} The KFD_PROCESS_ID label is one of them, so per-process breakdowns go empty.`,
+    fix: 'keep high-resolution mode off where per-process breakdowns are needed, or group by pod instead' }),
+  highRes({ label: 'kfd_process_id', effect: 'blank', note: `${HIGH_RES_NOTE} The KFD_PROCESS_ID label is one of them, so per-process breakdowns go empty.`,
+    fix: 'keep high-resolution mode off where per-process breakdowns are needed, or group by pod instead' }),
+  highRes({ metric: 'gpu_ecc_correct_total', effect: 'unreliable', note: 'The v1.5.4 known issues say total ECC counters (correctable, uncorrectable and deferred) have a known issue in high-resolution mode, without saying what it is. Basic ECC-based health is still reported.',
+    fix: 'where high-resolution mode is on, don\'t page on this total alone: confirm with the exporter\'s ECC health or amd-smi on the node' }),
+  highRes({ metric: 'gpu_ecc_uncorrect_total', effect: 'unreliable', note: 'The v1.5.4 known issues say total ECC counters (correctable, uncorrectable and deferred) have a known issue in high-resolution mode, without saying what it is. Basic ECC-based health is still reported.',
+    fix: 'where high-resolution mode is on, don\'t page on this total alone: confirm with the exporter\'s ECC health or amd-smi on the node' }),
+  amdDeprecated('gpu_mma_activity'),
+  amdDeprecated('gpu_jpeg_activity'),
+  amdDeprecated('gpu_vcn_activity'),
+];
+
 export const RENAME_BY_FROM = Object.fromEntries(RENAMES.map(r => [r.from, r]));
 export const LABEL_BY_FROM = Object.fromEntries(LABEL_RENAMES.map(r => [r.from, r]));
 export const UNIT_BY_FROM = Object.fromEntries(UNIT_CHANGES.map(r => [r.from, r]));
+export const CONDITIONAL_BY_METRIC = Object.fromEntries(CONDITIONAL.filter(c => c.metric).map(c => [c.metric, c]));
+export const CONDITIONAL_BY_LABEL = Object.fromEntries(CONDITIONAL.filter(c => c.label).map(c => [c.label, c]));

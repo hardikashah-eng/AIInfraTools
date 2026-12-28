@@ -1,12 +1,14 @@
 // `gpu-health metrics-lint`: Grafana dashboards and Prometheus alert and recording rules that upstream metric renames
 // broke without an error. Panels go blank and alerts stop firing when an exporter upgrade renames a metric or a
 // label; nothing in Grafana or Prometheus says so. This reads the dashboards and rule files you already have, checks
-// every query against a curated map of verified upstream renames (metric-renames.mjs), and, when you give the
-// /metrics text of the exporters you run, against what they actually export. Read-only: it never writes the files.
+// every query against a curated map of verified upstream renames (metric-renames.mjs: dcgm-exporter, Dynamo, the
+// OpenTelemetry GenAI conventions, AMD device-metrics-exporter) and series that go blank only in some configurations
+// (AMD's high-resolution mode, fields a newer AMD driver deprecates), and, when you give the /metrics text of the
+// exporters you run, against what they actually export. Read-only: it never writes the files.
 import path from 'node:path';
 import { extract, grafanaQuery } from './promql.mjs';
 import { parseYamlDocs } from './yaml.mjs';
-import { RENAME_BY_FROM, LABEL_BY_FROM, UNIT_BY_FROM } from './metric-renames.mjs';
+import { RENAME_BY_FROM, LABEL_BY_FROM, UNIT_BY_FROM, CONDITIONAL_BY_METRIC, CONDITIONAL_BY_LABEL } from './metric-renames.mjs';
 
 export class UsageError extends Error { constructor(m) { super(m); this.exitCode = 2; } }
 
@@ -205,6 +207,27 @@ export function metricsLint({ files = [], scrapes = [] } = {}) {
             message: `The scrape (${scrapeNames}) exports ${u.to} (${u.toUnit}) and not ${u.from} (${u.fromUnit}), so ${BLANK[q.kind]}. ${u.release} added the unit-bearing field.`,
             suggestion: `use ${u.to} and ${u.how}${cmp ? `: ${u.to} ${cmp.op} ${fmt(cmp.value * u.factor)}` : ''}`, source: u.source });
         }
+        // series that are not renamed but go blank (or read wrong) in some configurations: AMD device-metrics-exporter's
+        // high-resolution mode, fields a newer driver deprecates
+        const c = CONDITIONAL_BY_METRIC[name];
+        if (c) {
+          const missing = hasScrape && scope.has(prefixOf(name)) && !has(name) && !records.has(name);
+          const why = c.effect === 'deprecated' ? `is deprecated when ${c.when}` : c.effect === 'unreliable' ? `has a known issue while ${c.when}` : `is not exported while ${c.when}`;
+          let sev, msg;
+          if (c.effect !== 'unreliable' && missing) {
+            covered.add(name);
+            sev = 'error';
+            msg = `No scrape (${scrapeNames}) exports ${name}, though they export other ${prefixOf(name)} metrics, so ${onlyAbsent && q.kind === 'alert' ? 'this absent() alert fires all the time' : BLANK[q.kind]}. In ${c.release}, ${name} ${why}: the likely reason.`;
+          } else if (c.effect !== 'unreliable' && hasScrape && has(name)) {
+            sev = 'info';
+            msg = `In ${c.release}, ${name} ${why}. The scrape (${scrapeNames}) exports it, so this works today; ${BREAKS[q.kind]} on nodes where that changes.`;
+          } else {
+            sev = c.effect === 'unreliable' ? 'info' : c.noScrape;
+            msg = c.effect === 'unreliable' ? `In ${c.release}, ${name} ${why}; trust it less on those nodes.`
+              : `In ${c.release}, ${name} ${why}; ${BREAKS[q.kind]} on those nodes${hasScrape ? '' : ' (give --scrape to see whether yours still exports it)'}.`;
+          }
+          add({ ...base, metric: name, label: null, rule: 'conditional', severity: sev, message: `${msg} ${c.note}`, suggestion: c.fix, source: c.source });
+        }
         if (!hasScrape || has(name) || records.has(name) || covered.has(name)) continue;
         if (!scope.has(prefixOf(name))) { unchecked.add(name); continue; }
         if (onlyAbsent) continue; // absent(x) is meant to fire when x is missing
@@ -216,6 +239,13 @@ export function metricsLint({ files = [], scrapes = [] } = {}) {
       // labels: matchers, by()/without()/on(), label_values(), label_replace(), and {{label}} in legends
       const labelUses = new Set([...(ex.labels || []).map(l => l.name), ...(q.label ? [q.label] : []), ...[...String(q.legend || '').matchAll(/\{\{\s*([A-Za-z_]\w*)\s*\}\}/g)].map(m => m[1])]);
       for (const l of labelUses) {
+        const c = CONDITIONAL_BY_LABEL[l];
+        if (c) {
+          const carried = hasScrape && scrapeLabels.has(l);
+          add({ ...base, metric: null, label: l, rule: 'conditional', severity: c.noScrape,
+            message: `In ${c.release}, the label ${l} is not exported while ${c.when}; matchers, groupings and legends on it come up empty on those nodes${carried ? ` (the scrape, ${scrapeNames}, carries it today)` : ''}. ${c.note}`,
+            suggestion: c.fix, source: c.source });
+        }
         const r = LABEL_BY_FROM[l];
         if (!r) continue;
         if (r.to == null) { // removed: the replacements split by metric name instead

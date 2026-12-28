@@ -1,0 +1,16 @@
+{
+  "title": "AMD Instinct fleet (written against device-metrics-exporter 1.3)",
+  "panels": [
+    { "type": "row", "title": "XGMI", "collapsed": true, "panels": [
+      { "title": "XGMI TX throughput, neighbor 0", "targets": [{ "expr": "sum by (hostname, gpu_id) (xgmi_neighbor_0_tx_throughput)", "legendFormat": "{{hostname}} gpu {{gpu_id}}" }] },
+      { "title": "XGMI NOP TX", "targets": [{ "expr": "rate(xgmi_neighbor_1_nop_tx[5m])" }] }
+    ] },
+    { "title": "VR thermal residency", "targets": [{ "expr": "max by (hostname) (gpu_violation_vr_thermal_tracking_accumulated)" }] },
+    { "title": "PCIe NACKs", "targets": [{ "expr": "increase(pcie_nac_received_count[1h])" }] },
+    { "title": "GFX activity (already right)", "targets": [{ "expr": "avg by (hostname) (gpu_gfx_activity)" }] },
+    { "title": "XGMI TX, new name (already right)", "targets": [{ "expr": "sum(gpu_xgmi_nbr_2_tx_thrput)" }] },
+    { "title": "AFID errors", "targets": [{ "expr": "sum by (hostname, gpu_id) (gpu_afid_errors)" }] },
+    { "title": "VRAM by process", "targets": [{ "expr": "sum by (kfd_process_id) (gpu_used_vram)" }] },
+    { "title": "Video decode", "targets": [{ "expr": "avg(gpu_vcn_activity)" }] }
+  ]
+}

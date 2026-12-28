@@ -1,0 +1,25 @@
+# Old names, before AMD device-metrics-exporter v1.4.0 renamed them (its release notes' table). Synthetic values.
+# TYPE gpu_gfx_activity gauge
+gpu_gfx_activity{gpu_id="0",hostname="mi300-b"} 90
+# TYPE xgmi_neighbor_0_tx_throughput gauge
+xgmi_neighbor_0_tx_throughput{gpu_id="0",hostname="mi300-b"} 1.0e10
+# TYPE xgmi_neighbor_1_nop_tx gauge
+xgmi_neighbor_1_nop_tx{gpu_id="0",hostname="mi300-b"} 3
+# TYPE gpu_violation_vr_thermal_tracking_accumulated gauge
+gpu_violation_vr_thermal_tracking_accumulated{gpu_id="0",hostname="mi300-b"} 0
+# TYPE pcie_nac_received_count gauge
+pcie_nac_received_count{gpu_id="0",hostname="mi300-b"} 0
+# TYPE gpu_afid_errors gauge
+gpu_afid_errors{gpu_id="0",hostname="mi300-b"} 0
+# TYPE gpu_vcn_activity gauge
+gpu_vcn_activity{gpu_id="0",hostname="mi300-b"} 2
+# TYPE gpu_used_vram gauge
+gpu_used_vram{gpu_id="0",hostname="mi300-b",kfd_process_id="4242"} 100000
+# TYPE gpu_violation_proc_hot_residency_accumulated gauge
+gpu_violation_proc_hot_residency_accumulated{gpu_id="0",hostname="mi300-b"} 0
+# TYPE gpu_violation_soc_thermal_residency_accumulated gauge
+gpu_violation_soc_thermal_residency_accumulated{gpu_id="0",hostname="mi300-b"} 0
+# TYPE gpu_ecc_uncorrect_total gauge
+gpu_ecc_uncorrect_total{gpu_id="0",hostname="mi300-b"} 0
+# TYPE gpu_junction_temperature gauge
+gpu_junction_temperature{gpu_id="0",hostname="mi300-b"} 70

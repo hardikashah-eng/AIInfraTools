@@ -83,6 +83,21 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 - **Find the multi-node and disaggregated serving groups their controllers have given up on, and the GPUs they leave idle.** [LeaderWorkerSet v1.0.0](https://github.com/kubernetes-sigs/lws/releases/tag/v1.0.0) stops recreating a group that used up `maxGroupRestarts` (`Degraded=True`, `ReplicaRestartBudgetExceeded`) until someone sets `leaderworkerset.sigs.k8s.io/recover=true` on the retained leader pod, and reports `GroupUnschedulable` when it cannot reschedule one; [Dynamo v1.8.0](https://docs.nvidia.com/dynamo/latest/reference/releases/v1-8-0) marks a graph `failed` with `component_crash_looping` and a component `Available=False` with `ContainerCrashLooping`. `fleetops recovery` reads LeaderWorkerSets, their pods and events, and Dynamo's graph and component deployments as kubectl writes them, and reports each stuck group worst first with its idle GPUs (every vendor's device plugin resource) and one action, the annotate command per retained leader pod included. Read-only: it never annotates. `--json` (`fleetops data import findings` reads it); MCP reaches it through `run_command`. See `fleetops/docs/RECOVERY.md`.
 
+### New: `gpu-health metrics-lint` on AMD device-metrics-exporter: v1.4.0's renames and v1.5.4's high-resolution mode
+
+- **Dashboards and alerts on AMD Instinct fleets are checked like the NVIDIA ones: a panel or alert that an exporter
+  upgrade or setting blanked is found before anyone notices it is empty.** device-metrics-exporter
+  [v1.4.0](https://instinct.docs.amd.com/projects/device-metrics-exporter/en/latest/releasenotes.html) renamed 17
+  Prometheus series (XGMI neighbor counters to `gpu_xgmi_nbr_*`, three thermal-violation accumulators, and
+  `pcie_nac_received_count` to `pcie_nack_received_count`); all 17 are in the rename map exactly as the release notes'
+  table gives them. A new rule, `conditional`, covers series that are not renamed but go blank in some setups: in
+  v1.5.4's high-resolution mode `gpu_afid_errors` and the `KFD_PROCESS_ID` label are not exported and the ECC totals
+  have a known issue; from driver 6.14.14 `GPU_MMA_ACTIVITY`, `GPU_JPEG_ACTIVITY` and `GPU_VCN_ACTIVITY` are
+  deprecated. With a scrape that lacks the series the finding is an error and names the likely reason; without one it
+  is info or a warning. Closes the "Metric-rename lint" gap in [docs/AMD-PARITY.md](docs/AMD-PARITY.md). `--json`
+  findings can carry `"rule": "conditional"`; nothing else in the output changes. See
+  [gpu-health/docs/METRICS-LINT.md](gpu-health/docs/METRICS-LINT.md).
+
 ### New: gpu-health reads Huawei Ascend NPUs (NPU-Exporter)
 
 - **`gpu-health` now recognizes MindCluster NPU-Exporter text (`npu_chip_info_*`) and normalizes it: AI Core utilization, HBM use and total (MB), temperature, power and the chip's error code**, which becomes the fault `ascend_err_<code>` (soft, default class, until the config names it). Mixed fleets with Ascend nodes now get health, risk and coverage for them instead of dropping the series. ECC, throttling, PCIe and HCCS/RoCE link counters are not read yet, and 310P cards (DDR memory) have no memory figures. See `gpu-health/docs/VENDORS.md`.

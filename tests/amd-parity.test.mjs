@@ -124,8 +124,6 @@ const NVIDIA_ONLY = {
   'fleetops/src/dra-health.mjs': 'gap: the NVIDIA DRA driver\'s taints only',
   'fleetops/src/inject.mjs': 'gap: fault injection with dcgmi and nvidia-smi only',
   'gpu-health/src/collectors.mjs': 'gap: checks dcgm-exporter\'s collector list only',
-  'gpu-health/src/metric-renames.mjs': 'gap: no AMD exporter renames curated',
-  'gpu-health/src/metrics-lint.mjs': 'gap: reads metric-renames.mjs',
 };
 const NV = /DCGM_FI_|dcgmi|nvidia-smi|NVLink|(?<!docs\.)nvidia\.com\//, AMDISH = /amd|rocm|xgmi|\brvs\b/i;
 const sources = dir => fs.readdirSync(path.join(ROOT, dir), { recursive: true }).filter(f => f.endsWith('.mjs')).map(f => path.join(dir, f).split(path.sep).join('/'));

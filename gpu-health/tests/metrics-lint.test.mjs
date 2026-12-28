@@ -490,3 +490,107 @@ test('CLI: text, --json, --fail exit codes, repeated --scrape, usage errors', ()
   assert.match(JSON.parse(nj.stdout).error, /looks like Prometheus \/metrics text; give it with --scrape/);
   assert.match(run('--help').stdout, /gpu-health metrics-lint FILE\.\.\. \[--scrape F\[,F\]\] \[--fail\]/);
 });
+
+// ---- AMD device-metrics-exporter ------------------------------------------------------------------------------------
+
+test('AMD v1.4.0 renames: exactly the 17 pairs of the release notes table, each with its source', () => {
+  const amd = RENAMES.filter(x => x.release === 'AMD device-metrics-exporter v1.4.0');
+  assert.equal(amd.length, 17);
+  for (const x of amd) { assert.equal(x.meaning, 'same'); assert.equal(x.source, SOURCES.amdExporter); assert.match(x.note, /do not say whether the old name/); }
+  const map = Object.fromEntries(amd.map(x => [x.from, x.to]));
+  assert.equal(map.xgmi_neighbor_0_request_tx, 'gpu_xgmi_nbr_0_req_tx');
+  assert.equal(map.xgmi_neighbor_5_tx_throughput, 'gpu_xgmi_nbr_5_tx_thrput');
+  assert.equal(map.pcie_nac_received_count, 'pcie_nack_received_count');
+  assert.equal(map.gpu_violation_soc_thermal_residency_accumulated, 'gpu_violation_socket_thermal_residency_accumulated');
+  // the table has no neighbor 1 request row and no neighbor 2-5 NOP rows: nothing is inferred from the pattern
+  assert.equal(map.xgmi_neighbor_1_request_tx, undefined);
+  assert.equal(map.xgmi_neighbor_2_nop_tx, undefined);
+  assert.match(amd.find(x => x.from === 'pcie_nac_received_count').note, /config\.json/);
+  // every rename target is a name gpu-health's AMD profile or AMD's notes use: lower case, gpu_ or pcie_
+  for (const x of amd) assert.match(x.to, /^(gpu|pcie)_[a-z0-9_]+$/);
+});
+
+test('AMD dashboard and alerts against an exporter on the new names (high-resolution mode on)', () => {
+  const r = lint([fx('amd-dashboard.json'), fx('amd-alerts.yaml')], [fx('amd-exporter-1.5.prom')]);
+  const renamed = pick(r, 'renamed').map(f => [f.metric, f.severity]);
+  assert.deepEqual(renamed.sort(), [
+    ['gpu_violation_proc_hot_residency_accumulated', 'error'], ['gpu_violation_soc_thermal_residency_accumulated', 'error'],
+    ['gpu_violation_vr_thermal_tracking_accumulated', 'error'], ['pcie_nac_received_count', 'error'],
+    ['xgmi_neighbor_0_tx_throughput', 'error'], ['xgmi_neighbor_1_nop_tx', 'error']]);
+  const x = pick(r, 'renamed', 'xgmi_neighbor_0_tx_throughput')[0];
+  assert.match(x.message, /this panel is blank/);
+  assert.match(x.suggestion, /replace xgmi_neighbor_0_tx_throughput with gpu_xgmi_nbr_0_tx_thrput/);
+  // AFID errors: not exported in high-resolution mode, so blank, and the conditional finding replaces `absent`
+  const afid = pick(r, 'conditional', 'gpu_afid_errors');
+  assert.deepEqual(afid.map(f => [f.kind, f.severity]), [['panel', 'error'], ['alert', 'error']]);
+  assert.match(afid[1].message, /alert can never fire.*high-resolution mode \(CommonConfig\.HighResolution\).*likely reason/);
+  assert.equal(pick(r, 'absent', 'gpu_afid_errors').length, 0);
+  // a field a newer driver deprecates, missing from the scrape
+  const vcn = pick(r, 'conditional', 'gpu_vcn_activity')[0];
+  assert.equal(vcn.severity, 'error');
+  assert.match(vcn.message, /is deprecated when the GPU driver is 6\.14\.14 or later/);
+  assert.match(vcn.suggestion, /gpu_vcn_busy_instantaneous or gpu_jpeg_busy_instantaneous.*don't pair them/);
+  // ECC totals: a known issue, never more than info, even with a scrape that exports them
+  assert.deepEqual(pick(r, 'conditional', 'gpu_ecc_uncorrect_total').map(f => f.severity), ['info']);
+  // the process label: info, the scrape can't tell
+  assert.deepEqual(pick(r, 'conditional', 'kfd_process_id').map(f => f.severity), ['info']);
+  // queries on names that are already right are not flagged by anything
+  for (const m of ['gpu_gfx_activity', 'gpu_xgmi_nbr_2_tx_thrput', 'gpu_junction_temperature', 'gpu_used_vram']) assert.equal(r.findings.filter(f => f.metric === m).length, 0, m);
+  assert.equal(r.summary.errors, 9);
+});
+
+test('AMD: an exporter still on the old names makes the renames info, and the conditional series info', () => {
+  const r = lint([fx('amd-dashboard.json'), fx('amd-alerts.yaml')], [fx('amd-exporter-1.3.prom')]);
+  for (const m of ['xgmi_neighbor_0_tx_throughput', 'xgmi_neighbor_1_nop_tx', 'gpu_violation_vr_thermal_tracking_accumulated', 'pcie_nac_received_count'])
+    assert.deepEqual(pick(r, 'renamed', m).map(f => f.severity), ['info'], m);
+  const afid = pick(r, 'conditional', 'gpu_afid_errors');
+  assert.ok(afid.length && afid.every(f => f.severity === 'info'));
+  assert.match(afid[0].message, /exports it, so this works today/);
+  assert.deepEqual(pick(r, 'conditional', 'gpu_vcn_activity').map(f => f.severity), ['info']);
+  assert.match(pick(r, 'conditional', 'kfd_process_id')[0].message, /carries it today/);
+  // the new-name panel is blank against an old exporter: `absent`, with the rename as the hint
+  const n = pick(r, 'absent', 'gpu_xgmi_nbr_2_tx_thrput');
+  assert.equal(n.length, 1);
+});
+
+test('AMD without a scrape: renames warn, high-resolution mode is info, a driver deprecation warns', () => {
+  const r = lint([fx('amd-dashboard.json'), fx('amd-alerts.yaml')]);
+  assert.ok(pick(r, 'renamed').every(f => f.severity === 'warning'));
+  assert.ok(pick(r, 'conditional', 'gpu_afid_errors').every(f => f.severity === 'info'));
+  assert.deepEqual(pick(r, 'conditional', 'gpu_vcn_activity').map(f => f.severity), ['warning']);
+  assert.match(pick(r, 'conditional', 'gpu_vcn_activity')[0].message, /give --scrape/);
+  assert.equal(r.summary.errors, 0);
+  // the label in either spelling, in a matcher, a grouping or a legend
+  const q = lint([panel('sum by (KFD_PROCESS_ID) (gpu_used_vram)'), JSON.stringify({ panels: [{ title: 'p', targets: [{ expr: 'gpu_used_vram', legendFormat: '{{kfd_process_id}}' }] }] })]);
+  assert.deepEqual(pick(q, 'conditional').map(f => f.label).sort(), ['KFD_PROCESS_ID', 'kfd_process_id']);
+});
+
+test('AMD conditional edge cases: absent() alerts, recording rules, a scrape from another exporter, MMA has no replacement', () => {
+  const s = fx('amd-exporter-1.5.prom');
+  // an absent() alert on a series high-resolution mode drops fires all the time
+  const a = lint([rules('absent(gpu_afid_errors)')], [s]);
+  assert.match(pick(a, 'conditional', 'gpu_afid_errors')[0].message, /absent\(\) alert fires all the time/);
+  // a recording rule that produces the name means it is not missing
+  const rec = lint([rules({ record: 'gpu_afid_errors', expr: 'vector(0)' }, 'gpu_afid_errors > 0')], [s]);
+  assert.ok(pick(rec, 'conditional', 'gpu_afid_errors').every(f => f.severity !== 'error'));
+  // a scrape of dcgm-exporter says nothing about AMD series: severity as without a scrape
+  const nv = lint([rules('gpu_afid_errors > 0')], [fx('dcgm-exporter-4.10.prom')]);
+  assert.deepEqual(pick(nv, 'conditional', 'gpu_afid_errors').map(f => f.severity), ['info']);
+  assert.equal(pick(nv, 'absent', 'gpu_afid_errors').length, 0);
+  // MMA activity: deprecated with nothing named to replace it
+  const mma = lint([panel('avg(gpu_mma_activity)')]);
+  assert.match(pick(mma, 'conditional', 'gpu_mma_activity')[0].suggestion, /no replacement is named/);
+  // the text output names the rule and the source
+  const t = metricsLintText(lint([fx('amd-alerts.yaml')], [s]));
+  assert.match(t, /ERROR {3}conditional {5}alert AMDAfidErrors/);
+  assert.match(t, /source: https:\/\/instinct\.docs\.amd\.com\//);
+});
+
+test('AMD CLI: --fail exits 3 on the AMD fixtures against the new exporter, --json carries the conditional rule', () => {
+  const p = run('metrics-lint', path.join(FX, 'amd-alerts.yaml'), '--scrape', path.join(FX, 'amd-exporter-1.5.prom'), '--json', '--fail');
+  assert.equal(p.status, 3, p.stderr);
+  const j = JSON.parse(p.stdout);
+  assert.ok(j.findings.some(f => f.rule === 'conditional' && f.metric === 'gpu_afid_errors' && f.severity === 'error'));
+  const ok = run('metrics-lint', path.join(FX, 'amd-alerts.yaml'), '--scrape', path.join(FX, 'amd-exporter-1.3.prom'), '--fail');
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+});
