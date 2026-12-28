@@ -195,6 +195,12 @@ tolerates, evictions that do not finish, faulty GPUs with no taint to keep new c
 taint nobody cleared. `--emit` writes a DeviceTaintRule for each faulty untainted GPU, as a dry run. It applies nothing.
 See [docs/DRA-HEALTH.md](docs/DRA-HEALTH.md).
 
+`fleetops dra-pools FILE [--store DIR]` reads the control plane's own count per DRA pool (`ResourcePoolStatusRequest`,
+Kubernetes 1.36 and later) for every driver at once: total, allocated, available and unavailable devices, incomplete
+pools, partitions and shareable capacity. With a store, it names the nodes whose inventory has more GPUs than their
+pools publish, which is capacity no scheduler can see. `--emit` writes the requests, one per driver. See
+[docs/DRA-POOLS.md](docs/DRA-POOLS.md).
+
 ## Serving groups that stopped recovering
 
 `fleetops recovery lws.json dynamo.json` finds the serving groups their controllers have given up on: LeaderWorkerSet
@@ -311,6 +317,7 @@ src/adapters/topology.mjs nvidia-smi -q / topo -m, ibnetdiscover, racks, shared-
 src/adapters/time.mjs    timestamps with zones and US Pacific daylight saving
 src/adapters/disagg.mjs  DisaggregatedSet (LeaderWorkerSet P/D) → per-role health, stranded GPUs, pairing checks
 src/dra-health.mjs       DRA device taints, DeviceTaintRules and pod-reported health against the store's fault evidence
+src/dra-pools.mjs        ResourcePoolStatusRequest counts per DRA pool and driver against the store's inventory
 src/nvsentinel-coverage.mjs  which GPU nodes NVSentinel's GPU health monitor watches (labels, monitor pods, DCGM)
 src/recovery.mjs         LeaderWorkerSet restart budgets and unschedulable groups, Dynamo crash-looping graphs → GPUs idle
 src/clusterproof/        ClusterProof contracts: load, validate with line numbers (locate.mjs), normalize, explain

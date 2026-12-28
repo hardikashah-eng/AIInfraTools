@@ -1,0 +1,223 @@
+{
+ "apiVersion": "v1",
+ "kind": "List",
+ "items": [
+  {
+   "apiVersion": "resource.k8s.io/v1alpha3",
+   "kind": "ResourcePoolStatusRequest",
+   "metadata": {
+    "name": "old-nvidia",
+    "creationTimestamp": "2026-12-27T09:00:00Z"
+   },
+   "spec": {
+    "driver": "gpu.nvidia.com"
+   },
+   "status": {
+    "conditions": [
+     {
+      "type": "Complete",
+      "status": "True",
+      "reason": "CalculationComplete",
+      "message": "",
+      "lastTransitionTime": "2026-12-27T09:00:00Z"
+     }
+    ],
+    "pools": [
+     {
+      "driver": "gpu.nvidia.com",
+      "poolName": "node-a",
+      "generation": 3,
+      "nodeName": "node-a",
+      "resourceSliceCount": 1,
+      "totalDevices": 8,
+      "allocatedDevices": 8,
+      "availableDevices": 0,
+      "unavailableDevices": 0
+     }
+    ],
+    "poolCount": 1
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1alpha3",
+   "kind": "ResourcePoolStatusRequest",
+   "metadata": {
+    "name": "pools-nvidia",
+    "creationTimestamp": "2026-12-27T11:55:00Z"
+   },
+   "spec": {
+    "driver": "gpu.nvidia.com"
+   },
+   "status": {
+    "conditions": [
+     {
+      "type": "Complete",
+      "status": "True",
+      "reason": "CalculationComplete",
+      "message": "",
+      "lastTransitionTime": "2026-12-27T11:55:00Z"
+     }
+    ],
+    "pools": [
+     {
+      "driver": "gpu.nvidia.com",
+      "poolName": "node-a",
+      "generation": 3,
+      "nodeName": "node-a",
+      "resourceSliceCount": 1,
+      "totalDevices": 8,
+      "allocatedDevices": 6,
+      "availableDevices": 1,
+      "unavailableDevices": 1,
+      "partitionSummary": [
+       {
+        "attribute": "type",
+        "type": "gpu",
+        "total": 8,
+        "allocatable": 1
+       }
+      ]
+     },
+     {
+      "driver": "gpu.nvidia.com",
+      "poolName": "node-b",
+      "generation": 3,
+      "nodeName": "node-b",
+      "resourceSliceCount": 1,
+      "totalDevices": 7,
+      "allocatedDevices": 0,
+      "availableDevices": 7,
+      "unavailableDevices": 0
+     },
+     {
+      "driver": "gpu.nvidia.com",
+      "poolName": "node-c",
+      "generation": 3,
+      "nodeName": "node-c",
+      "resourceSliceCount": 1,
+      "totalDevices": 4,
+      "allocatedDevices": 2,
+      "availableDevices": 2,
+      "unavailableDevices": 0,
+      "validationError": "PoolIncomplete: 1 of 2 ResourceSlices published for generation 3"
+     },
+     {
+      "driver": "gpu.nvidia.com",
+      "poolName": "node-e",
+      "generation": 3,
+      "nodeName": "node-e",
+      "resourceSliceCount": 1,
+      "totalDevices": 2,
+      "allocatedDevices": 0,
+      "availableDevices": 0,
+      "unavailableDevices": 2
+     }
+    ],
+    "poolCount": 4
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1alpha3",
+   "kind": "ResourcePoolStatusRequest",
+   "metadata": {
+    "name": "pools-amd",
+    "creationTimestamp": "2026-12-27T11:56:00Z"
+   },
+   "spec": {
+    "driver": "gpu.amd.com",
+    "limit": 2
+   },
+   "status": {
+    "conditions": [
+     {
+      "type": "Complete",
+      "status": "True",
+      "reason": "CalculationComplete",
+      "message": "",
+      "lastTransitionTime": "2026-12-27T11:56:00Z"
+     }
+    ],
+    "pools": [
+     {
+      "driver": "gpu.amd.com",
+      "poolName": "node-m1",
+      "generation": 3,
+      "nodeName": "node-m1",
+      "resourceSliceCount": 1,
+      "totalDevices": 8,
+      "allocatedDevices": 4,
+      "availableDevices": 4,
+      "unavailableDevices": 0,
+      "shareableSummary": {
+       "fullyAvailableDevices": 3,
+       "partiallyAvailableDevices": 1,
+       "capacity": [
+        {
+         "name": "memory",
+         "total": "1536Gi",
+         "consumed": "700Gi",
+         "available": "836Gi"
+        }
+       ]
+      }
+     },
+     {
+      "driver": "gpu.amd.com",
+      "poolName": "node-m2",
+      "generation": 3,
+      "nodeName": "node-m2",
+      "resourceSliceCount": 1,
+      "totalDevices": 8,
+      "allocatedDevices": 8,
+      "availableDevices": 0,
+      "unavailableDevices": 0
+     }
+    ],
+    "poolCount": 3
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1alpha3",
+   "kind": "ResourcePoolStatusRequest",
+   "metadata": {
+    "name": "pools-intel",
+    "creationTimestamp": "2026-12-27T11:57:00Z"
+   },
+   "spec": {
+    "driver": "gpu.intel.com"
+   },
+   "status": {
+    "conditions": [
+     {
+      "type": "Failed",
+      "status": "True",
+      "reason": "CalculationFailed",
+      "message": "driver gpu.intel.com publishes no ResourceSlices",
+      "lastTransitionTime": "2026-12-27T11:57:00Z"
+     }
+    ]
+   }
+  },
+  {
+   "apiVersion": "resource.k8s.io/v1alpha3",
+   "kind": "ResourcePoolStatusRequest",
+   "metadata": {
+    "name": "pools-example",
+    "creationTimestamp": "2026-12-27T11:58:00Z"
+   },
+   "spec": {
+    "driver": "dra.example.com"
+   },
+   "status": {
+    "conditions": [
+     {
+      "type": "WaitingForPools",
+      "status": "True",
+      "reason": "PoolsNotReady",
+      "lastTransitionTime": "2026-12-27T11:58:00Z"
+     }
+    ]
+   }
+  }
+ ]
+}
