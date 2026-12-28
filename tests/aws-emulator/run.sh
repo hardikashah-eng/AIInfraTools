@@ -16,17 +16,25 @@
 #      (~/.aws/emulator/9297/ca.pem) must be trusted there first (the workflow does that)
 #
 # An operation the emulator doesn't implement yet answers HTTP 501: that row says "emulator gap" and doesn't fail the
-# run. Anything else that fails is ours. It writes a Markdown table to $GITHUB_STEP_SUMMARY when that is set.
+# run. Neither does one known fault of the emulator (oidc_fault, below). Anything else that fails is ours. It writes a Markdown table to $GITHUB_STEP_SUMMARY when that is set.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd); cd "$ROOT" || exit 2
 TF=0; [ "${1:-}" = --terraform ] && TF=1
 PORT=${AWS_EMULATOR_PORT:-9297}; DIR="$HOME/.aws/emulator/$PORT"; WORK=$(mktemp -d); ROWS="$WORK/rows"; FAILED=0
 row() { printf '| %s | %s | %s |\n' "$1" "$2" "$(printf '%s' "$3" | tr '\n|' '  ' | cut -c1-300)" >> "$ROWS"; echo "[$2] $1: $3"; [ "$2" = fail ] && FAILED=1; return 0; }
+# Emulator 1.0.1414 and later give a cluster the OIDC issuer https://oidc.127.0.0.1:443/…, a name that can't resolve, so
+# the EKS module can't read its certificate (1.0.1407 was fine). True only when that is the one error Terraform reports.
+# Until the emulator is fixed, what the module does after that point isn't tested; the row turns to pass by itself.
+oidc_fault() {
+  [ "$(grep -c 'Error: ' "$1")" = 1 ] && grep -q 'Error: Failed to identify fetch peer certificates' "$1" \
+    && tr -s ' \n' ' ' < "$1" | grep -qE 'lookup oidc\.127\.0\.0\.1 [^"]*no such host'   # Terraform wraps its lines
+}
 # run a check: name, then the command; output kept in $WORK/out
 check() {
   local name="$1"; shift
   if "$@" > "$WORK/out" 2>&1; then row "$name" pass "$(tail -c 300 "$WORK/out")"; return 0; fi
   if grep -qiE '501|NotImplemented|not implemented' "$WORK/out"; then row "$name" "emulator gap" "$(tail -c 300 "$WORK/out")"; return 1; fi
+  if oidc_fault "$WORK/out"; then row "$name" "emulator gap" "the emulator's OIDC issuer oidc.127.0.0.1 does not resolve; the rest of this step is not tested"; return 1; fi
   row "$name" fail "$(tail -c 400 "$WORK/out")"; return 1
 }
 
