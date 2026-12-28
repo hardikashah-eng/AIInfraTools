@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { whereFrom } from '../../src/store.mjs';
 import * as Retention from '../../src/retention.mjs';
+import { repairReceipt } from '../../src/repair-receipt.mjs';
 import { migrateAll } from '../../src/migrate.mjs';
 import * as Ingest from '../../src/ingest.mjs';
 import * as Traces from '../../src/traces.mjs';
@@ -373,6 +374,12 @@ export async function procureCmd(cmd, o) {
 
 // fleetops data …: the store itself (import, summary, query, rollup, compact, migrate, requests, node, export)
 export async function dataCmd(store, cmd, rest, o) {
+  if (cmd === 'repair-receipt') {
+    const [kind, ...files] = rest;
+    const receipt = repairReceipt(store, kind, files);
+    if (J) OUT.repairReceipt = receipt; else say(JSON.stringify(receipt, null, 2));
+    return;
+  }
   if (cmd === 'import' && rest[0] === 'bundle') {
     const r = await importBundle(store, rest[1], o);
     if (J) { OUT.bundle = r; return; }

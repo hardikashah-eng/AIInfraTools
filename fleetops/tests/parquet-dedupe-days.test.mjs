@@ -33,3 +33,23 @@ test('what is already waiting in the buffer is kept when a deduped append flushe
   assert.equal(s.summary().step.records, 20);
   s.close();
 });
+
+test('repair receipt verifies three supplied days after a first-day-only historical import', { skip: !duckdbAvailable() && 'needs @duckdb/node-api' }, async () => {
+  const { repairReceipt } = await import('../src/repair-receipt.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fo-repair-'));
+  const s = new ParquetStore(path.join(dir, 'db')), t0 = Date.UTC(2026, 11, 1) / 1000;
+  const recs = steps(t0, 3, 86400);
+  const file = path.join(dir, 'raw.jsonl');
+  fs.writeFileSync(file, recs.map(r => JSON.stringify(r)).join('\n'));
+  s.append('step', recs.slice(0, 1), { dedupe: true });
+  const fixed = repairReceipt(s, 'step', [file]);
+  assert.deepEqual([fixed.written, fixed.verified, fixed.expected, fixed.suppliedCoverage], [2, 3, 3, 'verified']);
+  assert.equal(fixed.days.length, 3);
+  const again = repairReceipt(s, 'step', [file]);
+  assert.deepEqual([again.written, again.verified, again.duplicates], [0, 3, 0]);
+  const missing = repairReceipt(s, 'step', [file, path.join(dir, 'lost.jsonl')]);
+  assert.equal(missing.suppliedCoverage, 'unknown');
+  assert.equal(missing.historicalCompleteness, 'unknown');
+  s.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
