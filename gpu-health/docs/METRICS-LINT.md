@@ -4,7 +4,8 @@ When an exporter upgrade renames a metric or a label, nothing reports an error. 
 `label_values()` variable has no values, and a Prometheus alert on the old name never fires again; an `absent()` alert
 on it fires all the time. dcgm-exporter 4.9 and 4.10 and NVIDIA Dynamo renamed or deprecated metrics that GPU and
 serving dashboards use, and the OpenTelemetry GenAI semantic conventions replaced the token-usage histogram that
-every gateway and agent "tokens per second" panel reads. `metrics-lint` reads the dashboards and rule files you
+every gateway and agent "tokens per second" panel reads. AMD's device-metrics-exporter renamed 17 XGMI, PCIe and
+thermal-violation series in v1.4.0, and since v1.5.4 stops exporting some series in high-resolution mode. `metrics-lint` reads the dashboards and rule files you
 already have and finds the queries these renames break, before or after the upgrade.
 
 ```bash
@@ -51,6 +52,9 @@ checked. Histogram and counter suffixes stay on the name: a query on `x_bucket` 
 | `unit-change` | **error**, only with a scrape that has the new unit-bearing field and not the old one | `DCGM_FI_DEV_GPU_UTIL` (percent) where only `DCGM_FI_DEV_GPU_UTIL_RATIO` (0–1) is exported: thresholds ÷ 100. `DCGM_FI_DEV_FB_USED` (MiB) where only `DCGM_FI_DEV_FB_USED_BYTES` is: thresholds × 1048576. The suggestion converts the query's threshold. |
 | `ratio-threshold` | **error** | a metric ending in `_ratio` compared with a number above 1 (`DCGM_FI_DEV_GPU_UTIL_RATIO > 80`): a percent threshold on a 0–1 ratio never holds (`>`) or always holds (`<`) |
 | | **warning** | a metric ending in `_bytes` compared with a number between 1 and 1048576: that looks like MiB |
+| `conditional` | **error** with a scrape that covers the exporter and lacks the series: the panel is blank, the alert can never fire, and the condition is the likely reason (replaces `absent`) | a series or label that is not renamed but goes blank in some configurations: AMD device-metrics-exporter's high-resolution mode, fields a newer AMD driver deprecates (see [Conditional series](#conditional-series-amd-device-metrics-exporter)) |
+| | **info** when a scrape exports it (it works today), for high-resolution mode without a scrape (a setting most fleets leave off), for labels (a scrape can't tell), and always for ECC totals (exported, with a known issue) | |
+| | **warning** without a scrape for a driver deprecation (an ordinary driver upgrade brings it) | |
 | `absent` | **error**, only with a scrape | a metric no scrape exports, for an exporter a scrape covers: the panel is blank, the alert can never fire. The suggestion is the nearest exported name (with or without `_total`, `:`↔`_`, the rename map, or at most 3 edits). |
 
 Comparisons are checked only where the metric reaches the comparison unchanged: arithmetic (`* 100`), a variable, or
@@ -140,6 +144,50 @@ scrape still carries it, and a **warning** otherwise. With scrapes from emitters
 **info**, and the message says what that means: a panel on either name alone undercounts the fleet until every
 emitter has moved, so add the two.
 
+### AMD device-metrics-exporter
+
+[v1.4.0's release notes](https://instinct.docs.amd.com/projects/device-metrics-exporter/en/latest/releasenotes.html)
+("Issues Fixed") "fixed metric naming discrepancies between config field and exported field" and list 17 Prometheus
+names that change. All 17 are in the map, exactly as the table gives them: no other XGMI neighbor or counter is
+inferred from the pattern (the table has no neighbor 1 request row and no neighbor 2–5 NOP, request, response or
+beats rows). The notes don't say whether the old names are still exported or whether the values change; they are
+mapped as `same`, a naming fix.
+
+| Old | New |
+|---|---|
+| `xgmi_neighbor_0_nop_tx`, `xgmi_neighbor_1_nop_tx` | `gpu_xgmi_nbr_0_nop_tx`, `gpu_xgmi_nbr_1_nop_tx` |
+| `xgmi_neighbor_0_request_tx` | `gpu_xgmi_nbr_0_req_tx` |
+| `xgmi_neighbor_0_response_tx`, `xgmi_neighbor_1_response_tx` | `gpu_xgmi_nbr_0_resp_tx`, `gpu_xgmi_nbr_1_resp_tx` |
+| `xgmi_neighbor_0_beats_tx`, `xgmi_neighbor_1_beats_tx` | `gpu_xgmi_nbr_0_beats_tx`, `gpu_xgmi_nbr_1_beats_tx` |
+| `xgmi_neighbor_N_tx_throughput`, N = 0–5 | `gpu_xgmi_nbr_N_tx_thrput` |
+| `gpu_violation_vr_thermal_tracking_accumulated` | `gpu_violation_vr_thermal_residency_accumulated` |
+| `gpu_violation_proc_hot_residency_accumulated` | `gpu_violation_processor_hot_residency_accumulated` |
+| `gpu_violation_soc_thermal_residency_accumulated` | `gpu_violation_socket_thermal_residency_accumulated` |
+| `pcie_nac_received_count` | `pcie_nack_received_count` (also a config field: a `config.json` that names the old one must name the new one) |
+
+### Conditional series: AMD device-metrics-exporter
+
+Some series are not renamed but go blank, or read wrong, only in some configurations. The query is right, so a
+rename doesn't fit; `metrics-lint` reports them under `conditional` when a dashboard or rule reads them.
+
+| Series or label | When | Effect | Source |
+|---|---|---|---|
+| `gpu_afid_errors` | high-resolution mode (`CommonConfig.HighResolution`) is on | not exported | v1.5.4 known issues |
+| label `KFD_PROCESS_ID` (also matched as `kfd_process_id`) | high-resolution mode is on | not exported: per-process breakdowns go empty | v1.5.4 known issues |
+| `gpu_ecc_correct_total`, `gpu_ecc_uncorrect_total` | high-resolution mode is on | exported, with a known issue the notes don't describe further (basic ECC-based health is still reported); always **info** | v1.5.4 known issues |
+| `gpu_mma_activity`, `gpu_jpeg_activity`, `gpu_vcn_activity` | the GPU driver is 6.14.14 or later | deprecated. The v1.4.0 notes name `GPU_VCN_BUSY_INSTANTANEOUS` and `GPU_JPEG_BUSY_INSTANTANEOUS` as the replacements without pairing old and new; nothing is named for MMA activity | v1.4.0 "Deprecated Fields Notice" |
+
+AMD's notes name fields by their config spelling (`GPU_AFID_ERRORS`, `KFD_PROCESS_ID`); the exporter writes them in
+lower case, as the notes' own `gpu_afid_errors` and gpu-health's AMD profile (`gpu_ecc_correct_total`, `gpu_id`)
+show. The lower-case names of the three deprecated fields and of the label follow that rule; they were not checked
+against a live exporter. `GPU_ECC_DEFERRED_TOTAL` is under the same ECC known issue; it is not in the map because
+gpu-health doesn't read it and its exported name wasn't checked.
+
+A scrape decides how sure a finding is. High-resolution mode is a setting in the exporter's `config.json`, which
+`metrics-lint` doesn't read: without a scrape, a panel on `gpu_afid_errors` is only **info**. With a scrape that has
+other `gpu_` series and no `gpu_afid_errors`, the panel is blank today, and high-resolution mode (or an exporter older
+than the field) is the likely reason: **error**.
+
 Unit-bearing fields from dcgm-exporter 4.9.0, checked only against a scrape (`unit-change`):
 
 | Old | New | Factor |
@@ -168,5 +216,9 @@ Unit-bearing fields from dcgm-exporter 4.9.0, checked only against a scrape (`un
   the new input counter includes cached tokens is not checked here: compare it with the old `_sum` on one emitter
   before trusting a cost panel. Dotted names are read in queries (`{"gen_ai.client.token.usage_sum"}`), but a scrape
   in the UTF-8 exposition format and a dotted label (`{"gen_ai.token.type"="input"}`) are not.
+- **AMD: the release notes only.** The 17 renames and the conditional series come from device-metrics-exporter's
+  release notes, checked on fixtures written from them, not on a live exporter. Whether an exporter keeps the old
+  names next to the new ones is not stated; a scrape tells. The exporter's `config.json` (high-resolution mode,
+  profiler metrics, the field list) is not read here.
 - **Library panels** are referenced by uid in a dashboard; lint the library panel's own JSON.
 - The YAML reader is a subset (no anchors or tags), enough for rule files and PrometheusRule objects.

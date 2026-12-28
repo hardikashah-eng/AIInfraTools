@@ -10,7 +10,7 @@ Pass `--config my.json`. The file is deep-merged over the defaults in `src/confi
 ```
 
 - **Prices** are keyed by the `sku` in your samples and drive every $/week figure. Use your blended cost: amortized capex plus power for on-prem, the contract rate for neocloud.
-- **Partitions** are the GPU fractions a small workload can be given. Use the shapes your partitioning actually offers. MIG profiles are not exact powers of two, so map each to the nearest fraction of memory. Each entry must be a number above 0: `analyze` refuses a list with a 0 or negative entry and names it. The list can be in any order and need not include 1: a job goes onto the smallest listed partition that holds its need, and onto a whole GPU when none does.
+- **Partitions** are the GPU fractions a small workload can be given. Use the shapes your partitioning actually offers. Scalar fractions are estimates only, not MIG profiles. A100 3g.20gb and 4g.20gb both have half of memory but different SM capacity; do not infer deployable placement from these estimates. Fractional savings and resize/repartition actions are withheld until compatible profile/placement evidence is available. Each entry must be a number above 0: `analyze` refuses a list with a 0 or negative entry and names it. The list can be in any order and need not include 1: a job goes onto the smallest listed partition that holds its need, and onto a whole GPU when none does.
 
 ## Thresholds
 

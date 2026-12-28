@@ -83,12 +83,17 @@ export function recommend(jobStats, stragglers, cfg, window) {
     if (weekly < cfg.savings.minWeeklySavings) continue;
     const memTxt = js.st.memPeakGB != null ? `peak memory ${js.st.memPeakGB.toFixed(1)} of ${(js.st.memTotalGB || 0).toFixed(0)} GB per GPU (${js.st.memSource === 'framework' ? 'framework peak' : 'driver-reported; an upper bound'})` : 'no memory data';
     let lever, action, text;
+    if (rs.target < 1) {
+      // A scalar fraction is not a device profile: e.g. two A100 half-memory
+      // partitions can have different SM capacities. Do not prescribe placement.
+      out.push(Object.assign(base, { lever: 'partition', action: 'notify-owner', fraction: rs.target,
+        placementStatus: 'unverified', gpusFreed: 0, weekly: 0, estimatedGpusFreed: freed, estimatedWeekly: weekly,
+        text: `Scalar estimate: ${rs.target} GPU fraction (${memTxt}). A compatible device profile and placement must be verified before claiming savings or resizing.` }));
+      continue;
+    }
     if (cls === 'training') {
       lever = 'fewer-gpus'; action = 'resize';
       text = `Effective use ${Math.round(js.st.effP50 * 100)}% (p95 ${Math.round(js.st.effP95 * 100)}%), ${memTxt}. Raise the per-GPU batch size and run on ${rs.target} GPU(s) instead of ${G}; apply at the next restart.`;
-    } else if (rs.target < 1) {
-      lever = 'partition'; action = 'resize';
-      text = `Effective use ${Math.round(js.st.effP50 * 100)}% (p95 ${Math.round(js.st.effP95 * 100)}%), ${memTxt}. Fits a ${rs.target} GPU partition: move it there and free ${freed.toFixed(2)} GPU(s).`;
     } else {
       lever = 'fewer-gpus'; action = cls === 'inference' ? 'scale-in' : 'resize';
       text = `Effective use ${Math.round(js.st.effP50 * 100)}% (p95 ${Math.round(js.st.effP95 * 100)}%), ${memTxt}. ${perReplica > 1 ? `${replicas} replica(s) of ${perReplica} GPUs (${rs.target} GPUs)` : `${rs.target} GPU(s)`} cover the observed peak with ${Math.round((cfg.efficiency.headroom - 1) * 100)}% headroom.`;

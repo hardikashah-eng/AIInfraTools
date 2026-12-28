@@ -29,12 +29,14 @@ test('target: 0.34 or later; earlier or malformed versions are usage errors', ()
   assert.deepEqual(parseTarget('v0.34.2'), { version: '0.34.2', beyond: false, through: '0.34.0' });
   assert.deepEqual(parseTarget('0.35'), { version: '0.35', beyond: false, through: '0.35.0' });
   assert.equal(parseTarget('0.35.3').beyond, false);
-  assert.equal(parseTarget('0.36.0').beyond, true);
+  assert.deepEqual(parseTarget('0.36'), { version: '0.36', beyond: false, through: '0.36.0' });
+  assert.equal(parseTarget('0.36.2').beyond, false);
+  assert.equal(parseTarget('0.37.0').beyond, true);
   assert.equal(parseTarget('1.0').beyond, true);
   for (const t of ['0.33.9', '0.9', 'latest', '', true, undefined, '0.34.x']) assert.throws(() => parseTarget(t), UsageError, String(t));
-  const later = preflight([prof(['--block-size', '16', '--gpu-memory-utilization', '1'])], { target: '0.36' });
-  assert.match(later.scope, /through 0\.35\.0 only/); assert.match(later.scope, /after 0\.35\.0 are not checked \(target 0\.36\)/);
-  assert.equal(later.checksThrough, '0.35.0');
+  const later = preflight([prof(['--block-size', '16', '--gpu-memory-utilization', '1'])], { target: '0.37' });
+  assert.match(later.scope, /through 0\.36\.0 only/); assert.match(later.scope, /after 0\.36\.0 are not checked \(target 0\.37\)/);
+  assert.equal(later.checksThrough, '0.36.0');
   const at34 = preflight([prof(['--block-size', '16', '--gpu-memory-utilization', '1'])], { target: '0.34.1' });
   assert.equal(at34.checksThrough, '0.34.0'); assert.doesNotMatch(at34.scope, /not checked/);
 });

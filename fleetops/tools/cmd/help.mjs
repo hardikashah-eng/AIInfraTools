@@ -350,6 +350,12 @@ Kubernetes Dynamic Resource Allocation (no store; dra-health reads one with --st
         Findings worst first, one action each: a pod on an Unhealthy device, a tolerated NoExecute taint or an eviction
         that does not finish, a faulty GPU nothing taints (--store), GPUs stranded by a taint, health Unknown.
         --emit writes a DeviceTaintRule per faulty untainted GPU, effect None (a dry run); nothing is applied
+  fleetops dra-pools FILE... [--store DIR] [--emit FILE] [--driver D[,D…]] [--at T] [--max-age 1h] [--fail] [--json]
+        from kubectl get resourcepoolstatusrequests -o json (Kubernetes 1.36+, KEP-5677): the control plane's own count
+        per DRA pool and driver (total, allocated, available, unavailable, partitions, shareable capacity), with
+        findings: failed or pending requests, incomplete pools, truncated lists, unavailable devices, stale snapshots,
+        and with --store, nodes whose inventory has more GPUs than their pools publish. --emit writes one
+        ResourcePoolStatusRequest per driver (--driver, or the ResourceSlices given); nothing is applied
 
 NVSentinel self-check (no store):
   fleetops nvsentinel-selfcheck SCRAPE... [--before SCRAPE[,SCRAPE...]] [--at T] [--lag 15m] [--stall 10m] [--fail] [--json]

@@ -50,7 +50,7 @@ export function markdown(a, actions) {
     L.push('', '## Fragmentation', '', `Free healthy GPUs: ${f.freeTotal} · largest block on one node: ${f.largestBlock} · stranded for the smallest waiting request (${f.smallestPending ?? '–'} GPUs): ${f.stranded}`);
     for (const b of f.blocked) L.push(`- ${b.job} (${b.gpus} GPUs) is blocked: ${b.note}`);
   }
-  for (const p of a.partitionPlan || []) L.push(`- Partition plan (${p.sku}): ${p.gpusNeeded} GPU(s) instead of ${p.gpusNow}: ${p.layout.join(' | ')}`);
+  for (const p of a.partitionPlan || []) L.push(`- Scalar partition estimate (${p.sku}, placement unverified): ${p.estimatedGpusNeeded} GPU-equivalent bin(s) versus ${p.gpusNow} devices: ${p.layout.join(' | ')}`);
   L.push('', '## Actions', '', '| Id | Mode | Status | Reason |', '|---|---|---|---|');
   for (const x of open) L.push(`| \`${cell(x.id)}\` | ${cell(x.mode)} | ${cell(x.status)} | ${cell(x.reason)} |`);
   if (!open.length) L.push('| – | | | no open actions |');
@@ -88,7 +88,7 @@ ${showCoverage(a) ? `<h2>Telemetry coverage</h2><table><tr><th>Vendor</th><th>De
 <h2>Job usage</h2><table><tr><th>Job</th><th>Class</th><th>GPUs</th><th>Tensor</th><th>SM</th><th>HBM bw</th><th>Effective p50 / p95</th><th>Verdict</th></tr>
 ${rows(a.jobUsage, u => `<tr><td>${esc(u.job)}</td><td>${esc(u.class)}</td><td class="n">${u.gpus}</td><td class="n">${pc(u.tensorP50)}</td><td class="n">${pc(u.smP50)}</td><td class="n">${pc(u.dramP50)}</td><td>${pc(u.effP50)} / ${pc(u.effP95)}${bar(u.effP50)}</td><td class="why">${esc(u.usageText)}</td></tr>`)}</table>
 ${a.fragmentation ? `<h2>Fragmentation</h2><p>Free healthy GPUs: <b>${a.fragmentation.freeTotal}</b> · largest block on one node: <b>${a.fragmentation.largestBlock}</b> · stranded for the smallest waiting request (${a.fragmentation.smallestPending ?? '–'} GPUs): <b>${a.fragmentation.stranded}</b></p>${a.fragmentation.blocked.map(b => `<p class="why">${esc(b.job)} (${b.gpus} GPUs) is blocked: ${esc(b.note)}</p>`).join('')}` : ''}
-${(a.partitionPlan || []).map(p => `<p class="why">Partition plan (${esc(p.sku)}): ${p.gpusNeeded} GPU(s) instead of ${p.gpusNow}: ${esc(p.layout.join(' | '))}</p>`).join('')}
+${(a.partitionPlan || []).map(p => `<p class="why">Scalar partition estimate (${esc(p.sku)}, placement unverified): ${p.estimatedGpusNeeded} GPU-equivalent bin(s) versus ${p.gpusNow} devices: ${esc(p.layout.join(' | '))}</p>`).join('')}
 <h2>Actions</h2><table><tr><th>Id</th><th>Mode</th><th>Status</th><th>Reason</th></tr>${rows(open, x => `<tr><td><code>${esc(x.id)}</code></td><td>${x.mode}</td><td>${x.status}</td><td class="why">${esc(x.reason)}</td></tr>`) || '<tr><td colspan="4">No open actions.</td></tr>'}</table>
 <p class="why">Approve with <code>gpu-health actions approve &lt;id&gt; --by &lt;name&gt;</code>, or on the approval page (<code>gpu-health serve</code>).</p>
 </main></body></html>`;

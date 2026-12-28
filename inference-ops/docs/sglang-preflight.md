@@ -87,6 +87,37 @@ profile's findings carry the component `profile`. The output has `kind: aiinfra.
 servers (admin key `set`, `absent` or `unknown`, where it came from, and its callers) and the findings, each with an
 id, component, setting, message, advice and source.
 
+## SGLang 1.0.1 (`--target 1.0.1` or a later 1.0.x)
+
+SGLang [1.0.1](https://newreleases.io/project/github/sgl-project/sglang/release/v1.0.1) is a patch release under the
+v1.x compatibility policy: a documented flag, variable, route or Engine API is removed or renamed only after an earlier
+1.x release deprecated it with a warning ([announcement](https://www.lmsys.org/blog/2026-12-04-sglang-v1/)). It still
+changes what a fleet runs. With `--target 1.0.1` or later, the checks below run on every server and sgl-router whose
+image is older than 1.0.1, or whose version is unknown (an in-house image). The version is read from any `lmsysorg`
+SGLang repository (`lmsysorg/sglang`, `-rocm`, `-xpu`, `-cpu`, `-nightly`). Each finding has `since: "1.0.1"`. The
+rules live in `src/sglang-101.mjs`.
+
+| id | severity | when | source |
+|---|---|---|---|
+| `schedule-policy-priority` | error | `--schedule-policy priority`: 1.0.1 drops this choice, which was never implemented, so the parser refuses it. Priority scheduling works with the shortest-prefill-first policy | [#56827](https://github.com/sgl-project/sglang/pull/56827), [#54313](https://github.com/sgl-project/sglang/pull/54313) |
+| `runtime-v1-bridge` | error | any text in the manifests (a client script in a ConfigMap, a command) that names `sglang.runtime.v1`: the deprecated gRPC bridge is removed | [#52996](https://github.com/sgl-project/sglang/pull/52996) |
+| `shared-experts-attn-tp` | warning | `--enable-shared-experts-attn-tp`: deprecated in favor of `--shared-experts-tp-size` | [#57640](https://github.com/sgl-project/sglang/pull/57640) |
+| `image-repository` | warning / info | a ROCm, XPU or CPU tag of `lmsysorg/sglang`: from 1.0.1 each platform has its own repository (`lmsysorg/sglang-rocm:v1.0.1-rocm10-mi35x` or `-mi30x`, `lmsysorg/sglang-xpu`, `lmsysorg/sglang-cpu`). A nightly tag (info) moves to `lmsysorg/sglang-nightly` or `lmsysorg/sglang-rocm-nightly` | [release notes](https://newreleases.io/project/github/sgl-project/sglang/release/v1.0.1) |
+| `kda-dwdp-renamed` | info | `--kda-dwdp-…`: KDA DWDP is renamed dense DWDP (`--dense-dwdp-size`), with no change in behavior | [#57134](https://github.com/sgl-project/sglang/pull/57134) |
+| `lora-capacity-flags` | info | `--max-loaded-loras`, `--max-loras-per-batch` or `--lora-eviction-policy`: renamed after host and device memory. Read the new names in the 1.0.1 `--help`, since the mirror's verbatim text does not show them | [#58025](https://github.com/sgl-project/sglang/pull/58025) |
+| `delayed-sampling-removed` | info | `SGLANG_ENABLE_DELAY_SAMPLE` in the server's env: delayed sampling is removed | [#54849](https://github.com/sgl-project/sglang/pull/54849) |
+| `router-chat-routing-default` | info | an sgl-router with no `--chat-routing`: the default is now `reorg` | [#55467](https://github.com/sgl-project/sglang/pull/55467) |
+| `router-retry-default` | info | every sgl-router: a failed request is now retried once by default, which adds load under overload and can run a request with side effects twice | [#55696](https://github.com/sgl-project/sglang/pull/55696) |
+| `allreduce-fusion-sm90` | info, once | NVIDIA servers with tensor parallelism above 1 and no `--flashinfer-allreduce-fusion-backend`: FlashInfer AllReduce Fusion is no longer turned on automatically on Hopper (SM90) | [#51146](https://github.com/sgl-project/sglang/pull/51146) |
+| `cuda134-pytorch` | info, once | NVIDIA servers: 1.0.1 needs PyTorch 2.15 for CUDA 13.4 (the `lmsysorg/sglang:v1.0.1` image is the CUDA 13.4 build). Check the nodes with [cuda-preflight](cuda-preflight.md) | [release notes](https://newreleases.io/project/github/sgl-project/sglang/release/v1.0.1) |
+
+With `--profile`, `--target 1.0.1` adds `schedule-policy priority` (error) and `enable-shared-experts-attn-tp`
+(warning) to the flag checks.
+
+The 1.0.1 notes were read from the release mirror. The new LoRA flag names, the retry flag's name and the
+`--grpc-port` behaviour after the bridge's removal were not in its verbatim text, so they are not checked. Whether a
+server runs on Hopper is not read from node selectors: the AllReduce note names all NVIDIA tensor-parallel servers.
+
 ## Exit codes and scope
 
 With `--fail`, a blocker exits 3. Input problems exit 2. Values that don't match a curated check are not reported as

@@ -1,0 +1,129 @@
+# One model served disaggregated with vLLM's NixlConnector (prefill and decode Deployments, labelled the llm-d way), a
+# second model whose NIXL exporter binds 127.0.0.1 while a PodMonitor scrapes it, an SGLang decode pool on the NIXL
+# transfer backend with telemetry off, and the monitors. Run by nixl-telemetry.sh.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qwen-prefill
+  namespace: inference
+spec:
+  replicas: 2
+  template:
+    metadata:
+      labels:
+        app: qwen-prefill
+        llm-d.ai/model: qwen3-32b
+        llm-d.ai/role: prefill
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0
+          command: ["vllm", "serve", "Qwen/Qwen3-32B"]
+          args: ["--port", "8000", "--kv-transfer-config", "{\"kv_connector\":\"NixlConnector\",\"kv_role\":\"kv_producer\"}"]
+          env:
+            - name: NIXL_TELEMETRY_ENABLE
+              value: "true"
+            - name: NIXL_TELEMETRY_EXPORTER
+              value: prometheus
+          ports:
+            - name: http
+              containerPort: 8000
+        - name: metrics-proxy
+          image: example.com/metrics-proxy:1.4
+          ports:
+            - name: proxy
+              containerPort: 9090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qwen-decode
+  namespace: inference
+spec:
+  replicas: 4
+  template:
+    metadata:
+      labels:
+        app: qwen-decode
+        llm-d.ai/model: qwen3-32b
+        llm-d.ai/role: decode
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0
+          command: ["vllm", "serve", "Qwen/Qwen3-32B"]
+          args: ["--port", "8000", "--kv-transfer-config", "{\"kv_connector\":\"NixlConnector\",\"kv_role\":\"kv_consumer\"}"]
+          env:
+            - name: NIXL_TELEMETRY_ENABLE
+              value: enabled
+            - name: NIXL_TELEMETRY_EXPORTER
+              value: prometheus
+            - name: NIXL_TELEMETRY_PROMETHEUS_PORT
+              value: "9400"
+          ports:
+            - name: http
+              containerPort: 8000
+            - name: nixl-metrics
+              containerPort: 9400
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llama-decode
+  namespace: inference
+spec:
+  template:
+    metadata:
+      labels:
+        app: llama-decode
+        llm-d.ai/model: llama-3.3-70b
+        llm-d.ai/role: decode
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0
+          command: ["vllm", "serve", "meta-llama/Llama-3.3-70B-Instruct"]
+          args: ["--kv-transfer-config", "{\"kv_connector\":\"NixlConnector\",\"kv_role\":\"kv_consumer\"}"]
+          env:
+            - name: NIXL_TELEMETRY_ENABLE
+              value: "1"
+            - name: NIXL_TELEMETRY_EXPORTER
+              value: prometheus
+            - name: NIXL_TELEMETRY_PROMETHEUS_PORT
+              value: "19090"
+            - name: NIXL_TELEMETRY_PROMETHEUS_LOCAL
+              value: "true"
+            - name: NIXL_TELEMETRY_ENABLED_METRICS
+              value: "agent_tx_*,agent_rx_*,agent_xfer_time"
+          ports:
+            - name: nixl-metrics
+              containerPort: 19090
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: deepseek-decode
+  namespace: inference
+spec:
+  template:
+    metadata:
+      labels:
+        app: deepseek-decode
+    spec:
+      containers:
+        - name: sglang
+          image: lmsysorg/sglang:v1.0.0
+          command: ["python3", "-m", "sglang.launch_server"]
+          args: ["--model-path", "deepseek-ai/DeepSeek-V3", "--disaggregation-mode", "decode", "--disaggregation-transfer-backend", "nixl"]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: llama-nixl
+  namespace: inference
+spec:
+  selector:
+    matchLabels:
+      app: llama-decode
+  podMetricsEndpoints:
+    - port: nixl-metrics

@@ -1,0 +1,35 @@
+# Shapes from AMD device-metrics-exporter's v1.4.0 release notes (the new names) and gpu-health's AMD profile.
+# High-resolution mode on: no gpu_afid_errors (v1.5.4 known issues). Synthetic values.
+# HELP gpu_gfx_activity GFX activity percent
+# TYPE gpu_gfx_activity gauge
+gpu_gfx_activity{gpu_id="0",hostname="mi300-a"} 87
+# HELP gpu_used_vram used VRAM MB
+# TYPE gpu_used_vram gauge
+gpu_used_vram{gpu_id="0",hostname="mi300-a"} 120000
+# HELP gpu_junction_temperature junction temperature C
+# TYPE gpu_junction_temperature gauge
+gpu_junction_temperature{gpu_id="0",hostname="mi300-a"} 71
+# HELP gpu_ecc_uncorrect_total uncorrectable ECC errors
+# TYPE gpu_ecc_uncorrect_total gauge
+gpu_ecc_uncorrect_total{gpu_id="0",hostname="mi300-a"} 0
+# HELP gpu_xgmi_nbr_0_tx_thrput XGMI neighbor 0 TX throughput
+# TYPE gpu_xgmi_nbr_0_tx_thrput gauge
+gpu_xgmi_nbr_0_tx_thrput{gpu_id="0",hostname="mi300-a"} 1.2e10
+# HELP gpu_xgmi_nbr_1_nop_tx XGMI neighbor 1 NOP TX
+# TYPE gpu_xgmi_nbr_1_nop_tx gauge
+gpu_xgmi_nbr_1_nop_tx{gpu_id="0",hostname="mi300-a"} 4
+# HELP gpu_xgmi_nbr_2_tx_thrput XGMI neighbor 2 TX throughput
+# TYPE gpu_xgmi_nbr_2_tx_thrput gauge
+gpu_xgmi_nbr_2_tx_thrput{gpu_id="0",hostname="mi300-a"} 1.1e10
+# HELP gpu_violation_vr_thermal_residency_accumulated VR thermal residency accumulated
+# TYPE gpu_violation_vr_thermal_residency_accumulated gauge
+gpu_violation_vr_thermal_residency_accumulated{gpu_id="0",hostname="mi300-a"} 0
+# HELP gpu_violation_processor_hot_residency_accumulated processor hot residency accumulated
+# TYPE gpu_violation_processor_hot_residency_accumulated gauge
+gpu_violation_processor_hot_residency_accumulated{gpu_id="0",hostname="mi300-a"} 0
+# HELP gpu_violation_socket_thermal_residency_accumulated socket thermal residency accumulated
+# TYPE gpu_violation_socket_thermal_residency_accumulated gauge
+gpu_violation_socket_thermal_residency_accumulated{gpu_id="0",hostname="mi300-a"} 0
+# HELP pcie_nack_received_count PCIe NACKs received
+# TYPE pcie_nack_received_count gauge
+pcie_nack_received_count{gpu_id="0",hostname="mi300-a"} 0

@@ -29,6 +29,12 @@ change the `--json` output, and when it does the change is listed here (see [sch
   `down`, with Docker and on a kind cluster; and every Monday the package npm serves. A release reaches npm only once
   the images it installs can be pulled by anyone.
 
+
+### Fixed: scalar partition estimates are not deployable placement
+
+- GPU health reports scalar bin counts as `estimatedGpusNeeded`, sets `gpusNeeded` to null and marks placement unverified without compatible profile evidence. Fractional placement savings and actions are withheld.
+- Composite action reports now use an independent temporary directory per invocation. Hosted consumer acceptance is required before release publication; see docs/RELEASE-CAPABILITIES.md.
+
 ### New: `fleetops nvsentinel-selfcheck`, whether NVSentinel itself loses GPU faults between detection and action
 
 - **A node NVSentinel watches can still lose its faults inside NVSentinel. `fleetops nvsentinel-selfcheck` reads the
@@ -47,6 +53,29 @@ change the `--json` output, and when it does the change is listed here (see [sch
   worst first, one action each; `--fail` exits 3 on a critical or high one. It complements `nvsentinel-coverage`, which
   says which nodes are watched. See [fleetops/docs/NVSENTINEL-SELFCHECK.md](fleetops/docs/NVSENTINEL-SELFCHECK.md).
 
+### Changed: `aiinfra inference vllm-preflight` checks vLLM 0.36 (released 25 December 2026)
+
+- **Before an engine moves to [vLLM 0.36](https://newreleases.io/project/pypi/vllm/release/0.36.0), see what stops it
+  at startup and what quietly runs on another kernel.** `--target 0.36` now checks, only for engines older than 0.36
+  (from `--from` or their vLLM image tag):
+  - `eplb-lora` (blocking): `--enable-eplb` with `--enable-lora`, which 0.36 refuses at startup
+    ([#72374](https://github.com/vllm-project/vllm/pull/72374));
+  - `mamba-prefix-retention` (blocking on Mamba models, a warning on Jamba, Nemotron-H, Falcon-H1 and Granite 4.0
+    hybrids): a `--prefix-cache-retention-interval` other than 0 or None
+    ([#72081](https://github.com/vllm-project/vllm/pull/72081));
+  - `gptq-kernels`: `--quantization gptq` moves from the legacy `gptq_gemm`/Exllama kernels to Humming
+    ([#73517](https://github.com/vllm-project/vllm/pull/73517));
+  - `nixl-cu12`: a start command or environment that names `nixl-cu12`, dropped from the CUDA 13 images
+    ([#71639](https://github.com/vllm-project/vllm/pull/71639));
+  - `rocm-image`: the ROCm image moves to ROCm 10.1 on PyTorch 2.14
+    ([#62530](https://github.com/vllm-project/vllm/pull/62530));
+  - `request-validation`, once per run: out-of-range `top_k` or `stream_interval` now gets HTTP 400, unreachable media
+    HTTP 422 ([#71061](https://github.com/vllm-project/vllm/pull/71061),
+    [#63916](https://github.com/vllm-project/vllm/pull/63916)).
+
+  `checksThrough` can now be `0.36.0`; the `--json` shape is unchanged. The MCP tool `inference_vllm_preflight`
+  describes the new checks. See [inference-ops/docs/vllm-preflight.md](inference-ops/docs/vllm-preflight.md).
+
 ### New: `aiinfra inference trtllm-preflight`, TensorRT-LLM 1.3 and 1.4 across a fleet's trtllm-serve servers
 
 - **Before a TensorRT-LLM upgrade, see what each server will hit: what fails at startup, what is silently ignored, and
@@ -60,9 +89,48 @@ change the `--json` output, and when it does the change is listed here (see [sch
   cold-cache warmup. Context and generation servers must move to 1.4 together because the transfer protocol is now
   version 6. 1.4 findings are marked `candidate`. Also an MCP tool (`inference_trtllm_preflight`).
 
+### New: `aiinfra inference litellm-preflight --target 1.116`, what LiteLLM's v1.116 release candidate bills differently
+
+- **Before moving a gateway to [LiteLLM v1.116.0-rc.1](https://docs.litellm.ai/release_notes/v1.116.0rc1/v1-116-0-rc-1)
+  (23 December 2026), see which deployments' spend will move with no error.** Custom-priced deployments now bill the
+  total cost the provider returns unless `litellm_settings.custom_pricing_overrides_provider_returned_cost: true`
+  (PR 59332). A partial custom price bills its unset token rates at cost-map rates instead of $0 (PR 59503), and
+  `base_model` deployments bill the provider's usage block total (PR 59528). The preflight reads the proxy config and
+  flags each of these. It also flags `model_info` nested under `litellm_params` (ignored), the removed
+  `mode: evaluation`, `public_mcp_hub_strict_whitelist` and `supabase` logging, and a fractional
+  `LANGSMITH_SAMPLING_RATE` that now applies.
+- **Alert rules are read too.** Given a PrometheusRule or a rule file, it flags thresholds on
+  `litellm_overhead_latency_metric` that read as milliseconds: the metric is in seconds, and its help text said
+  milliseconds until 1.116 (PR 59340). This is a heuristic.
+- Findings from 1.116 carry `candidate: true` and apply only when the upgrade crosses 1.116. The v1.115.0 breaking
+  changes are not checked. `--json` adds `candidate` to the report and to each finding; nothing is removed. See
+  [inference-ops/docs/litellm-preflight.md](inference-ops/docs/litellm-preflight.md#v1116-what-a-request-is-billed-at-changes-with-no-error).
+
 ### New: `aiinfra hybrid cache-scope`, LiteLLM's per-key exact response cache replayed before the upgrade
 
 - **See which cache hits LiteLLM's per-caller exact cache turns into provider calls, and what they cost, before you upgrade.** [LiteLLM v1.114.0](https://docs.litellm.ai/release_notes/v1.114.0/v1-114-0) keeps exact-match response cache entries per virtual key (semantic caches do not change), and the [caching docs](https://docs.litellm.ai/docs/proxy/caching_controls) say the change was backported to v1.108.32, v1.112.8 and v1.113.6. `aiinfra hybrid cache-scope` reads StandardLoggingPayload JSON lines, spend logs or plain rows (with the proxy config, optionally) and replays them in time order under the per-key default and `exact_cache_scope: team`: per scope, model group and caller, the hits kept and lost, the extra provider calls, and their spend from `saved_cache_cost` or the request that wrote the entry. Findings name keys with no team (team scope cannot keep their hits) and callers with no identity; a semantic cache is reported, not judged. `--json`, and `--fail --max-lost PCT` exits 3 for CI; MCP reaches it through `run_command`. See `hybrid-tracing/docs/CACHE-SCOPE.md`.
+
+### Changed: `aiinfra inference sglang-preflight --target 1.0.1` checks SGLang 1.0.1 across a fleet
+
+- **SGLang [1.0.1](https://newreleases.io/project/github/sgl-project/sglang/release/v1.0.1) is a patch release that
+  still stops some servers and changes what others run. `--target 1.0.1` now checks every server and sgl-router on an
+  older or unknown image.** Two findings block the upgrade:
+  - `--schedule-policy priority`, a choice that was never implemented and is now dropped
+    ([#56827](https://github.com/sgl-project/sglang/pull/56827));
+  - any client script in the manifests that imports the removed `sglang.runtime.v1` gRPC bridge
+    ([#52996](https://github.com/sgl-project/sglang/pull/52996)).
+
+  It also reports:
+  - `--enable-shared-experts-attn-tp`, which is deprecated;
+  - ROCm, XPU and CPU tags of `lmsysorg/sglang`, which move to their own repositories (`lmsysorg/sglang-rocm`, and
+    so on), and nightlies, which move to `lmsysorg/sglang-nightly`;
+  - the renamed KDA DWDP and LoRA capacity flags, and the removed delayed sampling;
+  - sgl-router's new defaults: `--chat-routing` `reorg`, and one retry;
+  - FlashInfer AllReduce Fusion, which is no longer turned on automatically on Hopper for tensor-parallel servers;
+  - the CUDA 13.4 / PyTorch 2.15 requirement.
+
+  Each finding carries `since: "1.0.1"`. Targets 1.0 and 0.5 are unchanged. See
+  [inference-ops/docs/sglang-preflight.md](inference-ops/docs/sglang-preflight.md).
 
 ### New: SGLang's session radix cache, checked across a fleet
 
@@ -74,6 +142,21 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### Fixed: fleetops OIDC reads a namespaced groups claim by its exact name
 
 - **People whose groups come in a URL-namespaced claim, such as Auth0's `https://fleetops.example.com/groups`, are no longer refused with a 403.** `groupsClaim` was always split on dots, so a claim name with dots in it was looked up as a nested path and never found. fleetops now tries the exact claim name first and falls back to the dotted path, so `realm_access.roles` still works. [Auth0 recommends namespaced custom claims](https://auth0.com/docs/secure/tokens/json-web-tokens/create-custom-claims) named by "a URL that you control". Regression tests in `fleetops/tests/oidc-namespaced-claim.test.mjs`.
+
+### New: `fleetops dra-pools`, the control plane's own DRA pool counts, and the GPUs no pool publishes
+
+- **Read what Kubernetes itself counts per DRA pool, for every driver at once, and find GPUs that no driver
+  publishes.** Since Kubernetes 1.36 a `ResourcePoolStatusRequest`
+  ([KEP-5677](https://www.kubernetes.dev/resources/keps/5677/), alpha, gate `DRAResourcePoolStatus`) has
+  kube-controller-manager count each pool of a driver: total, allocated, available and unavailable devices,
+  incomplete pools, partitions and shareable capacity. `fleetops dra-pools` reads
+  `kubectl get resourcepoolstatusrequests -o json` and reports capacity per driver. Findings, worst first, cover
+  failed or pending requests, incomplete pools, lists cut by `spec.limit`, tainted devices and stale snapshots.
+  With `--store` it compares each node's inventory with what its pools publish. A node with more GPUs than published
+  devices has GPUs that DRA cannot allocate, for example one that fell off the bus or one that came back after the
+  driver's kubelet plugin started. `--emit` writes one request per driver at the maximum limit, as a file only.
+  `--fail` exits 3 on a high finding. Reachable over MCP through `run_command`. See
+  [fleetops/docs/DRA-POOLS.md](fleetops/docs/DRA-POOLS.md).
 
 ### New: `aiinfra hybrid bedrock-quota`, Amazon Bedrock quota headroom from CloudWatch, burndown and reservations included
 
@@ -94,6 +177,24 @@ change the `--json` output, and when it does the change is listed here (see [sch
   3 when a quota is exceeded or reservations throttled requests. Reachable over MCP through `run_command`. See
   [hybrid-tracing/docs/BEDROCK-QUOTA.md](hybrid-tracing/docs/BEDROCK-QUOTA.md).
 
+### New: `aiinfra inference nixl-telemetry`, whether NIXL's KV-transfer telemetry is on, scraped and fenced
+
+- **When a disaggregated model gets slow, NIXL's agents can say whether the KV transfer between prefill and decode is
+  the problem, but only if their telemetry is on and something collects it. `aiinfra inference nixl-telemetry` reads
+  the fleet's manifests and says, per container, whether it is.** NIXL telemetry is turned on and routed with
+  `NIXL_TELEMETRY_*` variables ([NIXL Telemetry Guide](https://docs.nvidia.com/nixl/user-guide/telemetry-guide)), and
+  none of it fails loudly. The command reads workloads that move KV over NIXL (vLLM's `NixlConnector`, a transfer
+  backend set to `nixl`, `NIXL_*` variables) or set `NIXL_TELEMETRY_*`, with the Services, ServiceMonitors and
+  PodMonitors around them. It reports:
+  - telemetry left off: a `NIXL_TELEMETRY_ENABLE` value the agent does not accept (`enabled`), exporter settings with
+    telemetry off, prefill and decode of one model where only one role reports;
+  - the beta Prometheus exporter: its port (9090 by default) clashing with another listener in the pod, undeclared,
+    not scraped, bound to 127.0.0.1 while a PodMonitor scrapes it, or open on every interface;
+  - allowlists that match no documented event or drop `agent_telemetry_events_dropped`, and bad numbers.
+
+  Values from Secrets, ConfigMaps or `envFrom` are reported as unknown, never as off. `--fail` exits 3 on an error.
+  Also an MCP tool (`inference_nixl_telemetry`). See [inference-ops/docs/nixl-telemetry.md](inference-ops/docs/nixl-telemetry.md).
+
 ### New: `aiinfra kube-preflight`, what Kubernetes v1.38 breaks or silently changes in a GPU cluster's own files
 
 - **Before moving a GPU cluster to [Kubernetes v1.38](https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/), `aiinfra kube-preflight --target 1.38` reads its control-plane static pod manifests, kubeadm configuration, KubeletConfiguration and serving and batch manifests, offline, and reports per file and field:** the feature gates v1.38 removes (`DynamicResourceAllocation` among them: DRA stays on, but a component that still names the gate will not start) and `PodGroupPreemptionPolicy`, merged into `GenericWorkload`; the removed `metrics.k8s.io/v1alpha1` and `apidiscovery.k8s.io/v2beta1` APIs; IPs and CIDRs that strict validation now rejects (leading zeros, `::ffff:` addresses, host bits set), with the canonical form; Pods that get no swap under `LimitedSwap`; and Jobs whose [gang scheduling](https://kubernetes.io/blog/2026/12/17/kubernetes-v1-38-workload-aware-scheduling/) the API server drops without an error because a gate or the `scheduling.k8s.io/v1beta1` API is off, or whose gang can never form (`minCount` above what the Job runs at once, a topology key no node carries). `--json`, and `--fail` exits 3 for CI; MCP reaches it through `run_command`. See [docs/KUBE-PREFLIGHT.md](docs/KUBE-PREFLIGHT.md).
@@ -101,6 +202,21 @@ change the `--json` output, and when it does the change is listed here (see [sch
 ### New: `fleetops recovery`, serving groups LeaderWorkerSet and Dynamo have stopped recovering
 
 - **Find the multi-node and disaggregated serving groups their controllers have given up on, and the GPUs they leave idle.** [LeaderWorkerSet v1.0.0](https://github.com/kubernetes-sigs/lws/releases/tag/v1.0.0) stops recreating a group that used up `maxGroupRestarts` (`Degraded=True`, `ReplicaRestartBudgetExceeded`) until someone sets `leaderworkerset.sigs.k8s.io/recover=true` on the retained leader pod, and reports `GroupUnschedulable` when it cannot reschedule one; [Dynamo v1.8.0](https://docs.nvidia.com/dynamo/latest/reference/releases/v1-8-0) marks a graph `failed` with `component_crash_looping` and a component `Available=False` with `ContainerCrashLooping`. `fleetops recovery` reads LeaderWorkerSets, their pods and events, and Dynamo's graph and component deployments as kubectl writes them, and reports each stuck group worst first with its idle GPUs (every vendor's device plugin resource) and one action, the annotate command per retained leader pod included. Read-only: it never annotates. `--json` (`fleetops data import findings` reads it); MCP reaches it through `run_command`. See `fleetops/docs/RECOVERY.md`.
+
+### New: `gpu-health metrics-lint` on AMD device-metrics-exporter: v1.4.0's renames and v1.5.4's high-resolution mode
+
+- **Dashboards and alerts on AMD Instinct fleets are checked like the NVIDIA ones: a panel or alert that an exporter
+  upgrade or setting blanked is found before anyone notices it is empty.** device-metrics-exporter
+  [v1.4.0](https://instinct.docs.amd.com/projects/device-metrics-exporter/en/latest/releasenotes.html) renamed 17
+  Prometheus series (XGMI neighbor counters to `gpu_xgmi_nbr_*`, three thermal-violation accumulators, and
+  `pcie_nac_received_count` to `pcie_nack_received_count`); all 17 are in the rename map exactly as the release notes'
+  table gives them. A new rule, `conditional`, covers series that are not renamed but go blank in some setups: in
+  v1.5.4's high-resolution mode `gpu_afid_errors` and the `KFD_PROCESS_ID` label are not exported and the ECC totals
+  have a known issue; from driver 6.14.14 `GPU_MMA_ACTIVITY`, `GPU_JPEG_ACTIVITY` and `GPU_VCN_ACTIVITY` are
+  deprecated. With a scrape that lacks the series the finding is an error and names the likely reason; without one it
+  is info or a warning. Closes the "Metric-rename lint" gap in [docs/AMD-PARITY.md](docs/AMD-PARITY.md). `--json`
+  findings can carry `"rule": "conditional"`; nothing else in the output changes. See
+  [gpu-health/docs/METRICS-LINT.md](gpu-health/docs/METRICS-LINT.md).
 
 ### New: gpu-health reads Huawei Ascend NPUs (NPU-Exporter)
 

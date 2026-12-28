@@ -31,6 +31,7 @@ import { qualifyCmd } from './cmd/qualify.mjs';
 import { tokenCmd, agentCmd, serve } from './cmd/server.mjs';
 import { draCmd } from './cmd/dra.mjs';
 import { draHealthCmd } from './cmd/dra-health.mjs';
+import { draPoolsCmd } from './cmd/dra-pools.mjs';
 import { nvsentinelCoverageCmd } from './cmd/nvsentinel-coverage.mjs';
 import { recoveryCmd } from './cmd/recovery.mjs';
 import { pullK8sCmd } from './cmd/k8s.mjs';
@@ -62,6 +63,12 @@ async function main() {
     if (!o.store || o.store === true) return draHealthCmd(null, [cmd, ...rest].filter(Boolean), o);
     if (!fs.existsSync(o.store)) throw new Error(`no store at ${o.store}`);
     return draHealthCmd(await openStore(o.store, { backend: o.backend && o.backend !== true ? o.backend : undefined }), [cmd, ...rest].filter(Boolean), o);
+  }
+  if (area === 'dra-pools') {
+    // the store is optional: with it, each node's inventory is compared with what its DRA pools publish
+    if (!o.store || o.store === true) return draPoolsCmd(null, [cmd, ...rest].filter(Boolean), o);
+    if (!fs.existsSync(o.store)) throw new Error(`no store at ${o.store}`);
+    return draPoolsCmd(await openStore(o.store, { backend: o.backend && o.backend !== true ? o.backend : undefined }), [cmd, ...rest].filter(Boolean), o);
   }
   if (area === 'logs' && o.files) return logsCmd(null, [cmd, ...rest].filter(Boolean), o);   // raw files: no store
   // data migrate opens a store in any format this code knows, even one a stopped migration left half done

@@ -34,7 +34,7 @@ test('the default partition sizes still give the demo its partition plan', () =>
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const plan = JSON.parse(r.stdout).partitionPlan;
   assert.ok(plan.length > 0, 'the demo has fractional jobs to pack');
-  assert.ok(plan.every(p => p.gpusNeeded >= 1 && p.layout.length === p.gpusNeeded));
+  assert.ok(plan.every(p => p.gpusNeeded === null && p.estimatedGpusNeeded >= 1 && p.layout.length === p.estimatedGpusNeeded));
 });
 
 for (const [name, partitions, shown] of [['zero', [0, 0.25, 0.5, 1], 'entry 1 is 0'], ['negative', [0.25, -0.125, 0.5, 1], 'entry 2 is -0.125'],
@@ -63,6 +63,6 @@ test('partitionPlan throws on a 0 size even with nothing to pack, so a bad confi
 
 test('partitionPlan packs and fills as before with valid sizes', () => {
   const recs = [{ job: 'a', sku: 'H200', gpus: 1, rightSize: { target: 0.25 } }, { job: 'b', sku: 'H200', gpus: 1, rightSize: { target: 0.5 } }];
-  assert.deepEqual(partitionPlan(recs, [0.125, 0.25, 0.5, 1]), [{ sku: 'H200', gpusNeeded: 1, gpusNow: 2, layout: ['0.5:b + 0.25:a + 0.25:free'] }]);
+  assert.deepEqual(partitionPlan(recs, [0.125, 0.25, 0.5, 1]), [{ sku: 'H200', gpusNeeded: null, estimatedGpusNeeded: 1, placementStatus: 'unverified', gpusNow: 2, layout: ['0.5:b + 0.25:a + 0.25:free'] }]);
   assert.throws(() => partitionPlan(recs, 0.25), /must be a list of GPU fractions/);
 });

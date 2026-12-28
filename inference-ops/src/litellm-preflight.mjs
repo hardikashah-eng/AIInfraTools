@@ -12,15 +12,29 @@
 // the proxy; the Dockerfile, requirements or install script that builds it; and, optionally, exports of keys, teams,
 // users and customers from the admin API) and reports, per component, the entries it will hit between the version it
 // runs (--from, else its image tag or pin) and the target. Read-only: nothing is contacted.
+//
+// v1.116.0-rc.1 (23 Dec 2026, a release candidate: findings carry candidate: true) changes what a request is billed at
+// without an error: custom-priced deployments bill the provider's returned total cost, a partial custom price bills its
+// unset token rates at cost-map rates instead of $0, and base_model deployments bill the provider's usage block total.
+// It also removes mode: evaluation, the public_mcp_hub_strict_whitelist hub mode and the supabase logging integration,
+// honours a fractional LANGSMITH_SAMPLING_RATE, and fixes the help text of litellm_overhead_latency_metric (seconds,
+// not milliseconds), which alert rules (PrometheusRule or a rule file) may have been written against. v1.115.0's own
+// breaking changes are not checked.
 import path from 'node:path';
 import { parseYaml, UsageError } from './cli.mjs';
 import { words } from './drift.mjs';
 
 export const NOTES = 'https://docs.litellm.ai/release_notes/v1.114.0/v1-114-0';
-export const RELEASES = ['1.114.0'];
-export const SCOPE = 'Known LiteLLM proxy changes from the v1.114.0 release notes (its "Breaking changes" block and the entries added after the rc.1 cut): only what a config, workload, install file or admin export shows; not traffic, the database, or guardrails registered through the API. Stage the upgrade before rollout.';
+export const NOTES_116 = 'https://docs.litellm.ai/release_notes/v1.116.0rc1/v1-116-0-rc-1';
+export const RELEASES = ['1.114.0', '1.115.0', '1.115.1', '1.116.0'];
+export const NOTES_115 = 'https://docs.litellm.ai/release_notes/v1.115.0/v1-115-0';
+export const NOTES_1151 = 'https://docs.litellm.ai/release_notes/v1.115.1/v1-115-1';
+// v1.116.0 is published as a release candidate (v1.116.0-rc.1, 23 Dec 2026); v1.115.0 (22 Dec) is the latest stable
+export const CANDIDATE = ['1.116.0'];
+export const SCOPE = 'Known LiteLLM proxy changes from the v1.114.0 release notes (its "Breaking changes" block and the entries added after the rc.1 cut) and the v1.116.0-rc.1 notes (billing, removals and metric fixes; a release candidate that may still change): only what a config, workload, install file, alert rule or admin export shows; not traffic, the database, or guardrails registered through the API. Stage the upgrade before rollout.';
 const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const PR = n => `${NOTES} (PR ${n})`;
+const PR116 = n => `${NOTES_116} (PR ${n})`;
 
 // ---- versions ----------------------------------------------------------------------------------------------------
 const VERSION = /^v?(\d+)\.(\d+)(?:\.(\d+))?(?:[-.]?(?:rc|dev|post|stable|nightly)[\w.-]*)?$/i;
@@ -29,10 +43,10 @@ export const vcmp = (a, b) => { const x = vparse(a), y = vparse(b); for (let i =
 
 export function parseTarget(t) {
   const v = typeof t === 'string' ? vparse(t) : null;
-  if (!v || /rc|dev/i.test(t)) throw new UsageError(`--target takes a LiteLLM version such as 1.114 or 1.114.1 (got ${t})`);
+  if (!v || /rc|dev/i.test(t)) throw new UsageError(`--target takes a LiteLLM version such as 1.114, 1.114.1 or 1.116 (got ${t})`);
   if (v[0] < 1 || (v[0] === 1 && v[1] < 114)) throw new UsageError(`--target must be 1.114 or later (got ${t}): the release notes checked start at v1.114.0`);
   const version = t.trim().replace(/^v/i, '');
-  return { version, through: RELEASES.filter(c => vcmp(c, version) <= 0).pop(), beyond: vcmp(version, '1.114.99999') > 0 };
+  return { version, through: RELEASES.filter(c => vcmp(c, version) <= 0).pop(), candidate: CANDIDATE.some(c => vcmp(c, version) <= 0), beyond: vcmp(version, '1.116.99999') > 0 };
 }
 export function parseFrom(f) {
   if (f === null || f === undefined) return null;
@@ -143,12 +157,24 @@ const parseConfigText = text => {
   try { const v = t[0] === '{' ? JSON.parse(t) : parseYaml(t); return isProxyConfig(v) ? v : null; } catch { return null; }
 };
 
-// one file (or stdin) → workloads, proxy configs, install files and admin exports
+// alert and recording rules: a PrometheusRule's spec.groups, or a Prometheus rule file's groups
+export function readRules(groups, file) {
+  const rules = [];
+  for (const g of (Array.isArray(groups) ? groups : []).filter(record)) {
+    for (const r of (Array.isArray(g.rules) ? g.rules : []).filter(record)) {
+      if (typeof r.expr !== 'string' && typeof r.expr !== 'number') continue;
+      rules.push({ group: typeof g.name === 'string' ? g.name : '', name: typeof r.alert === 'string' ? r.alert : typeof r.record === 'string' ? r.record : '', alert: typeof r.alert === 'string', expr: String(r.expr) });
+    }
+  }
+  return { file, rules };
+}
+
+// one file (or stdin) → workloads, proxy configs, install files, admin exports and alert rules
 export function readInputs(text, file) {
   const name = file === '-' ? 'stdin' : path.basename(file);
   const t = text.replace(/^\uFEFF/, '').trim();
   if (!t) throw new UsageError(`${file}: empty`);
-  const out = { workloads: [], configs: [], installs: [], exports: [] };
+  const out = { workloads: [], configs: [], installs: [], exports: [], rules: [] };
   if (t[0] === '{' || t[0] === '[') {
     let doc;
     try { doc = JSON.parse(t); } catch (e) { throw new UsageError(`${file}: not valid JSON (${e.message})`); }
@@ -174,10 +200,12 @@ export function readInputs(text, file) {
         const c = /\.(ya?ml|json)$/i.test(k) && typeof v === 'string' ? parseConfigText(v) : null;
         if (c) out.configs.push({ file: `${dname}/${k}`, key: k, doc: c });
       }
-    } else if (kind && record(d.spec)) out.workloads.push(...fromWorkload(d, file));
+    } else if (kind === 'PrometheusRule' && record(d.spec)) out.rules.push(readRules(d.spec.groups, `${name} (PrometheusRule ${dname})`));
+    else if (kind && record(d.spec)) out.workloads.push(...fromWorkload(d, file));
     else if (!kind && isProxyConfig(d)) out.configs.push({ file: name, key: name, doc: d });
+    else if (!kind && Array.isArray(d.groups)) out.rules.push(readRules(d.groups, name));
   }
-  if (!out.workloads.length && !out.configs.length) throw new UsageError(`${file}: no LiteLLM proxy config, workload or key, team, user or customer export`);
+  if (!out.workloads.length && !out.configs.length && !out.rules.length) throw new UsageError(`${file}: no LiteLLM proxy config, workload, alert rules or key, team, user or customer export`);
   return out;
 }
 
@@ -313,16 +341,142 @@ function workloadRules(w) {
   return out;
 }
 
+// ---- v1.116.0-rc.1: billing, removals, metric fixes ---------------------------------------------------------------
+const rule116 = (severity, id, kind, setting, message, advice, pr) => ({ since: '1.116.0', kind, severity, id, setting, message, advice, source: PR116(pr) });
+// custom token prices, by the names of LiteLLM's cost map (model_prices_and_context_window.json, read by
+// scripts/refresh-prices.mjs), set in a deployment's litellm_params or model_info
+export const PRICE_KEYS = ['input_cost_per_token', 'output_cost_per_token', 'cache_read_input_token_cost', 'cache_creation_input_token_cost'];
+const CORE_PRICES = PRICE_KEYS.slice(0, 2);
+const isSet = v => v !== null && v !== undefined && v !== '';
+const callbacksOf = ls => ['callbacks', 'success_callback', 'failure_callback'].flatMap(k => asList(ls[k]).map(v => ({ at: `litellm_settings.${k}`, v: v.trim().toLowerCase() })));
+// the path of the first key with this name anywhere in a document
+export function keyPath(x, key, at = '') {
+  if (Array.isArray(x)) { for (const [i, v] of x.entries()) { const f = keyPath(v, key, `${at}[${i}]`); if (f) return f; } return null; }
+  if (!record(x)) return null;
+  for (const [k, v] of Object.entries(x)) { const here = at ? `${at}.${k}` : k; if (k === key) return here; const f = keyPath(v, key, here); if (f) return f; }
+  return null;
+}
+
+function configRules116(c) {
+  const out = [];
+  const ls = record(c.litellm_settings) ? c.litellm_settings : {};
+  const entries = (Array.isArray(c.model_list) ? c.model_list : []).map((m, i) => [m, i]).filter(([m]) => record(m)).map(([m, i]) => {
+    const lp = record(m.litellm_params) ? m.litellm_params : {}, mi = record(m.model_info) ? m.model_info : {};
+    return {
+      name: typeof m.model_name === 'string' ? m.model_name : `model_list[${i}]`, mi,
+      prices: PRICE_KEYS.filter(k => isSet(lp[k]) || isSet(mi[k])),
+      base: [mi.base_model, lp.base_model].find(v => typeof v === 'string' && v) || null,
+      nested: record(lp.model_info) ? lp.model_info : null,
+    };
+  });
+
+  const priced = entries.filter(e => e.prices.length);
+  const override = ls.custom_pricing_overrides_provider_returned_cost;
+  if (priced.length && !truthy(override)) out.push(rule116('warning', 'custom-price-provider-cost', 'changed',
+    `${short(priced.map(e => e.name))}${override !== undefined ? ` (litellm_settings.custom_pricing_overrides_provider_returned_cost: ${JSON.stringify(override)})` : ''}`,
+    'Deployments with a custom price now bill the total cost the provider returns, when it returns one, instead of the custom price: spend, budgets and showback for these deployments move from your price to the provider\'s, with no error.',
+    'Set litellm_settings.custom_pricing_overrides_provider_returned_cost: true to keep billing your price; otherwise compare a day of spend per key and team on each side of the upgrade before trusting a budget.', 59332));
+
+  const unset = e => PRICE_KEYS.filter(k => !e.prices.includes(k));
+  const partialCore = priced.filter(e => CORE_PRICES.some(k => !e.prices.includes(k)));
+  const partialCache = priced.filter(e => !partialCore.includes(e) && unset(e).length);
+  if (partialCore.length) out.push(rule116('warning', 'partial-custom-price', 'changed', short(partialCore.map(e => `${e.name}: unset ${unset(e).join(', ')}`)),
+    'Deployments with a partial custom price now bill the token rates left unset at cost-map rates instead of $0: tokens these deployments billed as free start costing the cost map\'s rate for the model.',
+    'Set every rate that should stay free to 0, and the others to your price.', 59503));
+  if (partialCache.length) out.push(rule116('info', 'partial-custom-price', 'changed', short(partialCache.map(e => `${e.name}: unset ${unset(e).join(', ')}`)),
+    'Deployments with a partial custom price now bill the token rates left unset at cost-map rates instead of $0. Here only cache rates are unset, so it matters when these deployments read or write the prompt cache.',
+    'Set the cache rates to 0 to keep them free, or to your price.', 59503));
+
+  const nested = entries.filter(e => e.nested);
+  const lost = nested.filter(e => PRICE_KEYS.some(k => isSet(e.nested[k])) || isSet(e.nested.base_model));
+  if (nested.length) out.push(rule116(lost.length ? 'warning' : 'info', 'model-info-nested', 'changed', short(nested.map(e => `${e.name}: litellm_params.model_info`)),
+    `model_info nested under litellm_params is ignored${lost.length ? `, so the custom pricing in it is lost (${short(lost.map(e => e.name))}), before and after the upgrade` : ''}; 1.116 logs a warning for it.`,
+    'Move model_info up to the model_list entry, beside litellm_params.', 59295));
+
+  const based = entries.filter(e => e.base);
+  if (based.length) out.push(rule116('warning', 'base-model-usage-total', 'changed', short(based.map(e => `${e.name}: base_model ${e.base}`)),
+    'base_model deployments now bill the provider\'s usage block total by default, including on streams: their recorded spend can move with no error.',
+    'Compare spend for these deployments on each side of the upgrade before trusting a budget alert.', 59528));
+
+  const evals = entries.filter(e => String(e.mi.mode ?? '').trim().toLowerCase() === 'evaluation');
+  if (evals.length) out.push(rule116('warning', 'mode-evaluation-removed', 'removed', short(evals.map(e => `${e.name}: model_info.mode: evaluation`)),
+    'mode: evaluation is removed for decision models: the dashboard and Terraform now accept only mode: decisions.',
+    'Change these entries, and any Terraform that writes them, to mode: decisions.', 59037));
+
+  const supa = [...new Set(callbacksOf(ls).filter(x => x.v === 'supabase').map(x => `${x.at}: supabase`))];
+  if (supa.length) out.push(rule116('warning', 'supabase-logging-removed', 'removed', supa.join(', '),
+    'The supabase logging integration is removed: the request logs this proxy sends to Supabase stop.',
+    'Move these logs to another logging callback before the upgrade.', 59218));
+
+  const hub = keyPath(c, 'public_mcp_hub_strict_whitelist');
+  if (hub) out.push(rule116('warning', 'mcp-hub-strict-whitelist-removed', 'removed', hub,
+    'The legacy public_mcp_hub_strict_whitelist hub mode is removed: the public MCP hub follows only the publish list.',
+    'Check that every MCP server the public hub should show is on the publish list.', 58719));
+
+  const prom = [...new Set(callbacksOf(ls).filter(x => x.v === 'prometheus').map(x => `${x.at}: prometheus`))];
+  if (prom.length) out.push(rule116('info', 'prometheus-fixes', 'fixed', prom.join(', '),
+    'GET /metrics no longer answers with a 307 redirect, which lost every series for scrapers that do not follow it (PR 58660); and litellm_overhead_latency_metric is in seconds, though its help text said milliseconds (PR 59340).',
+    'A scraper with redirects off gets LiteLLM series again, so alerts that went quiet can fire; give the PrometheusRule or rule file as a --profile to check thresholds on litellm_overhead_latency_metric.', '58660, 59340'));
+  return out;
+}
+
+function workloadRules116(w) {
+  const out = [];
+  const v = w.env.LANGSMITH_SAMPLING_RATE;
+  const x = isSet(v) && String(v).trim() !== '' ? Number(v) : NaN;
+  if (Number.isFinite(x) && x > 0 && x < 1) out.push(rule116('info', 'langsmith-sampling', 'fixed', `env LANGSMITH_SAMPLING_RATE=${v}`,
+    `A fractional LANGSMITH_SAMPLING_RATE was ignored and every request traced; from 1.116 it applies, so LangSmith gets about ${+(x * 100).toFixed(2)}% of the traces it gets today.`,
+    'Expect trace volume, and what LangSmith bills for it, to drop; dashboards that count traces drop with it.', 59739));
+  return out;
+}
+
+// alert and recording rules on litellm_overhead_latency_metric with thresholds that read as milliseconds (heuristic)
+const OVERHEAD = /litellm_overhead_latency_metric(_bucket|_sum|_count)?(?![\w])/g;
+const COMPARE = /(?:>=|<=|==|!=|>|<)\s*(?:bool\s+)?(-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)(?![\w.])/gi;
+export function overheadThresholds(expr) {
+  const uses = [...String(expr).matchAll(OVERHEAD)];
+  if (!uses.length || uses.every(m => m[1] === '_count')) return [];      // a request count, not a latency
+  if (/\*\s*1e?3\b|\*\s*1000\b|\b1000\s*\*/.test(expr)) return [];          // converted to milliseconds in the query
+  return [...String(expr).matchAll(COMPARE)].map(m => Number(m[1])).filter(n => n >= 1);
+}
+function ruleRules116(rs) {
+  const hits = [];
+  for (const r of rs.rules) { const n = overheadThresholds(r.expr); if (n.length) hits.push(`${r.name || r.group || 'rule'}: ${n.join(', ')}`); }
+  if (!hits.length) return [];
+  return [rule116('warning', 'overhead-latency-units', 'fixed', short(hits),
+    'litellm_overhead_latency_metric is in seconds; its help text said milliseconds until 1.116. These rules compare it with 1 or more, which reads like milliseconds: in seconds that is a second or more of proxy overhead, so the rule seldom fires. This is a heuristic on the threshold, not on what the rule meant.',
+    'If the threshold was meant in milliseconds, divide it by 1000 (50 → 0.05).', 59340)];
+}
+
 // ---- the preflight -----------------------------------------------------------------------------------------------
+// The stable release makes configured prompt-cache alerts opt-in through an env flag.
+function stableRules(doc, workload) {
+  if (doc.general_settings?.prompt_cache_alerts !== true) return [];
+  const value = workload?.env?.LITELLM_ENABLE_EXPERIMENTAL_PROMPT_CACHE_ALERTS;
+  if (String(value).toLowerCase() === 'true') return [];
+  return [{ since: '1.115.0', kind: 'changed', severity: 'warning', id: 'prompt-cache-alert-opt-in',
+    setting: 'general_settings.prompt_cache_alerts',
+    message: 'Configured prompt-cache alerts require an explicit runtime enable flag in 1.115; the supplied manifests do not establish it is enabled.',
+    advice: 'Verify LITELLM_ENABLE_EXPERIMENTAL_PROMPT_CACHE_ALERTS is true on the proxy.',
+    source: NOTES_115 }];
+}
+const coverage = (current, target) => [
+  ['1.114.0', NOTES, 'partial', 'Manifest and config rules only'],
+  ['1.115.0', NOTES_115, 'partial', 'Prompt-cache opt-in checked; spend reconciliation, MCP, guardrails, provider and runtime changes not checked'],
+  ['1.115.1', NOTES_1151, 'uncovered', 'PgBouncer sidecar password requirement and patch fixes not checked'],
+  ['1.116.0', NOTES_116, 'partial', 'Candidate-only billing, removal and metric rules; final release not verified'],
+].filter(([v]) => vcmp(target, v) >= 0 && (current === null || vcmp(current, v) < 0))
+  .map(([version, source, status, detail]) => ({ version, source, status, detail, candidate: CANDIDATE.includes(version) }));
 const RANK = { error: 0, warning: 1, info: 2 };
-export function preflight({ workloads = [], configs = [], installs = [], exports = [] }, { target, from = null } = {}) {
+export function preflight({ workloads = [], configs = [], installs = [], exports = [], rules = [] }, { target, from = null } = {}) {
   const t = parseTarget(target);
   const f = parseFrom(from);
   if (f !== null && vcmp(f, t.version) >= 0) throw new UsageError(`--from ${f} is not older than --target ${t.version}`);
-  if (!workloads.length && !configs.length && !installs.length && !exports.length) throw new UsageError('nothing to check');
-  const applies = current => vcmp(t.version, '1.114.0') >= 0 && (current === null || vcmp(current, '1.114.0') < 0);
+  if (!workloads.length && !configs.length && !installs.length && !exports.length && !rules.length) throw new UsageError('nothing to check');
+  // a change applies when the upgrade crosses the release that made it
+  const applies = (current, since = '1.114.0') => vcmp(t.version, since) >= 0 && (current === null || vcmp(current, since) < 0);
   const findings = [];
-  const keep = (rules, where, current) => { if (applies(current)) for (const r of rules) findings.push({ component: where, ...r }); };
+  const keep = (list, where, current) => { for (const r of list) if (applies(current, r.since)) findings.push({ component: where, ...r, candidate: CANDIDATE.includes(r.since) }); };
   const seen = new Map();
   const ws = workloads.map(w => {
     const n = (seen.get(w.name) || 0) + 1; seen.set(w.name, n);
@@ -337,7 +491,7 @@ export function preflight({ workloads = [], configs = [], installs = [], exports
   const licensed = ws.some(w => 'LITELLM_LICENSE' in w.env);
   const proxyElsewhere = configs.length > 0 || ws.length > 0;
 
-  for (const w of ws) keep(workloadRules(w), w.name, w.version.current);
+  for (const w of ws) keep([...workloadRules(w), ...workloadRules116(w)], w.name, w.version.current);
   const base = p => path.basename(String(p));
   const linked = new Map();
   for (const c of configs) {
@@ -349,32 +503,35 @@ export function preflight({ workloads = [], configs = [], installs = [], exports
     const w = linked.get(c);
     const { out, fal: cf } = configRules(c.doc);
     fal.models.push(...cf.models); fal.passthrough ||= cf.passthrough;
-    keep(out, w ? `${w.name} (${c.file})` : c.file, w ? w.version.current : f);
+    keep([...out, ...configRules116(c.doc), ...stableRules(c.doc, w)], w ? `${w.name} (${c.file})` : c.file, w ? w.version.current : f);
   }
+  for (const rs of rules) keep(ruleRules116(rs), rs.file, f);
   for (const i of installsV) keep(installRules(i, { proxyElsewhere, target: t.version }), i.file, i.version.current);
   for (const x of exports) keep(exportRules(x, { fal, licensed }), x.file, f);
 
   // across the fleet: the destructive migration waits for every pod, then locks the daily team spend table
   const db = ws.filter(w => 'DATABASE_URL' in w.env && applies(w.version.current));
-  if (db.length) findings.push({ component: db.map(w => w.name).join(', '), ...rule('info', 'daily-team-spend-migration', `${db.length} proxy workload${db.length === 1 ? '' : 's'} with a database${db.some(w => (w.replicas ?? 1) > 1) ? `, ${db.reduce((s, w) => s + (w.replicas ?? 1), 0)} replicas` : ''}`,
+  if (db.length) findings.push({ component: db.map(w => w.name).join(', '), candidate: false, ...rule('info', 'daily-team-spend-migration', `${db.length} proxy workload${db.length === 1 ? '' : 's'} with a database${db.some(w => (w.replicas ?? 1) > 1) ? `, ${db.reduce((s, w) => s + (w.replicas ?? 1), 0)} replicas` : ''}`,
     'Migrations that drop or swap keys now wait until every pod has run the new version for an hour; one then locks LiteLLM_DailyTeamSpend while it merges and reindexes, so spend writes wait briefly. It changes nothing on a database that never ran v1.114.0-dev.2.', 'Finish the rollout on every replica (old ReplicaSets included) and expect the lock an hour later.', '57621, 57678') });
 
-  findings.sort((a, b) => RANK[a.severity] - RANK[b.severity]);
+  findings.sort((a, b) => RANK[a.severity] - RANK[b.severity] || vcmp(a.since, b.since));
   const counts = { error: 0, warning: 0, info: 0 };
   for (const x of findings) counts[x.severity]++;
   const done = [...ws, ...installsV].filter(c => c.version.current !== null && vcmp(c.version.current, t.version) >= 0).map(c => c.file || c.name);
   const missing = ws.filter(w => w.config && ![...linked.values()].includes(w)).map(w => `${w.name} (${w.config})`);
   return {
-    kind: 'aiinfra.inference.litellm-preflight', version: 1, target: t.version, from: f, checksThrough: t.through,
+    kind: 'aiinfra.inference.litellm-preflight', version: 1, target: t.version, from: f, checksThrough: t.through, candidate: t.candidate,
+    releaseCoverage: coverage(f, t.version),
     verdict: counts.error ? 'blocked' : counts.warning ? 'warnings' : 'no_known_incompatibilities', blocking: counts.error, counts,
     components: [
       ...ws.map(w => ({ name: w.name, kind: 'workload', from: w.from, image: w.image, replicas: w.replicas, config: w.config, version: w.version })),
       ...configs.map(c => ({ name: c.file, kind: 'config', models: models(c.doc).length, linkedTo: linked.get(c)?.name ?? null })),
       ...installsV.map(i => ({ name: i.file, kind: 'install', requirements: i.reqs.map(r => r.spec), runsProxy: i.runsProxy, version: i.version })),
       ...exports.map(x => ({ name: x.file, kind: 'export', rows: Object.fromEntries(['key', 'team', 'user', 'customer'].map(k => [k, x.rows.filter(r => r.kind === k).length])) })),
+      ...rules.map(x => ({ name: x.file, kind: 'rules', rules: x.rules.length })),
     ],
     findings,
-    scope: SCOPE + (t.beyond ? ` Changes after 1.114 are not checked (target ${t.version}).` : '') + (done.length ? ` Already at or past ${t.version}, nothing to check: ${done.join(', ')}.` : '') +
+    scope: SCOPE + (vcmp(t.version, '1.115.0') >= 0 ? ' The v1.115 stable release coverage is partial; see releaseCoverage for unchecked changes.' : '') + (t.beyond ? ` Changes after 1.116 are not checked (target ${t.version}).` : '') + (done.length ? ` Already at or past ${t.version}, nothing to check: ${done.join(', ')}.` : '') +
       (missing.length ? ` Configs named by --config but not given as a --profile (not checked): ${missing.join(', ')}.` : '') +
       (!exports.length ? ' No key, team, user or customer export given: alias limits, /fal_ai routes, /audit roles and per-user budgets are not checked.' : ''),
   };

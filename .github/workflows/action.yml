@@ -43,3 +43,71 @@ jobs:
         run: |
           mapfile -d '' -t w < <(node scripts/shell-words.mjs "a 'b c' \"d \$HOME\" '\$(echo x)'")
           test "${#w[@]}" = 4 && test "${w[1]}" = "b c" && test "${w[2]}" = 'd $HOME' && test "${w[3]}" = '$(echo x)'
+  clean-consumer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: candidate
+          persist-credentials: false
+      - name: Prepare consumer prompts outside candidate checkout
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          common = "Follow the public formatting guide. " * 48
+          Path("stable.prompt").write_text(common + "{{request_id}}")
+          Path("unstable.prompt").write_text("{{request_id}}\n" + common)
+          PY
+      - name: Credential-free default assessment
+        id: demo
+        uses: ./candidate
+        with:
+          comment: 'false'
+      - name: Passing prompt gate
+        id: stable
+        uses: ./candidate
+        with:
+          command: prompt-lint
+          args: stable.prompt --fail
+          comment: 'false'
+      - name: Failing multiline prompt gate
+        id: unstable
+        uses: ./candidate
+        continue-on-error: true
+        with:
+          command: prompt-lint
+          args: |
+            unstable.prompt \
+            --fail
+          comment: 'false'
+      - name: Verify exact verdicts and retained separate reports
+        env:
+          DEMO_CODE: ${{ steps.demo.outputs.exit-code }}
+          STABLE_CODE: ${{ steps.stable.outputs.exit-code }}
+          UNSTABLE_CODE: ${{ steps.unstable.outputs.exit-code }}
+          OUTCOME: ${{ steps.unstable.outcome }}
+          DEMO_MD: ${{ steps.demo.outputs.markdown }}
+          STABLE_MD: ${{ steps.stable.outputs.markdown }}
+          UNSTABLE_MD: ${{ steps.unstable.outputs.markdown }}
+          DEMO_RAW: ${{ steps.demo.outputs.report }}
+          STABLE_RAW: ${{ steps.stable.outputs.report }}
+          UNSTABLE_RAW: ${{ steps.unstable.outputs.report }}
+        run: |
+          test "$DEMO_CODE" = 0
+          test "$STABLE_CODE" = 0
+          test "$UNSTABLE_CODE" = 3
+          test "$OUTCOME" = failure
+          test "$DEMO_MD" != "$STABLE_MD"
+          test "$STABLE_MD" != "$UNSTABLE_MD"
+          test "$DEMO_MD" != "$UNSTABLE_MD"
+          test "$DEMO_RAW" != "$STABLE_RAW"
+          test "$STABLE_RAW" != "$UNSTABLE_RAW"
+          test "$DEMO_RAW" != "$UNSTABLE_RAW"
+          grep -q 'AIInfraTools assessment' "$DEMO_MD"
+          grep -q 'Prompt lint' "$STABLE_MD"
+          grep -q 'Prompt lint' "$UNSTABLE_MD"
+          if grep -q 'dynamic-variable' "$STABLE_MD"; then exit 1; fi
+          grep -q 'dynamic-variable' "$UNSTABLE_MD"
+          cmp "$DEMO_RAW" "$DEMO_MD"
+          cmp "$STABLE_RAW" "$STABLE_MD"
+          cmp "$UNSTABLE_RAW" "$UNSTABLE_MD"

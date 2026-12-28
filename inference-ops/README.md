@@ -42,10 +42,10 @@ catch-all rules and InferencePools), and reports each one that leaves the region
 These commands read engine configs and report the known changes of a release before it rolls out, without starting
 an engine:
 
-- [vllm-preflight](docs/vllm-preflight.md): vLLM 0.34 and 0.35 across a fleet's command lines, manifests and llm-d P/D
+- [vllm-preflight](docs/vllm-preflight.md): vLLM 0.34, 0.35 and 0.36 across a fleet's command lines, manifests and llm-d P/D
   roles, including prefill and decode (or CUDA and ROCm replicas) whose KV block size will no longer match, and 0.35's
   removed flags, models and lm-format-enforcer backend; only the releases after what each engine runs (its image tag).
-- [sglang-preflight](docs/sglang-preflight.md): SGLang 1.0 in one profile or across a fleet's manifests: removed flags
+- [sglang-preflight](docs/sglang-preflight.md): SGLang 1.0 and 1.0.1 in one profile or across a fleet's manifests: removed flags
   and choice values, the `SGL_` prefix, settings 1.0 rejects, sgl-model-gateway, and trainers, scripts and hooks that call
   admin routes (weight updates, pause, LoRA load) on servers with no admin key, which answer 403 from 1.0.
 - [cuda-preflight](docs/cuda-preflight.md): whether each engine image starts on the GPU nodes it can be scheduled to:
@@ -62,7 +62,9 @@ an engine:
   and in-house images that run it, and its key, team and user exports: the `[proxy]` extra a plain pip install now
   stops at startup without, `/fal_ai` routes, `-latest` aliases that now resolve before access, budgets and limits,
   repriced aliases, Claude Code's high default effort, per-caller exact caching, `/audit` roles and the spend table
-  migration.
+  migration. With `--target 1.116`, the v1.116.0 release candidate's billing changes too: custom and partial custom
+  prices, `base_model` deployments, removed `mode: evaluation` and Supabase logging, and alert thresholds on
+  `litellm_overhead_latency_metric` written in milliseconds.
 - [lmcache-preflight](docs/lmcache-preflight.md): LMCache v0.5.7.post1 and v0.5.9 across a fleet's servers,
   coordinators and engines: the server's move from ZMQ to gRPC and the engines that can no longer reach it, server URLs
   without a scheme, chunk sizes that must now agree, the coordinator's `/metrics` behind the API key (and the
@@ -78,3 +80,7 @@ an engine:
 - [probes](docs/probes.md): whether each vLLM and SGLang container's startup, readiness and liveness probes fit the
   engine: its serving port, the paths it serves, how long it takes to load, LeaderWorkerSet workers that serve no
   HTTP, generation probes on liveness, and a grace period shorter than the engine's drain.
+- [nixl-telemetry](docs/nixl-telemetry.md): whether NIXL's KV-transfer telemetry is on, exported, scraped and fenced
+  across prefill/decode workloads: `NIXL_TELEMETRY_ENABLE` values that leave it off, exporters set with telemetry off,
+  the (beta) Prometheus exporter's port clashing in the pod, unscraped, bound to 127.0.0.1 under a scrape or open on
+  every interface, allowlists that match nothing, and models where one role reports and the other does not.

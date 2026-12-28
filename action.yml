@@ -76,7 +76,8 @@ runs:
         if [ "$AIINFRA_SUMMARY" = "true" ] || [ "$AIINFRA_COMMENT" = "true" ]; then
           case "$AIINFRA_COMMAND" in assess|advise|prompt-lint) md=(--md) ;; esac
         fi
-        report="$RUNNER_TEMP/aiinfra-report.txt"; markdown="$RUNNER_TEMP/aiinfra-report.md"
+        report_dir=$(mktemp -d "$RUNNER_TEMP/aiinfra-report.XXXXXXXX") || exit 1
+        report="$report_dir/report.txt"; markdown="$report_dir/report.md"
         node "$GITHUB_ACTION_PATH/bin/aiinfra.mjs" "$AIINFRA_COMMAND" "${argv[@]}" "${md[@]}" > "$report"
         code=$?
         cat "$report"

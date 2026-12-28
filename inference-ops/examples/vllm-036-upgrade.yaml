@@ -1,0 +1,68 @@
+# Three engines before a vLLM 0.36 upgrade (aiinfra inference vllm-preflight --target 0.36):
+# - moe-lora already runs 0.35.0 (from its image tag), so only 0.36's changes apply: it combines expert-parallel load
+#   balancing with LoRA adapters, which 0.36 refuses at startup;
+# - gptq-pd is the prefill role of a NIXL P/D pair: it forces --quantization gptq (0.36 moves GPTQ from the legacy
+#   gptq_gemm/Exllama kernels to Humming) and installs nixl-cu12 in its start command (no longer in the CUDA 13 images);
+# - mamba-rocm serves a Mamba model on AMD with a prefix cache retention interval, which 0.36 restricts to 0 or None
+#   for Mamba models, on the ROCm image that moves to ROCm 10.1 and PyTorch 2.14.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: moe-lora
+spec:
+  replicas: 2
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0
+          command: ["vllm", "serve"]
+          args:
+            - Qwen/Qwen3-30B-A3B
+            - --tensor-parallel-size=4
+            - --enable-expert-parallel
+            - --enable-eplb
+            - --enable-lora
+            - --lora-modules
+            - support=/adapters/support
+          resources:
+            limits:
+              nvidia.com/gpu: "4"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gptq-pd
+  labels:
+    llm-d.ai/role: prefill
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0
+          command: ["sh", "-c", "pip install nixl-cu12 && vllm serve TheBloke/Llama-2-70B-GPTQ --quantization gptq --block-size 16 --kv-transfer-config '{\"kv_connector\":\"NixlConnector\",\"kv_role\":\"kv_producer\"}'"]
+          resources:
+            limits:
+              nvidia.com/gpu: "4"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mamba-rocm
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai-rocm:v0.35.0
+          command: ["vllm", "serve"]
+          args:
+            - state-spaces/mamba2-2.7b
+            - --block-size=16
+            - --prefix-cache-retention-interval=300
+          resources:
+            limits:
+              amd.com/gpu: "1"

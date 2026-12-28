@@ -1,20 +1,20 @@
-// aiinfra inference vllm-preflight: known vLLM 0.34 and 0.35 changes across a fleet's engine configs, before the upgrade.
+// aiinfra inference vllm-preflight: known vLLM 0.34, 0.35 and 0.36 changes across a fleet's engine configs, before the upgrade.
 import { emit, need, readText, table, UsageError } from '../cli.mjs';
 import { readProfiles, preflight } from '../vllm-preflight.mjs';
 
 export const meta = {
   name: 'vllm-preflight',
-  what: 'check vLLM engine configs (command lines, manifests, P/D roles) for known 0.34 and 0.35 upgrade changes across a fleet',
+  what: 'check vLLM engine configs (command lines, manifests, P/D roles) for known 0.34, 0.35 and 0.36 upgrade changes across a fleet',
   multi: ['profile'],
   bool: ['fail'],
   usage: `
-aiinfra inference vllm-preflight --profile FILE [--profile FILE…] --target 0.35 [--from 0.34] [--platform cuda|rocm] [--fail] [--json]
+aiinfra inference vllm-preflight --profile FILE [--profile FILE…] --target 0.36 [--from 0.35] [--platform cuda|rocm] [--fail] [--json]
 
   --profile   repeatable; - reads stdin. One of: a command line (VLLM_X=1 vllm serve MODEL --flag v …); Kubernetes
               manifests (Deployment, LeaderWorkerSet, llm-d DisaggregatedSet with prefill/decode roles, a
               \`kubectl get -o yaml\` List): every vLLM container's args, env, image, GPU resources and labels; or a
               JSON/YAML profile {name?, role?, platform?, model?, args: [...], env: {...}, config: {...}}.
-  --target    the vLLM version to upgrade to: 0.34 or later (the checks cover changes in 0.34.0 and 0.35.0)
+  --target    the vLLM version to upgrade to: 0.34 or later (the checks cover changes in 0.34.0, 0.35.0 and 0.36.0)
   --from      the vLLM version the engines run today, for all of them (default: per engine from a vLLM image tag such as
               vllm/vllm-openai:v0.34.1; unknown means every release's changes up to the target are checked)
   --platform  cuda or rocm for every profile (default: per profile from platform, amd.com/gpu, a rocm image, the

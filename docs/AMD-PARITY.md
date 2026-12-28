@@ -49,7 +49,7 @@ node or cluster. Replace the fixtures with captures from your own nodes when you
 | Kubernetes node driver version | fleetops | gap | gap | Follow-up: read the driver version from the AMD node labeller's label (its exact name wasn't checked against the labeller's source here); firmware is read today |
 | Fault injection for game days | fleetops | gap | gap | Follow-up: amd-smi clock and power-cap faults in `fleetops/src/inject.mjs` (dcgmi and nvidia-smi only today) |
 | Exporter collector check | gpu-health | gap | gap | Follow-up: check device-metrics-exporter's field config the way `gpu-health/src/collectors.mjs` checks dcgm-exporter's |
-| Metric-rename lint for dashboards and alerts | gpu-health | gap | gap | Follow-up: curate device-metrics-exporter renames in `gpu-health/src/metric-renames.mjs` |
+| Metric-rename lint for dashboards and alerts | gpu-health | fixed here | fixed here | `gpu-health/tests/metrics-lint.test.mjs`: "AMD dashboard and alerts against an exporter on the new names (high-resolution mode on)" and "AMD v1.4.0 renames: exactly the 17 pairs of the release notes table, each with its source" |
 | Node acceptance run (AIT-17) | gpu-health | open PR #220 | open PR #220 | PR #220 has MI300X pass and fail fixtures; add its rows here after it merges |
 | Per-tenant SLA and goodput report (AIT-19) | fleetops | open PR #227 | open PR #227 | PR #227; add its AMD row after it merges |
 | NVLink fabric health (GB200, GB300 NVL72) | gpu-health | n/a | n/a | NVIDIA's NVLink fabric; XGMI link errors come through the AMD profile's RAS counters |
@@ -67,7 +67,6 @@ test fails when a new one appears without a line here.
 - `fleetops/src/dra-health.mjs`: gap (DRA taints).
 - `fleetops/src/inject.mjs`: gap (fault injection).
 - `gpu-health/src/collectors.mjs`: gap (collector check).
-- `gpu-health/src/metric-renames.mjs`, `gpu-health/src/metrics-lint.mjs`: gap (rename lint).
 
 ## What the audit fixed
 
