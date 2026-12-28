@@ -1,4 +1,4 @@
-# vLLM upgrade preflight (0.34 and 0.35)
+# vLLM upgrade preflight (0.34, 0.35 and 0.36)
 
 vLLM 0.34 removes Model Runner V1, `fp_quant` checkpoints and the Keye-VL models, and changes two defaults that
 change how every engine uses its GPU: the KV block size goes from 16 to 64 tokens, and the extensible KV cache takes
@@ -12,7 +12,12 @@ removes three flags, the lm-format-enforcer structured-outputs backend and sever
 embedding and `lm_head` LoRA opt-in, and moves its images to Python 3.14 and CUDA 13.2.1. Fleets rarely move in one
 step: the on-prem site runs 0.34.1 from last month, the neocloud an in-house image of unknown vintage.
 
-This command reads the engine configs a fleet already has and reports the known 0.34 and 0.35 changes for each engine
+vLLM 0.36 (25 December 2026, [release notes](https://newreleases.io/project/pypi/vllm/release/0.36.0)) refuses
+EPLB combined with LoRA at startup, moves GPTQ from the legacy `gptq_gemm` and Exllama kernels to Humming, drops
+`nixl-cu12` from its CUDA 13 images, restricts `prefix_cache_retention_interval` for Mamba models, moves its ROCm image
+to ROCm 10.1 on PyTorch 2.14, and answers out-of-range sampling parameters and unreachable media with 4xx.
+
+This command reads the engine configs a fleet already has and reports the known 0.34, 0.35 and 0.36 changes for each engine
 and across them, without starting anything. For each engine, only the releases after the version it runs today and
 up to `--target` are checked.
 
@@ -20,6 +25,7 @@ up to `--target` are checked.
 aiinfra inference vllm-preflight --profile deploy/pd.yaml --profile neocloud/serve.sh --target 0.35
 aiinfra inference vllm-preflight --profile <(kubectl get lws,deploy,disaggregatedset -A -o yaml) --target 0.35 --fail
 aiinfra inference vllm-preflight --profile serve.sh --target 0.35 --from 0.34     # the engines run 0.34 today
+aiinfra inference vllm-preflight --profile <(kubectl get deploy,lws -A -o yaml) --target 0.36 --fail
 ```
 
 The example ([examples/vllm-upgrade.yaml](../examples/vllm-upgrade.yaml), run by
@@ -27,7 +33,10 @@ The example ([examples/vllm-upgrade.yaml](../examples/vllm-upgrade.yaml), run by
 relies on the default, plus an aggregated replica that still sets `VLLM_USE_V2_MODEL_RUNNER=0`: blocked, with a
 `pd-block-size` warning. The second example ([examples/vllm-035-upgrade.yaml](../examples/vllm-035-upgrade.yaml)) goes
 to 0.35: an engine on `vllm/vllm-openai:v0.34.1` that still uses lm-format-enforcer and serves LoRA adapters (0.35's
-changes only), and a DBRX engine on an in-house image (both releases, blocked twice).
+changes only), and a DBRX engine on an in-house image (both releases, blocked twice). The third
+([examples/vllm-036-upgrade.yaml](../examples/vllm-036-upgrade.yaml)) takes three engines on `v0.35.0` images to 0.36:
+an MoE engine with EPLB and LoRA (blocked), a GPTQ prefill role that forces `--quantization gptq` and installs
+`nixl-cu12`, and a Mamba model on ROCm with a prefix cache retention interval (blocked).
 
 ## Inputs
 
@@ -96,6 +105,25 @@ From the [v0.35.0 release notes](https://newreleases.io/project/github/vllm-proj
 0.35's new `/health_generate` readiness endpoint is checked by [probes](probes.md), and its CUDA 13.2.1 driver floor
 by [cuda-preflight](cuda-preflight.md).
 
+## Checks on each engine: 0.36
+
+From the [v0.36.0 release notes](https://newreleases.io/project/pypi/vllm/release/0.36.0) ("Breaking Changes &
+Deprecations"); `--target` 0.36 or later. The rules live in `src/vllm-036.mjs`.
+
+| id | severity | when | source |
+|---|---|---|---|
+| `eplb-lora` | error | `--enable-eplb` and `--enable-lora` on one engine (flags or `config` keys): 0.36 fails fast at startup. Serve the adapters from replicas without EPLB | [#72374](https://github.com/vllm-project/vllm/pull/72374) |
+| `gptq-kernels` | warning | `--quantization gptq` (not `gptq_marlin`): the legacy `gptq_gemm` and `ExllamaLinearKernel` are replaced by Humming, so the engine runs another kernel; stage a throughput and output comparison. A model name with `gptq` and no `--quantization` is an info: whether it used a legacy kernel shows in its startup log | [#73517](https://github.com/vllm-project/vllm/pull/73517) |
+| `nixl-cu12` | warning | `nixl-cu12` (or `nixl_cu12`) in the start command or an environment value, such as a `pip install` in `sh -c` or a library path: no longer in the CUDA 13 release images. A NIXL connector alone is not flagged | [#71639](https://github.com/vllm-project/vllm/pull/71639) |
+| `mamba-prefix-retention` | error / warning | `--prefix-cache-retention-interval` other than 0 or None on a Mamba model (a served name with `mamba`): 0.36 restricts it to 0 or None. Known hybrids with Mamba layers (Jamba, Nemotron-H, Falcon-H1, Granite 4.0) are a warning, because the notes don't say whether hybrids count | [#72081](https://github.com/vllm-project/vllm/pull/72081) |
+| `rocm-image` | info | an upstream vLLM image on a ROCm engine: the 0.36 ROCm image is ROCm 10.1 on PyTorch 2.14, so derived images and mounted extensions need a rebuild | [#62530](https://github.com/vllm-project/vllm/pull/62530) |
+| `request-validation` | info, once per run | any engine that takes 0.36: out-of-range `top_k` or `stream_interval` now gets HTTP 400 and a media URL still unreachable after retries HTTP 422. Check gateway logs for such requests and make retries and alerts treat these as client errors | [#71061](https://github.com/vllm-project/vllm/pull/71061), [#63916](https://github.com/vllm-project/vllm/pull/63916) |
+
+Not checked, because an engine config does not show them: `LLM(chat_template=...)` (Python API, deprecated for
+`ChatTemplateConfig`), the Rust frontend's removed gRPC `Render` service and its refusal of a positive
+`--video-pruning-rate`, mixed page sizes in a layer-compact KV layout, and the deprecated KV offload tiering lookup
+sync delay histogram (the notes do not give the metric's name; check dashboards with [drift](drift.md) scrapes).
+
 ## Checks across engines
 
 Engines are grouped by model. Each gets an effective block size before the upgrade (explicit, or 16) and after
@@ -118,14 +146,15 @@ Engines are grouped by model. Each gets an effective block size before the upgra
 `verdict` is `blocked` (an error), `warnings`, or `no_known_incompatibilities` (info findings only, or none);
 `blocking` counts errors. Each finding has `id`, `profile` (the engine, or the engines of a fleet finding), `severity`,
 `setting`, `message`, `advice`, `source` and `since` (the release that made the change); fleet findings add `model`.
-`from` is `--from` (or null), `checksThrough` the last release checked at or below the target (0.34.0 or 0.35.0), and
+`from` is `--from` (or null), `checksThrough` the last release checked at or below the target (0.34.0, 0.35.0 or 0.36.0), and
 each profile has `version: {current, source}`. `--json` kind
 `aiinfra.inference.vllm-preflight`. `--fail` exits 3 when anything blocks; wrong arguments and invalid profiles exit 2,
 an unreadable or unparsable file exits 1.
 
 ## Limits
 
-- Only the changes listed above, through vLLM 0.35.0, from the release notes. A later `--target` is accepted and the
+- Only the changes listed above, through vLLM 0.36.0, from the release notes. 0.36's notes were read from the PyPI
+  release mirror; its Mamba match is on the served model name, and a hybrid not in the list is not seen. A later `--target` is accepted and the
   scope says its own changes are not checked. 0.35's notes were read from the release mirror; the full GitHub release
   page lists more (new defaults on Blackwell and Rubin, `VLLM_RELOAD_MODE=auto`, `--renderer-num-workers 4`) that
   change performance, not whether an engine starts, and are not checked.

@@ -1,8 +1,9 @@
 // vLLM upgrade preflight across a fleet's engine configs. Reads what a fleet already has (a `vllm serve` command
 // line, Kubernetes manifests including LeaderWorkerSet and llm-d's DisaggregatedSet, or a JSON/YAML profile) and checks
 // each engine for the known 0.34 changes (removed runner, removed quantization and models, new defaults for block size
-// and GPU memory) and 0.35 changes (removed flags, models and the lm-format-enforcer backend, opt-in vocabulary LoRA,
-// entrypoints and TorchAO deprecated for 0.37, new image defaults), then checks across them: prefill and decode roles
+// and GPU memory), 0.35 changes (removed flags, models and the lm-format-enforcer backend, opt-in vocabulary LoRA,
+// entrypoints and TorchAO deprecated for 0.37, new image defaults) and 0.36 changes (EPLB with LoRA refused, GPTQ
+// kernels replaced, nixl-cu12 dropped, Mamba prefix retention, ROCm 10.1 image; see vllm-036.mjs), then checks across them: prefill and decode roles
 // of one model, and plain replicas of one model, whose effective KV block size will no longer match after the upgrade.
 //
 // A rule applies to an engine when its release is after the version the engine runs today (--from, else the vLLM
@@ -11,11 +12,13 @@
 import path from 'node:path';
 import { parseYaml, UsageError } from './cli.mjs';
 import { words, fromArgs, canon } from './drift.mjs';
+import { check036, fleet036, NOTES_036 } from './vllm-036.mjs';
 
 export const NOTES = 'https://newreleases.io/project/github/vllm-project/vllm/release/v0.34.0';
 export const NOTES_035 = 'https://newreleases.io/project/github/vllm-project/vllm/release/v0.35.0';
+export { NOTES_036 };
 const PR = n => `https://github.com/vllm-project/vllm/pull/${n}`;
-export const CHECKED = ['0.34.0', '0.35.0'];
+export const CHECKED = ['0.34.0', '0.35.0', '0.36.0'];
 const LAST = CHECKED[CHECKED.length - 1];
 const scopeOf = through => `Known vLLM changes through ${through} only, from the release notes: not startup, model, kernel or hardware validation. Run a staged startup before rollout.`;
 export const SCOPE = scopeOf('0.34.0');
@@ -217,11 +220,14 @@ export function checkOne(p, { platform: forced = null, target = LAST, from = nul
   if (applies('0.34.0')) check034();
   since = '0.35.0';
   if (applies('0.35.0')) check035({ s, p, model, add });
+  since = '0.36.0';
+  const takes036 = applies('0.36.0');
+  if (takes036) check036({ s, p, model, platform, add });
 
   return {
     profile: { name: p.name, kind: p.kind, model, role, roleFrom, platform, platformFrom, version, blockSize, gpuMemoryUtilization: gmu, headless: s.headless === true,
       pushMode: String(findDeep(kv, 'transfer_mode') ?? '').toLowerCase() === 'push' },
-    findings,
+    findings, takes036,
   };
 
   function check034() {
@@ -359,7 +365,7 @@ export function preflight(profiles, { target, platform = null, from = null } = {
     return checkOne(n > 1 ? { ...p, name: `${p.name}#${n}` } : p, { platform, target: t.version, from: f });
   });
   const list = checked.map(c => c.profile);
-  const findings = [...checked.flatMap(c => c.findings), ...fleetChecks(list)];
+  const findings = [...checked.flatMap(c => c.findings), ...fleetChecks(list), ...fleet036(checked.filter(c => c.takes036).map(c => c.profile.name))];
   findings.sort((a, b) => RANK[a.severity] - RANK[b.severity]);
   const counts = { error: 0, warning: 0, info: 0 };
   for (const f of findings) counts[f.severity]++;
