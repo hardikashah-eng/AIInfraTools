@@ -41,6 +41,23 @@ change the `--json` output, and when it does the change is listed here (see [sch
   cold-cache warmup. Context and generation servers must move to 1.4 together because the transfer protocol is now
   version 6. 1.4 findings are marked `candidate`. Also an MCP tool (`inference_trtllm_preflight`).
 
+### New: `aiinfra inference litellm-preflight --target 1.116`, what LiteLLM's v1.116 release candidate bills differently
+
+- **Before moving a gateway to [LiteLLM v1.116.0-rc.1](https://docs.litellm.ai/release_notes/v1.116.0rc1/v1-116-0-rc-1)
+  (23 December 2026), see which deployments' spend will move with no error.** Custom-priced deployments now bill the
+  total cost the provider returns unless `litellm_settings.custom_pricing_overrides_provider_returned_cost: true`
+  (PR 59332). A partial custom price bills its unset token rates at cost-map rates instead of $0 (PR 59503), and
+  `base_model` deployments bill the provider's usage block total (PR 59528). The preflight reads the proxy config and
+  flags each of these. It also flags `model_info` nested under `litellm_params` (ignored), the removed
+  `mode: evaluation`, `public_mcp_hub_strict_whitelist` and `supabase` logging, and a fractional
+  `LANGSMITH_SAMPLING_RATE` that now applies.
+- **Alert rules are read too.** Given a PrometheusRule or a rule file, it flags thresholds on
+  `litellm_overhead_latency_metric` that read as milliseconds: the metric is in seconds, and its help text said
+  milliseconds until 1.116 (PR 59340). This is a heuristic.
+- Findings from 1.116 carry `candidate: true` and apply only when the upgrade crosses 1.116. The v1.115.0 breaking
+  changes are not checked. `--json` adds `candidate` to the report and to each finding; nothing is removed. See
+  [inference-ops/docs/litellm-preflight.md](inference-ops/docs/litellm-preflight.md#v1116-what-a-request-is-billed-at-changes-with-no-error).
+
 ### New: `aiinfra hybrid cache-scope`, LiteLLM's per-key exact response cache replayed before the upgrade
 
 - **See which cache hits LiteLLM's per-caller exact cache turns into provider calls, and what they cost, before you upgrade.** [LiteLLM v1.114.0](https://docs.litellm.ai/release_notes/v1.114.0/v1-114-0) keeps exact-match response cache entries per virtual key (semantic caches do not change), and the [caching docs](https://docs.litellm.ai/docs/proxy/caching_controls) say the change was backported to v1.108.32, v1.112.8 and v1.113.6. `aiinfra hybrid cache-scope` reads StandardLoggingPayload JSON lines, spend logs or plain rows (with the proxy config, optionally) and replays them in time order under the per-key default and `exact_cache_scope: team`: per scope, model group and caller, the hits kept and lost, the extra provider calls, and their spend from `saved_cache_cost` or the request that wrote the entry. Findings name keys with no team (team scope cannot keep their hits) and callers with no identity; a semantic cache is reported, not judged. `--json`, and `--fail --max-lost PCT` exits 3 for CI; MCP reaches it through `run_command`. See `hybrid-tracing/docs/CACHE-SCOPE.md`.

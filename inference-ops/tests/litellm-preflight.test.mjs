@@ -6,14 +6,14 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { UsageError } from '../src/cli.mjs';
-import { parseTarget, parseFrom, imageVersion, vcmp, requirement, readInstall, readInputs, readExport, preflight, NOTES } from '../src/litellm-preflight.mjs';
+import { parseTarget, parseFrom, imageVersion, vcmp, requirement, readInstall, readInputs, readExport, readRules, preflight, overheadThresholds, keyPath, NOTES, NOTES_116, PRICE_KEYS } from '../src/litellm-preflight.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EX = f => path.join(ROOT, 'examples', f);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'litellm-preflight-'));
 const write = (name, text) => { const f = path.join(dir, name); fs.writeFileSync(f, text); return f; };
 const cli = (args, input) => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'inference.mjs'), 'litellm-preflight', ...args], { encoding: 'utf8', input });
-const merge = list => ({ workloads: list.flatMap(i => i.workloads), configs: list.flatMap(i => i.configs), installs: list.flatMap(i => i.installs), exports: list.flatMap(i => i.exports) });
+const merge = list => ({ workloads: list.flatMap(i => i.workloads), configs: list.flatMap(i => i.configs), installs: list.flatMap(i => i.installs), exports: list.flatMap(i => i.exports), rules: list.flatMap(i => i.rules) });
 const run = (files, opts = {}) => preflight(merge(files.map(([name, text]) => readInputs(text, name))), { target: '1.114', ...opts });
 const conf = (yaml, opts) => run([['config.yaml', yaml]], opts);
 const ids = r => [...new Set(r.findings.map(f => f.id))].sort();
@@ -41,9 +41,11 @@ const DB = `          env:
 `;
 
 test('versions: target, --from, LiteLLM image tags', () => {
-  assert.deepEqual(parseTarget('1.114'), { version: '1.114', through: '1.114.0', beyond: false });
-  assert.deepEqual(parseTarget('v1.114.2'), { version: '1.114.2', through: '1.114.0', beyond: false });
-  assert.equal(parseTarget('1.115.0').beyond, true);
+  assert.deepEqual(parseTarget('1.114'), { version: '1.114', through: '1.114.0', candidate: false, beyond: false });
+  assert.deepEqual(parseTarget('v1.114.2'), { version: '1.114.2', through: '1.114.0', candidate: false, beyond: false });
+  assert.deepEqual(parseTarget('1.115.1'), { version: '1.115.1', through: '1.115.1', candidate: false, beyond: false });
+  assert.deepEqual(parseTarget('1.116'), { version: '1.116', through: '1.116.0', candidate: true, beyond: false });
+  assert.equal(parseTarget('1.117.0').beyond, true);
   for (const t of ['1.113.9', '0.9', 'latest', '', true, undefined, '1.114.0rc1', '1.115.0-dev.2']) assert.throws(() => parseTarget(t), UsageError, String(t));
   assert.equal(parseFrom(null), null); assert.equal(parseFrom('v1.113.2'), '1.113.2'); assert.equal(parseFrom('1.113.0-stable'), '1.113.0-stable');
   assert.throws(() => parseFrom('x'), UsageError); assert.throws(() => parseFrom(true), UsageError);
@@ -226,7 +228,9 @@ test('workloads: the database pool, the daily team spend migration, and versions
   const flag = run([['d.yaml', deploy({ env: DB })], ['config.yaml', 'model_list: []\n']], { from: '1.113.2' });
   assert.deepEqual(flag.components[0].version, { current: '1.113.2', source: 'flag' });
   assert.match(run([['d.yaml', deploy({ args: '["--config", "/etc/other.yaml"]' })]]).scope, /not given as a --profile \(not checked\): litellm\/proxy \(\/etc\/other\.yaml\)/);
-  assert.match(run([['requirements.txt', 'litellm\n']], { target: '1.115' }).scope, /Changes after 1\.114 are not checked/);
+  assert.match(run([['requirements.txt', 'litellm\n']], { target: '1.115' }).scope, /v1\.115 stable release coverage is partial/);
+  assert.doesNotMatch(run([['requirements.txt', 'litellm\n']], { target: '1.114' }).scope, /1\.115/);
+  assert.match(run([['requirements.txt', 'litellm\n']], { target: '1.117' }).scope, /Changes after 1\.116 are not checked/);
   const two = run([['a.yaml', deploy()], ['b.yaml', deploy()]]);
   assert.deepEqual(two.components.map(c => c.name), ['litellm/proxy', 'litellm/proxy#2']);
   assert.throws(() => run([['r.txt', 'litellm\n']], { from: '1.114.0' }), /not older than/);
@@ -254,4 +258,117 @@ test('CLI: text, --json, --fail, stdin, usage errors', () => {
     assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`);
     assert.match(r.stderr, re);
   }
+});
+
+// ---- v1.116.0-rc.1 ---------------------------------------------------------------------------------------------------
+const t116 = { target: '1.116' };
+const priced = (params, extra = '') => `model_list:\n  - model_name: m\n    litellm_params:\n      model: hosted_vllm/q\n${params}${extra}`;
+
+test('1.116 custom price: provider cost billed unless the override is on', () => {
+  const r = conf(priced('      input_cost_per_token: 0.000001\n      output_cost_per_token: 0.000002\n'), t116);
+  const f = find(r, 'custom-price-provider-cost');
+  assert.equal(f.severity, 'warning'); assert.equal(f.setting, 'm'); assert.equal(f.since, '1.116.0'); assert.equal(f.candidate, true); assert.equal(f.kind, 'changed');
+  assert.equal(f.source, `${NOTES_116} (PR 59332)`);
+  assert.equal(r.candidate, true);
+  for (const on of ['true', '"true"', '1']) {
+    const ok = conf(priced('      input_cost_per_token: 0.000001\n      output_cost_per_token: 0.000002\n', `litellm_settings:\n  custom_pricing_overrides_provider_returned_cost: ${on}\n`), t116);
+    assert.equal(ok.findings.some(x => x.id === 'custom-price-provider-cost'), false, on);
+  }
+  const off = conf(priced('      input_cost_per_token: 0.000001\n', 'litellm_settings:\n  custom_pricing_overrides_provider_returned_cost: false\n'), t116);
+  assert.match(find(off, 'custom-price-provider-cost').setting, /custom_pricing_overrides_provider_returned_cost: false/);
+  // prices in model_info count; a deployment with no price is not custom-priced
+  const mi = conf('model_list:\n  - model_name: a\n    litellm_params:\n      model: openai/x\n    model_info:\n      output_cost_per_token: 0.00001\n  - model_name: b\n    litellm_params:\n      model: openai/y\n', t116);
+  assert.equal(find(mi, 'custom-price-provider-cost').setting, 'a');
+  assert.equal(conf('model_list:\n  - model_name: b\n    litellm_params:\n      model: openai/y\n', t116).findings.filter(x => x.since === '1.116.0').length, 0);
+});
+
+test('1.116 partial custom price: unset rates (not 0) bill at cost-map rates', () => {
+  const core = conf(priced('      input_cost_per_token: 0.000001\n'), t116);
+  const f = core.findings.filter(x => x.id === 'partial-custom-price');
+  assert.deepEqual(f.map(x => [x.severity, x.setting]), [['warning', 'm: unset output_cost_per_token, cache_read_input_token_cost, cache_creation_input_token_cost']]);
+  const cache = conf(priced('      input_cost_per_token: 0.000001\n      output_cost_per_token: 0\n'), t116);
+  assert.deepEqual(cache.findings.filter(x => x.id === 'partial-custom-price').map(x => x.severity), ['info'], 'an explicit 0 is a rate, not unset');
+  const all = conf(priced(PRICE_KEYS.map(k => `      ${k}: 0\n`).join('')), t116);
+  assert.equal(all.findings.some(x => x.id === 'partial-custom-price'), false, 'every rate set');
+  const nulls = conf(priced('      input_cost_per_token: 0.000001\n      output_cost_per_token: null\n'), t116);
+  assert.equal(find(nulls, 'partial-custom-price').severity, 'warning', 'null is unset');
+});
+
+test('1.116 nested model_info, base_model, mode: evaluation, supabase, MCP hub whitelist, prometheus', () => {
+  const nested = conf('model_list:\n  - model_name: n\n    litellm_params:\n      model: openai/x\n      model_info:\n        input_cost_per_token: 0\n  - model_name: k\n    litellm_params:\n      model: openai/y\n      model_info:\n        id: k1\n', t116);
+  const n = find(nested, 'model-info-nested');
+  assert.equal(n.severity, 'warning'); assert.equal(n.setting, 'n: litellm_params.model_info, k: litellm_params.model_info'); assert.match(n.message, /custom pricing in it is lost \(n\)/);
+  assert.equal(nested.findings.some(x => x.id === 'custom-price-provider-cost'), false, 'nested prices are ignored, so not a custom price');
+  assert.equal(find(conf('model_list:\n  - model_name: k\n    litellm_params:\n      model: openai/y\n      model_info:\n        id: k1\n', t116), 'model-info-nested').severity, 'info');
+  const base = conf('model_list:\n  - model_name: az\n    litellm_params:\n      model: azure/d\n    model_info:\n      base_model: azure/gpt-chat\n  - model_name: lp\n    litellm_params:\n      model: azure/e\n      base_model: azure/gpt-mini\n', t116);
+  assert.equal(find(base, 'base-model-usage-total').setting, 'az: base_model azure/gpt-chat, lp: base_model azure/gpt-mini');
+  const ev = conf('model_list:\n  - model_name: d\n    litellm_params:\n      model: openai/x\n    model_info:\n      mode: Evaluation\n  - model_name: c\n    litellm_params:\n      model: openai/y\n    model_info:\n      mode: decisions\n', t116);
+  assert.equal(find(ev, 'mode-evaluation-removed').setting, 'd: model_info.mode: evaluation'); assert.equal(find(ev, 'mode-evaluation-removed').kind, 'removed');
+  const cb = conf('litellm_settings:\n  callbacks: prometheus\n  success_callback: ["langsmith", "Supabase"]\n  failure_callback: ["supabase"]\n', t116);
+  assert.equal(find(cb, 'supabase-logging-removed').setting, 'litellm_settings.success_callback: supabase, litellm_settings.failure_callback: supabase');
+  assert.equal(find(cb, 'prometheus-fixes').severity, 'info'); assert.equal(find(cb, 'prometheus-fixes').setting, 'litellm_settings.callbacks: prometheus');
+  const hub = conf('general_settings:\n  mcp_hub:\n    public_mcp_hub_strict_whitelist: true\n', t116);
+  assert.equal(find(hub, 'mcp-hub-strict-whitelist-removed').setting, 'general_settings.mcp_hub.public_mcp_hub_strict_whitelist');
+  assert.equal(keyPath({ a: [{ b: 1 }, { x: 2 }] }, 'x'), 'a[1].x'); assert.equal(keyPath({ a: 1 }, 'x'), null);
+});
+
+test('1.116 LangSmith sampling and overhead-latency alert thresholds', () => {
+  const env = v => `          env:\n            - name: LANGSMITH_SAMPLING_RATE\n              value: "${v}"\n`;
+  const r = run([['d.yaml', deploy({ image: 'ghcr.io/berriai/litellm:v1.115.1', env: env('0.25') })]], t116);
+  assert.equal(find(r, 'langsmith-sampling').setting, 'env LANGSMITH_SAMPLING_RATE=0.25'); assert.match(find(r, 'langsmith-sampling').message, /about 25% /);
+  for (const v of ['1', '0', 'x', '']) assert.equal(run([['d.yaml', deploy({ image: 'ghcr.io/berriai/litellm:v1.115.1', env: env(v) })]], t116).findings.some(x => x.id === 'langsmith-sampling'), false, v);
+  assert.deepEqual(overheadThresholds('histogram_quantile(0.99, sum by (le) (rate(litellm_overhead_latency_metric_bucket[5m]))) > 50'), [50]);
+  assert.deepEqual(overheadThresholds('histogram_quantile(0.99, rate(litellm_overhead_latency_metric_bucket[5m])) > 0.05'), []);
+  assert.deepEqual(overheadThresholds('sum(rate(litellm_overhead_latency_metric_count[5m])) > 10'), [], 'a request rate, not a latency');
+  assert.deepEqual(overheadThresholds('histogram_quantile(0.99, rate(litellm_overhead_latency_metric_bucket[5m])) * 1000 > 50'), [], 'converted to ms in the query');
+  assert.deepEqual(overheadThresholds('rate(litellm_overhead_latency_metric_sum[5m]) / rate(litellm_overhead_latency_metric_count[5m]) >= 2'), [2]);
+  assert.deepEqual(overheadThresholds('litellm_request_total_latency_metric > 50'), [], 'another metric');
+  const file = 'groups:\n  - name: gw\n    rules:\n      - alert: Slow\n        expr: litellm_overhead_latency_metric_sum > 100\n      - record: x\n        expr: litellm_overhead_latency_metric_sum\n';
+  const rf = run([['rules.yaml', file]], t116);
+  assert.equal(find(rf, 'overhead-latency-units').setting, 'Slow: 100'); assert.equal(find(rf, 'overhead-latency-units').component, 'rules.yaml');
+  assert.deepEqual(rf.components, [{ name: 'rules.yaml', kind: 'rules', rules: 2 }]);
+  assert.deepEqual(readRules([{ name: 'g', rules: [{ alert: 'A', expr: 'up == 0' }, { record: 'r' }, 'x'] }], 'f').rules, [{ group: 'g', name: 'A', alert: true, expr: 'up == 0' }]);
+  assert.equal(run([['rules.yaml', file]], { target: '1.114' }).findings.length, 0, 'rules are checked from 1.116');
+});
+
+test('1.116 findings fire only when the upgrade crosses 1.116; 1.114 findings only when it crosses 1.114', () => {
+  const cfg = priced('      input_cost_per_token: 0.000001\n      model: openai/gpt-sol-latest\n'.replace('      model: openai/gpt-sol-latest\n', ''));
+  const old = run([['config.yaml', cfg]], { target: '1.114' });
+  assert.equal(old.findings.some(x => x.since === '1.116.0'), false, 'target 1.114');
+  assert.equal(old.candidate, false);
+  const from115 = run([['config.yaml', 'model_list:\n  - model_name: s\n    litellm_params:\n      model: openai/gpt-sol-latest\n      input_cost_per_token: 0.000001\n']], { target: '1.116', from: '1.115.1' });
+  assert.deepEqual(ids(from115), ['custom-price-provider-cost', 'partial-custom-price'], 'no 1.114 findings from 1.115.1');
+  assert.ok(from115.findings.every(x => x.candidate === true));
+  const from113 = run([['config.yaml', 'model_list:\n  - model_name: s\n    litellm_params:\n      model: openai/gpt-sol-latest\n      input_cost_per_token: 0.000001\n']], { target: '1.116', from: '1.113.0' });
+  assert.ok(ids(from113).includes('alias-repriced') && ids(from113).includes('custom-price-provider-cost'));
+  assert.equal(find(from113, 'alias-repriced').candidate, false);
+  const on116 = run([['d.yaml', deploy({ image: 'ghcr.io/berriai/litellm:v1.116.0-rc.1', env: '          env:\n            - name: LANGSMITH_SAMPLING_RATE\n              value: "0.5"\n' })]], t116);
+  assert.equal(on116.findings.length, 0, 'already on the release candidate');
+  assert.equal(on116.verdict, 'no_known_incompatibilities');
+});
+
+test('1.116 CLI: the example, text marks release-candidate findings, --fail ignores warnings', () => {
+  const r = cli(['--profile', EX('litellm-116-pricing.yaml'), '--target', '1.116', '--json']);
+  assert.equal(r.status, 0, r.stderr);
+  const j = JSON.parse(r.stdout);
+  assert.deepEqual(j.counts, { error: 0, warning: 7, info: 3 });
+  assert.deepEqual(ids(j), ['base-model-usage-total', 'custom-price-provider-cost', 'langsmith-sampling', 'mode-evaluation-removed', 'model-info-nested', 'overhead-latency-units', 'partial-custom-price', 'prometheus-fixes', 'supabase-logging-removed']);
+  assert.equal(find(j, 'overhead-latency-units').setting, 'LiteLLMOverheadHigh: 50');
+  const t = cli(['--profile', EX('litellm-116-pricing.yaml'), '--target', '1.116', '--fail']);
+  assert.equal(t.status, 0);
+  assert.match(t.stdout, /custom-price-provider-cost .*\(changed in 1\.116\.0, release candidate\)/);
+  assert.match(t.stdout, /3 rules/);
+  assert.match(t.stdout, /v1\.115 stable release coverage is partial/);
+});
+
+test('stable release coverage is distinct from candidate-only coverage', () => {
+  const input = 'general_settings:\n  prompt_cache_alerts: true\n';
+  const stable = conf(input, { from: '1.114.0', target: '1.115.1' });
+  assert.deepEqual(stable.releaseCoverage.map(x => [x.version, x.status, x.candidate]), [
+    ['1.115.0', 'partial', false], ['1.115.1', 'uncovered', false],
+  ]);
+  assert.equal(find(stable, 'prompt-cache-alert-opt-in').candidate, false);
+  const rc = conf(input, { from: '1.115.1', target: '1.116.0' });
+  assert.deepEqual(rc.releaseCoverage.map(x => [x.version, x.candidate]), [['1.116.0', true]]);
+  assert.equal(find(rc, 'prompt-cache-alert-opt-in'), undefined);
 });
