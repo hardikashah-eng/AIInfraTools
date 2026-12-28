@@ -45,7 +45,7 @@ an engine:
 - [vllm-preflight](docs/vllm-preflight.md): vLLM 0.34, 0.35 and 0.36 across a fleet's command lines, manifests and llm-d P/D
   roles, including prefill and decode (or CUDA and ROCm replicas) whose KV block size will no longer match, and 0.35's
   removed flags, models and lm-format-enforcer backend; only the releases after what each engine runs (its image tag).
-- [sglang-preflight](docs/sglang-preflight.md): SGLang 1.0 in one profile or across a fleet's manifests: removed flags
+- [sglang-preflight](docs/sglang-preflight.md): SGLang 1.0 and 1.0.1 in one profile or across a fleet's manifests: removed flags
   and choice values, the `SGL_` prefix, settings 1.0 rejects, sgl-model-gateway, and trainers, scripts and hooks that call
   admin routes (weight updates, pause, LoRA load) on servers with no admin key, which answer 403 from 1.0.
 - [cuda-preflight](docs/cuda-preflight.md): whether each engine image starts on the GPU nodes it can be scheduled to:

@@ -2,17 +2,19 @@
 // Kubernetes manifests (--manifest, see ../sglang-fleet.mjs).
 import { emit, readRecords, readText, UsageError } from '../cli.mjs';
 import { checkFleet, readManifests, NOTES } from '../sglang-fleet.mjs';
+import { checkFleet101, profileIssues101, reaches101, NOTES_101 } from '../sglang-101.mjs';
 
 export const meta = {
   name: 'sglang-preflight',
-  what: 'check SGLang 0.5 profiles or a fleet\'s manifests for known 1.0 changes (removed flags, admin key, SGL_ env, sgl-model-gateway) without launching an engine',
+  what: 'check SGLang 0.5 profiles or a fleet\'s manifests for known 1.0 and 1.0.1 changes (removed flags, admin key, SGL_ env, sgl-model-gateway, image repositories) without launching an engine',
   bool: ['fail'],
   multi: ['manifest'],
-  usage: 'aiinfra inference sglang-preflight (--profile FILE | --manifest FILE [--manifest FILE…]) --target 0.5|1.0 [--fail] [--json]\n'
+  usage: 'aiinfra inference sglang-preflight (--profile FILE | --manifest FILE [--manifest FILE…]) --target 0.5|1.0|1.0.1 [--fail] [--json]\n'
     + '  --profile FILE: JSON/YAML {args: ["--flag", "value"], config: {flag: value}}; both fields are optional.\n'
     + '  --manifest FILE: repeatable; Kubernetes YAML/JSON (several documents or a kubectl List; - reads stdin once).\n'
     + '    Every SGLang server container (sglang.launch_server, sglang serve, lmsysorg/sglang images) is checked, and\n'
     + '    anything in its namespace that calls the admin routes 1.0 locks behind --admin-api-key.\n'
+    + '  --target 1.0.1 (or later 1.0.x) adds 1.0.1\'s changes for servers and routers on older or unknown images.\n'
     + '  --fail: exit 3 for known blocking changes; 0.5 findings are advisory only.',
 };
 const removed = new Map(Object.entries({
@@ -67,10 +69,11 @@ export function checkProfile(profile, target) {
   if (!record(profile) || (profile.args !== undefined && (!Array.isArray(profile.args) || !profile.args.every(a => typeof a === 'string')))
       || (profile.config !== undefined && !record(profile.config))) throw new UsageError('profile requires an args string array and/or a config mapping');
   const severity = target.startsWith('1.') ? 'error' : 'warning';
-  const findings = flagIssues(profile.args ?? [], profile.config ?? {}).map(({flag, source, advice}) => ({flag, source, severity, advice}));
+  const findings = [...flagIssues(profile.args ?? [], profile.config ?? {}).map(({flag, source, advice}) => ({flag, source, severity, advice})),
+    ...profileIssues101(profile.args ?? [], profile.config ?? {}, target).map(({flag, severity: s, advice}) => ({flag, source: 'args', severity: s, advice, since: '1.0.1'}))];
   const blocking = findings.filter(f => f.severity === 'error').length;
   return {target, verdict: blocking ? 'blocked' : findings.length ? 'warnings' : 'no_known_incompatibilities',
-    blocking, findings, scope: 'Known removed flags and choice values only; not startup or hardware validation.'};
+    blocking, findings, scope: 'Known removed flags and choice values only' + (reaches101(target) ? ', through 1.0.1' : '') + '; not startup or hardware validation.'};
 }
 
 const RANK = { error: 0, warning: 1, info: 2 };
@@ -82,14 +85,14 @@ export function checkManifests(inputs, target, profile = null) {
   if (!inputs.length) throw new UsageError('nothing to check');
   const fleet = checkFleet(inputs, { target, removedFlags: argv => flagIssues(argv) });
   const findings = [...(profile ? checkProfile(profile, target).findings.map(f => ({ ...f, id: 'removed-flag', component: 'profile', setting: `--${f.flag}`,
-    message: `SGLang ${target} ${f.severity === 'error' ? 'rejects' : 'deprecates'} --${f.flag}.`, from: f.source, source: NOTES })) : []), ...fleet.findings]
+    message: `SGLang ${target} ${f.severity === 'error' ? 'rejects' : 'deprecates'} --${f.flag}.`, from: f.source, source: f.since ? NOTES_101 : NOTES })) : []), ...fleet.findings, ...checkFleet101(inputs, target)]
     .sort((a, b) => RANK[a.severity] - RANK[b.severity]);
   const counts = { error: 0, warning: 0, info: 0 };
   for (const f of findings) counts[f.severity]++;
   return { kind: 'aiinfra.inference.sglang-preflight', version: 1, target,
     verdict: counts.error ? 'blocked' : counts.warning ? 'warnings' : 'no_known_incompatibilities', blocking: counts.error, counts,
     servers: fleet.servers, findings,
-    scope: FLEET_SCOPE + (fleet.servers.length ? '' : ' No SGLang server container was found in the manifests.') };
+    scope: FLEET_SCOPE + (reaches101(target) ? ` Also 1.0.1's changes (${NOTES_101}) for servers and routers on older or unknown images.` : '') + (fleet.servers.length ? '' : ' No SGLang server container was found in the manifests.') };
 }
 
 export function run(o) {
