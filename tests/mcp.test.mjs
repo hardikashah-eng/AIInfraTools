@@ -227,6 +227,7 @@ const EX = p => path.join(ROOT, 'inference-ops', 'examples', p);
 const INFERENCE_CALLS = {
   'nixl-telemetry': [{ profiles: [EX('nixl-fleet.yaml')] }, r => r.verdict === 'errors' && r.blocking === 3 && r.agents.length === 4 && r.findings.some(f => f.id === 'local-but-scraped')],
   probes: [{ profiles: [EX('probes-engines.yaml')] }, r => r.verdict === 'failing' && r.blocking === 3 && r.engines.length === 5],
+  'ngc-preflight': [{ manifests: [EX('ngc-fleet.yaml')], target: '26.12' }, r => r.verdict === 'blocked' && r.blocking === 3 && r.containers.length === 4 && r.findings.some(f => f.rule === 'sglang-mtp-nemotron-3-super')],
   'sglang-preflight': [{ profile: EX('sglang-upgrade.json'), manifests: [EX('sglang-fleet.yaml')], target: '1.0' }, r => r.verdict === 'blocked' && r.blocking === 7 && r.servers.length === 1 && r.findings.some(f => f.id === 'admin-route-no-key')],
   'cuda-preflight': [{ profiles: [EX('cuda-engines.yaml')], nodes: [EX('cuda-nodes.json')] }, r => r.verdict === 'blocked' && r.blocking === 2 && r.fleet.split.length === 1],
   'dynamo-preflight': [{ profiles: [EX('dynamo-upgrade.yaml'), EX('dynamo-values.yaml')], target: '1.7' }, r => r.verdict === 'blocked' && r.blocking === 3 && r.components.length === 4],

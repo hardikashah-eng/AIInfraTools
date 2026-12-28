@@ -51,6 +51,10 @@ an engine:
 - [cuda-preflight](docs/cuda-preflight.md): whether each engine image starts on the GPU nodes it can be scheduled to:
   the CUDA driver floor, architectures CUDA 13 removed, minor-version compatibility and ROCm/CUDA mismatches, from
   manifests and `kubectl get nodes` or DRA ResourceSlices; rollouts that would half-fail and the driver that clears them.
+- [ngc-preflight](docs/ngc-preflight.md): NVIDIA's NGC vLLM and SGLang containers (`nvcr.io/nvidia/vllm:26.12-py3`):
+  the engine version each monthly release ships (26.12 is vLLM 0.35.0, not 0.36), the upstream preflight to run next,
+  and the target release's own known issues: Python 3.14 against 3.12 wheels and paths, default GPU memory on DGX
+  Spark and Jetson, NVFP4 MoE on B200/B300, MTP on Nemotron 3 Super.
 - [dynamo-preflight](docs/dynamo-preflight.md): NVIDIA Dynamo's breaking-change ledger (v1.6, v1.7, and the upcoming
   v1.8 and v1.9) against DynamoGraphDeployments, Helm values, Router policies and command lines, per component.
 - [trtllm-preflight](docs/trtllm-preflight.md): TensorRT-LLM 1.3 and the 1.4 release candidate across a fleet's

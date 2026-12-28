@@ -28,6 +28,23 @@ change the `--json` output, and when it does the change is listed here (see [sch
   worst first, one action each; `--fail` exits 3 on a critical or high one. It complements `nvsentinel-coverage`, which
   says which nodes are watched. See [fleetops/docs/NVSENTINEL-SELFCHECK.md](fleetops/docs/NVSENTINEL-SELFCHECK.md).
 
+### New: `aiinfra inference ngc-preflight`, the engine each NGC vLLM and SGLang container ships, and its own known issues
+
+- **A fleet on `nvcr.io/nvidia/vllm:26.10-py3` cannot tell from its manifests which vLLM it runs: the tag is NGC's
+  monthly release, not the engine version. `ngc-preflight` resolves it from NVIDIA's release notes and gives the
+  upstream preflight to run next.** Recorded: vLLM [26.09](https://docs.nvidia.com/deeplearning/frameworks/vllm-release-notes/rel-26-09.html)
+  (0.29.0), [26.10](https://docs.nvidia.com/deeplearning/frameworks/vllm-release-notes/rel-26-10.html) (0.31.0),
+  [26.12](https://docs.nvidia.com/deeplearning/frameworks/vllm-release-notes/rel-26-12.html) (0.35.0) and SGLang
+  [26.12](https://docs.nvidia.com/deeplearning/frameworks/sglang-release-notes/rel-26-12.html) (1.0.0). Any other
+  release is reported as unknown. Moving to 26.12 is vLLM 0.35, not 0.36, so the follow-up is
+  `vllm-preflight --from 0.31 --target 0.35`.
+- **The target release's own notes, checked per container:** 26.12's move to Ubuntu 26.04 and Python 3.14 against
+  `pip install` at start, CPython 3.12 wheels and `python3.12` paths in env or mounts; vLLM's default GPU memory use
+  on DGX Spark and Jetson with `--gpu-memory-utilization` unset; Nemotron Nano/Super V3 NVFP4 on Spark above
+  `--max-num-seqs 4`; NVFP4 MoE on x86 B200/B300 without `--moe-backend flashinfer_cutlass`; SGLang MTP on Nemotron 3
+  Super; FlashInfer autotune on by default from 26.09; and unpinned or digest-only tags. `--fail` exits 3 on an error.
+  Also an MCP tool (`inference_ngc_preflight`). See [inference-ops/docs/ngc-preflight.md](inference-ops/docs/ngc-preflight.md).
+
 ### Changed: `aiinfra inference vllm-preflight` checks vLLM 0.36 (released 25 December 2026)
 
 - **Before an engine moves to [vLLM 0.36](https://newreleases.io/project/pypi/vllm/release/0.36.0), see what stops it
