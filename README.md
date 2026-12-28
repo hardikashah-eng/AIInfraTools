@@ -7,6 +7,8 @@ https://github.com/user-attachments/assets/9fbbd70b-6c2e-4d08-8ed7-64d86a8aed83
 
 **The open-source optimization toolkit for AI infrastructure.**
 
+[Release-specific capabilities and Marketplace preflight](docs/RELEASE-CAPABILITIES.md).
+
 Your AI agents are costing more than they should: **find the waste, identify the fix, validate the impact.**                                                                                                                
 Built on top of the tools you already run, not a replacement.
 

@@ -4,6 +4,12 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/);
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
 ## Unreleased
+
+### Fixed: scalar partition estimates are not deployable placement
+
+- GPU health reports scalar bin counts as `estimatedGpusNeeded`, sets `gpusNeeded` to null and marks placement unverified without compatible profile evidence. Fractional placement savings and actions are withheld.
+- Composite action reports now use an independent temporary directory per invocation. Hosted consumer acceptance is required before release publication; see docs/RELEASE-CAPABILITIES.md.
+
 ### New: `fleetops nvsentinel-selfcheck`, whether NVSentinel itself loses GPU faults between detection and action
 
 - **A node NVSentinel watches can still lose its faults inside NVSentinel. `fleetops nvsentinel-selfcheck` reads the

@@ -39,8 +39,12 @@ test('action.yml: the run step as the runner runs it', { skip: spawnSync('bash',
   };
   let r = run('assess', '--demo --goals cost');
   assert.equal(r.p.status, 0, r.p.stderr); assert.match(r.out, /exit-code=0/); assert.match(r.summary, /## AIInfraTools assessment/);
+  const assessmentPath = r.out.match(/markdown=(.*)/)[1];
+  const assessmentText = fs.readFileSync(assessmentPath, 'utf8');
   r = run('advise', `--demo --goal ttft --apply prompt-layout --fail-if 'cost>-90%'`);
   assert.match(r.out, /exit-code=3/); assert.match(r.summary, /Gate: FAIL/);
+  assert.notEqual(r.out.match(/markdown=(.*)/)[1], assessmentPath);
+  assert.equal(fs.readFileSync(assessmentPath, 'utf8'), assessmentText);
   r = run('sizer', '--model llama31-8b --gpu L40S');
   assert.match(r.out, /exit-code=0/); assert.match(r.summary, /### aiinfra sizer\n\n```/);
   // no summary, but a comment: the Markdown report is still written for the comment step
