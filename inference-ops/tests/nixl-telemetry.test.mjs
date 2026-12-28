@@ -321,3 +321,29 @@ test('CLI: text, --json, --fail exit codes, stdin, usage errors', () => {
   assert.equal(c.status, 2);
   assert.match(c.stderr, /not valid YAML or JSON/);
 });
+
+test('monitor candidates respect namespaces and actual scrape remains unknown', () => {
+  const base = { env: ON, ports: [['nixl-metrics', 9090]], labels: { app: 'same' } };
+  const ns = (s, n) => s.replace('metadata:\n', `metadata:\n  namespace: ${n}\n`);
+  const a = ns(dep('a', base), 'alpha'), b = ns(dep('b', base), 'beta');
+  const pm = ns(podMonitor('same', 'nixl-metrics'), 'alpha');
+  const report = run([a, b, pm]);
+  assert.deepEqual(report.agents.map(x => x.scrapedBy.length), [1, 0]);
+  assert.ok(report.agents.every(x => x.actualScrape === 'unknown'));
+  const cross = pm.replace('spec:\n', 'spec:\n  namespaceSelector: {"matchNames":["beta"]}\n');
+  assert.deepEqual(run([a, b, cross]).agents.map(x => x.scrapedBy.length), [0, 1]);
+  const unknown = run([dep('a', base), pm]).agents[0];
+  assert.deepEqual(unknown.scrapedBy, []);
+  assert.equal(unknown.uncertainScrapers.length, 1);
+});
+
+test('service monitor targets only services in its selected namespace, and services cannot span namespaces', () => {
+  const base = { env: ON, ports: [['nixl-metrics', 9090]], labels: { app: 'same' } };
+  const ns = (s, n) => s.replace('metadata:\n', `metadata:\n  namespace: ${n}\n`);
+  const a = ns(dep('a', base), 'alpha'), b = ns(dep('b', base), 'beta');
+  const svc = ns('apiVersion: v1\nkind: Service\nmetadata:\n  name: svc\n  labels: {"monitor":"yes"}\nspec:\n  selector: {"app":"same"}\n  ports:\n    - name: metrics\n      port: 9090', 'beta');
+  const sm = ns('apiVersion: monitoring.coreos.com/v1\nkind: ServiceMonitor\nmetadata:\n  name: sm\nspec:\n  selector:\n    matchLabels: {"monitor":"yes"}\n  endpoints:\n    - port: metrics', 'alpha');
+  assert.deepEqual(run([a, b, svc, sm]).agents.map(x => x.scrapedBy.length), [0, 0]);
+  const cross = sm.replace('spec:\n', 'spec:\n  namespaceSelector: {"any":true}\n');
+  assert.deepEqual(run([a, b, svc, cross]).agents.map(x => x.scrapedBy.length), [0, 1]);
+});

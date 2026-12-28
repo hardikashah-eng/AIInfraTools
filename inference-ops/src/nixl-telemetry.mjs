@@ -19,7 +19,7 @@ import { words } from './drift.mjs';
 import { flagsOf } from './dynamo-preflight.mjs';
 
 export const SOURCE = 'https://docs.nvidia.com/nixl/user-guide/telemetry-guide';
-export const SCOPE = 'NIXL telemetry settings from NVIDIA\'s NIXL Telemetry Guide, as the manifests show them: not what the agents export at run time. The Prometheus exporter is experimental (beta) upstream. Values from Secrets, ConfigMaps or envFrom are reported as unknown, never as off. Monitors are matched by labels and ports, not namespaces.';
+export const SCOPE = 'NIXL telemetry settings from NVIDIA\'s NIXL Telemetry Guide, as the manifests show them: not what the agents export at run time. The Prometheus exporter is experimental (beta) upstream. Values from Secrets, ConfigMaps or envFrom are reported as unknown, never as off. Monitors are candidate targets matched by namespace, labels and ports; omitted namespaces assume one deployment context. Prometheus monitor selection and actual scrapes remain unknown.';
 // the telemetry events the guide documents (category in brackets there); backend-specific names are not listed
 export const EVENTS = ['agent_memory_registered', 'agent_memory_deregistered', 'agent_tx_bytes', 'agent_rx_bytes', 'agent_tx_requests_num',
   'agent_rx_requests_num', 'agent_xfer_time', 'agent_xfer_post_time', 'agent_telemetry_events_dropped'];
@@ -177,15 +177,25 @@ export function readInputs(text, file) {
 // ---- matching ----------------------------------------------------------------------------------------------------
 const subset = (sel, labels) => record(sel) && Object.keys(sel).length > 0 && Object.entries(sel).every(([k, v]) => labels && String(labels[k]) === String(v));
 const matchLabels = spec => (record(spec) && record(spec.selector) ? spec.selector.matchLabels : null);
-// who scrapes port P of this pod: an annotation, a PodMonitor endpoint, or a ServiceMonitor through a Service
+// A monitor selects its own namespace by default, or any / explicit matchNames.
+const namespaceOf = d => typeof d.metadata?.namespace === 'string' ? d.metadata.namespace : '';
+function namespaceMatch(from, to, selector = {}) {
+  if (!record(selector)) return null;
+  if (selector.any === true) return true;
+  if (Array.isArray(selector.matchNames) && selector.matchNames.length) return to ? selector.matchNames.includes(to) : null;
+  if (!!from !== !!to) return null;
+  return from === to;
+}
+// who might scrape port P of this pod: an annotation, a PodMonitor endpoint, or a ServiceMonitor through a Service
 function scrapersOf(pod, port, documents) {
   const names = new Set(pod.containers.flatMap(c => c.ports).filter(x => x.containerPort === port && x.name).map(x => x.name));
-  const hits = [];
+  const hits = [], uncertain = [];
+  const add = (match, label) => { if (match === true) hits.push(label); else if (match === null) uncertain.push(label); };
   const a = pod.annotations;
   if (/^true$/i.test(String(a['prometheus.io/scrape'] ?? '')) && String(a['prometheus.io/port'] ?? '') === String(port)) hits.push('prometheus.io annotations');
   for (const m of documents.filter(d => d.kind === 'PodMonitor' && record(d.doc.spec) && subset(matchLabels(d.doc.spec), pod.labels))) {
     const eps = [].concat(m.doc.spec.podMetricsEndpoints || []).filter(record);
-    if (eps.some(ep => names.has(ep.port) || String(ep.targetPort ?? '') === String(port) || Number(ep.portNumber) === port)) hits.push(`PodMonitor ${m.name}`);
+    if (eps.some(ep => names.has(ep.port) || String(ep.targetPort ?? '') === String(port) || Number(ep.portNumber) === port)) add(namespaceMatch(namespaceOf(m.doc), pod.namespace, m.doc.spec.namespaceSelector), `PodMonitor ${m.name}`);
   }
   for (const s of documents.filter(d => d.kind === 'Service' && record(d.doc.spec) && subset(d.doc.spec.selector, pod.labels))) {
     const sp = [].concat(s.doc.spec.ports || []).filter(record).filter(x => (x.targetPort === undefined ? Number(x.port) === port : String(x.targetPort) === String(port) || names.has(x.targetPort)));
@@ -193,10 +203,14 @@ function scrapersOf(pod, port, documents) {
     const svcLabels = record(s.doc.metadata) && record(s.doc.metadata.labels) ? s.doc.metadata.labels : {};
     for (const m of documents.filter(d => d.kind === 'ServiceMonitor' && record(d.doc.spec) && subset(matchLabels(d.doc.spec), svcLabels))) {
       const eps = [].concat(m.doc.spec.endpoints || []).filter(record);
-      if (eps.some(ep => sp.some(x => (x.name && ep.port === x.name) || String(ep.targetPort ?? '') === String(x.targetPort ?? x.port)))) hits.push(`ServiceMonitor ${m.name} (Service ${s.name})`);
+      if (eps.some(ep => sp.some(x => (x.name && ep.port === x.name) || String(ep.targetPort ?? '') === String(x.targetPort ?? x.port)))) {
+        const serviceMatch = namespaceMatch(namespaceOf(s.doc), pod.namespace);
+        const monitorMatch = namespaceMatch(namespaceOf(m.doc), namespaceOf(s.doc), m.doc.spec.namespaceSelector);
+        add(serviceMatch === false || monitorMatch === false ? false : serviceMatch === null || monitorMatch === null ? null : true, `ServiceMonitor ${m.name} (Service ${s.name})`);
+      }
     }
   }
-  return hits;
+  return { hits, uncertain };
 }
 // ports other things in the pod listen on: declared container ports, and --port / --metrics-port flags
 function portsInPod(pod, except) {
@@ -278,14 +292,16 @@ export function check({ pods = [], documents = [] } = {}) {
     if (!c.ports.some(x => x.containerPort === port)) add('warning', 'port-not-declared', where, `${V('PROMETHEUS_PORT')} ${port}${tel.portRaw === null ? ' (default)' : ''}`,
       `The NIXL exporter listens on ${port}, which this container does not declare. A PodMonitor or Service that targets the port by name cannot find it, and nothing in the manifest says the port is taken.`,
       `Add ports: [{name: nixl-metrics, containerPort: ${port}}] and target that name.`);
-    a.scrapedBy = scrapersOf(pod, port, documents);
+    const scrapers = scrapersOf(pod, port, documents);
+    a.scrapedBy = scrapers.hits;
+    a.uncertainScrapers = scrapers.uncertain;
     if (tel.bind === '127.0.0.1' && a.scrapedBy.length) add('error', 'local-but-scraped', where, `${V('PROMETHEUS_LOCAL')} (127.0.0.1:${port})`,
       `${a.scrapedBy.join(', ')} scrape${a.scrapedBy.length === 1 ? 's' : ''} port ${port}, but ${V('PROMETHEUS_LOCAL')} binds the exporter to 127.0.0.1, which Prometheus cannot reach from outside the pod: the scrape fails and every NIXL panel stays empty.`,
       `Unset ${V('PROMETHEUS_LOCAL')} (and limit access with a NetworkPolicy), or scrape through a sidecar in the pod.`);
     else if (tel.bind === '127.0.0.1') add('info', 'local-only', where, `${V('PROMETHEUS_LOCAL')} (127.0.0.1:${port})`,
       'The exporter binds 127.0.0.1: only something inside the pod can read it, and nothing given scrapes it.', 'Nothing to do if a sidecar reads it; otherwise unset the variable and add a scrape.');
     else {
-      if (!a.scrapedBy.length) add('warning', 'not-scraped', where, `${V('EXPORTER')}=prometheus :${port}`,
+      if (!a.scrapedBy.length && !a.uncertainScrapers.length) add('warning', 'not-scraped', where, `${V('EXPORTER')}=prometheus :${port}`,
         `The NIXL exporter (beta upstream) serves /metrics on port ${port}, but no ServiceMonitor, PodMonitor or prometheus.io annotation given targets that port, so the numbers are produced and never collected.`,
         `Add a PodMonitor endpoint for port ${port} (by its declared name), or give the monitors with the manifests.`);
       if (tel.bind === '0.0.0.0') add('info', 'exposed-all-interfaces', where, `${V('PROMETHEUS_LOCAL')} unset or false`,
@@ -315,7 +331,7 @@ export function check({ pods = [], documents = [] } = {}) {
     verdict: counts.error ? 'errors' : counts.warning ? 'warnings' : agents.length ? 'ok' : 'no_nixl_workloads', blocking: counts.error, counts,
     agents: agents.map(a => ({ name: a.name, kind: a.pod.kind, namespace: a.pod.namespace, role: a.role, group: a.group, image: a.c.image, nixl: a.use.why,
       telemetry: { enabled: a.tel.enabled, exporter: a.tel.exporter, port: live(a) ? a.tel.port : null, bind: live(a) ? a.tel.bind : null,
-        dir: a.tel.dir, metrics: a.tel.metrics }, scrapedBy: a.scrapedBy })),
+        dir: a.tel.dir, metrics: a.tel.metrics }, scrapedBy: a.scrapedBy, uncertainScrapers: a.uncertainScrapers ?? [], actualScrape: 'unknown' })),
     documents: documents.map(d => ({ file: d.file, kind: d.kind, name: d.name })),
     findings,
     scope: SCOPE,

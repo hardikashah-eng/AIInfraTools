@@ -109,8 +109,7 @@ a missing file exits 1.
   no exporter is not documented; the finding is info.
 - An engine with several NIXL agents in one pod (one per worker process) may need one port per agent; the guide does
   not say how the Prometheus exporter handles that, so it is not checked.
-- Monitors are matched by labels and ports, not by namespace or `namespaceSelector`; a monitor in another namespace
-  that does not watch the pod's namespace is still counted.
+- Monitor candidates must match namespace, labels and ports; default is the monitor namespace, and explicit `namespaceSelector` can expand it. Services must share the workload namespace. Omitted namespaces assume a shared deployment context when both are omitted; mixed unspecified and explicit namespaces are uncertain. Actual Prometheus monitor selection and successful scrapes are unknown.
 - NIXL versions are not checked (vLLM's NIXL connector needs NIXL 1.5 or newer from vLLM 0.33): the NIXL version is
   not visible in a manifest.
 - Validated on fixtures written from the NIXL Telemetry Guide and the Kubernetes and Prometheus Operator schemas, not

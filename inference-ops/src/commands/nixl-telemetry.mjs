@@ -34,7 +34,7 @@ export function run(o) {
     '',
     ...(x.agents.length ? [table(x.agents, [['container', a => a.name], ['role', a => a.role || '-'], ['telemetry', a => a.telemetry.enabled],
       ['exporter', a => a.telemetry.exporter + (a.telemetry.exporter === 'prometheus' ? ' (beta)' : '')],
-      ['listens', a => (a.telemetry.port ? `${a.telemetry.bind}:${a.telemetry.port}` : a.telemetry.exporter === 'shared-memory' ? a.telemetry.dir : '-')], ['scraped by', a => a.scrapedBy.join(', ') || '-']]), ''] : []),
+      ['listens', a => (a.telemetry.port ? `${a.telemetry.bind}:${a.telemetry.port}` : a.telemetry.exporter === 'shared-memory' ? a.telemetry.dir : '-')], ['scrape candidates', a => a.scrapedBy.join(', ') || (a.uncertainScrapers.length ? 'namespace unknown' : '-')]]), ''] : []),
     ...x.findings.flatMap(f => [`${f.severity.padEnd(7)} ${f.id}  ${f.component}  ${f.setting}`, `        ${f.message}`, `        → ${f.advice}`]),
     ...(x.findings.length ? [`Source: ${x.findings[0].source}`] : []),
     x.scope,
