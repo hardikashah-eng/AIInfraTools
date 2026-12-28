@@ -46,7 +46,7 @@ It also gives ten warnings and four notes. Keys limited to other models, and key
 ## v1.116: what a request is billed at changes, with no error
 
 The [v1.116.0-rc.1](https://docs.litellm.ai/release_notes/v1.116.0rc1/v1-116-0-rc-1) release candidate (23 December
-2026; v1.115.0 is the latest stable) changes how a deployment's spend is worked out. Nothing fails, and the proxy starts
+2026; v1.115.1 is the latest stable) changes how a deployment's spend is worked out. Nothing fails, and the proxy starts
 as before, but the numbers behind budgets, alerts and showback move:
 
 - a deployment with a custom price now bills **the total cost the provider returns**, when it returns one, unless
@@ -102,8 +102,7 @@ gives no 1.116 findings.
   by its fields: `token` or `key_alias` is a key, `team_alias` a team, `user_role` or `user_email` a user, and a bare
   `user_id` a customer.
 
-`--target` is 1.114 or later. The v1.114.0 notes are checked; from 1.116, the v1.116.0-rc.1 notes too. v1.115.0's own
-breaking changes are not checked, and the scope says so for a target of 1.115 or later; a target past 1.116 says changes
+`--target` is 1.114 or later. The v1.114.0 notes are checked; from 1.116, the v1.116.0-rc.1 notes too. The 1.115 stable line has partial coverage, with the checked prompt-cache opt-in and uncovered changes listed in releaseCoverage; a target past 1.116 says changes
 after 1.116 are not checked. `--from` sets the
 version for every component. Otherwise each workload is taken from its image tag (`v1.113.2`, `main-v1.113.2`,
 `v1.113.2-stable`) and each install file from its `litellm==X` pin. Unknown (`main-latest`, an unpinned requirement) is
@@ -176,7 +175,7 @@ The `scope` says what was not checked.
   flagged.
 - **Claude Code effort** is flagged for every Claude deployment, because the notes name no config key that sets the
   default effort.
-- **1.114 and the 1.116 release candidate; not 1.115.** The v1.115.0 breaking changes are not checked. The 1.116
+- **Release coverage is partial.** The v1.115.0 prompt-cache alert opt-in is checked; other v1.115 changes and the v1.115.1 PgBouncer change remain uncovered. The 1.116
   findings come from v1.116.0-rc.1 and may change before the stable release. The exact-cache change has its own finding
   here; what it costs a given traffic mix is a replay, not a preflight.
 - **Price key names.** The 1.116 notes do not name the price keys. A custom price is any of `input_cost_per_token`,

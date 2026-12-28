@@ -19,7 +19,7 @@ aiinfra inference litellm-preflight --profile FILE [--profile FILE…] --target 
               litellm_overhead_latency_metric); or a JSON export from the admin API (/key/list, /team/list,
               /user/list, /customer/list, or one object with keys, teams, users and customers arrays).
   --target    the LiteLLM version to upgrade to: 1.114 or later (the v1.114.0 notes are checked; from 1.116, the
-              v1.116.0-rc.1 notes too, marked release candidate; v1.115.0's are not checked).
+              v1.116.0-rc.1 notes too, marked release candidate; v1.115 stable coverage is partial).
   --from      the version the proxy runs today, for every component (default: per workload from its image tag, per
               install file from its litellm==X pin; unknown means it is checked).
   --fail      exit 3 when a known change blocks the upgrade (the proxy stops at startup or callers are refused)`,
@@ -42,6 +42,7 @@ export function run(o) {
       ['detail', c => (c.kind === 'workload' ? `${c.image || 'command'}${c.replicas !== null ? `, ${c.replicas} replicas` : ''}` : c.kind === 'config' ? `${c.models} models${c.linkedTo ? `, ${c.linkedTo}` : ''}` : c.kind === 'install' ? c.requirements.join(' ') || 'runs the proxy' : c.kind === 'rules' ? `${c.rules} rule${c.rules === 1 ? '' : 's'}` : Object.entries(c.rows).filter(([, n]) => n).map(([k, n]) => `${n} ${k}${n === 1 ? '' : 's'}`).join(', '))]]),
     '',
     ...x.findings.flatMap(f => [`${f.severity.padEnd(7)} ${f.id}  ${f.component}  ${f.setting}${f.candidate ? `  (${f.kind} in ${f.since}, release candidate)` : ''}`, `        ${f.message}`, `        → ${f.advice}`, `        ${f.source}`]),
+    ...x.releaseCoverage.map(c => `Coverage ${c.version}: ${c.status} — ${c.detail}`),
     x.scope,
   ].join('\n'));
   return o.fail === true && r.blocking ? 3 : 0;

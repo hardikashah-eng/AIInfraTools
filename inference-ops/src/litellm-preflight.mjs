@@ -26,7 +26,9 @@ import { words } from './drift.mjs';
 
 export const NOTES = 'https://docs.litellm.ai/release_notes/v1.114.0/v1-114-0';
 export const NOTES_116 = 'https://docs.litellm.ai/release_notes/v1.116.0rc1/v1-116-0-rc-1';
-export const RELEASES = ['1.114.0', '1.116.0'];
+export const RELEASES = ['1.114.0', '1.115.0', '1.115.1', '1.116.0'];
+export const NOTES_115 = 'https://docs.litellm.ai/release_notes/v1.115.0/v1-115-0';
+export const NOTES_1151 = 'https://docs.litellm.ai/release_notes/v1.115.1/v1-115-1';
 // v1.116.0 is published as a release candidate (v1.116.0-rc.1, 23 Dec 2026); v1.115.0 (22 Dec) is the latest stable
 export const CANDIDATE = ['1.116.0'];
 export const SCOPE = 'Known LiteLLM proxy changes from the v1.114.0 release notes (its "Breaking changes" block and the entries added after the rc.1 cut) and the v1.116.0-rc.1 notes (billing, removals and metric fixes; a release candidate that may still change): only what a config, workload, install file, alert rule or admin export shows; not traffic, the database, or guardrails registered through the API. Stage the upgrade before rollout.';
@@ -447,6 +449,24 @@ function ruleRules116(rs) {
 }
 
 // ---- the preflight -----------------------------------------------------------------------------------------------
+// The stable release makes configured prompt-cache alerts opt-in through an env flag.
+function stableRules(doc, workload) {
+  if (doc.general_settings?.prompt_cache_alerts !== true) return [];
+  const value = workload?.env?.LITELLM_ENABLE_EXPERIMENTAL_PROMPT_CACHE_ALERTS;
+  if (String(value).toLowerCase() === 'true') return [];
+  return [{ since: '1.115.0', kind: 'changed', severity: 'warning', id: 'prompt-cache-alert-opt-in',
+    setting: 'general_settings.prompt_cache_alerts',
+    message: 'Configured prompt-cache alerts require an explicit runtime enable flag in 1.115; the supplied manifests do not establish it is enabled.',
+    advice: 'Verify LITELLM_ENABLE_EXPERIMENTAL_PROMPT_CACHE_ALERTS is true on the proxy.',
+    source: NOTES_115 }];
+}
+const coverage = (current, target) => [
+  ['1.114.0', NOTES, 'partial', 'Manifest and config rules only'],
+  ['1.115.0', NOTES_115, 'partial', 'Prompt-cache opt-in checked; spend reconciliation, MCP, guardrails, provider and runtime changes not checked'],
+  ['1.115.1', NOTES_1151, 'uncovered', 'PgBouncer sidecar password requirement and patch fixes not checked'],
+  ['1.116.0', NOTES_116, 'partial', 'Candidate-only billing, removal and metric rules; final release not verified'],
+].filter(([v]) => vcmp(target, v) >= 0 && (current === null || vcmp(current, v) < 0))
+  .map(([version, source, status, detail]) => ({ version, source, status, detail, candidate: CANDIDATE.includes(version) }));
 const RANK = { error: 0, warning: 1, info: 2 };
 export function preflight({ workloads = [], configs = [], installs = [], exports = [], rules = [] }, { target, from = null } = {}) {
   const t = parseTarget(target);
@@ -483,7 +503,7 @@ export function preflight({ workloads = [], configs = [], installs = [], exports
     const w = linked.get(c);
     const { out, fal: cf } = configRules(c.doc);
     fal.models.push(...cf.models); fal.passthrough ||= cf.passthrough;
-    keep([...out, ...configRules116(c.doc)], w ? `${w.name} (${c.file})` : c.file, w ? w.version.current : f);
+    keep([...out, ...configRules116(c.doc), ...stableRules(c.doc, w)], w ? `${w.name} (${c.file})` : c.file, w ? w.version.current : f);
   }
   for (const rs of rules) keep(ruleRules116(rs), rs.file, f);
   for (const i of installsV) keep(installRules(i, { proxyElsewhere, target: t.version }), i.file, i.version.current);
@@ -501,6 +521,7 @@ export function preflight({ workloads = [], configs = [], installs = [], exports
   const missing = ws.filter(w => w.config && ![...linked.values()].includes(w)).map(w => `${w.name} (${w.config})`);
   return {
     kind: 'aiinfra.inference.litellm-preflight', version: 1, target: t.version, from: f, checksThrough: t.through, candidate: t.candidate,
+    releaseCoverage: coverage(f, t.version),
     verdict: counts.error ? 'blocked' : counts.warning ? 'warnings' : 'no_known_incompatibilities', blocking: counts.error, counts,
     components: [
       ...ws.map(w => ({ name: w.name, kind: 'workload', from: w.from, image: w.image, replicas: w.replicas, config: w.config, version: w.version })),
@@ -510,7 +531,7 @@ export function preflight({ workloads = [], configs = [], installs = [], exports
       ...rules.map(x => ({ name: x.file, kind: 'rules', rules: x.rules.length })),
     ],
     findings,
-    scope: SCOPE + (vcmp(t.version, '1.115.0') >= 0 ? ' The v1.115.0 breaking changes are not checked.' : '') + (t.beyond ? ` Changes after 1.116 are not checked (target ${t.version}).` : '') + (done.length ? ` Already at or past ${t.version}, nothing to check: ${done.join(', ')}.` : '') +
+    scope: SCOPE + (vcmp(t.version, '1.115.0') >= 0 ? ' The v1.115 stable release coverage is partial; see releaseCoverage for unchecked changes.' : '') + (t.beyond ? ` Changes after 1.116 are not checked (target ${t.version}).` : '') + (done.length ? ` Already at or past ${t.version}, nothing to check: ${done.join(', ')}.` : '') +
       (missing.length ? ` Configs named by --config but not given as a --profile (not checked): ${missing.join(', ')}.` : '') +
       (!exports.length ? ' No key, team, user or customer export given: alias limits, /fal_ai routes, /audit roles and per-user budgets are not checked.' : ''),
   };

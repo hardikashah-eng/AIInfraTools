@@ -43,7 +43,7 @@ const DB = `          env:
 test('versions: target, --from, LiteLLM image tags', () => {
   assert.deepEqual(parseTarget('1.114'), { version: '1.114', through: '1.114.0', candidate: false, beyond: false });
   assert.deepEqual(parseTarget('v1.114.2'), { version: '1.114.2', through: '1.114.0', candidate: false, beyond: false });
-  assert.deepEqual(parseTarget('1.115.1'), { version: '1.115.1', through: '1.114.0', candidate: false, beyond: false });
+  assert.deepEqual(parseTarget('1.115.1'), { version: '1.115.1', through: '1.115.1', candidate: false, beyond: false });
   assert.deepEqual(parseTarget('1.116'), { version: '1.116', through: '1.116.0', candidate: true, beyond: false });
   assert.equal(parseTarget('1.117.0').beyond, true);
   for (const t of ['1.113.9', '0.9', 'latest', '', true, undefined, '1.114.0rc1', '1.115.0-dev.2']) assert.throws(() => parseTarget(t), UsageError, String(t));
@@ -228,7 +228,7 @@ test('workloads: the database pool, the daily team spend migration, and versions
   const flag = run([['d.yaml', deploy({ env: DB })], ['config.yaml', 'model_list: []\n']], { from: '1.113.2' });
   assert.deepEqual(flag.components[0].version, { current: '1.113.2', source: 'flag' });
   assert.match(run([['d.yaml', deploy({ args: '["--config", "/etc/other.yaml"]' })]]).scope, /not given as a --profile \(not checked\): litellm\/proxy \(\/etc\/other\.yaml\)/);
-  assert.match(run([['requirements.txt', 'litellm\n']], { target: '1.115' }).scope, /v1\.115\.0 breaking changes are not checked/);
+  assert.match(run([['requirements.txt', 'litellm\n']], { target: '1.115' }).scope, /v1\.115 stable release coverage is partial/);
   assert.doesNotMatch(run([['requirements.txt', 'litellm\n']], { target: '1.114' }).scope, /1\.115/);
   assert.match(run([['requirements.txt', 'litellm\n']], { target: '1.117' }).scope, /Changes after 1\.116 are not checked/);
   const two = run([['a.yaml', deploy()], ['b.yaml', deploy()]]);
@@ -358,5 +358,17 @@ test('1.116 CLI: the example, text marks release-candidate findings, --fail igno
   assert.equal(t.status, 0);
   assert.match(t.stdout, /custom-price-provider-cost .*\(changed in 1\.116\.0, release candidate\)/);
   assert.match(t.stdout, /3 rules/);
-  assert.match(t.stdout, /v1\.115\.0 breaking changes are not checked/);
+  assert.match(t.stdout, /v1\.115 stable release coverage is partial/);
+});
+
+test('stable release coverage is distinct from candidate-only coverage', () => {
+  const input = 'general_settings:\n  prompt_cache_alerts: true\n';
+  const stable = conf(input, { from: '1.114.0', target: '1.115.1' });
+  assert.deepEqual(stable.releaseCoverage.map(x => [x.version, x.status, x.candidate]), [
+    ['1.115.0', 'partial', false], ['1.115.1', 'uncovered', false],
+  ]);
+  assert.equal(find(stable, 'prompt-cache-alert-opt-in').candidate, false);
+  const rc = conf(input, { from: '1.115.1', target: '1.116.0' });
+  assert.deepEqual(rc.releaseCoverage.map(x => [x.version, x.candidate]), [['1.116.0', true]]);
+  assert.equal(find(rc, 'prompt-cache-alert-opt-in'), undefined);
 });
