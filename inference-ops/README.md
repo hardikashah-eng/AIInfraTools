@@ -80,3 +80,7 @@ an engine:
 - [probes](docs/probes.md): whether each vLLM and SGLang container's startup, readiness and liveness probes fit the
   engine: its serving port, the paths it serves, how long it takes to load, LeaderWorkerSet workers that serve no
   HTTP, generation probes on liveness, and a grace period shorter than the engine's drain.
+- [nixl-telemetry](docs/nixl-telemetry.md): whether NIXL's KV-transfer telemetry is on, exported, scraped and fenced
+  across prefill/decode workloads: `NIXL_TELEMETRY_ENABLE` values that leave it off, exporters set with telemetry off,
+  the (beta) Prometheus exporter's port clashing in the pod, unscraped, bound to 127.0.0.1 under a scrape or open on
+  every interface, allowlists that match nothing, and models where one role reports and the other does not.
