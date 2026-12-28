@@ -81,6 +81,28 @@ change the `--json` output, and when it does the change is listed here (see [sch
   changes are not checked. `--json` adds `candidate` to the report and to each finding; nothing is removed. See
   [inference-ops/docs/litellm-preflight.md](inference-ops/docs/litellm-preflight.md#v1116-what-a-request-is-billed-at-changes-with-no-error).
 
+### New: `aiinfra inference ascend-preflight`, vllm-ascend's own changes across a fleet's Huawei Ascend engines
+
+- **Before a vllm-ascend upgrade on Huawei Ascend NPUs, see what fails at startup, what is deprecated, and which
+  prefill/decode pairs no longer agree. vLLM's own preflight does not see any of these.** The command reads
+  Kubernetes workloads (containers on `quay.io/ascend/vllm-ascend`, or `vllm serve` with `huawei.com/Ascend*` NPUs),
+  profiles and command lines. It checks them against the
+  [vllm-ascend release notes](https://docs.vllm.ai/projects/ascend/en/latest/user_guide/release_notes.html), only past
+  the version each engine runs (its image tag):
+  - v0.30.0.post1 (2026.12.04, "must not be used") and v0.30.0.post2's opt-in KV transfer QoS;
+  - v0.32.0rc1's Model Runner V2 default;
+  - v0.34.0rc1's removals: Model Runner V1 (`VLLM_USE_V2_MODEL_RUNNER=0`, `enable_block_verify`, `draft_window_size`,
+    V1-only speculative methods), `profiling_chunk_config`, DCP above 1, `SimpleCPUOffloadConnector` and
+    `disable_padded_drafter_batch`;
+  - v0.34.0rc1's renamed AscendStore keys, `MooncakeConnectorV1` with `kv_both`, the Mooncake abort timeout
+    replaced by a lease, new defaults, and MiniMax-M2's HCCL variable;
+  - v0.35.0rc1's deprecated layerwise and hybrid Mooncake connectors, `mix_placement`,
+    `VLLM_ASCEND_LW_DEFER_LAST_SAVE` and token-repeat counting.
+- **Across the fleet, it flags Mooncake prefill and decode engines of one model whose `kv_lease_duration` differs.**
+  From v0.34.0rc1 the lease must match on both sides, and an unset lease means the default 120. Release-candidate
+  findings carry `candidate: true`, and `--fail` exits 3 on a blocking one. The command is also an MCP tool
+  (`inference_ascend_preflight`). See [inference-ops/docs/ascend-preflight.md](inference-ops/docs/ascend-preflight.md).
+
 ### New: `aiinfra hybrid cache-scope`, LiteLLM's per-key exact response cache replayed before the upgrade
 
 - **See which cache hits LiteLLM's per-caller exact cache turns into provider calls, and what they cost, before you upgrade.** [LiteLLM v1.114.0](https://docs.litellm.ai/release_notes/v1.114.0/v1-114-0) keeps exact-match response cache entries per virtual key (semantic caches do not change), and the [caching docs](https://docs.litellm.ai/docs/proxy/caching_controls) say the change was backported to v1.108.32, v1.112.8 and v1.113.6. `aiinfra hybrid cache-scope` reads StandardLoggingPayload JSON lines, spend logs or plain rows (with the proxy config, optionally) and replays them in time order under the per-key default and `exact_cache_scope: team`: per scope, model group and caller, the hits kept and lost, the extra provider calls, and their spend from `saved_cache_cost` or the request that wrote the entry. Findings name keys with no team (team scope cannot keep their hits) and callers with no identity; a semantic cache is reported, not judged. `--json`, and `--fail --max-lost PCT` exits 3 for CI; MCP reaches it through `run_command`. See `hybrid-tracing/docs/CACHE-SCOPE.md`.
