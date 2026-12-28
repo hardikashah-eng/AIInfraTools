@@ -5,6 +5,15 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New: catalog refresh (2026-12-28)
+
+- **Catalog refresh (2026-12-28):** new models Mistral 5 Flash Preview 422B-A24B and Mistral 5 Nano Preview 95B-A7B
+  (40 + 12 and 32 + 8 Gated DeltaProduct and sparse MQA layers, from the `params.json` Ollama republishes, counted as
+  Nemotron-H's blocks are) and Tencent Hy4.1-flash 220B-A12B (30 sliding-window and 12 sparse MLA layers; its 63.5B
+  Engram tables count in total, not active). Prime Intellect's INTELLECT-4 is listed with DeepSeek-V4-Flash, from whose
+  base it is post-trained. GLM-5.4 (open weights, but looped), Ling-3.3-flash, Nemotron-Labs Dory2.0 4B and Hygon
+  DCU-4G are listed as not in yet, with why; the Mistral 5 row is gone. No new chips. `sizer list` gains the new rows.
+
 ### Fixed: scalar partition estimates are not deployable placement
 
 - GPU health reports scalar bin counts as `estimatedGpusNeeded`, sets `gpusNeeded` to null and marks placement unverified without compatible profile evidence. Fractional placement savings and actions are withheld.
