@@ -14,7 +14,7 @@ const MAINT = ex('store maintenance (rewrites or drops data); an operator runs i
 
 export const CATALOG = {
   // fleetops
-  'fleetops data import': RUN, 'fleetops data summary': RUN, 'fleetops data query': RUN, 'fleetops data node': RUN, 'fleetops data requests': RUN, 'fleetops data export': RUN,
+  'fleetops data import': RUN, 'fleetops data repair-receipt': RUN, 'fleetops data summary': RUN, 'fleetops data query': RUN, 'fleetops data node': RUN, 'fleetops data requests': RUN, 'fleetops data export': RUN,
   'fleetops data rollup': MAINT, 'fleetops data compact': MAINT,
   'fleetops data migrate': RUN, // the plan only: --apply (the one way it writes) is refused by RUN_FORBIDDEN
   'fleetops send': ex('sends the store to another fleetops server'), 'fleetops serve': SERVER, 'fleetops cluster-watcher': SERVER, 'fleetops token create': ex('creates credentials'), 'fleetops token list': ex('lists credentials'),

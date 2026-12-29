@@ -21,14 +21,14 @@ test('values.yaml is read as dotted scalars; flow maps and lists are skipped', (
   const v = Airgap.scalars('a:\n  b: "x"   # note\n  c:\n    d: 1\n  e: { f: 2 }\n  - item\ng: \'y\'\n');
   assert.deepEqual(v, { 'a.b': 'x', 'a.c.d': '1', g: 'y' });
   assert.equal(chart.values['image.registry'], 'ghcr.io/hardikashah-eng');
-  assert.match(chart.values['grafana.image'], /^grafana\/grafana:\d/);
+  assert.match(chart.values['grafana.image'], /^aiinfratools-grafana:\d/);
   assert.match(chart.chart.appVersion, /^\d+\.\d+\.\d+/);
 });
 
 test('every image the chart runs is in the bundle, and every one is pulled from the private registry', () => {
   // the templates name images only through ait.image or a values key: a hard-coded image would escape the bundle
   for (const [f, text] of Object.entries(chart.templates)) {
-    for (const m of text.matchAll(/^\s*image:\s*(.+)$/gm)) assert.match(m[1], /^\{\{ (include "ait\.image" \(list \. \.Values\.[a-zA-Z]+\.image\)|\.Values\.[a-zA-Z]+\.image) \}\}$/, `${f}: ${m[1]}`);
+    for (const m of text.matchAll(/^\s*image:\s*(.+)$/gm)) assert.match(m[1], /^\{\{ (include "ait\.image" \(list \. \.Values\.[a-zA-Z]+\.image\)|include "ait\.grafanaImage" \.|\.Values\.[a-zA-Z]+\.image) \}\}$/, `${f}: ${m[1]}`);
   }
   const keys = Object.keys(chart.values).filter(k => /^[a-zA-Z]+\.image$/.test(k)).sort();
   assert.deepEqual(keys, ['collector.image', 'fleetops.image', 'grafana.image', 'web.image']);
@@ -38,8 +38,9 @@ test('every image the chart runs is in the bundle, and every one is pulled from 
   assert.equal(p.images.find(i => i.id === 'collector').to, `${REG}/prom/prometheus:${chart.values['collector.image'].split(':')[1]}`);
   // Grafana's plugin is baked in, so nothing is downloaded at start
   const g = p.images.find(i => i.id === 'grafana');
-  assert.equal(g.build, 'Dockerfile.grafana'); assert.match(p.dockerfile, new RegExp(`^FROM ${chart.values['grafana.image'].replace(/[.]/g, '\\.')}$`, 'm'));
-  assert.match(p.dockerfile, /GF_PATHS_PLUGINS=\/opt\/grafana-plugins/, 'not under /var/lib/grafana, where the chart mounts a volume');
+  assert.equal(g.from, `ghcr.io/hardikashah-eng/${chart.values['grafana.image']}`); assert.equal(g.to, `${REG}/${chart.values['grafana.image']}`, 'its own tag, whatever --tag says');
+  assert.equal(chart.values['grafana.plugins'], '');
+  assert.match(fs.readFileSync(path.join(ROOT, 'deploy/grafana/Dockerfile'), 'utf8'), /GF_PATHS_PLUGINS=\/opt\/grafana-plugins/, 'not under /var/lib/grafana, where the chart mounts a volume');
   assert.ok(chart.templates['grafana.yaml'].includes('mountPath: /var/lib/grafana }'), 'the volume the Dockerfile works around');
   assert.equal(Airgap.plan({ registry: REG, tag: 'sha-abc123' }, chart).images[0].to, `${REG}/aiinfratools-fleetops:sha-abc123`);
 });
@@ -49,7 +50,7 @@ test('the values file sets only keys the chart has, and points every image at th
   for (const k of Object.keys(ours)) assert.ok(k in chart.values, `values-airgap.yaml sets ${k}, which values.yaml doesn't have`);
   assert.deepEqual(ours, {
     'image.registry': REG, 'image.tag': chart.chart.appVersion, 'image.pullPolicy': 'IfNotPresent',
-    'fleetops.egressAllow': '*.svc.cluster.local', 'grafana.image': p.images.find(i => i.id === 'grafana').to, 'grafana.plugins': '',
+    'fleetops.egressAllow': '*.svc.cluster.local', // Grafana follows image.registry
     'collector.image': p.images.find(i => i.id === 'collector').to,
   });
 });
@@ -83,7 +84,7 @@ test('aiinfra airgap writes the bundle to a new directory and never over another
   const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ait-airgap-')), 'bundle');
   let out = '';
   assert.equal(Airgap.main(['--registry', REG, '--out', dir], s => { out += s; }), 0);
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['Dockerfile.grafana', 'SECURITY-SHEET.md', 'bundle.json', 'mirror.sh', 'values-airgap.yaml']);
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['SECURITY-SHEET.md', 'bundle.json', 'mirror.sh', 'values-airgap.yaml']);
   assert.ok(fs.statSync(path.join(dir, 'mirror.sh')).mode & 0o100, 'mirror.sh is executable');
   const b = JSON.parse(fs.readFileSync(path.join(dir, 'bundle.json'), 'utf8'));
   assert.equal(b.chart.package, `aiinfratools-${chart.chart.version}.tgz`); assert.equal(b.images.length, 4);
@@ -106,5 +107,9 @@ test('helm renders the chart with values-airgap.yaml, every image from the priva
   const images = [...r.stdout.matchAll(/^\s*image:\s*"?([^"\s]+)"?/gm)].map(m => m[1]);
   assert.ok(images.length >= 4);
   for (const i of images) assert.ok(i.startsWith(`${REG}/`), i);
-  assert.match(r.stdout, /name: GF_INSTALL_PLUGINS, value: ""/);
+  assert.ok(images.includes(`${REG}/${chart.values['grafana.image']}`), 'Grafana with its plugin baked in');
+  // so Grafana is told to download none; only someone who sets grafana.plugins gets the variable
+  assert.doesNotMatch(r.stdout, /GF_INSTALL_PLUGINS/);
+  const own = spawnSync('helm', ['template', 'ait', CHART, '-f', f, '--set', 'grafana.plugins=some-plugin 1.0.0'], { encoding: 'utf8' });
+  assert.match(own.stdout, /name: GF_INSTALL_PLUGINS, value: "some-plugin 1\.0\.0"/);
 });

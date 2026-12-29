@@ -33,6 +33,7 @@ export const FLAGS = [
     help: 'private: kubectl port-forward only; internal: a load balancer on the private network (a hub other sites reach over VPN or interconnect); public: internet-facing (put TLS in front)' },
   { key: 'imageTag', flag: '--image-tag', arg: 'TAG', def: '', targets: ['k8s', 'gcp', 'aws', 'azure', 'vm'], check: 'tag', label: 'Image tag', help: 'default: the chart\'s release; main for the latest commit, or sha-…' },
   { key: 'noNodeAgent', flag: '--no-node-agent', bool: true, targets: ['k8s', 'gcp', 'aws', 'azure', 'vm'], label: 'No node agent', help: 'skip the per-node agent (kernel log, GPU inventory, NIC counters); off on GKE Autopilot anyway' },
+  { key: 'demo', flag: '--demo', bool: true, hubOnly: true, targets: ['k8s', 'gcp', 'aws', 'azure', 'vm'], label: 'Demo data only', help: 'a new hub filled with synthetic data, to look around; nothing real is collected. Remove it before installing for real' },
   { key: 'port', flag: '--port', arg: 'P', def: '', targets: ['vm'], hubOnly: true, check: 'port', label: 'fleetops port', help: 'default 9400, or the next free port when dcgm-exporter has it' },
   { key: 'vllm', flag: '--vllm', arg: 'HOST:PORT[,…]', def: '127.0.0.1:8000', targets: ['vm'], check: 'targets', label: 'vLLM to scrape', help: '"none" for no vLLM' },
   { key: 'litellm', flag: '--litellm', arg: 'HOST:PORT[,…]', def: '127.0.0.1:4000', targets: ['vm'], check: 'targets', label: 'LiteLLM to scrape', help: '"none" for no LiteLLM' },

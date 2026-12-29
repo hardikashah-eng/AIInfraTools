@@ -25,7 +25,7 @@ export const KIND = 'aiinfra.up.plan';
 export const MAX_AGE_DAYS = 7;
 const USAGE = `aiinfra plan [TARGET] [options] [--out FILE] [--json]: what aiinfra up would do here, before it does it
 
-  TARGET and options are aiinfra up's (k8s, vm, gcp, aws, azure; --namespace, --site, --hub, --expose, --values …).
+  TARGET and options are aiinfra up's (k8s, vm, gcp, aws, azure; --namespace, --site, --hub, --expose, --values, --demo …).
   Without a target it picks one the way aiinfra up does (kubectl's cluster, else Docker).
   --out FILE  write the plan as JSON (review it, then: aiinfra up --from-plan FILE)
   --json      print the plan as JSON
@@ -37,7 +37,7 @@ const USAGE = `aiinfra plan [TARGET] [options] [--out FILE] [--json]: what aiinf
 export const OPTIONS = {
   '--cluster': 'value', '--namespace': 'value', '--site': 'value', '--hub': 'value', '--hub-token': 'secret', '--expose': 'value',
   '--use-existing': 'flag', '--image-tag': 'value', '--values': 'file', '--project': 'value', '--region': 'value', '--location': 'value',
-  '--resource-group': 'value', '--port': 'value', '--vllm': 'value', '--litellm': 'value', '--no-node-agent': 'flag', '--dry-run': 'flag',
+  '--resource-group': 'value', '--port': 'value', '--vllm': 'value', '--litellm': 'value', '--no-node-agent': 'flag', '--demo': 'flag', '--dry-run': 'flag',
 };
 const DNS = /^[a-z0-9]([-a-z0-9]{0,38}[a-z0-9])?$/, HUB = /^https?:\/\/[A-Za-z0-9.:-]+(\/.*)?$/, TAG = /^[A-Za-z0-9._-]+$/;
 const siteName = s => String(s).toLowerCase().replace(/[^a-z0-9._-]/g, '-').replace(/^[^a-z0-9]*/, '').slice(0, 63);
@@ -62,6 +62,7 @@ export function parseArgs(argv) {
   if (o['--hub'] != null && !HUB.test(o['--hub'])) throw new Error('--hub is the hub\'s fleetops URL, e.g. https://fleetops.example.com');
   if (o['--image-tag'] != null && !TAG.test(o['--image-tag'])) throw new Error('--image-tag has unexpected characters');
   if (o['--port'] != null && !/^\d+$/.test(o['--port'])) throw new Error('--port is a port number');
+  if (o['--demo'] && o['--hub'] != null) throw new Error('--demo fills a new hub with synthetic data; a site (--hub) has no store');
   return { target, o, values, hubToken, argv: clean };
 }
 
@@ -124,6 +125,7 @@ export function chartDigest(dir = CHART) {
   return h.digest('hex');
 }
 
+const DEMO_STEP = { id: 'demo', what: 'load the demo into the empty store: synthetic records (source "demo"), a small fleet\'s last day with one GPU fault, and a week of training jobs', changes: true };
 const KUBE_STEPS = {
   gcp: (o, c) => [
     o['--use-existing'] ? { id: 'cluster', what: `use GKE cluster ${c.cluster} in ${c.region}; stop if it does not exist`, changes: false }
@@ -184,7 +186,8 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
   const known = o['--site'] || { gcp: `gcp-${o['--region'] || 'us-central1'}`, aws: o['--region'] && `aws-${o['--region']}`, azure: `azure-${c.location}`, k8s: context }[target];
   const site = known ? siteName(known) : { aws: 'aws-<the AWS CLI\'s region>', k8s: '<kubectl\'s context name>', vm: '<this machine\'s host name>' }[target];
   const autopilot = target === 'gcp';
-  const nodeAgent = !o['--no-node-agent'] && !autopilot;
+  const demo = !!o['--demo']; // a hub with synthetic data only: no collector, no node agent, not reading the cluster
+  const nodeAgent = !o['--no-node-agent'] && !autopilot && !demo;
   const expose = o['--expose'] || 'private';
   // up.sh hands --values files to helm only (a Kubernetes target); the single-machine targets do not read them
   const { values: v, requests: req } = withValues(chart.values, requests(fs.readFileSync(path.join(chart.dir, 'values.yaml'), 'utf8')), kube ? p.values.map(f => [f, readFile(f)]) : []);
@@ -198,25 +201,29 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
     const sets = { platform: { gcp: 'gke', aws: 'eks', azure: 'aks' }[target] || 'generic (gke or aks when the nodes say so)', site };
     if (o['--image-tag']) sets['image.tag'] = o['--image-tag'];
     if (!nodeAgent) sets['nodeAgent.enabled'] = 'false';
+    if (demo) Object.assign(sets, { 'collector.enabled': 'false', 'fleetops.watchKubernetes': '0' });
     if (expose === 'internal') Object.assign(sets, { 'expose.type': 'LoadBalancer', 'expose.internal': 'true' });
     if (expose === 'public') Object.assign(sets, { 'expose.type': 'LoadBalancer', 'expose.internal': 'false' });
     if (siteMode) Object.assign(sets, { 'fleetops.enabled': 'false', 'grafana.enabled': 'false', 'web.enabled': 'false', 'collector.hub.url': o['--hub'] });
     if (siteMode) steps.push({ id: 'token', what: 'the hub token (AIINFRATOOLS_HUB_TOKEN) goes into a temporary values file (mode 0600, deleted on exit), never onto the command line', changes: false });
     steps.push({ id: 'helm', what: `helm upgrade --install aiinfratools (chart ${chart.chart.version}, images ${tag}) into namespace ${c.namespace}, created if missing; waits up to 15 minutes for every pod`, changes: true, minutes: 5, sets, values: p.values.slice() });
+    if (demo) steps.push(DEMO_STEP);
   } else if (siteMode) {
     steps.push({ id: 'collector', what: `docker run aiinfratools-collector (prom/prometheus agent): scrapes this machine's GPU exporters, vLLM and LiteLLM, remote-writes to ${o['--hub']}`, changes: true });
     if (nodeAgent) steps.push({ id: 'node-agent', what: `docker run aiinfratools-node-agent (fleetops image ${tag}): kernel log, GPU inventory and NIC counters to ${o['--hub']} every 5 minutes`, changes: true });
   } else {
     steps.push({ id: 'hub', what: `Docker Compose hub on this machine: fleetops, Grafana and the pages, built from this repository; fleetops on port ${o['--port'] || '9400, or the next free port (dcgm-exporter often has 9400)'}`, changes: true, minutes: 5 });
-    steps.push({ id: 'collector', what: 'docker run aiinfratools-collector: this machine\'s GPU exporters (9400, 5000), vLLM and LiteLLM, to the hub', changes: true });
+    if (demo) steps.push(DEMO_STEP);
+    else steps.push({ id: 'collector', what: 'docker run aiinfratools-collector: this machine\'s GPU exporters (9400, 5000), vLLM and LiteLLM, to the hub', changes: true });
     if (nodeAgent) steps.push({ id: 'node-agent', what: 'docker run aiinfratools-node-agent: kernel log, GPU inventory and NIC counters every 5 minutes', changes: true });
   }
   if (target === 'k8s' && !context) warnings.push('kubectl has no current context here: up.sh will stop until it has one (get the cluster\'s kubeconfig from your provider or admin)');
-  if (autopilot && !o['--no-node-agent']) warnings.push('GKE Autopilot refuses the node agent (host network, CAP_SYSLOG): it is turned off; import the kernel log from Cloud Logging instead');
+  if (autopilot && !o['--no-node-agent'] && !demo) warnings.push('GKE Autopilot refuses the node agent (host network, CAP_SYSLOG): it is turned off; import the kernel log from Cloud Logging instead');
   if (expose === 'public') warnings.push('public: fleetops, Grafana and the pages get internet-facing addresses; put TLS in front, and keep the tokens and the Grafana password');
   if (target === 'vm' && !siteMode) warnings.push(fs.existsSync(path.join(ROOT, 'deploy', 'web', 'Dockerfile'))
     ? 'the single-machine hub builds its images from this clone (a few minutes); --image-tag TAG pulls the published ones instead'
-    : 'the single-machine hub pulls the published images from ghcr.io (this machine needs to reach ghcr.io and docker.io, or mirror them with aiinfra airgap); tokens and settings go to ~/.aiinfratools/compose');
+    : 'the single-machine hub pulls the published images from ghcr.io (this machine needs to reach ghcr.io, and docker.io for the collector); tokens and settings go to ~/.aiinfratools/compose');
+  if (demo) warnings.push(`demo: the hub holds synthetic data only and collects nothing. Remove it before installing for real: ${undo(target, o, kube)}${kube ? '' : ' && docker volume rm fleetops_fleetops-data'}`);
   if (siteMode) warnings.push(`site mode: the hub token is never in a plan${p.hubToken ? ' (the one given was left out)' : ''}; set AIINFRATOOLS_HUB_TOKEN to the hub's collector token before aiinfra up --from-plan`);
 
   // ---- workloads, storage, permissions ----
@@ -226,9 +233,9 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
   const workloads = [
     comp('fleetops', 'Deployment', `${own}${v['fleetops.image']}:${tag}`, req.fleetops, !siteMode),
     comp('fleetops-retention', 'CronJob', `${own}${v['fleetops.image']}:${tag}`, { cpu: '250m', memory: '1Gi' }, !siteMode, { when: 'daily, for minutes' }),
-    comp('grafana', 'Deployment', v['grafana.image'], req.grafana, !siteMode),
+    comp('grafana', 'Deployment', v['grafana.image'].includes('/') ? v['grafana.image'] : `${own}${v['grafana.image']}`, req.grafana, !siteMode),
     comp('web', 'Deployment', `${own}${v['web.image']}:${tag}`, req.web, !siteMode),
-    comp('collector', 'Deployment', v['collector.image'], req.collector, true),
+    comp('collector', 'Deployment', v['collector.image'], req.collector, !demo),
     comp('cluster-watcher', 'Deployment', `${own}${v['fleetops.image']}:${tag}`, req.clusterWatcher, watcher),
     comp('node-agent', 'DaemonSet', `${own}${v['fleetops.image']}:${tag}`, req.nodeAgent, nodeAgent, { perNode: 'one per GPU node' }),
   ].filter(w => w.enabled);
@@ -242,9 +249,9 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
   const privileges = [];
   if (nodeAgent) privileges.push(kube ? 'node agent: root with only CAP_SYSLOG to read the kernel log, host network for NIC counters, /sys read-only (needs a namespace whose pod security allows it)'
     : 'node agent container: root with only CAP_SYSLOG, host network, /sys read-only, read-only root filesystem, no-new-privileges');
-  privileges.push(kube ? 'every other pod: non-root, read-only root filesystem, no privilege escalation, all capabilities dropped' : 'collector container: your user, read-only, host network (scrapes 127.0.0.1)');
-  const roles = kube ? rbac(chart.templates).filter(r => (r.role !== 'fleetops' || !siteMode) && (r.role !== 'fleetops' || v['fleetops.watchKubernetes'] !== '0') && (r.role !== 'cluster-watcher' || watcher)) : [];
-  const egress = siteMode ? [`${['collector', watcher && 'cluster watcher', nodeAgent && 'node agent'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} → ${o['--hub']}`] : ['none outside the cluster or machine by default (Grafana downloads its pinned plugin at start: grafana.com)'];
+  privileges.push(kube ? 'every other pod: non-root, read-only root filesystem, no privilege escalation, all capabilities dropped' : demo ? 'fleetops and the pages: non-root, read-only root filesystem' : 'collector container: your user, read-only, host network (scrapes 127.0.0.1)');
+  const roles = kube ? rbac(chart.templates).filter(r => (r.role !== 'fleetops' || !siteMode) && (r.role !== 'fleetops' || (v['fleetops.watchKubernetes'] !== '0' && !demo)) && (r.role !== 'collector' || !demo) && (r.role !== 'cluster-watcher' || watcher)) : [];
+  const egress = siteMode ? [`${['collector', watcher && 'cluster watcher', nodeAgent && 'node agent'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} → ${o['--hub']}`] : [v['grafana.plugins'] ? `none outside the cluster by default, except Grafana downloading its plugins at start (${v['grafana.plugins']}): grafana.com` : 'none outside the cluster or machine by default'];
   if (kube) egress.push(`the nodes pull images from ${[...new Set(workloads.map(w => w.image.split('/')[0].includes('.') ? w.image.split('/')[0] : 'docker.io'))].join(' and ')}`);
 
   // ---- the command and the fingerprint ----

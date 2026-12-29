@@ -91,8 +91,8 @@ test('up.sh vm: the hub on one machine serves the pages and starts its own colle
   const compose = read('fleetops/deploy/docker-compose.yml');
   assert.match(compose, /\n {2}web:[\s\S]*dockerfile: deploy\/web\/Dockerfile[\s\S]*WEB_PORT:-8080/, 'the pages, as the chart serves them');
   const up = read('deploy/cloud/up.sh');
-  assert.match(up, /install-docker\.sh" --port "\$PORT"[^\n]*\n\s+TOK=.*collector=[\s\S]*start_collector "http:\/\/127\.0\.0\.1:\$PORT"/, 'the hub sends its own GPUs to itself');
-  assert.match(up, /install-docker\.sh" --port "\$PORT" \$\{TAG:\+--image-tag "\$TAG"\}/, '--image-tag reaches the installer');
+  assert.match(up, /install-docker\.sh" --port "\$PORT"[^\n]*\n[\s\S]*?TOK=.*collector=[\s\S]*start_collector "http:\/\/127\.0\.0\.1:\$PORT"/, 'the hub sends its own GPUs to itself');
+  assert.match(up, /install-docker\.sh" --port "\$PORT" \$\{TAG:\+--image-tag "\$TAG"\} \$\{DEMO_ARG:\+"\$DEMO_ARG"\}/, '--image-tag and --demo reach the installer');
   assert.match(up, /start_node_agent "\$\{IMG:-fleetops:local\}"/, 'the node agent runs the image the stack runs (published or built)');
   assert.match(up, /fleetops is already on \$PORT here: keeping it/);
   const inst = read('fleetops/install/install-docker.sh');
@@ -136,29 +136,57 @@ test('docs/DEPLOY.md covers every target, hybrid and teardown', () => {
   for (const s of ['up.sh gcp', 'up.sh aws', 'up.sh azure', 'up.sh k8s', 'up.sh vm', '--hub', 'down.sh', 'terraform', 'X-Fleetops-Site', 'check.sh vm']) assert.ok(d.includes(s), s);
 });
 
-test('Grafana and its Infinity plugin are pinned together, at versions that work with each other (compose and chart)', () => {
+test('Grafana and its Infinity plugin are baked into one image, pinned together, and every install uses it', () => {
   // 2026-11-30: Grafana 11.3.0 with the unpinned plugin pulled Infinity 4.1.8, which needs the host to provide
   // react/jsx-runtime (Grafana >= 11.6.11 on 11.x): "404 Not Found, loading react/jsx-runtime" and no dashboards.
   // Pin a version Grafana's plugin catalog has published, not one only in the plugin's CHANGELOG (4.1.9 was not:
   // "plugin.versionNotFound", and Grafana restarts in a loop).
   const ver = s => s.split('.').map(Number), atLeast = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return true; };
   const compose = read('fleetops/deploy/docker-compose.yml'), values = read(`${CHART}/values.yaml`);
-  const pins = [
-    [compose.match(/image: grafana\/grafana:(\d+\.\d+\.\d+)/), compose.match(/GF_INSTALL_PLUGINS: yesoreyeram-infinity-datasource (\d+\.\d+\.\d+)/)],
-    [values.match(/image: grafana\/grafana:(\d+\.\d+\.\d+)/), values.match(/plugins: yesoreyeram-infinity-datasource (\d+\.\d+\.\d+)/)],
-  ];
-  for (const [g, p] of pins) {
-    assert.ok(g && p, 'both the Grafana image and the Infinity plugin carry an exact version');
-    const gv = ver(g[1]), pv = ver(p[1]);
-    // Infinity's grafanaDependency: 3.x >= 11.6.0; 4.x >= 11.6.11 <12 || >= 12.0.10 <12.1 || >= 12.1.7 <12.2 || >= 12.2.5
-    const ok = pv[0] < 4 ? atLeast(gv, [11, 6, 0])
-      : gv[0] === 11 ? atLeast(gv, [11, 6, 11]) : gv[0] === 12 && gv[1] === 0 ? atLeast(gv, [12, 0, 10]) : gv[0] === 12 && gv[1] === 1 ? atLeast(gv, [12, 1, 7]) : atLeast(gv, [12, 2, 5]);
-    assert.ok(ok, `Infinity ${p[1]} does not support Grafana ${g[1]}`);
-  }
+  const df = read('deploy/grafana/Dockerfile'), inst0 = read('fleetops/install/install-docker.sh');
+  const [g, p] = [df.match(/^ARG GRAFANA=(\d+\.\d+\.\d+)$/m), df.match(/^ARG INFINITY=(\d+\.\d+\.\d+)$/m)].map(m => m && m[1]);
+  assert.ok(g && p, 'both the Grafana image and the Infinity plugin carry an exact version');
+  assert.equal((df.match(/ADD --checksum=sha256:[0-9a-f]{64} https:\/\/github\.com\/grafana\//g) || []).length, 2, 'the plugin is pinned by checksum, per architecture');
+  const gv = ver(g), pv = ver(p);
+  // Infinity's grafanaDependency: 3.x >= 11.6.0; 4.x >= 11.6.11 <12 || >= 12.0.10 <12.1 || >= 12.1.7 <12.2 || >= 12.2.5
+  const ok = pv[0] < 4 ? atLeast(gv, [11, 6, 0])
+    : gv[0] === 11 ? atLeast(gv, [11, 6, 11]) : gv[0] === 12 && gv[1] === 0 ? atLeast(gv, [12, 0, 10]) : gv[0] === 12 && gv[1] === 1 ? atLeast(gv, [12, 1, 7]) : atLeast(gv, [12, 2, 5]);
+  assert.ok(ok, `Infinity ${p} does not support Grafana ${g}`);
+  // every place that names the image names this pair
+  assert.ok(values.includes(`\n  image: aiinfratools-grafana:${g}-${p}\n  plugins: ""\n`), 'the chart');
+  assert.ok(inst0.includes(`\nGRAFANA_PIN=${g}; INFINITY_PIN=${p}\n`), 'install-docker.sh');
+  assert.ok(read('.github/workflows/images.yml').includes(`name: aiinfratools-grafana, file: deploy/grafana/Dockerfile, tag: ${g}-${p} }`), 'images.yml pushes that tag');
+  assert.match(compose, /build: \{ context: \.\.\/\.\.\/deploy\/grafana \}\n\s+image: \$\{GRAFANA_IMAGE:-aiinfratools-grafana:local\}/, 'compose builds it in a clone');
+  assert.match(compose, /GF_INSTALL_PLUGINS: \$\{GRAFANA_PLUGINS:-\}/, 'nothing is downloaded at start by default');
   const inst = read('fleetops/install/install-docker.sh');
   assert.match(inst, /if ! curl -fsS "http:\/\/127\.0\.0\.1:\$GPORT\/api\/health"[\s\S]*GRAFANA_OK=0[\s\S]*cannot reach grafana\.com/, 'a Grafana that fails says why (usually its plugin download) instead of claiming it is up');
   assert.match(inst, /not running: see the warning above/, 'the summary does not list a Grafana that is down as running');
   assert.match(inst, /die "fleetops didn't come up/, 'fleetops itself failing still fails the install');
   assert.match(inst, /CLI: +\$\{DC\[\*\]\} exec/, 'the printed CLI line carries --env-file, like every compose call');
-  assert.equal(pins[0][0][1], pins[1][0][1], 'compose and chart run the same Grafana'); assert.equal(pins[0][1][1], pins[1][1][1], 'and the same plugin');
+});
+
+test('up.sh --demo: a hub with synthetic data only, never a site, never over a real install', () => {
+  const env = { ...process.env, HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'ait-demo-')) };
+  const site = spawnSync(path.join(ROOT, 'deploy/cloud/up.sh'), ['vm', '--demo', '--hub', 'http://h:9400', '--hub-token', 'x', '--dry-run'], { env, encoding: 'utf8' });
+  assert.notEqual(site.status, 0); assert.match(site.stderr, /--demo fills a new hub/);
+  // a docker that has a collector (a real install), then one that has nothing
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'ait-bin-'));
+  const docker = names => fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\n[ "$1" = ps ] && printf '${names}\\n'\nexit 0\n`, { mode: 0o755 });
+  const up = () => spawnSync(path.join(ROOT, 'deploy/cloud/up.sh'), ['vm', '--demo', '--dry-run'], { env: { ...env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  docker('aiinfratools-collector');
+  let r = up(); assert.notEqual(r.status, 0); assert.match(r.stderr, /a collector already runs here/);
+  docker('other');
+  r = up(); assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /install-docker\.sh --port \d+ --demo\n/); assert.doesNotMatch(r.stdout, /docker run -d --name aiinfratools-/, 'no collector, no node agent');
+  assert.match(read('deploy/cloud/up.sh'), /collector\.enabled=false --set nodeAgent\.enabled=false --set fleetops\.watchKubernetes=0/, 'nor on a cluster');
+});
+
+test('images.yml publishes the chart on a release, after its images, signed; release.yml waits for the images', () => {
+  const wf = read('.github/workflows/images.yml'), chart = wf.slice(wf.indexOf('\n  chart:\n'));
+  assert.match(chart, /needs: build/);
+  assert.match(chart, /helm push "dist\/aiinfratools-\$V\.tgz" "oci:\/\/ghcr\.io\/\$GITHUB_REPOSITORY_OWNER\/charts"/);
+  for (const step of chart.split(/\n {6}- /).filter(x => /ghcr\.io/.test(x))) assert.match(step, /if: github\.event_name == 'push' && github\.ref_type == 'tag'/, 'only on a release');
+  assert.match(chart, /cosign sign --yes "\$CHART@\$DIGEST"/);
+  const rel = read('.github/workflows/release.yml');
+  assert.ok(rel.indexOf('Wait for the images') > 0 && rel.indexOf('Wait for the images') < rel.indexOf('Publish to npm'));
 });

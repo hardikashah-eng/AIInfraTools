@@ -17,7 +17,7 @@ const USAGE = `aiinfra airgap --registry REG [--tag TAG] [--out DIR] [--json]: t
 
   --registry  the private registry and path the cluster pulls from, e.g. registry.corp.example/aiinfra
   --tag       the AIInfraTools image tag (default: the chart's appVersion)
-  --out       write bundle.json, mirror.sh, values-airgap.yaml, Dockerfile.grafana and SECURITY-SHEET.md to DIR
+  --out       write bundle.json, mirror.sh, values-airgap.yaml and SECURITY-SHEET.md to DIR
               (a new or empty directory); without it, print the plan
   Nothing is pulled, pushed or installed: mirror.sh is for you to read and run.
 `;
@@ -81,15 +81,12 @@ export function plan({ registry, tag } = {}, chart = readChart()) {
   tag = tag || v['image.tag'] || appVersion;
   if (!TAG.test(tag)) throw new Error('--tag: letters, digits, . _ - (up to 128)');
   const own = v['image.registry'];
-  const [gName, gTag] = split(v['grafana.image']), [pName, pTag] = split(v['collector.image']);
-  const plugins = (v['grafana.plugins'] || '').trim();
-  const pluginTag = plugins ? `${gTag}-${plugins.replace(/\s+/g, '-').replace(/[^A-Za-z0-9._-]/g, '')}` : gTag;
+  const [pName, pTag] = split(v['collector.image']);
   const images = [
     { id: 'fleetops', from: `${own}/${v['fleetops.image']}:${tag}`, to: `${registry}/${v['fleetops.image']}:${tag}`, used: 'fleetops (API and store), its retention CronJob and the node agent DaemonSet', value: 'image.registry' },
     { id: 'web', from: `${own}/${v['web.image']}:${tag}`, to: `${registry}/${v['web.image']}:${tag}`, used: 'the landing page, FleetScope and the Inference Sizer (static)', value: 'image.registry' },
-    plugins
-      ? { id: 'grafana', from: `${gName}:${gTag}`, build: 'Dockerfile.grafana', to: `${registry}/${repoPath(gName)}:${pluginTag}`, used: `Grafana with ${plugins} baked in (the chart downloads it at start otherwise)`, value: 'grafana.image' }
-      : { id: 'grafana', from: `${gName}:${gTag}`, to: `${registry}/${repoPath(gName)}:${gTag}`, used: 'Grafana', value: 'grafana.image' },
+    // a bare name in values.yaml: it comes from image.registry (ait.grafanaImage), under its own tag, not the release's
+    { id: 'grafana', from: `${own}/${v['grafana.image']}`, to: `${registry}/${v['grafana.image']}`, used: 'Grafana with its Infinity plugin baked in (nothing downloaded at start)', value: 'image.registry' },
     { id: 'collector', from: `${pName}:${pTag}`, to: `${registry}/${repoPath(pName)}:${pTag}`, used: 'the metrics collector (Prometheus agent, remote_write to fleetops)', value: 'collector.image' },
   ];
   const valuesFile = [
@@ -103,26 +100,13 @@ export function plan({ registry, tag } = {}, chart = readChart()) {
     '# imagePullSecrets: [{ name: private-registry }]   # when the registry needs credentials (create the Secret yourself)',
     'fleetops:',
     '  egressAllow: "*.svc.cluster.local"   # fleetops calls nothing outside the cluster',
-    'grafana:',
-    `  image: ${images[2].to}`,
-    '  plugins: ""                           # baked into the image above; nothing downloaded at start',
     'collector:',
     `  image: ${images[3].to}`,
     '',
   ].join('\n');
-  const dockerfile = plugins ? [
-    `# Grafana with ${plugins} baked in, for clusters that can't download plugins. Build on the connected side.`,
-    '# The chart mounts a volume at /var/lib/grafana, so the plugin goes elsewhere and GF_PATHS_PLUGINS points there.',
-    `FROM ${gName}:${gTag}`,
-    'ENV GF_PATHS_PLUGINS=/opt/grafana-plugins',
-    'USER root',
-    `RUN mkdir -p /opt/grafana-plugins && grafana cli --pluginsDir /opt/grafana-plugins plugins install ${plugins} && chown -R 472:0 /opt/grafana-plugins`,
-    'USER 472',
-    '',
-  ].join('\n') : null;
   return {
     chart: { name: chart.chart.name, version: chart.chart.version, appVersion, package: `aiinfratools-${chart.chart.version}.tgz` },
-    chartDir: chart.dir, registry, tag, images, valuesFile, dockerfile,
+    chartDir: chart.dir, registry, tag, images, valuesFile,
     egress: egress(v), rbac: rbac(chart.templates), ports: ports(chart.templates),
     optional: [{ id: 'dcgm-exporter', from: 'nvcr.io/nvidia/k8s/dcgm-exporter:4.2.3-4.1.3-ubuntu22.04', why: 'NVIDIA GPU metrics, when the GPU Operator is not already running it (AMD, Gaudi and Neuron exporters come with their vendors\' operators)' }],
   };
@@ -131,8 +115,8 @@ export function plan({ registry, tag } = {}, chart = readChart()) {
 // what reaches out by default, and what this values file does about it
 function egress(v) {
   return [
-    { from: 'grafana', to: 'grafana.com (plugin download at start)', default: v['grafana.plugins'] ? 'on' : 'off', airgap: 'off: baked into the image, plugins ""' },
-    { from: 'grafana', to: 'grafana.com (usage reporting, update checks)', default: 'off (GF_ANALYTICS_* false in the chart)', airgap: 'off' },
+    { from: 'grafana', to: 'grafana.com (plugin download at start)', default: 'off (baked into the image)', airgap: 'off' },
+    { from: 'grafana', to: 'grafana.com (usage reporting, update checks)', default: 'off (GF_ANALYTICS_* false in the image and the chart)', airgap: 'off' },
     { from: 'fleetops', to: `hosts matching egressAllow ("${v['fleetops.egressAllow']}")`, default: 'in-cluster only', airgap: 'in-cluster only' },
     { from: 'collector', to: 'the hub\'s /api/v1/write (collector.hub.url)', default: 'the fleetops in this release (hub mode)', airgap: 'in-cluster; a site sends to its hub only when you set hub.url' },
     { from: 'node-agent', to: 'the same hub, every nodeAgent.every seconds', default: 'in-cluster', airgap: 'in-cluster' },
@@ -143,12 +127,11 @@ function egress(v) {
 export function mirrorScript(p) {
   const q = s => `'${s.replace(/'/g, "'\\''")}'`, tar = i => `images/${i.id}.tar`;
   const L = ['#!/usr/bin/env bash', '# AIInfraTools: mirror the chart\'s images into a private registry. Written by aiinfra airgap; read it before running.',
-    '# 1. On a machine with internet access:  ./mirror.sh pull      (pulls, builds Grafana with its plugin, saves images/*.tar, packages the chart)',
+    '# 1. On a machine with internet access:  ./mirror.sh pull      (pulls, saves images/*.tar, packages the chart)',
     '# 2. Carry this directory across.', '# 3. On a machine that reaches the private registry:  ./mirror.sh push   (loads, tags and pushes; docker login first)',
     'set -euo pipefail', 'cd "$(dirname "$0")"', 'mkdir -p images', '', 'case "${1:-}" in', 'pull)'];
   for (const i of p.images) {
-    if (i.build) L.push(`  docker build --pull -f ${i.build} -t ${q(i.to)} .`);
-    else L.push(`  docker pull ${q(i.from)}`, `  docker tag ${q(i.from)} ${q(i.to)}`);
+    L.push(`  docker pull ${q(i.from)}`, `  docker tag ${q(i.from)} ${q(i.to)}`);
     L.push(`  docker save -o ${tar(i)} ${q(i.to)}`);
   }
   // the chart this bundle was read from; AIINFRATOOLS_CHART names another copy of the same release
@@ -166,7 +149,7 @@ export function securitySheet(p) {
   const L = [`# AIInfraTools ${p.chart.appVersion}: security review sheet (air-gapped install)`, '',
     `Chart \`${p.chart.name}\` ${p.chart.version}, every image from \`${p.registry}\`. Written by \`aiinfra airgap\` from the chart itself.`, '',
     '## What runs', '', '| Image (mirrored) | From | Runs |', '| --- | --- | --- |',
-    ...p.images.map(i => `| \`${i.to}\` | \`${i.from}\`${i.build ? ` + ${i.build}` : ''} | ${i.used} |`), '',
+    ...p.images.map(i => `| \`${i.to}\` | \`${i.from}\` | ${i.used} |`), '',
     '## Ports (all ClusterIP by default: reached with kubectl port-forward)', '', '| Component | Container port |', '| --- | --- |',
     ...p.ports.map(x => `| ${x.component} | ${x.port} |`), '',
     'With `nodeAgent.hostNetwork` (default on) the node agent shares the host network to read NIC counters; it listens on nothing.', '',
@@ -194,7 +177,6 @@ export function files(p) {
     ['bundle.json', JSON.stringify(bundle, null, 2) + '\n'],
     ['mirror.sh', mirrorScript(p)],
     ['values-airgap.yaml', p.valuesFile],
-    ...(p.dockerfile ? [['Dockerfile.grafana', p.dockerfile]] : []),
     ['SECURITY-SHEET.md', securitySheet(p)],
   ]);
 }
@@ -239,12 +221,12 @@ export function main(argv, log = s => process.stdout.write(s), err = s => proces
   if (out) { try { written = write(path.resolve(out), fm); } catch (e) { err(`aiinfra airgap: ${e.message}\n`); return 2; } }
   if (o.json) { log(JSON.stringify({ ...JSON.parse(fm['bundle.json']), written }, null, 2) + '\n'); return 0; }
   const L = [`AIInfraTools ${p.chart.appVersion} for an air-gapped cluster, images from ${p.registry}`, '', 'Images'];
-  for (const i of p.images) L.push(`  ${i.id.padEnd(9)} ${i.from}${i.build ? ` + ${i.build}` : ''}  →  ${i.to}`);
+  for (const i of p.images) L.push(`  ${i.id.padEnd(9)} ${i.from}  →  ${i.to}`);
   L.push('', 'Egress with values-airgap.yaml');
   for (const e of p.egress) L.push(`  ${e.from.padEnd(10)} ${e.to}: ${e.airgap}`);
   L.push('', `Optional: ${p.optional.map(o => `${o.from} (${o.why})`).join('; ')}`, '');
   if (written) L.push('Written:', ...written.map(f => `  ${f}`), '', 'Next: read mirror.sh and SECURITY-SHEET.md, then ./mirror.sh pull on the connected side');
-  else L.push('Add --out DIR to write bundle.json, mirror.sh, values-airgap.yaml, Dockerfile.grafana and SECURITY-SHEET.md');
+  else L.push('Add --out DIR to write bundle.json, mirror.sh, values-airgap.yaml and SECURITY-SHEET.md');
   log(L.join('\n') + '\n');
   return 0;
 }

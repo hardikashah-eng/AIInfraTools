@@ -36,6 +36,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+      # the package pulls these when someone runs `aiinfra up`: publish it only once they are there, and public (this job
+      # is not signed in to ghcr.io, so it sees what a user sees). images.yml builds them from the same tag.
+      - name: Wait for the images the package installs
+        if: github.ref_type == 'tag'
+        run: |
+          V=${GITHUB_REF_NAME#v}
+          G=$(sed -n 's/^  image: \(aiinfratools-grafana:.*\)$/\1/p' deploy/helm/aiinfratools/values.yaml)
+          test -n "$G"
+          for i in "aiinfratools-fleetops:$V" "aiinfratools-web:$V" "$G"; do
+            for _ in $(seq 1 60); do
+              docker manifest inspect "ghcr.io/hardikashah-eng/$i" > /dev/null 2>&1 && { echo "ok $i"; continue 2; }
+              sleep 30
+            done
+            echo "::error title=$i cannot be pulled::not on npm yet: see the images workflow (did it fail, or is the package private?), then re-run this job"
+            exit 1
+          done
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
