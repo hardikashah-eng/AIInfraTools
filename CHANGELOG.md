@@ -4,6 +4,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/);
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
 ## Unreleased
+
 ### Fixed: imports covering more than one day lost records in the Docker and Helm installs
 
 - **A deduplicated import into a Parquet store kept only the first day's records, and counted the rest as written.**
@@ -12,6 +13,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
   when one batch covered several days: the write buffer was replaced at the first new day while the import kept filling
   the old one. All releases up to 0.8.1 have it. If you imported history into a hub, upgrade and run the import again:
   records already there are skipped.
+
+### New: the PR board, every pull request in one view
+
+- **What's done, what's in progress or in review, and why, in one GitHub issue (📋 PR board) and one dashboard
+  (`/board/` on the Pages site).** [`scripts/pr-board.mjs`](scripts/pr-board.mjs) reads the last 30 days of pull
+  requests. For each PR it shows:
+  - its state and its source (the routine or session, from the branch);
+  - its lines, hand-written apart from generated `dist/`, skills and schemas;
+  - the CHANGELOG entries it adds, and why it was made (from its body);
+  - for open PRs, its plan and CI, plus planning accuracy where scored.
+
+  Totals run by week, source and area.
+  [`.github/workflows/pr-board.yml`](.github/workflows/pr-board.yml) rewrites the issue every 3 hours and on PR
+  events, and the Pages workflow rebuilds the dashboard every 6 hours. Closed PRs are cached, so a run fetches only
+  what changed. Both views cover this repository only, since it and its site are public. `--repo` (repeatable) and
+  `--gh` build a board across several repositories for a private place. See [docs/PR-BOARD.md](docs/PR-BOARD.md).
 
 ### New: install without surprises
 

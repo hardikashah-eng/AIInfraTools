@@ -79,6 +79,7 @@
     "test": "node --test tests/*.test.mjs",
     "lint": "eslint .",
     "check:formats": "node scripts/check-formats.mjs",
+    "board": "node scripts/pr-board.mjs",
     "check:risk-profile": "node scripts/check-risk-profile.mjs",
     "test:all": "for t in fleetops gpu-health fleetscope inference-sizer hybrid-tracing gpu-ledger harness-ledger inference-ops; do (cd $t && npm test) || exit 1; done"
   },
