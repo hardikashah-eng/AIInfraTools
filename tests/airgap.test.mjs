@@ -57,7 +57,7 @@ test('the values file sets only keys the chart has, and points every image at th
 test('the security sheet is the chart\'s own: every ClusterRole rule and container port', () => {
   const ruleCount = Object.values(chart.templates).reduce((n, t) => n + (t.match(/apiGroups:/g) || []).length, 0);
   assert.equal(p.rbac.length, ruleCount);
-  assert.deepEqual(p.rbac.map(r => `${r.role}:${r.apiGroups}:${r.verbs}`), ['collector:core:get,list,watch', 'fleetops:core:get,list', 'fleetops:resource.k8s.io:get,list']);
+  assert.deepEqual(p.rbac.map(r => `${r.role}:${r.apiGroups}:${r.verbs}`), ['cluster-watcher:core:get,list,watch', 'cluster-watcher:resource.k8s.io:get,list', 'collector:core:get,list,watch', 'fleetops:core:get,list,watch', 'fleetops:resource.k8s.io:get,list']);
   assert.ok(p.rbac.every(r => r.verbs.every(v => ['get', 'list', 'watch'].includes(v))), 'read-only roles');
   const portCount = Object.values(chart.templates).reduce((n, t) => n + (t.match(/containerPort:/g) || []).length, 0);
   assert.equal(p.ports.length, portCount); assert.ok(p.ports.some(x => x.component === 'fleetops' && x.port === 9400));
