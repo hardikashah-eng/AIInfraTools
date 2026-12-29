@@ -187,6 +187,21 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 - **`aiinfra inference sglang-preflight --manifest` now notes servers that turn on `--enable-session-radix-cache` (SGLang 0.5.17+) where nothing in their namespace calls `/close_session`, and where the workload runs several replicas with no `sgl-router` in front.** The server keeps a session's cache references until `/close_session` releases them and the notes name no timeout; the cache is per server, so a session spread over replicas without session-affine routing gets none of it. Both are info, on any target, and read only the manifests (application code and gateways outside them are not seen). See `inference-ops/docs/sglang-preflight.md`.
 
+### Changed: `gpu-health metrics-lint` catches the Kubernetes attribute renames in OpenTelemetry semantic conventions v1.46.0, and dcgm-exporter's `Hostname` → `hostname`
+
+- **Dashboards and alerts on model-weight volumes and engine autoscalers go blank when the Collector or instrumentation
+  moves to [semantic conventions v1.46.0](https://github.com/open-telemetry/semantic-conventions/releases)
+  (14 December 2026); `metrics-lint` now says which.** v1.46.0 renames `k8s.volume.name`/`.type` to
+  `k8s.pod.volume.name`/`.type` (breaking, PR #4156) and deprecates `k8s.hpa.scaletargetref.*` for
+  `k8s.hpa.scale_target_ref.*` (PR #1755). The five labels are in the rename map with their source. Their messages
+  name the emitter moving to v1.46.0 rather than an exporter upgrade, and severity follows the scrape as for any label
+  rename: error when it carries only the new name, info while it still carries the old.
+- **dcgm-exporter's node label.** [dcgm-exporter 4.6.0-4.8.3](https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/dcgm-exporter.html)
+  renamed `Hostname` to `hostname` (PR #655), which empties panels and node variables that group by `Hostname`. A
+  scrape relabelled with `Hostname` from the node name still carries it and reads as info. The synthetic
+  dcgm-exporter 4.10 test scrape now uses `hostname`, as the exporter does. The `--json` shape is unchanged. See
+  [gpu-health/docs/METRICS-LINT.md](gpu-health/docs/METRICS-LINT.md).
+
 ### Fixed: `fleetops memtier` reported on another window or threshold, exit 0, for a `--window`, `--from`, `--to`, `--full-at` or `--near-at` it could not read
 - **Each of these flags is now checked before the store is read: one it can't use is a usage error, exit 2, `fleetops memtier: --window …` (or the flag given) on stderr, nothing on stdout (`{"error": …}` with `--json`).** Before, `--window 2days` or `--window 90min` (not a duration fleetops reads: 90s, 30m, 6h, 2d) started the window at NaN, so the store returned every record it holds and a tier last seen a week earlier was judged FULL as if now, under a header that read `– → …`; `--from` or `--to` junk fell back to the hour before `--to`, or to now, without a word; `--full-at 5%` read as NaN, so no tier was full on headroom, and `--full-at 5` or a bare `--full-at` called every tier full. The thresholds are the share of capacity free, from 0 to 1, as in [fleetops/docs/MEMORY-TIERS.md](fleetops/docs/MEMORY-TIERS.md); a `--window` of 0 is refused too. Usable values read as before. No `--json` shape changes. Regression tests in `fleetops/tests/memtier-flags.test.mjs`; design in [docs/design/2026-12-24-memtier-flags.md](docs/design/2026-12-24-memtier-flags.md).
 

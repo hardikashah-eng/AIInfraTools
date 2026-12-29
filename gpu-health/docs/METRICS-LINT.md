@@ -109,11 +109,52 @@ suggestion gives the rewrite.
 | `DCGM_FI_PROF_NVLINK_TX_BYTES` | `DCGM_FI_PROF_NVLINK_TX_BYTES_PER_SECOND` | same (bytes/s) | dcgm-exporter 4.10.0 |
 | `DCGM_FI_PROF_NVLINK_RX_BYTES` | `DCGM_FI_PROF_NVLINK_RX_BYTES_PER_SECOND` | same (bytes/s) | dcgm-exporter 4.10.0 |
 | label `DCGM_FI_DRIVER_VERSION` | label `DCGM_FI_SYSTEM_DRIVER_VERSION` | same; on every series | [dcgm-exporter 4.9.0](https://newreleases.io/project/github/NVIDIA/dcgm-exporter/release/4.9.0) |
+| label `Hostname` | label `hostname` | same; on every series (PromQL label names are case-sensitive) | [dcgm-exporter 4.6.0-4.8.3](https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/dcgm-exporter.html) (PR #655) |
 | `dynamo_frontend_inflight_requests` | `dynamo_frontend_active_requests` | same (gauge) | [Dynamo metrics catalog](https://docs.nvidia.com/dynamo/dev/reference/observability/metrics-catalog) |
 | `dynamo_frontend_disconnected_clients` | `dynamo_frontend_model_cancellation_total` | changed: an unlabeled gauge became a counter by endpoint and request type; `sum(…)` gives the old value | Dynamo metrics catalog |
 | `dynamo_frontend_event_loop_stall_total` | `dynamo_frontend_event_loop_delay_seconds` | changed: a counter of delays over 5 ms became a histogram of delays for a 10 ms timer | Dynamo metrics catalog |
 | `dynamo_tokio_worker_busy_ratio` | `dynamo_tokio_worker_mean_poll_time_ns` | changed: poll time rescaled to 0–1000 became nanoseconds | Dynamo metrics catalog |
 | `trtllm_kv_transfer_success_total` | `trtllm_kv_transfer_bytes_count` | same: the `_count` of the `trtllm_kv_transfer_bytes` histogram has the old counter's value | Dynamo metrics catalog |
+
+### dcgm-exporter's node label
+
+dcgm-exporter 4.6.0-4.8.3 lists "Rename the `Hostname` label to `hostname`" (PR #655) and says nothing about keeping
+the old spelling. Grafana dashboards written against older exporters group and filter GPUs by `Hostname`, and PromQL
+label names are case-sensitive, so those panels and the variables that list nodes come up empty. A scrape config that
+sets `Hostname` itself, from the node name (as this repo's Helm collector does), still carries it: only the exporter's
+own label moves. That is why the scrape decides: **error** when it carries `hostname` and not `Hostname`, **info**
+when it still carries `Hostname`, **warning** with no scrape.
+
+### Kubernetes attributes: OpenTelemetry semantic conventions v1.46.0
+
+[Semantic conventions v1.46.0](https://github.com/open-telemetry/semantic-conventions/releases) (14 December 2026)
+renames two groups of Kubernetes attributes that inference dashboards use:
+
+- **Pod volumes** (breaking change, PR #4156): `k8s.volume.name` and `k8s.volume.type` describe an entry of a Pod's
+  spec volumes, so they become `k8s.pod.volume.name` and `k8s.pod.volume.type`. The `k8s.pod.volume.*` metrics
+  (available, capacity, usage, inode.count, inode.used, inode.free) carry the new names. These are the panels that
+  watch model-weight caches and PVCs fill. The release also deprecates the `local` member of `k8s.pod.volume.type`, in
+  favor of `k8s.persistentvolume.type`.
+- **Autoscalers** (deprecation, PR #1755): `k8s.hpa.scaletargetref.kind`, `.name` and `.api_version` become
+  `k8s.hpa.scale_target_ref.*`. Panels that join an autoscaler to the engine Deployment it scales match on these.
+
+The old attributes are deprecated, not removed, so emitters may carry either while they move. The map holds the names
+as Prometheus stores OTLP attributes promoted to labels (dots to underscores); they are only labels where resource or
+metric attributes are promoted (or joined through `target_info`). The messages say the panel comes up empty once the
+instrumentation or Collector moves to v1.46.0, not once "the exporter is upgraded". Severity follows the scrape as for
+any label rename.
+
+| Old label | New label | Source |
+|---|---|---|
+| `k8s_volume_name` | `k8s_pod_volume_name` | v1.46.0, PR #4156 (breaking) |
+| `k8s_volume_type` | `k8s_pod_volume_type` | v1.46.0, PR #4156 (breaking) |
+| `k8s_hpa_scaletargetref_kind` | `k8s_hpa_scale_target_ref_kind` | v1.46.0, PR #1755 (deprecation) |
+| `k8s_hpa_scaletargetref_name` | `k8s_hpa_scale_target_ref_name` | v1.46.0, PR #1755 (deprecation) |
+| `k8s_hpa_scaletargetref_api_version` | `k8s_hpa_scale_target_ref_api_version` | v1.46.0, PR #1755 (deprecation) |
+
+Not in the map: the dotted spellings Prometheus 3 keeps without escaping (`{"k8s.volume.name"="…"}`), because quoted
+label names in matchers are not read as labels yet; and any metric renames, because the release notes give the
+attribute change, not a metric rename.
 
 ### OpenTelemetry GenAI token metrics
 

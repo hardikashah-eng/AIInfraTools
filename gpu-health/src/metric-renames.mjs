@@ -17,6 +17,8 @@ export const SOURCES = {
   genai: 'https://github.com/open-telemetry/semantic-conventions-genai/pull/374',
   genaiPython: 'https://github.com/open-telemetry/opentelemetry-python-genai/issues/1176',
   amdExporter: 'https://instinct.docs.amd.com/projects/device-metrics-exporter/en/latest/releasenotes.html',
+  dcgmExporterNotes: 'https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/dcgm-exporter.html',
+  semconv146: 'https://github.com/open-telemetry/semantic-conventions/releases',
 };
 
 const DCGM410 = 'dcgm-exporter 4.10.0', DCGM49 = 'dcgm-exporter 4.9.0', DYNAMO = 'NVIDIA Dynamo\'s metrics catalog (old name deprecated)';
@@ -87,6 +89,26 @@ const AMD_RENAMES = [
   amd140('gpu_violation_soc_thermal_residency_accumulated', 'gpu_violation_socket_thermal_residency_accumulated'),
 ];
 
+// OpenTelemetry semantic conventions v1.46.0 (14 December 2026), Kubernetes attributes. Breaking change (PR #4156):
+// k8s.volume.name and k8s.volume.type, which describe an entry of a Pod's spec volumes, become k8s.pod.volume.name and
+// k8s.pod.volume.type, and the k8s.pod.volume.* metrics (available, capacity, usage, inode.count, inode.used,
+// inode.free) use the new names; the old attributes are deprecated. Deprecation (PR #1755): k8s.hpa.scaletargetref.*
+// (kind, name, api_version) becomes k8s.hpa.scale_target_ref.*. Names below are as Prometheus stores OTLP attributes
+// promoted to labels by default (dots to underscores). Inference dashboards meet them on model-weight volumes (cache
+// fill, PVC capacity) and on the autoscaler of each engine Deployment.
+const SEMCONV146 = 'OpenTelemetry semantic conventions v1.46.0';
+const SEMCONV146_WHEN = 'the instrumentation or Collector moves to semantic conventions v1.46.0';
+const K8S_VOLUME_NOTE = 'Listed as a breaking change (PR #4156): the attributes describe an entry of the Pod\'s spec volumes, so they move under k8s.pod.volume.*, and the k8s.pod.volume.* metrics carry the new names. The old attributes are deprecated, not removed, so emitters may carry either while they move. They are labels only where resource or metric attributes are promoted to labels; a join through target_info uses the same names.';
+const K8S_HPA_NOTE = 'Listed as a deprecation (PR #1755): the old attributes are deprecated, not removed, so emitters may carry either while they move. A panel that joins an autoscaler to the engine Deployment it scales matches on these.';
+const k8s146 = (from, to, note) => ({ from, to, meaning: 'same', release: SEMCONV146, source: SOURCES.semconv146, upgradeWhen: SEMCONV146_WHEN, note });
+const K8S_RENAMES = [
+  k8s146('k8s_volume_name', 'k8s_pod_volume_name', K8S_VOLUME_NOTE),
+  k8s146('k8s_volume_type', 'k8s_pod_volume_type', `${K8S_VOLUME_NOTE} v1.46.0 also deprecates the local member of k8s.pod.volume.type in favor of k8s.persistentvolume.type.`),
+  k8s146('k8s_hpa_scaletargetref_kind', 'k8s_hpa_scale_target_ref_kind', K8S_HPA_NOTE),
+  k8s146('k8s_hpa_scaletargetref_name', 'k8s_hpa_scale_target_ref_name', K8S_HPA_NOTE),
+  k8s146('k8s_hpa_scaletargetref_api_version', 'k8s_hpa_scale_target_ref_api_version', K8S_HPA_NOTE),
+];
+
 // metric renames
 export const RENAMES = [
   dcgm410('DCGM_FI_PROF_PCIE_TX_BYTES', 'DCGM_FI_PROF_PCIE_TX_BYTES_PER_SECOND'),
@@ -119,6 +141,9 @@ export const LABEL_RENAMES = [
   { from: 'gen_ai_token_type', to: null, meaning: 'removed', release: GENAI, source: SOURCES.genai,
     replacedBy: [IN, OUT, OP_IN + '_bucket', OP_IN + '_count', OP_OUT + '_bucket', OP_OUT + '_count'],
     note: 'The new token metrics have no token-type label: the type is in the metric name (input_tokens, output_tokens, cache_read, cache_write, reasoning), and gen_ai_token_modality (text, image, audio…) is the new breakdown.' },
+  { from: 'Hostname', to: 'hostname', meaning: 'same', release: 'dcgm-exporter 4.6.0-4.8.3', source: SOURCES.dcgmExporterNotes,
+    note: 'The release notes list "Rename the Hostname label to hostname" (PR #655) and do not say the old spelling is kept. PromQL label names are case-sensitive. A scrape config that sets Hostname itself (from the node name, as this repo\'s Helm collector does) still carries it: only the exporter\'s own label moves, so check a real scrape before rewriting.' },
+  ...K8S_RENAMES,
 ];
 
 // unit-bearing fields added next to the old ones. Checked only against a scrape: when the exporter you run has only
