@@ -1,0 +1,22 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+# Copy this file to .forge/plans/<branch name with / replaced by ->.yaml, fill it in, commit it, then start coding.
+# When the PR is done, scripts/plan-accuracy.mjs compares it with the diff and Forge's scorecard and reports a
+# planning accuracy, 0-100 (docs/FORGE-PLAN-ACCURACY.md). Don't edit it after coding starts: later edits are listed,
+# and the score keeps using the version from before.
+summary: One line on what the PR will do.
+# Every path or glob the change will touch: ** any depth, * one segment, a trailing / everything under it.
+# Name generated files too (dist/, schemas/) if the change will rebuild them.
+areas:
+  - some-tool/src/new-module.mjs
+  - some-tool/tests/
+  - some-tool/docs/new-module.md
+  - CHANGELOG.md
+# Expected size: changed files, and lines added plus deleted (the plan file itself not counted).
+size:
+  files: 6
+  lines: 500
+# The Forge scorecard values you expect (0-100), by dimension name as the scorecard prints them.
+# n/a where Forge will not measure it (for example Complexity on .mjs code).
+scores:
+  Risk: 10
+  Complexity: n/a

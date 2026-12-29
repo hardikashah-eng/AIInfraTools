@@ -50,6 +50,28 @@ jobs:
           forge score --base "origin/${BASE_REF}" --head HEAD --policy-ref "origin/${BASE_REF}" \
             --fail-on never --json --markdown-out out/scorecard.md > out/scorecard.json
           cat out/scorecard.md >> "$GITHUB_STEP_SUMMARY"
+      # Planning accuracy (docs/FORGE-PLAN-ACCURACY.md): the PR's plan in .forge/plans/, written before its code,
+      # against the diff and the scorecard above. This job holds a write token, so the script, the parser it imports
+      # and the comment helper come from the base branch, never from the PR: the PR only supplies the plan it is
+      # graded on. A PR without a plan gets no comment. Never blocks.
+      - name: Planning accuracy (the base branch's script; never blocks)
+        continue-on-error: true
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          if ! git cat-file -e "origin/${BASE_REF}:scripts/plan-accuracy.mjs" 2>/dev/null; then
+            echo "no scripts/plan-accuracy.mjs on ${BASE_REF} yet"; exit 0
+          fi
+          BASE_TOOLS="$RUNNER_TEMP/base-tools"; mkdir -p "$BASE_TOOLS"
+          git archive "origin/${BASE_REF}" scripts/plan-accuracy.mjs scripts/pr-comment.mjs gpu-health/src/yaml.mjs | tar -x -C "$BASE_TOOLS"
+          node "$BASE_TOOLS/scripts/plan-accuracy.mjs" --base "origin/${BASE_REF}" --head HEAD --scorecard out/scorecard.md --markdown > out/plan-accuracy.md
+          if [ -s out/plan-accuracy.md ]; then
+            cat out/plan-accuracy.md >> "$GITHUB_STEP_SUMMARY"
+            node "$BASE_TOOLS/scripts/pr-comment.mjs" --marker forge:plan-accuracy --file out/plan-accuracy.md
+          else
+            echo "This PR adds no plan under .forge/plans/." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Post the scorecard (shadow mode never blocks)
         env:
           FORGE_GITHUB_TOKEN: ${{ github.token }}
