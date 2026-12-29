@@ -654,9 +654,10 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     Object.assign({}, G, MLA, { id: 'kimi-k26', name: 'Kimi K2.6 1T-A32B (MoE, MLA, INT4)', total: 1000, active: 32, layers: 61, hidden: 7168, qHeads: 64, experts: 384, topk: 8, maxCtx: 262144, wprec: 'fp4', source: 'https://huggingface.co/moonshotai/Kimi-K2.6' }),
     // DeepSeek V4: one 512-wide latent per token, kept at 1/4 (CSA) or 1/128 (HCA) on alternating layers (≈ 0.129 on
     // average); CSA attends its index top-1024, HCA all compressed blocks: modelled as 2048 attended tokens per query.
-    // Experts in FP4, the rest FP8.
+    // Experts in FP4, the rest FP8. Prime Intellect's INTELLECT-4 (2026-12-18, MXFP8 and BF16 repos) is post-trained from
+    // DeepSeek-V4-Flash-Base, "Mixture-of-Experts (DeepSeek-V4-Flash)" at 284B/13B per its card: listed with V4-Flash.
     Object.assign({}, G, MLA, { id: 'deepseek-v4-pro', name: 'DeepSeek-V4-Pro 1.6T-A49B (MoE, compressed sparse attention)', total: 1600, active: 49, layers: 61, hidden: 7168, qHeads: 128, mlaLatent: 448, mlaRope: 64, mlaNope: 448, mlaV: 512, kvKeep: 0.129, sparseTopK: 1024, experts: 384, topk: 6, maxCtx: 1048576, wprec: 'fp4', source: 'https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro' }),
-    Object.assign({}, G, MLA, { id: 'deepseek-v4-flash', name: 'DeepSeek-V4-Flash 284B-A13B (MoE, compressed sparse attention)', total: 284, active: 13, layers: 43, hidden: 4096, qHeads: 64, mlaLatent: 448, mlaRope: 64, mlaNope: 448, mlaV: 512, kvKeep: 0.129, sparseTopK: 512, experts: 256, topk: 6, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash' }),
+    Object.assign({}, G, MLA, { id: 'deepseek-v4-flash', name: 'DeepSeek-V4-Flash 284B-A13B (MoE, compressed sparse attention)', total: 284, active: 13, layers: 43, hidden: 4096, qHeads: 64, mlaLatent: 448, mlaRope: 64, mlaNope: 448, mlaV: 512, kvKeep: 0.129, sparseTopK: 512, experts: 256, topk: 6, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash', alsoRepos: ['PrimeIntellect/INTELLECT-4', 'PrimeIntellect/INTELLECT-4-BF16'] }),
     // GLM-5.1 and GLM-5.3: MLA with DeepSeek-style sparse attention (index top-2048); GLM-5.3 extends the context to 1M.
     // GLM-5.3's active parameters are not published: the GLM-5 lineage's 40B is assumed.
     Object.assign({}, G, MLA, { id: 'glm-5.1', name: 'GLM-5.1 744B-A40B (MoE, MLA, sparse)', total: 744, active: 40, layers: 78, hidden: 6144, qHeads: 64, mlaNope: 192, mlaV: 256, sparseTopK: 2048, experts: 256, topk: 8, maxCtx: 202752, wprec: 'fp8', source: 'https://huggingface.co/zai-org/GLM-5.1' }),
@@ -767,6 +768,30 @@ nav.views .chip { font-size: 12.5px; padding: 4px 12px; }
     // 29.6B includes the ~1.8B ViT-G/14 perception encoder, and is used for active too, so per-token compute is about 6%
     // high. Released 2026-12-18 in BF16, with INT4 and NVFP4 repos trained by quantization-aware distillation.
     Object.assign({}, G, { id: 'muse-glimmer-1.5-30b', name: 'Meta Muse Glimmer 1.5 30B', total: 29.6, active: 29.6, layers: 52, hidden: 6656, qHeads: 32, kvHeads: 2, headDim: 128, swaFrac: 39 / 52, swaWindow: 2048, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B' }),
+    // Mistral 5 Flash Preview and Mistral 5 Nano Preview (NemoChonk, 2026-12-17). Shapes from the params.json Ollama
+    // republishes (ollama.com/library/mistral-5-flash and mistral-5-nano, the model blob): hybrid_layer_pattern gives
+    // each of 92 (Nano: 72) blocks one mixer, as Nemotron-H does: M Gated DeltaProduct, * sparse MQA, E MoE, - dense
+    // FFN. Only the 40 + 12 (Nano: 32 + 8) DeltaProduct and attention blocks are counted as layers, matching the LLM
+    // Architecture Gallery's 52 (40) blocks. MQA: 32 (16) query heads and 1 KV head of 256; a DSA indexer picks 2048
+    // positions (dsa.topk). DeltaProduct state: 40 (24) value heads × 128 key dim × 64 value dim × 4 bytes (fp32), the
+    // same with its 3 Householder steps; the conv state is left out. 10 of 512 routed experts + 1 shared, in a 1536 (768)
+    // latent. The indexer's keys (one of 128 a token per attention layer) aren't counted: 12 (8) KiB of KV a token in BF16
+    // here, 15 (10) KiB with them, as the gallery gives. 422.1B/24.1B and 95.2B/6.7B from the gallery and Ollama;
+    // whether that includes the vision encoder and MTP layer isn't said. Nano's Hugging Face checkpoint is MXFP4
+    // (computingforgeeks' guide; its params.json marks routed experts MXFP4 and attention FP8). Flash's released
+    // precision isn't stated in a source read: its params.json marks the routed experts MXFP4-trained
+    // (experts_fake_quant), so it is sized as Nano is.
+    Object.assign({}, G, { id: 'mistral-5-flash-preview', name: 'Mistral 5 Flash Preview 422B-A24B (MoE, Gated DeltaProduct hybrid, sparse)', total: 422.1, active: 24.1, layers: 52, hidden: 5632, qHeads: 32, kvHeads: 1, headDim: 256, linFrac: 40 / 52, linStateMB: 1.311, sparseTopK: 2048, experts: 512, topk: 10, maxCtx: 1048576, wprec: 'fp4', source: 'https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview' }),
+    Object.assign({}, G, { id: 'mistral-5-nano-preview', name: 'Mistral 5 Nano Preview 95B-A7B (MoE, Gated DeltaProduct hybrid, sparse)', total: 95.2, active: 6.7, layers: 40, hidden: 3072, qHeads: 16, kvHeads: 1, headDim: 256, linFrac: 32 / 40, linStateMB: 0.786, sparseTopK: 2048, experts: 512, topk: 10, maxCtx: 1048576, wprec: 'fp4', source: 'https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview' }),
+    // Tencent Hy4.1-flash (model card, 2026-12-24): 42 layers of gated MLA (kv_lora_rank 512, rope 64, nope 192, v 256),
+    // 2 sparse then 10 × (3 sliding-window + 1 sparse): 30 layers with a 512-token window (511 preceding plus the current
+    // one) and 12 sparse layers that select up to 2,048 tokens. The sparse layers have 32 query heads and the window
+    // layers 64: all are sized at 64, so the sparse layers' attention compute is counted twice over. 16 of 512 routed
+    // experts + 1 shared, layer 0 dense. total is the 155.5B backbone plus the 63.5B Engram tables, which like Qwen4's
+    // n-gram tables are held with the weights but looked up, not multiplied, so active is the card's 11.3B per text
+    // token; the 0.43B vision encoder and the 0.85B DFly2.1 drafter are left out. The IndexPool keys aren't counted
+    // (13.5 KiB a token in BF16 here, 14.25 KiB in the LLM Architecture Gallery). Released in BF16, with an INT4 repo.
+    Object.assign({}, G, MLA, { id: 'hy4.1-flash', weightOmissions: ['vision encoder and projection weights', 'speculative-decoding drafter (DFly2.1)'], name: 'Tencent Hy4.1-flash 220B-A12B (MoE, MLA, sliding window + sparse)', total: 219, active: 11.3, layers: 42, hidden: 3072, qHeads: 64, mlaNope: 192, mlaV: 256, swaFrac: 30 / 42, swaWindow: 512, sparseTopK: 2048, experts: 512, topk: 16, maxCtx: 1048576, wprec: 'fp8', source: 'https://huggingface.co/tencent/Hy4.1-flash', alsoRepos: ['tencent/Hy4.1-flash-INT4'] }),
   ];
   const MODEL_DEFAULTS = { attn: 'gqa', globalKvHeads: 0, globalHeadDim: 0, kvShared: 0, experts: 0, topk: 0, swaFrac: 0, swaWindow: 0, linFrac: 0, linStateMB: 0, kvKeep: 1, sparseTopK: 0, mlaLatent: 512, mlaRope: 64, mlaNope: 128, mlaV: 128, wprec: 'fp8' };
   const GPU_DEFAULTS = { tfFp8: 0, tfFp4: 0, nodeKW: 0, price: 0, vendor: '' };

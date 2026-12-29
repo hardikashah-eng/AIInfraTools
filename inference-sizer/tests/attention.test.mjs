@@ -191,3 +191,24 @@ test('StepFun config: num_attention_groups is the KV head count, and sparse_conf
   assert.equal(step5({ sparse_config: { enabled: true, topk: 512 } }).sparseTopK, 512, 'no region size: tokens');
   assert.equal(step5({ num_key_value_heads: 8 }).kvHeads, 8, 'num_key_value_heads still wins when both are there');
 });
+
+test('the 2026-12-28 additions: Mistral 5 Flash and Nano Previews, Hy4.1-flash', () => {
+  for (const id of ['mistral-5-flash-preview', 'mistral-5-nano-preview', 'hy4.1-flash']) {
+    assert.ok(C.validateModel(C.MODELS.find(m => m.id === id)).ok, `${id} validates`);
+    for (const gpu of ['H200', 'B300', 'VR200-NVL72', 'MI450X-Helios']) { const r = M.plan(S(id, gpu, { ctx: 131072 })); assert.ok(r.chosen && r.chosen.provGPUs > 0, `${id} on ${gpu}`); }
+  }
+  // growing KV a token in BF16: the LLM Architecture Gallery's 15 / 10 / 14.25 KiB less the indexer keys this entry leaves out
+  const grow = (id, L) => { const d = M.derive(S(id, 'B300', { kvprec: 'bf16' })); return [d, (M.kvBytes(d, 2 * L) - M.kvBytes(d, L)) / L / 1024]; };
+  const [mf, mfKiB] = grow('mistral-5-flash-preview', 65536);
+  assert.deepEqual([mf.fullLayers, mf.linLayers, mfKiB, mf.topK], [12, 40, 12, 2048], 'Mistral 5 Flash: 12 MQA layers of 1 × 256, 12 KiB a token');
+  near(mfKiB + 12 * 128 * 2 / 1024, 15, 1e-9, 'Mistral 5 Flash: 15 KiB with the indexer keys');
+  near(mf.linState / 1e6, 40 * 1.311, 1e-3, 'Mistral 5 Flash: 40 DeltaProduct states of 40 × 128 × 64 fp32');
+  const [mn, mnKiB] = grow('mistral-5-nano-preview', 65536);
+  assert.deepEqual([mn.fullLayers, mn.linLayers, mnKiB], [8, 32, 8], 'Mistral 5 Nano: 8 MQA layers, 8 KiB a token');
+  near(mnKiB + 8 * 128 * 2 / 1024, 10, 1e-9, 'Mistral 5 Nano: 10 KiB with the indexer keys');
+  const [hy, hyKiB] = grow('hy4.1-flash', 65536);
+  assert.deepEqual([hy.swaLayers, hy.fullLayers, hy.win, hy.topK], [30, 12, 512, 2048], 'Hy4.1-flash: 30 window layers, 12 sparse');
+  near(hyKiB, 13.5, 1e-9, 'Hy4.1-flash: 12 × 576 latents a token');
+  // INTELLECT-4 is DeepSeek-V4-Flash post-trained: the weekly check counts its repos as known
+  assert.ok(C.MODELS.find(m => m.id === 'deepseek-v4-flash').alsoRepos.includes('PrimeIntellect/INTELLECT-4'));
+});
