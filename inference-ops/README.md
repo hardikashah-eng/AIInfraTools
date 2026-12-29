@@ -73,6 +73,10 @@ an engine:
   coordinators and engines: the server's move from ZMQ to gRPC and the engines that can no longer reach it, server URLs
   without a scheme, chunk sizes that must now agree, the coordinator's `/metrics` behind the API key (and the
   ServiceMonitors and probes that start getting 401), the deprecated operator, and the non-root images.
+- [ascend-preflight](docs/ascend-preflight.md): vllm-ascend's own changes (v0.30.0.post2 to the v0.35.0rc1 release
+  candidate) across a fleet's Huawei Ascend engines: Model Runner V1's removal, AscendStore keys that now raise
+  errors, removed and deprecated Mooncake connectors and settings, the post1 image not to use, and Mooncake prefill
+  and decode engines whose `kv_lease_duration` no longer matches. Complements vllm-preflight, which checks vLLM itself.
 - [router-preflight](docs/router-preflight.md): the move from the Gateway API Inference Extension's endpoint picker to
   llm-d-router v1.0 across Helm values, manifests, RBAC, dashboards and alert rules: EndpointPickerConfig apiVersions
   the EPP no longer loads, chart keys the new charts refuse (and the values rewritten for them), renamed images, the

@@ -1,0 +1,71 @@
+# Synthetic example (not a real deployment): a Mooncake prefill/decode pair and an aggregated engine on Huawei
+# Ascend NPUs, running vllm-ascend v0.30.0 and v0.30.0.post1 today, before a move to v0.34 or v0.35.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qwen-prefill
+  namespace: serving
+spec:
+  template:
+    spec:
+      containers:
+        - name: engine
+          image: quay.io/ascend/vllm-ascend:v0.30.0
+          command: ["vllm", "serve", "Qwen/Qwen3.8-Flash-Next"]
+          args:
+            - --kv-transfer-config
+            - '{"kv_connector":"MooncakeConnectorV2","kv_role":"kv_producer","kv_connector_extra_config":{"kv_lease_duration":300}}'
+            - --additional-config={"profiling_chunk_config":{"enabled":true}}
+          env:
+            - name: VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT
+              value: "480"
+          resources:
+            limits: { huawei.com/Ascend910: 8 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: qwen-decode
+  namespace: serving
+spec:
+  template:
+    spec:
+      containers:
+        - name: engine
+          image: quay.io/ascend/vllm-ascend:v0.30.0
+          command: ["vllm", "serve", "Qwen/Qwen3.8-Flash-Next"]
+          args:
+            - --kv-transfer-config
+            - '{"kv_connector":"MooncakeConnectorV2","kv_role":"kv_consumer","kv_connector_extra_config":{"pull_transfer_mode":"batch"}}'
+            - --speculative-config
+            - '{"method":"eagle3","num_speculative_tokens":3,"disable_padded_drafter_batch":true}'
+          env:
+            - name: VLLM_USE_V2_MODEL_RUNNER
+              value: "0"
+          resources:
+            limits: { huawei.com/Ascend910: 8 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minimax
+  namespace: serving
+spec:
+  template:
+    spec:
+      containers:
+        - name: engine
+          image: quay.io/ascend/vllm-ascend:v0.30.0.post1
+          command: ["vllm", "serve", "MiniMaxAI/MiniMax-M2"]
+          args:
+            - --kv-transfer-config
+            - '{"kv_connector":"MultiConnector","kv_role":"kv_both","kv_connector_extra_config":{"connectors":[{"kv_connector":"AscendStoreConnector","kv_connector_extra_config":{"consumer_is_to_load":true}},{"kv_connector":"MooncakeLayerwiseConnector"}]}}'
+            - --additional-config
+            - '{"mix_placement":true}'
+          env:
+            - name: VLLM_ASCEND_LW_DEFER_LAST_SAVE
+              value: "1"
+          resources:
+            limits: { huawei.com/Ascend910: 16 }
+        - name: metrics-sidecar
+          image: prom/statsd-exporter:v0.28.0
