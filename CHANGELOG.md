@@ -42,8 +42,8 @@ change the `--json` output, and when it does the change is listed here (see [sch
   - for open PRs, its plan and CI, plus planning accuracy where scored.
 
   Totals run by week, source and area.
-  [`.github/workflows/pr-board.yml`](.github/workflows/pr-board.yml) rewrites the issue every 3 hours and on PR
-  events, and the Pages workflow rebuilds the dashboard every 6 hours. Closed PRs are cached, so a run fetches only
+  [`.github/workflows/pr-board.yml`](.github/workflows/pr-board.yml) rewrites the issue on every push to main and
+  every 3 hours, and the Pages workflow rebuilds the dashboard every 6 hours. Closed PRs are cached, so a run fetches only
   what changed. Both views cover this repository only, since it and its site are public. `--repo` (repeatable) and
   `--gh` build a board across several repositories for a private place. See [docs/PR-BOARD.md](docs/PR-BOARD.md).
 

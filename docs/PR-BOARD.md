@@ -6,8 +6,8 @@ features it added and why it was made. [scripts/pr-board.mjs](../scripts/pr-boar
 ## Where it shows
 
 - **On GitHub:** an issue titled **📋 PR board**, rewritten in place by
-  [.github/workflows/pr-board.yml](../.github/workflows/pr-board.yml). It updates every 3 hours, and whenever a PR is
-  opened, closed, reopened, marked ready or turned back into a draft.
+  [.github/workflows/pr-board.yml](../.github/workflows/pr-board.yml). It updates on every push to main, so a merge
+  shows at once, and every 3 hours, which catches PRs opened, marked ready or closed without merging.
 - **As a dashboard:** `/board/` on the Pages site (https://hardikashah-eng.github.io/AIInfraTools/board/), rebuilt
   every 6 hours by the Pages workflow, with `board.json` beside it. It has columns for in progress, in review, done
   and declined, a chart of lines merged per week, filters by repository, source and area, and search.
