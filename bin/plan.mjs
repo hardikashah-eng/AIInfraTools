@@ -220,6 +220,7 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
   if (siteMode) warnings.push(`site mode: the hub token is never in a plan${p.hubToken ? ' (the one given was left out)' : ''}; set AIINFRATOOLS_HUB_TOKEN to the hub's collector token before aiinfra up --from-plan`);
 
   // ---- workloads, storage, permissions ----
+  const watcher = kube && siteMode && v['clusterWatcher.enabled'] !== 'false' && v['clusterWatcher.enabled'] !== false;
   const comp = (component, kind, image, r, on, extra = {}) => ({ component, kind, image, requests: r || {}, enabled: on, ...extra });
   const own = `${v['image.registry']}/`;
   const workloads = [
@@ -228,6 +229,7 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
     comp('grafana', 'Deployment', v['grafana.image'], req.grafana, !siteMode),
     comp('web', 'Deployment', `${own}${v['web.image']}:${tag}`, req.web, !siteMode),
     comp('collector', 'Deployment', v['collector.image'], req.collector, true),
+    comp('cluster-watcher', 'Deployment', `${own}${v['fleetops.image']}:${tag}`, req.clusterWatcher, watcher),
     comp('node-agent', 'DaemonSet', `${own}${v['fleetops.image']}:${tag}`, req.nodeAgent, nodeAgent, { perNode: 'one per GPU node' }),
   ].filter(w => w.enabled);
   const steady = workloads.filter(w => !w.perNode && !w.when);
@@ -241,8 +243,8 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
   if (nodeAgent) privileges.push(kube ? 'node agent: root with only CAP_SYSLOG to read the kernel log, host network for NIC counters, /sys read-only (needs a namespace whose pod security allows it)'
     : 'node agent container: root with only CAP_SYSLOG, host network, /sys read-only, read-only root filesystem, no-new-privileges');
   privileges.push(kube ? 'every other pod: non-root, read-only root filesystem, no privilege escalation, all capabilities dropped' : 'collector container: your user, read-only, host network (scrapes 127.0.0.1)');
-  const roles = kube ? rbac(chart.templates).filter(r => (r.role !== 'fleetops' || !siteMode) && (r.role !== 'fleetops' || v['fleetops.watchKubernetes'] !== '0')) : [];
-  const egress = siteMode ? [`collector${nodeAgent ? ' and node agent' : ''} → ${o['--hub']}`] : ['none outside the cluster or machine by default (Grafana downloads its pinned plugin at start: grafana.com)'];
+  const roles = kube ? rbac(chart.templates).filter(r => (r.role !== 'fleetops' || !siteMode) && (r.role !== 'fleetops' || v['fleetops.watchKubernetes'] !== '0') && (r.role !== 'cluster-watcher' || watcher)) : [];
+  const egress = siteMode ? [`${['collector', watcher && 'cluster watcher', nodeAgent && 'node agent'].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1')} → ${o['--hub']}`] : ['none outside the cluster or machine by default (Grafana downloads its pinned plugin at start: grafana.com)'];
   if (kube) egress.push(`the nodes pull images from ${[...new Set(workloads.map(w => w.image.split('/')[0].includes('.') ? w.image.split('/')[0] : 'docker.io'))].join(' and ')}`);
 
   // ---- the command and the fingerprint ----

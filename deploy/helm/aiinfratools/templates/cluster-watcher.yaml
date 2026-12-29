@@ -1,0 +1,97 @@
+{{- if and .Values.clusterWatcher.enabled (not .Values.fleetops.enabled) }}
+{{- /* Site mode: same hub and token as the collector. A hub's own cluster is followed by fleetops itself. */}}
+{{- $tokSecret := .Values.collector.hub.tokenSecret.name }}
+{{- $tokKey := .Values.collector.hub.tokenSecret.key }}
+{{- if not $tokSecret }}{{ $tokSecret = "collector-hub-token" }}{{ $tokKey = "token" }}{{ end }}
+{{- if and .Values.collector.hub.token (not .Values.collector.enabled) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: collector-hub-token
+  labels: {{- include "ait.labels" . | nindent 4 }}
+type: Opaque
+stringData: { token: {{ .Values.collector.hub.token | quote }} }
+---
+{{- end }}
+# Follows this cluster's pods, events, nodes and Dynamic Resource Allocation objects for the hub (fleetops cluster-watcher).
+# Get, list and watch: nothing is created, changed or deleted.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cluster-watcher
+  labels: {{- include "ait.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Namespace }}-aiinfratools-cluster-watcher
+  labels: {{- include "ait.labels" . | nindent 4 }}
+rules:
+  - { apiGroups: [""], resources: [nodes, pods, events], verbs: [get, list, watch] }
+  - { apiGroups: [resource.k8s.io], resources: [resourceslices, resourceclaims], verbs: [get, list] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-aiinfratools-cluster-watcher
+  labels: {{- include "ait.labels" . | nindent 4 }}
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: {{ .Release.Namespace }}-aiinfratools-cluster-watcher }
+subjects: [{ kind: ServiceAccount, name: cluster-watcher, namespace: {{ .Release.Namespace }} }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cluster-watcher
+  labels: {{- include "ait.labels" . | nindent 4 }}
+    app: cluster-watcher
+spec:
+  replicas: 1                     # one view of the cluster; after a restart it lists again and the hub closes what ended
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: cluster-watcher } }
+  template:
+    metadata:
+      labels: {{- include "ait.labels" . | nindent 8 }}
+        app: cluster-watcher
+    spec:
+      serviceAccountName: cluster-watcher
+      securityContext: {{- include "ait.podSecurity" . | nindent 8 }}
+        runAsUser: 1000
+        fsGroup: 1000
+      {{- with .Values.clusterWatcher.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.clusterWatcher.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.clusterWatcher.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: watcher
+          image: {{ include "ait.image" (list . .Values.fleetops.image) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [cluster-watcher, --hub, {{ .Values.collector.hub.url | trimSuffix "/" | quote }}, --site, {{ include "ait.site" . | quote }}, --token-file, /etc/watcher/token, --every, {{ .Values.clusterWatcher.every | int | max 15 | quote }}, --listen, "9401"]
+          {{- if .Values.collector.hub.caSecret.name }}
+          env: [{ name: NODE_EXTRA_CA_CERTS, value: /etc/watcher-ca/ca.crt }]
+          {{- end }}
+          ports: [{ name: health, containerPort: 9401 }]
+          readinessProbe: { httpGet: { path: /readyz, port: health }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /healthz, port: health }, periodSeconds: 30, failureThreshold: 5 }
+          resources: {{- toYaml .Values.clusterWatcher.resources | nindent 12 }}
+          securityContext: {{- include "ait.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: token, mountPath: /etc/watcher, readOnly: true }
+            {{- if .Values.collector.hub.caSecret.name }}
+            - { name: ca, mountPath: /etc/watcher-ca, readOnly: true }
+            {{- end }}
+      volumes:
+        - name: token
+          secret: { secretName: {{ $tokSecret }}, defaultMode: 0440, items: [{ key: {{ $tokKey }}, path: token }] }
+        {{- if .Values.collector.hub.caSecret.name }}
+        - name: ca
+          secret: { secretName: {{ .Values.collector.hub.caSecret.name }}, items: [{ key: {{ .Values.collector.hub.caSecret.key }}, path: ca.crt }] }
+        {{- end }}
+{{- end }}

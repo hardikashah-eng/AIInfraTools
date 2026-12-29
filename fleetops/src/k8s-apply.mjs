@@ -1,5 +1,5 @@
 // What a Kubernetes watcher sends, into the store: in the same process (serve --watch-k8s) or from another cluster
-// (POST /v1/k8s, fleetops k8s-watcher). One batch:
+// (POST /v1/k8s, fleetops cluster-watcher). One batch:
 //
 //   { version: 1, clusterId, records: { inventory|topology|log|change|placement|queue: […] },
 //     open?: { at, sources: […], placement: [keys], queue: [keys] } }

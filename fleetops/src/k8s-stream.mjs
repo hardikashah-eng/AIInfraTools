@@ -6,7 +6,7 @@
 //             node objects change with every kubelet heartbeat, so a watch would carry more than the lists
 //
 // Read-only (get, list, watch). What it finds goes to a sink: the store in this process (serve --watch-k8s) or a hub in
-// another cluster (fleetops k8s-watcher). After each round the sink also gets the list of what is running, so an end
+// another cluster (fleetops cluster-watcher). After each round the sink also gets the list of what is running, so an end
 // that nobody saw is still recorded (src/k8s-apply.mjs).
 import fs from 'node:fs';
 import path from 'node:path';

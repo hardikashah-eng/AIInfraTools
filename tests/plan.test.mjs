@@ -94,7 +94,8 @@ test('cloud, site and vm plans say what is created and billed, and a site plan n
   assert.ok(!site.command.includes('--hub-token'));
   assert.equal(site.role, 'site'); assert.equal(site.site, 'aws-eu-west-1');
   assert.deepEqual(site.steps.map(s => s.id), ['cluster', 'credentials', 'token', 'helm'], 'the token step comes before helm');
-  assert.deepEqual(site.workloads.map(w => w.component), ['collector', 'node-agent']);
+  assert.deepEqual(site.workloads.map(w => w.component), ['collector', 'cluster-watcher', 'node-agent']);
+  assert.ok(site.rbac.some(r => r.role === 'cluster-watcher') && !site.rbac.some(r => r.role === 'fleetops'));
   assert.equal(site.storage.length, 0); assert.ok(!/gp3 volume/.test(site.billing), 'a site has no store to bill');
   assert.ok(site.egress[0].includes('https://hub.example.com'));
   assert.ok(site.warnings.some(w => /AIINFRATOOLS_HUB_TOKEN/.test(w) && /left out/.test(w)));

@@ -1,6 +1,7 @@
 // fleetops CLI: server (see ../fleetops.mjs for the entry point and dispatch)
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import * as Ingest from '../../src/ingest.mjs';
 import * as Sec from '../../src/security.mjs';
@@ -10,10 +11,14 @@ import * as Agent from '../../src/agent.mjs';
 import * as Bundle from '../../src/bundle.mjs';
 import * as LiveView from '../../src/live.mjs';
 import { J, OUT, say, read, time, hdrs, lokiQueries, dur, usageError } from './common.mjs';
-import { importBundle, importSource } from './data.mjs';
+import { importBundle } from './data.mjs';
 import * as K8s from '../../src/k8s-watch.mjs';
+import { K8sApplier, checkBatch } from '../../src/k8s-apply.mjs';
+import { followCluster, kubeClient, clusterIdOf } from '../../src/k8s-stream.mjs';
 import * as Cors from '../../src/query/cors.mjs';
 import { llmConfig } from '../../src/query/llm.mjs';
+
+const K8S_MAX_BODY = 16 << 20;   // a /v1/k8s batch, compressed; unpacked, four times that
 
 export function tokenCmd(cmd, o) {
   const file = o.tokens && o.tokens !== true ? o.tokens : null;
@@ -137,21 +142,39 @@ export async function serve(store, o) {
     finally { fs.rmSync(path.dirname(f), { recursive: true, force: true }); }
     return true;
   };
-  extra = bundleRoute;
+  // POST /v1/k8s (role ingest): what a watcher in another cluster sees (fleetops cluster-watcher; src/k8s-apply.mjs)
+  const k8s = new K8sApplier(store);
+  const k8sRoute = async (req, res, who, send) => {
+    if (req.method !== 'POST' || req.url.split('?')[0] !== '/v1/k8s') return false;
+    if (!Sec.can(who, 'ingest')) { send(res, 403, 'needs the ingest role\n'); return true; }
+    const from = String(req.headers['x-fleetops-site'] || '');
+    if (!Ingest.SITE_RE.test(from)) { send(res, 400, 'x-fleetops-site: the sending site, letters, digits, . _ - (up to 64)\n'); return true; }
+    const chunks = []; let n = 0;
+    for await (const c of req) { n += c.length; if (n > K8S_MAX_BODY) { send(res, 413, 'batch too large\n'); return true; } chunks.push(c); }
+    try {
+      const raw = Buffer.concat(chunks), b = JSON.parse((req.headers['content-encoding'] === 'gzip' ? zlib.gunzipSync(raw, { maxOutputLength: 4 * K8S_MAX_BODY }) : raw).toString('utf8'));
+      const bad = checkBatch(b);
+      if (bad) { send(res, 400, `${bad}\n`); return true; }
+      send(res, 200, JSON.stringify(k8s.apply(b, { site: from })), 'application/json');
+    } catch (e) { send(res, e.code === 'ERR_BUFFER_TOO_LARGE' ? 413 : 400, `${e.message}\n`); }
+    return true;
+  };
+  const ingestRoutes = async (...a) => (await bundleRoute(...a)) || (await k8sRoute(...a));
+  extra = ingestRoutes;
   if (o.agent) {
     const ao = agentOpts(store, o);
     const live = LiveView.liveRoutes({ store, stateDir: ao.stateDir, agent: ao.agent, ghConfig: ao.ghConfig, audit: Sec.auditor(store.dir) }); page = LiveView.LIVE_HTML;
-    extra = async (req, res, who, send) => (await bundleRoute(req, res, who, send)) || live(req, res, who, send);
+    extra = async (req, res, who, send) => (await ingestRoutes(req, res, who, send)) || live(req, res, who, send);
     agentRun = Agent.start(store, ao, { onTick: r => console.log(agentLine(r)), before: ao.before });
   }
   if (watchK8s) {
-    if (K8s.inCluster()) K8s.watch(store, importSource, { everyS: watchK8s.seconds });
+    if (K8s.inCluster()) followCluster({ client: kubeClient(), clusterId: clusterIdOf(), everyS: watchK8s.seconds, sink: { send: async b => k8s.apply(b) } });
     else console.error('note: --watch-k8s needs to run inside the cluster (a service account token); skipped');
   }
   const llm = llmConfig(o, { useEnv: true });   // the model fallback for the query page's Ask (off unless given)
   const srv = Ingest.server(pipe, { site: o.site && o.site !== true ? o.site : undefined, tokens, audit: Sec.auditor(store.dir), extra, page, streamWindowS: +process.env.FLEETOPS_STREAM_WINDOW_S || 60, corsOrigins, llm, oidc, pages: builtPages() });
   await new Promise(r => srv.listen(port, host, r));
-  console.log(`fleetops on http://${host}:${port}  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : oidc ? 'no bearer tokens' : 'open (no tokens)'}${oidc ? `  sign-in: ${oidcCfg.issuer} (${Object.keys(oidcCfg.groups).length} group(s) mapped) at ${oidcCfg.origin}/auth/login` : ''}${process.env.FLEETOPS_EGRESS_ALLOW != null ? `  egress: ${process.env.FLEETOPS_EGRESS_ALLOW || 'none'}` : ''}${corsOrigins.length ? `  query routes open to ${corsOrigins.join(', ')}` : ''}\n  POST /api/v1/write /v1/metrics /v1/logs /v1/traces /v1/bundle   GET /api/summary /api/query /api/series /api/incidents /api/diagnose /metrics /healthz\n  Infrascry (query page) http://${host}:${port}/query   POST /api/fleet-query${o.agent ? `\n  agent every ${agentOpts(store, o).agent.intervalS ?? Agent.AGENT_DEFAULTS.intervalS} s${o.live ? ' (live: still needs policy.dryRun false)' : ' (dry run)'}; dashboard http://${host}:${port}/live` : ''}`);
+  console.log(`fleetops on http://${host}:${port}  store ${store.dir}  ${tokens ? `${tokens.length} token(s)` : oidc ? 'no bearer tokens' : 'open (no tokens)'}${oidc ? `  sign-in: ${oidcCfg.issuer} (${Object.keys(oidcCfg.groups).length} group(s) mapped) at ${oidcCfg.origin}/auth/login` : ''}${process.env.FLEETOPS_EGRESS_ALLOW != null ? `  egress: ${process.env.FLEETOPS_EGRESS_ALLOW || 'none'}` : ''}${corsOrigins.length ? `  query routes open to ${corsOrigins.join(', ')}` : ''}\n  POST /api/v1/write /v1/metrics /v1/logs /v1/traces /v1/bundle /v1/k8s   GET /api/summary /api/query /api/series /api/incidents /api/diagnose /metrics /healthz\n  Infrascry (query page) http://${host}:${port}/query   POST /api/fleet-query${o.agent ? `\n  agent every ${agentOpts(store, o).agent.intervalS ?? Agent.AGENT_DEFAULTS.intervalS} s${o.live ? ' (live: still needs policy.dryRun false)' : ' (dry run)'}; dashboard http://${host}:${port}/live` : ''}`);
   const stop = () => { if (agentRun) agentRun.stop(); srv.close(); pipe.stop(); if (store.close) store.close(); process.exit(0); };
   process.on('SIGINT', stop); process.on('SIGTERM', stop);
   await new Promise(() => {});

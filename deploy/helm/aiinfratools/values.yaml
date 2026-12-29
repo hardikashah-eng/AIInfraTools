@@ -24,7 +24,8 @@ fleetops:
     storageClass: ""    # empty: the cluster default (eks: the gp3 class this chart creates)
     keep: true          # keep the volume on `helm uninstall` (delete the PVC yourself to drop the data)
   egressAllow: "*.svc.cluster.local"   # hosts fleetops may call; keep it in-cluster for on-prem and sovereign setups
-  # Seconds between reads of this cluster's nodes, pods, events and DRA objects (list-only RBAC). 0: off.
+  # Follow this cluster's pods and events, and read its nodes and DRA objects every so many seconds (get, list and
+  # watch only). 0: off. In site mode the clusterWatcher below does this instead.
   watchKubernetes: 120
   retention: { enabled: true, schedule: "17 3 * * *", rawDays: 7 }
   # Sign-in with your identity provider (OIDC: Okta, Google, Entra ID, Keycloak), off by default; bearer tokens keep
@@ -67,6 +68,18 @@ collector:
     tokenSecret: { name: "", key: collector }
     caSecret: { name: "", key: ca.crt }   # a private CA for the hub's TLS
   resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
+
+# Site mode only (fleetops.enabled: false): one pod that follows this cluster's pods, events, nodes and Dynamic Resource
+# Allocation objects and sends them to the same hub as the collector, so the hub knows which pod held which GPU here,
+# from when until when, and which pods wait for one. Read-only. A hub reads its own cluster (fleetops.watchKubernetes).
+# The hub must be this release or newer: upgrade it before its sites.
+clusterWatcher:
+  enabled: true
+  every: 120               # seconds between reads of nodes and DRA objects, at least 15 (pods and events are followed)
+  priorityClassName: ""
+  resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 1Gi } }
+  nodeSelector: {}
+  tolerations: []
 
 # One pod per GPU node (a DaemonSet): the kernel log (XIDs, AER, NVLink, OOM kills), nvidia-smi -q or amd-smi (GPU
 # UUIDs, PCI addresses, serials, driver), NIC and InfiniBand counters, sent to the same hub as the collector every

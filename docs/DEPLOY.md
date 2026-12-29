@@ -10,7 +10,7 @@ Kubernetes cluster. One script picks the target and does the rest. No GPUs are n
 | **The pages**: the landing page, FleetScope (`/fleetscope/`), the Inference Sizer (`/sizer/`) | one pod (nginx, static files) |
 | **A collector**: Prometheus in agent mode. It finds the GPU exporters on the cluster (NVIDIA dcgm-exporter, GKE's managed DCGM, AMD's device metrics exporter), vLLM (llm-d's prefill and decode pods, KServe's) and LiteLLM. It sends fleetops only the series it reads, without LiteLLM's per-user, per-key and per-team labels | one pod |
 | **A node agent** on every GPU node (DaemonSet): every 5 minutes, the kernel log (XIDs, AER, NVLink, OOM kills), `nvidia-smi -q` or `amd-smi` (GPU UUIDs, PCI addresses, serials, driver) and the NIC and InfiniBand counters, sent to fleetops. This is what lets [`fleetops logs`](../fleetops/docs/LOGS.md) tie a kernel fault to the GPU and the pod that held it | one pod per GPU node |
-| **fleetops reading the cluster** (`--watch-k8s`): nodes, pods, events and Dynamic Resource Allocation objects every 2 minutes, with a list-only ClusterRole, so every GPU is tied to the pod that held it and NotReady, evictions and BackOffs line up with GPU faults | in the fleetops pod |
+| **fleetops following the cluster** (`--watch-k8s`): pods and events as they change, nodes and Dynamic Resource Allocation objects every 2 minutes, with a get, list and watch ClusterRole, so every GPU is tied to the pod that held it, from start to end, and NotReady, evictions and BackOffs line up with GPU faults. A site that joins a hub runs this as its own pod, the **cluster watcher**, and sends to the hub | in the fleetops pod; one pod on a site |
 
 The CLIs and the MCP server stay on your laptop (`npx aiinfra-tools …`); they don't need a deployment.
 
@@ -320,8 +320,9 @@ rule, a port or a values key the bundle doesn't carry. `--tag` picks another rel
   `fleetops/install/install-k8s.sh --dry-run` and pass `tokens.existingSecret`.
 - **Grafana.** Its admin password is random, in the Secret `grafana-admin`.
 - **Pods.** Every pod runs as non-root with a read-only root filesystem and no capabilities, except the node agent.
-  The collector's ClusterRole can only get, list and watch pods and nodes; fleetops' can only get and list nodes, pods,
-  events and DRA objects (`fleetops.watchKubernetes: 0` removes it).
+  The collector's ClusterRole can only get, list and watch pods and nodes; fleetops' can only get, list
+  and watch nodes, pods and events, and get and list DRA objects (`fleetops.watchKubernetes: 0` removes it). On a site
+  the cluster watcher has the same role instead (`clusterWatcher.enabled: false` removes it).
 - **The node agent** reads, never writes: read-only root filesystem, `/sys` mounted read-only, no service account
   token, no privilege escalation. Two settings need more, and each can be turned off:
   - `nodeAgent.kernelLog` (default on) runs it as root with every capability dropped except `CAP_SYSLOG`, which reading

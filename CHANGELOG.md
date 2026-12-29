@@ -5,12 +5,15 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
-### New (library, not wired to a command yet): follow a Kubernetes cluster instead of listing it every round
+### New: `fleetops cluster-watcher`, and following a Kubernetes cluster instead of listing it every round
 
 - **`fleetops/src/k8s-stream.mjs` lists pods and events once, in pages, then watches them.** Each accelerator pod gets
   one placement from start to end, with its queue wait, exit code and reason; pods no node can take get a `queue`
   record. It can write to a store in the same process or send to a hub in another cluster, and ends nobody saw are
-  closed afterwards and marked `endApprox`. `fleetops serve` and the Helm chart still poll as before.
+  closed afterwards and marked `endApprox`. `fleetops serve --watch-k8s` now works this way.
+- **Sites have Kubernetes data on the hub.** In site mode the Helm chart runs `fleetops cluster-watcher`, one read-only pod
+  that sends to the hub's new `POST /v1/k8s` (`clusterWatcher.enabled: false` turns it off). **Upgrade the hub before
+  its sites.** fleetops' own ClusterRole gains the `watch` verb on nodes, pods and events.
 - **`data import k8s-pods` sees MIG slices**, which it skipped. They count as `partitions`, not whole GPUs.
 - **Fixed: the in-cluster reader kept its first service-account token**, which the kubelet rotates; it now reads it each time.
 
