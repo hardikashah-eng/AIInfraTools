@@ -1,12 +1,15 @@
 # Container images for the deploy targets (Helm chart, Terraform, up.sh): built on every PR that touches them, pushed
-# to GitHub's container registry on main (tags main, sha-<short>) and on releases (tags 0.3.1, latest).
+# to GitHub's container registry on main (tags main, sha-<short>) and on releases (tags 0.3.1, latest). The Grafana image
+# also gets the tag the chart and the installer ask for, its Grafana and plugin versions. On a release the Helm chart is
+# pushed there too, as oci://ghcr.io/<owner>/charts/aiinfratools.
+# GitHub makes a new package private: the last step of each job fails until its owner makes it public (once).
 # Every pushed image is signed by digest with cosign, keyless (Sigstore: a short-lived certificate for this workflow's
 # GitHub OIDC identity, logged in Rekor), and the signature is verified before the job passes. Nothing is signed on a
 # pull request. Users verify with the commands in docs/DEPLOY.md#verify-an-image.
 name: images
 on:
   pull_request:
-    paths: ['fleetops/**', 'gpu-health/src/**', 'fleetscope/**', 'inference-sizer/**', 'hybrid-tracing/dist/**', 'hybrid-tracing/docs/img/**', 'site/**', 'scripts/build-site.mjs', 'deploy/web/**', '.github/workflows/images.yml']
+    paths: ['fleetops/**', 'gpu-health/src/**', 'fleetscope/**', 'inference-sizer/**', 'hybrid-tracing/dist/**', 'hybrid-tracing/docs/img/**', 'site/**', 'scripts/build-site.mjs', 'deploy/web/**', 'deploy/grafana/**', 'deploy/helm/**', '.github/workflows/images.yml']
   push:
     branches: [main]
     tags: ['v*']
@@ -25,6 +28,7 @@ jobs:
         include:
           - { name: aiinfratools-fleetops, file: fleetops/Dockerfile }
           - { name: aiinfratools-web, file: deploy/web/Dockerfile }
+          - { name: aiinfratools-grafana, file: deploy/grafana/Dockerfile, tag: 11.6.16-4.1.8 }   # = the chart's grafana.image
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-qemu-action@v3
@@ -40,6 +44,7 @@ jobs:
             type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha,prefix=sha-,enable=${{ github.ref == 'refs/heads/main' }}
             type=semver,pattern={{version}}
+            type=raw,value=${{ matrix.tag }},enable=${{ matrix.tag != '' }}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
@@ -85,3 +90,72 @@ jobs:
             cosign verify "$IMAGE:${GITHUB_REF_NAME#v}" --certificate-identity-regexp "$ID" --certificate-oidc-issuer "$ISSUER" > /dev/null
             echo "verified $IMAGE:${GITHUB_REF_NAME#v}"
           fi
+      - name: Anyone can pull it
+        if: github.event_name == 'push'
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          NAME: ${{ matrix.name }}
+        run: |
+          docker logout ghcr.io
+          docker buildx imagetools inspect "$IMAGE@$DIGEST" > /dev/null || {
+            echo "::error title=$NAME is private::installs cannot pull it. Make it public once: https://github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/$NAME/settings (Danger Zone, Change visibility)"
+            exit 1
+          }
+
+  chart:
+    # after the images: a published chart never names an image that isn't there
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write   # keyless signing, on a release only
+    services:
+      registry: { image: 'registry:2', ports: ['5000:5000'] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+        with: { version: v3.16.4 }
+      - name: Package it, push it to a throwaway registry and render it from there
+        run: |
+          set -euo pipefail
+          helm package deploy/helm/aiinfratools --destination dist
+          V=$(sed -n 's/^version: //p' deploy/helm/aiinfratools/Chart.yaml)
+          test -f "dist/aiinfratools-$V.tgz"
+          helm push "dist/aiinfratools-$V.tgz" oci://localhost:5000/charts --plain-http
+          helm template t oci://localhost:5000/charts/aiinfratools --version "$V" --plain-http > oci.yaml
+          test "$(grep -c '^kind: Deployment' oci.yaml)" = "$(helm template t deploy/helm/aiinfratools | grep -c '^kind: Deployment')"
+      - id: push
+        name: Push the chart (releases)
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          V=$(sed -n 's/^version: //p' deploy/helm/aiinfratools/Chart.yaml)
+          test "v$V" = "$GITHUB_REF_NAME"
+          printf '%s' "$TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push "dist/aiinfratools-$V.tgz" "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts" 2>&1 | tee push.log
+          echo "digest=$(sed -n 's/^Digest: *//p' push.log)" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@v4.1.4
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+      - name: Sign the chart (keyless, by digest)
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CHART: ghcr.io/${{ github.repository_owner }}/charts/aiinfratools
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test -n "$DIGEST"
+          printf '%s' "$TOKEN" | cosign login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          cosign sign --yes "$CHART@$DIGEST"
+      - name: Anyone can pull it
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        run: |
+          helm registry logout ghcr.io; docker logout ghcr.io
+          helm show chart "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts/aiinfratools" --version "${GITHUB_REF_NAME#v}" || {
+            echo "::error title=the chart is private::helm install cannot pull it. Make it public once: https://github.com/users/$GITHUB_REPOSITORY_OWNER/packages/container/charts%2Faiinfratools/settings (Danger Zone, Change visibility)"
+            exit 1
+          }

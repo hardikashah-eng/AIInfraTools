@@ -46,12 +46,17 @@ spec:
       securityContext: {{- include "ait.podSecurity" . | nindent 8 }}
         runAsUser: 472
         fsGroup: 472
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: grafana
-          image: {{ .Values.grafana.image }}
+          image: {{ include "ait.grafanaImage" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
-            - { name: GF_INSTALL_PLUGINS, value: {{ .Values.grafana.plugins | quote }} }
+            {{- with .Values.grafana.plugins }}
+            - { name: GF_INSTALL_PLUGINS, value: {{ . | quote }} }
+            {{- end }}
             - { name: GF_SECURITY_ADMIN_USER, valueFrom: { secretKeyRef: { name: grafana-admin, key: user } } }
             - { name: GF_SECURITY_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: grafana-admin, key: password } } }
             - { name: FLEETOPS_READ_TOKEN, valueFrom: { secretKeyRef: { name: {{ include "ait.tokenSecret" . }}, key: grafana } } }

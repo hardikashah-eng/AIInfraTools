@@ -4,6 +4,31 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/);
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
 ## Unreleased
+### Fixed: imports covering more than one day lost records in the Docker and Helm installs
+
+- **A deduplicated import into a Parquet store kept only the first day's records, and counted the rest as written.**
+  The Docker and Helm installs use Parquet; the CLI's own default (JSON lines) was not affected, and neither were
+  metrics streamed by a collector. It hit `fleetops data import`, `send`, `pull` and `demo` run against such a store
+  when one batch covered several days: the write buffer was replaced at the first new day while the import kept filling
+  the old one. All releases up to 0.8.1 have it. If you imported history into a hub, upgrade and run the import again:
+  records already there are skipped.
+
+### New: install without surprises
+
+- **`aiinfra up --demo`: a hub with something to see, on a machine with no GPUs.** A synthetic GPU fault behind a burst of
+  failed jobs, and a week of training. It collects nothing, is refused over a real install, and `aiinfra doctor` says it
+  is a demo. See [docs/DEPLOY.md](docs/DEPLOY.md#look-around-first-aiinfra-up---demo).
+- **Grafana starts without grafana.com.** The chart and the Docker install use `aiinfratools-grafana`, Grafana 11.6.16
+  with the Infinity plugin 4.1.8 baked in and pinned by checksum; `up vm` falls back to Grafana's own image when it
+  can't pull ours. The chart takes it from `image.registry`: if you mirror images, mirror this one too. `aiinfra airgap`
+  no longer needs to build one. `grafana.image` with a full reference works as before, and Grafana now gets
+  `imagePullSecrets`.
+- **The Helm chart as an OCI artifact** with each release, signed:
+  `helm install aiinfratools oci://ghcr.io/hardikashah-eng/charts/aiinfratools`.
+- **CI installs what users install:** the packed npm package in an empty project, then `scan`, `plan`, `up`, `doctor` and
+  `down`, with Docker and on a kind cluster; and every Monday the package npm serves. A release reaches npm only once
+  the images it installs can be pulled by anyone.
+
 
 ### Fixed: scalar partition estimates are not deployable placement
 

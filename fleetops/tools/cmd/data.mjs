@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { whereFrom } from '../../src/store.mjs';
 import * as Retention from '../../src/retention.mjs';
+import { repairReceipt } from '../../src/repair-receipt.mjs';
 import { migrateAll } from '../../src/migrate.mjs';
 import * as Ingest from '../../src/ingest.mjs';
 import * as Traces from '../../src/traces.mjs';
@@ -338,7 +339,9 @@ export function demo(store, o) {
   const mv = r => { if (!shift) return r; const x = Object.assign({}, r); for (const k of ['t', 'start', 'end', 'since', 'from', 'to', 'alarmAt']) if (typeof x[k] === 'number' && x[k] > 1e9) x[k] += shift; return x; };
   if (shift) { lab.incident = mv(lab.incident); }
   const written = {};
-  for (const [kind, recs] of Object.entries(lab.store.data)) if (recs.length) written[kind] = store.append(kind, recs.map(mv), { dedupe: true }).written;
+  for (const [kind, recs] of Object.entries(lab.store.data)) if (recs.length) written[kind] = store.append(kind, recs.map(mv), { dedupe: true, source: 'demo' }).written;
+  // and the inventory as of now too, as the node agent would have sent it: views of the last day count the fleet's GPUs
+  if (shift) written.inventory = (written.inventory || 0) + store.append('inventory', (lab.store.data.inventory || []).map(r => ({ ...r, t: lab.incident.to })), { dedupe: true, source: 'demo' }).written;
   if (store.flush) store.flush();
   const inc = lab.incident, iso = t => new Date(t * 1000).toISOString();
   const scope = [inc.pool && `--pool ${inc.pool}`, inc.job && `--job ${inc.job}`, inc.nodes && `--nodes ${[].concat(inc.nodes).join(',')}`].filter(Boolean).join(' ');
@@ -371,6 +374,12 @@ export async function procureCmd(cmd, o) {
 
 // fleetops data …: the store itself (import, summary, query, rollup, compact, migrate, requests, node, export)
 export async function dataCmd(store, cmd, rest, o) {
+  if (cmd === 'repair-receipt') {
+    const [kind, ...files] = rest;
+    const receipt = repairReceipt(store, kind, files);
+    if (J) OUT.repairReceipt = receipt; else say(JSON.stringify(receipt, null, 2));
+    return;
+  }
   if (cmd === 'import' && rest[0] === 'bundle') {
     const r = await importBundle(store, rest[1], o);
     if (J) { OUT.bundle = r; return; }

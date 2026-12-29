@@ -10,6 +10,12 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
 {{- printf "%s/%s:%s" $root.Values.image.registry $name ($root.Values.image.tag | default $root.Chart.AppVersion | toString) -}}
 {{- end }}
 
+{{- /* a bare name comes from image.registry; a full reference (with a /) is used as given */ -}}
+{{- define "ait.grafanaImage" -}}
+{{- $i := .Values.grafana.image -}}
+{{- if contains "/" $i -}}{{- $i -}}{{- else -}}{{- printf "%s/%s" .Values.image.registry $i -}}{{- end -}}
+{{- end }}
+
 {{- define "ait.site" -}}
 {{- $s := .Values.site | default "local" -}}
 {{- if not (regexMatch "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$" $s) -}}{{- fail "site: letters, digits, . _ - (up to 64)" -}}{{- end -}}

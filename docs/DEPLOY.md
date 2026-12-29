@@ -55,6 +55,18 @@ It finds the server and token itself: with `--k8s` it port-forwards to the `flee
 token from the `fleetops-tokens` Secret (never printed); on a single machine it reads the installer's tokens file.
 `--url` and `--token` (or `FLEETOPS_TOKEN`) say otherwise. Exit 1 when something is broken, so it fits a CI job.
 
+### Look around first: `aiinfra up --demo`
+
+`npx aiinfra-tools up vm --demo` (or `up k8s --demo`) installs a hub and fills it with synthetic data, so Studio, Grafana
+and the CLI have something to show on a machine with no GPUs: a small fleet's last day, with one GPU fault behind a
+burst of failed jobs, and a week of three training jobs that each lose GPU-hours for a different reason. Every record
+that has no source of its own says `demo`.
+
+- A demo hub collects nothing: no collector, no node agent, no reading the cluster. `aiinfra doctor` says it is a demo.
+- It never mixes with real data. It is refused where a real install runs, and loads only into an empty store.
+- To install for real, remove it first: `aiinfra down vm && docker volume rm fleetops_fleetops-data`, or
+  `aiinfra down k8s` (which deletes its volume), then `aiinfra up` without `--demo`.
+
 ### Before installing on a cluster: `aiinfra preflight`
 
 `aiinfra preflight --namespace NS` reads the cluster that `aiinfra up k8s` would install into, and says what would
@@ -158,6 +170,7 @@ When it finishes, it prints how to open Grafana and the pages, and where the tok
 | `--image-tag TAG` | the images of the chart's release (default), `main` for the latest commit, or `sha-…` |
 | `--values FILE` | any other chart value ([values.yaml](../deploy/helm/aiinfratools/values.yaml)): storage class, store size, an Ingress, node selectors |
 | `--no-node-agent` | no node agent (on GKE Autopilot it is off anyway: Autopilot allows neither host networking nor `CAP_SYSLOG`) |
+| `--demo` | a new hub filled with synthetic data, to look around; nothing real is collected ([above](#look-around-first-aiinfra-up---demo)) |
 | `--dry-run` | print what would run; change nothing |
 
 `deploy/cloud/down.sh <target>` removes it. It deletes the store's volume first, so the cloud disk doesn't outlive the
@@ -260,9 +273,27 @@ Each root takes `expose`, `site`, `image_tag` (empty: the chart's release), `hub
 
 ## Images
 
-`ghcr.io/hardikashah-eng/aiinfratools-fleetops` and `…-web`, for linux/amd64 and linux/arm64. The
+`ghcr.io/hardikashah-eng/aiinfratools-fleetops`, `…-web` and `…-grafana`, for linux/amd64 and linux/arm64. The
 [images workflow](../.github/workflows/images.yml) pushes them on every commit to main (`main`, `sha-…`) and for every
-release (`0.8.1`, `latest`). The chart installs the images of its own release unless `image.tag` says otherwise. Grafana and the collector use their upstream images (`grafana/grafana`, `prom/prometheus`).
+release (`0.8.1`, `latest`). The chart installs the images of its own release unless `image.tag` says otherwise. The collector uses its upstream image (`prom/prometheus`).
+
+`…-grafana` is Grafana with the Infinity data source plugin baked in ([Dockerfile](../deploy/grafana/Dockerfile)), so
+nothing is downloaded from grafana.com when it starts. Its tag names both versions (`11.6.16-4.1.8`), not the release.
+To run another Grafana, set `grafana.image` to a full reference (with a `/`); for a plain `grafana/grafana` also set
+`grafana.plugins: "yesoreyeram-infinity-datasource 4.1.8"`, which it downloads at start. `up vm` falls back to that by
+itself when it cannot pull ours.
+
+### The chart, without the repository
+
+From the first release after 0.8.1 each release also publishes the Helm chart as an OCI artifact, signed like the
+images, for Argo CD, Flux or plain Helm:
+
+```bash
+helm install aiinfratools oci://ghcr.io/hardikashah-eng/charts/aiinfratools --version VERSION \
+  --namespace aiinfratools --create-namespace --set site=my-cluster
+```
+
+`aiinfra up k8s` does not need it: the npm package carries the chart of its own release.
 
 - **Air-gapped or sovereign.** `aiinfra airgap` does this for you (below).
 - **Private registry.** Set `imagePullSecrets`.
@@ -294,15 +325,14 @@ policy-controller, Kyverno) can require the same identity and issuer. The binari
 npx aiinfra-tools airgap --registry registry.corp.example/aiinfra --out airgap/
 ```
 
-It reads the chart (its values, `Chart.yaml` and templates) and writes five files to review and carry across. It pulls,
+It reads the chart (its values, `Chart.yaml` and templates) and writes four files to review and carry across. It pulls,
 pushes and installs nothing.
 
 | File | What it is |
 | --- | --- |
 | `bundle.json` | every image: where it comes from, its name in your registry, what runs it; the chart package; optional exporters |
-| `mirror.sh` | `pull` on a machine with internet access: pulls, builds Grafana with its plugin, saves `images/*.tar`, packages the chart, writes `SHA256SUMS`. `push` on the private side: checks the sums, loads and pushes |
-| `values-airgap.yaml` | `image.registry`, `grafana.image` and `collector.image` in your registry, `grafana.plugins: ""`, fleetops kept in-cluster |
-| `Dockerfile.grafana` | Grafana with the Infinity plugin baked in, outside `/var/lib/grafana` (the chart mounts a volume there) |
+| `mirror.sh` | `pull` on a machine with internet access: pulls, saves `images/*.tar`, packages the chart, writes `SHA256SUMS`. `push` on the private side: checks the sums, loads and pushes |
+| `values-airgap.yaml` | `image.registry` and `collector.image` in your registry, fleetops kept in-cluster |
 | `SECURITY-SHEET.md` | one page for the security review: what runs, ports, egress before and after, every ClusterRole rule, privileges, what is stored |
 
 The sheet's permissions and ports are read from the templates, and the tests fail when the chart gains an image, a

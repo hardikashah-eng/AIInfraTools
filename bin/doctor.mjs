@@ -33,6 +33,18 @@ const has = (sum, kind, re) => Object.keys((sum[kind] || {}).sources || {}).some
 export function judge(sum, recent, { now = Date.now() / 1000, k8s = false } = {}) {
   const out = [], add = (name, status, detail, fix) => out.push({ name, status, detail, ...(fix ? { fix } : {}) });
   const dev = sum.device;
+  // `aiinfra up --demo`: synthetic records (source "demo") in the store. A hub with nothing else collects nothing on
+  // purpose, so the feeds are not judged; mixed with real records, say so.
+  const demo = ['device', 'job'].some(k => ((sum[k] || {}).sources || {}).demo);
+  if (demo) {
+    const n = Object.values(sum).reduce((s, k) => s + (((k || {}).sources || {}).demo || 0), 0);
+    if (dev && Object.keys(dev.sources).every(s => s === 'demo')) {
+      add('Demo data', 'ok', `${Object.values(sum).reduce((s, k) => s + ((k || {}).records || 0), 0)} synthetic records, newest GPU sample ${ago(now - dev.to)} old`);
+      add('Your own GPUs', 'skip', `not collected: this is a demo hub. For real: ${k8s ? 'aiinfra down k8s, then aiinfra up k8s' : 'aiinfra down vm && docker volume rm fleetops_fleetops-data && aiinfra up vm'}`);
+      return out;
+    }
+    add('Demo data', 'warn', `${n} synthetic records are in the store beside real ones`, 'start over without them: aiinfra down, delete the store\'s volume, aiinfra up');
+  }
   if (!dev) add('GPU metrics', 'fail', 'no GPU samples yet', k8s
     ? 'kubectl -n NS logs deploy/collector; is a GPU exporter running? (GPU Operator: dcgm-exporter; GKE: managed DCGM)'
     : 'docker logs aiinfratools-collector; start NVIDIA\'s exporter: docker run -d --gpus all -p 9400:9400 nvcr.io/nvidia/k8s/dcgm-exporter:4.2.3-4.1.3-ubuntu22.04 (move fleetops off 9400 first)');
@@ -151,7 +163,7 @@ export async function run(argv, { log = s => process.stdout.write(s), err = s =>
   if (json) { log(JSON.stringify({ url, ok: !bad, checks }, null, 2) + '\n'); return bad ? 1 : 0; }
   const mark = { ok: '✓', warn: '!', fail: '✗', skip: '–' }, w = Math.max(...checks.map(c => c.name.length));
   log(checks.map(c => `${mark[c.status]} ${c.name.padEnd(w)}  ${c.detail}${c.fix ? `\n  ${' '.repeat(w)}  fix: ${c.fix}` : ''}`).join('\n') + '\n');
-  log(bad ? '\nbroken: fix the ✗ lines first\n' : checks.some(c => c.status === 'warn') ? '\nworking, with gaps (the ! lines)\n' : '\nall signals arriving\n');
+  log(bad ? '\nbroken: fix the ✗ lines first\n' : checks.some(c => c.status === 'warn') ? '\nworking, with gaps (the ! lines)\n' : checks.some(c => c.name === 'Demo data') ? '\nthe demo hub works\n' : '\nall signals arriving\n');
   return bad ? 1 : 0;
 }
 

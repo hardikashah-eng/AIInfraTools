@@ -27,6 +27,7 @@ const USAGE = `aiinfra up [TARGET] [options]: AIInfraTools on this cluster or ma
                       version changed since, or the plan is over 7 days old
   Options for deploy/cloud/up.sh: --hub URL --hub-token T (this site sends to a hub) · --site NAME · --namespace NS
            --expose private|internal|public · --image-tag TAG · --values FILE · --no-node-agent · --dry-run
+           --demo (a new hub filled with synthetic data, to look around: nothing real is collected)
            Every option takes its value after a space or an =; an option up.sh does not know is refused here
 
 Then: aiinfra doctor   (is every signal arriving? It finds fleetops and its token on the cluster or this machine)
@@ -143,7 +144,7 @@ export function main(argv, p = probe, run = (args) => spawnSync('bash', args, { 
   const r = run([path.join(ROOT, 'deploy', 'cloud', 'up.sh'), target, ...args]);
   if (r.error) { process.stderr.write(`aiinfra up: ${r.error.message}\n`); return 1; }
   if (r.status === 0 && !args.includes('--dry-run') && !args.includes('--hub')) {
-    process.stdout.write(`\nnext: aiinfra doctor${target === 'vm' ? '' : ' --k8s'}   (give the node agents one round, about 5 minutes)\n`);
+    process.stdout.write(`\nnext: aiinfra doctor${target === 'vm' ? '' : ' --k8s'}${args.includes('--demo') ? '' : '   (give the node agents one round, about 5 minutes)'}\n`);
   }
   return r.status === null ? 1 : r.status;
 }

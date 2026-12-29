@@ -22,8 +22,8 @@ test('--registry=REG --tag=T --out=DIR read as --registry REG --tag T --out DIR'
   assert.equal(joined.code, 0, joined.err);
   const j = JSON.parse(joined.out);
   assert.equal(j.tag, '0.9.0', 'the tag asked for, not the chart\'s appVersion');
-  assert.ok(j.images.filter(i => i.value === 'image.registry').every(i => i.to.endsWith(':0.9.0')), 'mirrored names carry the tag asked for');
-  assert.deepEqual([...j.written].sort(), ['Dockerfile.grafana', 'SECURITY-SHEET.md', 'bundle.json', 'mirror.sh', 'values-airgap.yaml'].map(f => path.join(b, f)), '--out=DIR writes the bundle');
+  assert.ok(j.images.filter(i => ['fleetops', 'web'].includes(i.id)).every(i => i.to.endsWith(':0.9.0')), 'mirrored names carry the tag asked for');
+  assert.deepEqual([...j.written].sort(), ['SECURITY-SHEET.md', 'bundle.json', 'mirror.sh', 'values-airgap.yaml'].map(f => path.join(b, f)), '--out=DIR writes the bundle');
   assert.deepEqual({ ...j, written: null }, { ...JSON.parse(spaced.out), written: null });
   assert.equal(fs.readFileSync(path.join(b, 'mirror.sh'), 'utf8'), fs.readFileSync(path.join(a, 'mirror.sh'), 'utf8').split(a).join(b));
 });
