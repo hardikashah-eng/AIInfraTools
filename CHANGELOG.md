@@ -5,6 +5,15 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New (library, not wired to a command yet): follow a Kubernetes cluster instead of listing it every round
+
+- **`fleetops/src/k8s-stream.mjs` lists pods and events once, in pages, then watches them.** Each accelerator pod gets
+  one placement from start to end, with its queue wait, exit code and reason; pods no node can take get a `queue`
+  record. It can write to a store in the same process or send to a hub in another cluster, and ends nobody saw are
+  closed afterwards and marked `endApprox`. `fleetops serve` and the Helm chart still poll as before.
+- **`data import k8s-pods` sees MIG slices**, which it skipped. They count as `partitions`, not whole GPUs.
+- **Fixed: the in-cluster reader kept its first service-account token**, which the kubelet rotates; it now reads it each time.
+
 ### Fixed: scalar partition estimates are not deployable placement
 
 - GPU health reports scalar bin counts as `estimatedGpusNeeded`, sets `gpusNeeded` to null and marks placement unverified without compatible profile evidence. Fractional placement savings and actions are withheld.

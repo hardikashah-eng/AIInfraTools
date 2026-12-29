@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { KINDS, validate } from './schema.mjs';
+import { LIFECYCLE, latest } from './lifecycle.mjs';
 
 const day = t => new Date(t * 1000).toISOString().slice(0, 10);
 const dayStart = d => Date.parse(d + 'T00:00:00Z') / 1000;
@@ -74,13 +75,15 @@ export class DataStore {
   }
 
   // Records of one kind with from < t <= to (either bound optional), oldest day first, in file order within a day.
+  // A pod's start and end are two records of one day (lifecycle.mjs): a read returns the one that holds.
   *scan(kind, { from = -Infinity, to = Infinity, where } = {}) {
     for (const f of this.files(kind)) {
       const d0 = dayStart(path.basename(f, '.jsonl'));
       if (d0 + 86400 <= from || d0 > to) continue;
-      for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
+      const lines = fs.readFileSync(f, 'utf8').split('\n'), fold = LIFECYCLE.has(kind);
+      for (const line of fold ? latest(lines.filter(Boolean).map(l => JSON.parse(l))) : lines) {
         if (!line) continue;
-        const r = JSON.parse(line);
+        const r = fold ? line : JSON.parse(line);
         if (r.t <= from || r.t > to) continue;
         if (where && !where(r)) continue;
         yield r;
