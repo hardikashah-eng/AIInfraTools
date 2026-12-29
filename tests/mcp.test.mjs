@@ -269,7 +269,9 @@ test('inference_*: every installed inference command has a tool, and each runs o
     // the same tool on Agent Router (Envoy AI Gateway) resources: told apart by their API group
     const ar = await call('inference_residency', { config: EX('residency-agent-router.yaml'), policy: EX('residency-policy.yaml') });
     assert.ok(!ar.isError, ar.content[0].text.slice(0, 300));
-    assert.ok(ar.structuredContent.gateway === 'agent-router' && ar.structuredContent.counts.violation === 2 && ar.structuredContent.counts.missing === 2, 'inference_residency on Agent Router');
+    assert.ok(ar.structuredContent.gateway === 'agent-router' && ar.structuredContent.counts.violation === 2 && ar.structuredContent.counts.missing === 2, 'inference_residency on Agent Router');    // Bedrock cross-Region inference profiles, with get-inference-profile output: a global fallback and a second India Region leak
+    const bp = await call('inference_residency', { config: EX('residency-bedrock-litellm.yaml'), policy: EX('residency-bedrock-policy.yaml'), bedrock_profiles: [EX('residency-bedrock-profiles.json')] });
+    assert.ok(!bp.isError && bp.structuredContent.counts.violation === 2 && bp.structuredContent.counts.ok === 2, 'inference_residency with bedrock_profiles');
   }
   if (installed().length) {
     const bad = await call(tools.find(x => x.name.startsWith('inference_')).name, {});

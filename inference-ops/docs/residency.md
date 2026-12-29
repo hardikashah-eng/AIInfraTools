@@ -53,6 +53,53 @@ path it would not take; a gate should err that way). A `"*"` key in `context_win
 deployments for a name no group defines. A fallback to a group with no deployment is reported as *missing*. Groups no class covers are listed, so a
 new group can't slip in unchecked.
 
+## Amazon Bedrock cross-Region inference profiles
+
+A Bedrock model ID that starts with `global.`, `us.`, `eu.`, `apac.`, `jp.`, `au.`, `ca.`, `in.` or `us-gov.`, an
+`inference-profile/…` ARN, or an `application-inference-profile/…` ARN (in `model` or `model_id`) is not a model in the
+Region the gateway calls. It is an inference profile, and Bedrock runs the request in one of the profile's destination
+Regions. `aws_region_name: eu-central-1` on `bedrock/global.anthropic.claude-sonnet-4-5-20250929-v1:0` looks EU-clean,
+and the request "can be processed by compute across supported commercial AWS Regions worldwide"
+([global cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/global-cross-region-inference.html)).
+A geographic profile stays in its geography, but which Regions that is depends on the profile and on the Region it is
+called from, and AWS says: "Don't rely on the geographic prefix in an inference profile ID alone to determine where
+requests can be routed" ([supported Regions and models for inference profiles](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-support.html)).
+An India profile reaches Mumbai and Hyderabad; a class allowed only `ap-south-1` is not clean on it.
+
+So the destinations come from Bedrock itself. Save, per source Region you call from:
+
+```bash
+aws bedrock list-inference-profiles --region eu-central-1 > eu-central-1.json
+aws bedrock get-inference-profile --inference-profile-identifier ARN --region us-east-1 > app-profile.json   # application profiles
+aiinfra inference residency --config litellm.yaml --policy residency.yaml --bedrock-profiles eu-central-1.json,app-profile.json
+```
+
+Each profile's `models[].modelArn` names a destination Region; a region-less ARN (`arn:aws:bedrock:::foundation-model/…`)
+is any commercial Region. A profile's row is checked on every destination **and** the calling Region (the request is
+sent and logged there): all of them must be allowed. Without the files, first found:
+
+1. the policy's `regions.bedrockProfiles`, profile ID patterns → Regions (or Region patterns):
+
+   ```yaml
+   regions:
+     bedrockProfiles:
+       "eu.*": [eu-*]                                  # any EU Region
+       "us.amazon.ergo-1.0": [us-east-1, us-east-2, us-west-1, us-west-2]
+   ```
+
+2. a `global.` profile is any commercial Region: a violation for any class not allowed `"*"`;
+3. anything else is *unknown* (a failure with `--strict`), unless the calling Region itself is not allowed, which is a
+   violation already. A class allowed `"*"` takes any profile.
+
+A profile row adds `profile` (`kind`: `global`, `geographic` or `application`; `id`), `sourceRegion` (the calling
+Region) and `destinations` (`["*"]` for any) to the JSON; `region` is the destinations joined with commas, or the calling
+Region while they are unknown. The same applies on Agent Router to an `AWSBedrock` backend: the model is the
+`modelNameOverride`, or the requested model when there is none, and the calling Region is the
+`BackendSecurityPolicy`'s `awsCredentials.region`. Other commands that read a deployment's region (`bom`) are unchanged.
+
+This reads the gateway's config before traffic. Path Doctor's [processing evidence](../../hybrid-tracing/docs/PATH-DOCTOR.md)
+reads where requests were processed afterwards, from CloudTrail.
+
 ## Agent Router (Envoy AI Gateway)
 
 Agent Router is Envoy AI Gateway under its new name (it joined the Agentic AI Foundation in September 2026; the API
@@ -125,5 +172,7 @@ checked against the latest CRDs weekly (`npm run check:formats`); it was not run
 ## Limits
 
 The audit reads the config, not traffic: tag-based routing, per-key model access and team-level overrides that live in
-the proxy database are not seen. A provider's "region" is where the endpoint runs; whether the provider processes or
-stores data elsewhere (abuse monitoring, global inference profiles) is a contract question this can't answer.
+the proxy database are not seen. A provider's "region" is where the endpoint runs, or for a Bedrock inference profile where it processes requests;
+whether a provider stores data elsewhere (abuse monitoring: Bedrock may keep prompts and outputs in opt-in Regions for
+abuse detection, per its inference-profile page) is a contract question this can't answer. Bedrock destinations change
+when AWS adds Regions to a profile: refresh the saved `--bedrock-profiles` files with the gateway config.

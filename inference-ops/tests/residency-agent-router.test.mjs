@@ -197,7 +197,7 @@ test('the CLI on the example: auto-detected, the same policy as LiteLLM, a CI ga
   const r = cli(args);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Residency \(Agent Router\): 6 paths allowed, 2 leave their region, 0 unverifiable, 2 to a backend or model nothing serves/);
-  assert.match(r.stdout, /support-agent ⇢ priority 1 fallback\s+bedrock-use1\s+100%\s+us\.meta\.llama3-3-70b-instruct-v1:0\s+us-east-1\s+BackendSecurityPolicy aws-use1 awsCredentials\.region\s+violation/);
+  assert.match(r.stdout, /support-agent ⇢ priority 1 fallback\s+bedrock-use1\s+100%\s+us\.meta\.llama3-3-70b-instruct-v1:0\s+us-east-1\s+us\. inference profile us\.meta\.llama3-3-70b-instruct-v1:0 called from us-east-1: destination Regions not in --bedrock-profiles.*violation/); // a profile: its calling Region
   assert.match(r.stdout, /embed-eu\s+bge-m3-fra\s+75%/);
   assert.match(r.stdout, /embeddings ⇢ catch-all rule \(ai-gateway\/default-route rule 1\)\s+openai/);
   assert.match(r.stdout, /Backend embed-ams fqdn embed\.ams-neocloud\.example/);
