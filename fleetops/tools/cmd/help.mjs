@@ -20,13 +20,16 @@ export const HELP = `fleetops — shared data layer for AIInfraTools
   fleetops serve [--port 9400] [--host 127.0.0.1] [--tokens FILE] [--oidc FILE] [--on-prem [HOSTS]] [--site S] [--max-queue 200000]
         ingest (remote_write, OTLP over HTTP: protobuf or JSON) and serve the read API (/api/…); tokens scope reads to a tenant; every API read
         is audited in <store>/audit/api.jsonl; request content is redacted at ingest; --on-prem refuses outbound calls
-        to hosts not listed (also FLEETOPS_EGRESS_ALLOW); --watch-k8s [SECONDS]: inside a cluster, also read its nodes,
-        pods, events and DRA objects every SECONDS (default 120; list-only RBAC, as the Helm chart sets up);
+        to hosts not listed (also FLEETOPS_EGRESS_ALLOW); --watch-k8s [SECONDS]: inside a cluster, also follow its
+        pods and events, and read its nodes and DRA objects every SECONDS (default 120; get, list and watch only);
         --cors-origin ORIGIN (repeatable; also FLEETOPS_CORS_ORIGINS): a browser page at ORIGIN, such as the hosted
         Infrascry, may call the query routes (/api/fleet-query…) with a token; off by default, never *
         --oidc FILE (also FLEETOPS_OIDC_CONFIG, FLEETOPS_OIDC_ISSUER …): people sign in with your identity provider at
         /auth/login (Okta, Google, Entra ID, Keycloak; OIDC with PKCE), their groups mapped to roles and tenant scopes;
         bearer tokens keep working; Studio and Infrascry are served at /studio/ and /infrascry/ (docs/OIDC.md)
+  fleetops cluster-watcher --hub URL --site NAME [--token-file FILE] [--every 120] [--listen 9401]
+        inside another cluster: follow its pods, events, nodes and DRA objects and send them to a fleetops hub
+        (POST /v1/k8s, an ingest token); read-only, no store; the Helm chart runs it in site mode
   fleetops token create --tokens FILE --name N [--roles read,ingest,admin] [--namespaces a,b] [--pools p] [--clusters c] [--infra]
   fleetops token list --tokens FILE
   fleetops data export gpu-health --out DIR [--from T] [--to T]   samples.jsonl, jobs.json, results.jsonl for gpu-health

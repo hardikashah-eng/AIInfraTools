@@ -41,13 +41,16 @@ jobs:
           grep -q 'provisioner: ebs.csi.eks.amazonaws.com' /tmp/hub-eks-ClusterIP.yaml
           grep -q 'networking.gke.io/load-balancer-type: Internal' /tmp/hub-gke-LoadBalancer.yaml
           grep -q 'azure-load-balancer-internal' /tmp/hub-aks-LoadBalancer.yaml
-          test "$(grep -c '^kind: Deployment' /tmp/site.yaml)" = 1   # site mode: only the collector
+          test "$(grep -c '^kind: Deployment' /tmp/site.yaml)" = 2   # site mode: the collector and the cluster watcher
+          grep -q -- 'args: \[cluster-watcher, --hub, "https://hub.example.com", --site, "onprem-sd"' /tmp/site.yaml && ! grep -q 'cluster-watcher' /tmp/hub-generic-ClusterIP.yaml
+          test "$(helm template t "$C" "${SITE[@]}" --set clusterWatcher.enabled=false | grep -c 'cluster-watcher')" = 0
+          for off in collector nodeAgent; do test "$(helm template t "$C" "${SITE[@]}" --set $off.enabled=false | grep -c '^  name: collector-hub-token')" = 1; done   # one token Secret, whoever is on
           grep -q 'X-Fleetops-Site: "onprem-sd"' /tmp/site.yaml
-          # the node agent on GPU nodes, hub and site; fleetops reads the cluster with list-only RBAC (hub only)
+          # the node agent on GPU nodes, hub and site; fleetops follows its own cluster (hub only)
           grep -q '^kind: DaemonSet' /tmp/hub-generic-ClusterIP.yaml && grep -q '^kind: DaemonSet' /tmp/site.yaml
           grep -q -- '--watch-k8s, "120"' /tmp/hub-generic-ClusterIP.yaml && ! grep -q 'watch-k8s' /tmp/site.yaml
           grep -q 'name: default-aiinfratools-fleetops' /tmp/hub-generic-ClusterIP.yaml
-          ! grep -q -E 'verbs: \[.*(create|update|patch|delete)' /tmp/hub-generic-ClusterIP.yaml
+          ! grep -q -E 'verbs: \[.*(create|update|patch|delete)' /tmp/hub-generic-ClusterIP.yaml /tmp/site.yaml
           test "$(helm template t "$C" --set nodeAgent.enabled=false --set fleetops.watchKubernetes=0 | grep -c -E '^kind: (DaemonSet|ClusterRole)$')" = 1   # only the collector's role
           refuse helm template t "$C" --set fleetops.enabled=false --set grafana.enabled=false --set collector.enabled=false --set collector.hub.url=https://hub.example.com
       - name: Node tests for the deploy files
@@ -113,7 +116,7 @@ jobs:
           set -e
           TOKEN=$(kubectl -n aiinfratools get secret fleetops-tokens -o jsonpath='{.data.collector}' | base64 -d)
           AIINFRATOOLS_HUB_TOKEN="$TOKEN" deploy/cloud/up.sh k8s --namespace site1 --site kind-site --hub http://fleetops.aiinfratools.svc:9400 --image-tag ci --values /tmp/ci-values.yaml
-          test "$(kubectl -n site1 get deploy -o name)" = "deployment.apps/collector"
+          test "$(kubectl -n site1 get deploy -o name | sort | xargs)" = "deployment.apps/cluster-watcher deployment.apps/collector"
       - name: Records arrive at the hub tagged by site; Grafana and the pages answer
         run: |
           set -e
@@ -136,6 +139,32 @@ jobs:
           node deploy/cloud/grafana-check.mjs --url http://localhost:3000 --user admin --password "$GPW" --datasource fleetops --dashboard fleetops
           curl -fsS localhost:8080/fleetscope/ | grep -qi '<html'
           curl -fsS localhost:8080/sizer/ | grep -qi '<html'
+      - name: Pods from waiting to ended, on the hub, from its own cluster and from the site's watcher
+        run: |
+          set -e
+          # a node that says it has 8 GPUs, a pod that ends with 3, one that is deleted, and one no node can take
+          N=$(kubectl get nodes -o jsonpath='{.items[0].metadata.name}')
+          kubectl patch node "$N" --subresource=status --type=merge -p '{"status":{"capacity":{"nvidia.com/gpu":"8"},"allocatable":{"nvidia.com/gpu":"8"}}}'
+          gpu() { kubectl run "$1" --image=busybox:1.36 --restart=Never --overrides="{\"spec\":{\"terminationGracePeriodSeconds\":0,\"containers\":[{\"name\":\"c\",\"image\":\"busybox:1.36\",\"command\":[\"sh\",\"-c\",\"$3\"],\"resources\":{\"limits\":{\"nvidia.com/gpu\":\"$2\"}}}]}}"; }
+          gpu ends 1 'sleep 15; exit 3'; gpu gone 1 'sleep 3600'; gpu waits 99 'true'
+          kubectl wait --for=condition=Ready pod/gone --timeout=120s
+          kubectl -n aiinfratools port-forward svc/fleetops 9401:9400 >/dev/null 2>&1 &
+          sleep 15; kubectl delete pod gone --wait=true
+          READ=$(kubectl -n aiinfratools get secret fleetops-tokens -o jsonpath='{.data.admin}' | base64 -d)
+          for i in $(seq 1 24); do
+            for k in placement queue; do curl -fsS -H "Authorization: Bearer $READ" "localhost:9401/api/query?kind=$k&limit=1000" > /tmp/$k.json; done
+            node -e '
+              const [p, q] = ["placement", "queue"].map(k => JSON.parse(require("fs").readFileSync(`/tmp/${k}.json`)));
+              for (const site of [undefined, "kind-site"]) {
+                const at = (l, n) => l.filter(r => r.pod === n && r.site === site);
+                const [e, g, w] = [at(p, "ends"), at(p, "gone"), at(q, "waits")];
+                if (e.length !== 1 || e[0].exitCode !== 3 || !(e[0].end > e[0].start)) throw new Error(`${site}: ends ${JSON.stringify(e)}`);
+                if (g.length !== 1 || !g[0].end) throw new Error(`${site}: gone ${JSON.stringify(g)}`);
+                if (w.length !== 1 || w[0].reason !== "Unschedulable" || w[0].end) throw new Error(`${site}: waits ${JSON.stringify(w)}`);
+              }' && exit 0
+            sleep 5
+          done
+          exit 1
       - name: down.sh removes both
         run: |
           set -e
@@ -146,7 +175,7 @@ jobs:
         if: failure()
         run: |
           kubectl get pods -A -o wide; kubectl get events -A --sort-by=.lastTimestamp | tail -40
-          for ns in aiinfratools site1; do for d in fleetops collector grafana web; do echo "--- $ns/$d"; kubectl -n $ns logs deploy/$d --tail=50 2>/dev/null; done; done
+          for ns in aiinfratools site1; do for d in fleetops collector cluster-watcher grafana web; do echo "--- $ns/$d"; kubectl -n $ns logs deploy/$d --tail=50 2>/dev/null; done; done
 
   vm:
     # one GPU server with no Kubernetes (a Lambda or Hyperstack instance): the hub, its pages and its own collector with

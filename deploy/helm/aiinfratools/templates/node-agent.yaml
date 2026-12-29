@@ -6,7 +6,7 @@
 {{- if not $tokSecret }}
 {{- if .Values.collector.hub.token }}{{ $tokSecret = "collector-hub-token" }}{{ $tokKey = "token" }}{{ else }}{{ $tokSecret = include "ait.tokenSecret" . }}{{ $tokKey = "collector" }}{{ end }}
 {{- end }}
-{{- if and .Values.collector.hub.token (not .Values.collector.enabled) }}
+{{- if and .Values.collector.hub.token (not .Values.collector.enabled) (or .Values.fleetops.enabled (not .Values.clusterWatcher.enabled)) }}
 apiVersion: v1
 kind: Secret
 metadata:

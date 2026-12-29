@@ -34,7 +34,7 @@ import { draHealthCmd } from './cmd/dra-health.mjs';
 import { draPoolsCmd } from './cmd/dra-pools.mjs';
 import { nvsentinelCoverageCmd } from './cmd/nvsentinel-coverage.mjs';
 import { recoveryCmd } from './cmd/recovery.mjs';
-import { pullK8sCmd } from './cmd/k8s.mjs';
+import { pullK8sCmd, k8sWatcherCmd } from './cmd/k8s.mjs';
 import { disaggCmd } from './cmd/disagg.mjs';
 import { logsCmd } from './cmd/logs.mjs';
 import { queryCmd } from './cmd/query.mjs';
@@ -52,6 +52,7 @@ async function main() {
   if (area === 'proof') return proofCmd(cmd, rest, o);   // ClusterProof evidence bundles: no store
   if (area === 'procure') return procureCmd(cmd, o);
   if (area === 'send') return sendCmd(o);
+  if (area === 'cluster-watcher') return k8sWatcherCmd(o);   // sends to a hub: no store here
   if (area === 'dra') return draCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'nvsentinel-selfcheck') return nvsentinelSelfcheckCmd([cmd, ...rest].filter(Boolean), o);
   if (area === 'disagg') return disaggCmd([cmd, ...rest].filter(Boolean), o);

@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { KINDS, validate } from './schema.mjs';
 import { checkMeta } from './store.mjs';
+import { LIFECYCLE, latest } from './lifecycle.mjs';
 
 const day = t => new Date(t * 1000).toISOString().slice(0, 10);
 const fnv = s => { let h1 = 0x811c9dc5, h2 = 0x01000193; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = Math.imul(h2 ^ c, 2246822519) >>> 0; } return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0'); };
@@ -69,8 +70,14 @@ export class ParquetStore {
   flush() { for (const k of Object.keys(this.buf)) this.flushKind(k); }
   window(from, to) { return { from: Number.isFinite(from) ? from : null, to: Number.isFinite(to) ? to : null, dayFrom: Number.isFinite(from) ? day(from) : null, dayTo: Number.isFinite(to) ? day(to) : null }; }
   // { from, to, where (JS), sql (pushed down: columns t, day, cluster, node, gpu, job, pool, code, source, bad), limit }
-  *scan(kind, { from = -Infinity, to = Infinity, where, sql, limit } = {}) {
+  // raw: the records as written, without folding a pod's start and end into one (lifecycle.mjs)
+  *scan(kind, { from = -Infinity, to = Infinity, where, sql, limit, raw = false } = {}) {
     this.flushKind(kind);
+    if (LIFECYCLE.has(kind) && !raw) {
+      let n = 0;   // the limit counts folded records, so it can't be pushed down
+      for (const r of latest(this.call(Object.assign({ op: 'query', kind, sql }, this.window(from, to))).map(s => JSON.parse(s)))) { if (where && !where(r)) continue; yield r; if (limit && ++n >= limit) return; }
+      return;
+    }
     for (const s of this.call(Object.assign({ op: 'query', kind, sql, limit: where ? undefined : limit }, this.window(from, to)))) { const r = JSON.parse(s); if (!where || where(r)) yield r; }
   }
   query(kind, opts = {}) {
@@ -86,7 +93,7 @@ export class ParquetStore {
   summary() { this.flush(); return this.call({ op: 'summary', kinds: Object.keys(KINDS) }); }
   days(kind) { const d = path.join(this.dir, kind); return fs.existsSync(d) ? fs.readdirSync(d).filter(x => x.startsWith('day=')).map(x => x.slice(4)).sort() : []; }
   dayPath(kind, d) { return path.join(this.dir, kind, `day=${d}`); }
-  readDay(kind, d) { const t0 = Date.parse(d + 'T00:00:00Z') / 1000; return this.query(kind, { from: t0 - 1e-6, to: t0 + 86400 - 1e-6 }); }
+  readDay(kind, d) { const t0 = Date.parse(d + 'T00:00:00Z') / 1000; return this.query(kind, { from: t0 - 1e-6, to: t0 + 86400 - 1e-6, raw: true }); }
   rewriteDay(kind, d, records) { this.dropDay(kind, d); this.append(kind, records); this.flushKind(kind); }
   dropDay(kind, d) { this.flushKind(kind); fs.rmSync(path.join(this.dir, kind, `day=${d}`), { recursive: true, force: true }); for (const k of this.hashes.keys()) if (k === `${kind}|${d}`) this.hashes.delete(k); }
   close() { this.flush(); this.worker.terminate(); }

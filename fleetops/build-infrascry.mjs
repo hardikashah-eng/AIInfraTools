@@ -18,6 +18,7 @@ export const OUT = path.join(here, 'dist/infrascry/index.html');
 export const MODULES = [
   'src/schema.mjs',
   'src/identity.mjs',
+  'src/lifecycle.mjs',
   'src/memstore.mjs',
   'src/query/catalog.mjs',
   'src/query/parse.mjs',

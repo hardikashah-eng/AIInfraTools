@@ -38,7 +38,12 @@ export const META = {
     gpus: F('array', null, 'each GPU: { gpu, uuid, pci, mig? }'), versions: F('object', null, '{ driver, cuda, vbios, firmware, kernel, image, … }') } },
   placement: { grain: 'one pod or job on its devices from start until end (end exclusive)', fields: {
     job: S('job or workload name'), pod: S('pod name'), namespace: S('namespace'), class: S('inference | batch | …'), owner: S('team or owner'), pool: S('serving pool'), node: S('node, when known'),
-    start: T('start'), end: T('end (absent while running)'), gpuCount: N('count', 'GPUs held'), devices: F('array', null, 'the devices: { node, gpu } or { uuid }; absent for node-level placements') } },
+    start: T('start'), end: T('end (absent while running)'), gpuCount: N('count', 'GPUs held'), devices: F('array', null, 'the devices: { node, gpu } or { uuid }; absent for node-level placements'),
+    queueS: N('s', 'from the pod\'s creation until a node was chosen (Kubernetes watcher)'), podPhase: S('Succeeded | Failed | Deleted, once ended (Kubernetes watcher)'), exitCode: N(null, 'first non-zero container exit code'),
+    endApprox: F('boolean', null, 'the end was worked out after the fact, not seen'), partitions: N('count', 'GPU partitions held (MIG)'), site: S('site') } },
+  queue: { grain: 'one accelerator pod that no node could take, from its creation until it was scheduled or deleted', fields: {
+    job: S('job or workload name'), pod: S('pod name'), namespace: S('namespace'), class: S('inference | batch | …'), owner: S('team or owner'), gpuCount: N('count', 'GPUs asked for'), partitions: N('count', 'GPU partitions asked for (MIG)'),
+    since: T('created'), reason: S('Unschedulable | SchedulingGated | …'), msg: S('the scheduler\'s message when the reason was first seen'), end: T('end of the wait (absent while waiting)'), outcome: S('scheduled | deleted'), site: S('site') } },
   job: { grain: 'one job: how it ended', fields: { job: S('job'), status: S('ok | failed | killed | cancelled | timeout | retried'), cause: S('device | app | infra | unknown'),
     start: T('start'), end: T('end'), gpus: N('count', 'GPUs'), owner: S('owner') } },
   serving: { grain: 'one serving pool over a window (windowS ending at t)', fields: {

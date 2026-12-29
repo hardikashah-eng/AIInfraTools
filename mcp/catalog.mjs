@@ -17,7 +17,7 @@ export const CATALOG = {
   'fleetops data import': RUN, 'fleetops data repair-receipt': RUN, 'fleetops data summary': RUN, 'fleetops data query': RUN, 'fleetops data node': RUN, 'fleetops data requests': RUN, 'fleetops data export': RUN,
   'fleetops data rollup': MAINT, 'fleetops data compact': MAINT,
   'fleetops data migrate': RUN, // the plan only: --apply (the one way it writes) is refused by RUN_FORBIDDEN
-  'fleetops send': ex('sends the store to another fleetops server'), 'fleetops serve': SERVER, 'fleetops token create': ex('creates credentials'), 'fleetops token list': ex('lists credentials'),
+  'fleetops send': ex('sends the store to another fleetops server'), 'fleetops serve': SERVER, 'fleetops cluster-watcher': SERVER, 'fleetops token create': ex('creates credentials'), 'fleetops token list': ex('lists credentials'),
   'fleetops procure aws-blocks': RUN, 'fleetops procure gcp-calendar': RUN, 'fleetops demo': RUN, 'fleetops evidence': RUN, 'fleetops dra': RUN, 'fleetops dra-health': RUN, 'fleetops dra-pools': RUN, 'fleetops disagg': RUN, 'fleetops nvsentinel-coverage': RUN,
   'fleetops recovery': RUN, // LeaderWorkerSet and Dynamo objects as kubectl writes them; reads files, never annotates
   'fleetops calibrate benchmarks': RUN, 'fleetops calibrate serving': RUN, 'fleetops calibrate drift': RUN, 'fleetops calibrate apply': RUN,

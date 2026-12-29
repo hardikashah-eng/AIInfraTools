@@ -101,6 +101,7 @@ and Hybrid Path Doctor pages make none either.
 | `fleetops/src/incidents.mjs` | fetch ×1 | an incident pages someone (live mode only) | PagerDuty, Opsgenie or the webhook you configure | incident title, cause, links | `checkEgress` |
 | `fleetops/src/ingest.mjs` | listen ×1 | `fleetops serve` | accepts writes: Prometheus remote write, OTLP, bundles | (inbound) | tokens; request content redacted at ingest |
 | `fleetops/src/inject.mjs` | subprocess ×1 | `fleetops inject --live` (fault injection) | nodes you allowlisted, over ssh | the injection command | allowlist file and `--live` |
+| `fleetops/src/k8s-stream.mjs` | http-client ×1, fetch ×1 | `fleetops serve --watch-k8s` and `fleetops cluster-watcher`, in a pod | the Kubernetes API server the pod was given; the fleetops hub it is given | the service-account token, list and watch requests; pod, node, event and DRA records, the hub token | in-cluster; you name the hub |
 | `fleetops/src/k8s-watch.mjs` | http-client ×1 | fleetops in a pod with the watch on | the Kubernetes API server the pod was given | the service-account token, watch requests | in-cluster only |
 | `fleetops/src/live.mjs` | fetch ×1 | the `/live` dashboard in a browser | the fleetops that served it | the user's token | same origin |
 | `fleetops/src/oidc.mjs` | fetch ×1 | `fleetops serve` or Studio with OIDC sign-in configured | the identity provider you configure (`issuer`): discovery, JWKS and token endpoints | the authorization code, client ID and secret; no fleet data | only when OIDC is configured; the discovery document must name the configured issuer |
@@ -116,6 +117,7 @@ and Hybrid Path Doctor pages make none either.
 | `fleetops/src/shadow-replay.mjs` | fetch ×4 | `fleetops shadow replay` or `answers` | the baseline and candidate URLs you give | prompts from your trace or prompt file | `--live`; you name both arms |
 | `fleetops/src/studio/page.mjs` | fetch ×1 | the Studio page (source of the built page) | the fleetops that served it | queries, the user's token | same origin |
 | `fleetops/tools/cmd/data.mjs` | fetch ×1 | `fleetops send --to URL` | the fleetops you name | the bundle you name | you name the target |
+| `fleetops/tools/cmd/k8s.mjs` | listen ×1 | `fleetops cluster-watcher` | the kubelet's health checks | (inbound) counts of records sent and waiting | no records, no token; read-only |
 | `fleetops/tools/cmd/shadow.mjs` | fetch ×1 | `fleetops shadow ... --judge URL` | the judge you name | both arms' answers | you name the judge |
 | `fleetops/tools/collect.sh` | download ×4 | collecting a node or serving snapshot | exporters and vLLM `/metrics` you list | GET requests | read-only |
 | `fleetops/tools/fetch-public-data.sh` | download ×5 | you fetch public datasets for validation | `https://media.githubusercontent.com`, `https://raw.githubusercontent.com` | nothing of yours | you run it |

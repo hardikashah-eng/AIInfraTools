@@ -221,7 +221,7 @@ if [ "$DEMO" = 1 ]; then
   SET+=(--set collector.enabled=false --set nodeAgent.enabled=false --set fleetops.watchKubernetes=0)
 fi
 if [ -n "$HUB" ]; then
-  say "site $SITE: collector only, sending to $HUB"
+  say "site $SITE: a collector and a cluster watcher, sending to $HUB"
   SET+=(--set fleetops.enabled=false --set grafana.enabled=false --set web.enabled=false --set "collector.hub.url=$HUB")
   # the token goes in a values file, not the command line (process lists, shell history)
   tv=$(mktemp); trap 'rm -f "$tv"' EXIT; ( umask 077; printf 'collector:\n  hub:\n    token: "%s"\n' "$HUB_TOKEN" > "$tv" ); VALUES+=(-f "$tv")
