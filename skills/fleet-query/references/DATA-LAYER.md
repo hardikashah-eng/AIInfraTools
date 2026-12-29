@@ -48,6 +48,11 @@ and a node's partition count (`partitions`).
 
 `{ job, class?, owner?, namespace?, start, end?, devices: [{ node, gpu }] }`.
 - Kubernetes pods give `node` and `gpuCount` instead of `devices`, because the device index isn't in the pod spec. When dcgm-exporter's pod labels are scraped, the device samples carry the job.
+- A pod's start and its end are two records with the same `t`; every read returns the one that holds
+  (`src/lifecycle.mjs`). `end` absent still means running. `endApprox: true` marks an end that was worked out later
+  because nobody saw it.
+- MIG slices (`nvidia.com/mig-<profile>`) give `gpuCount: 0`, `partitions` and `profile`, as DRA's partitions do.
+- `queue` records say which accelerator pods no node could take, since when and why, until they were scheduled or deleted.
 - Kubernetes Dynamic Resource Allocation (`data import dra`) gives the devices themselves. A pod's ResourceClaim
   names the driver, pool and device it was allocated, and the ResourceSlice for that device carries its UUID and PCI
   address. So DRA records have `devices: [{ node, gpu, uuid, device, driver, request, partition?, parentUUID?, profile? }]`,

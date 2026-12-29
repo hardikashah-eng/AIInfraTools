@@ -4,6 +4,9 @@
 //              memUsedGB, tempC, powerW, eccSbeTotal, …, faults)
 //   inventory  a node and what it holds: { node, site?, vendor, kind, sku, devices, deviceMemGB? }
 //   placement  a job on devices: { job, class?, owner?, namespace?, start, end?, devices: [{ node, gpu }] | gpuCount + node }
+//              from the Kubernetes watcher also: created, scheduled, queueS (created → scheduled), podPhase, exitCode, reason,
+//              endApprox (the end was worked out, not seen). Start and end are two records, read as one (lifecycle.mjs)
+//   queue      an accelerator pod that no node could take: { job, pod, namespace?, gpuCount?, since, reason, msg?, end?, outcome?: scheduled|deleted }
 //   job        how a job ended: { job, status: ok|failed|killed|cancelled|timeout, cause: device|app|infra|unknown, start?, end?, devices?, gpus? }
 //   serving    a serving pool over a window: { pool, model?, gpu?, windowS, rate, islMean, oslMean, ttftP50, ttftP99, tpotP50, tpotP99,
 //              kvUsage?, running?, queued?, preemptions?, cachedShare? (prompt tokens the engine served from its prefix cache) }
@@ -51,6 +54,7 @@ export const KINDS = {
   device: ['node', 'gpu'],
   inventory: ['node'],
   placement: ['job'],
+  queue: ['job', 'pod'],
   job: ['job', 'status'],
   serving: ['pool'],
   gateway: ['gateway', 'model'],

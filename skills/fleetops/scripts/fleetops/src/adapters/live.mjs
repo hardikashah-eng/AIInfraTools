@@ -140,20 +140,39 @@ export function helmHistory(json, { release, namespace = 'default' } = {}) {
     from: i ? revs[i - 1].chart : undefined, to: r.chart, status: r.status, id: `${namespace}/${release}#${r.revision}`, source: 'helm' })).filter(r => r.t != null)
     .map(r => { if (r.from === undefined) delete r.from; return r; });
 }
+// What a pod asks of the accelerators: { gpuCount } whole devices, and partitions (MIG's mixed strategy names each
+// profile as its own resource, nvidia.com/mig-1g.10gb, so a pod on a MIG slice has no nvidia.com/gpu at all).
+const MIG_RE = /^nvidia\.com\/mig-(.+)$/;
+export function podAccelerators(p) {
+  let gpuCount = 0, partitions = 0;
+  const profiles = new Set();
+  for (const c of (p.spec || {}).containers || []) {
+    const lim = (c.resources || {}).limits || {}, req = (c.resources || {}).requests || {};
+    for (const r of Object.keys(GPU_RESOURCES)) gpuCount += +lim[r] || +req[r] || 0;
+    for (const r of new Set([...Object.keys(lim), ...Object.keys(req)])) { const m = r.match(MIG_RE), n = m ? +(lim[r] ?? req[r]) || 0 : 0; if (n) { partitions += n; profiles.add(m[1]); } }
+  }
+  return { gpuCount, partitions, profiles: [...profiles].sort() };
+}
+// Who a pod belongs to, from its labels and its first owner.
+export function podWorkload(p) {
+  const labels = p.metadata.labels || {}, owner = ((p.metadata.ownerReferences || [])[0] || {});
+  return { job: labels.app || labels['app.kubernetes.io/name'] || owner.name || p.metadata.name, pod: p.metadata.name, namespace: p.metadata.namespace,
+    class: labels['gpu-health.aiinfra/class'] || labels['workload-class'] || (owner.kind === 'Job' ? 'batch' : 'inference'), owner: labels.team || labels.owner || '',
+    ...(labels['service-type'] || labels['service_type'] ? { serviceType: labels['service-type'] || labels['service_type'] } : {}),
+    ...(labels['llm_isvc_name'] || labels.pool ? { pool: labels['llm_isvc_name'] || labels.pool } : {}) };
+}
+// The running accelerator pods of one `kubectl get pods -A -o json`. A file is one moment: pods that ended or wait are
+// left out here; the watcher (src/k8s-pods.mjs) follows them from creation to end.
 export function k8sPods(json, { t = Math.floor(Date.now() / 1000) } = {}) {
   const j = typeof json === 'string' ? JSON.parse(json) : json;
   return (j.items || []).flatMap(p => {
-    const req = (p.spec.containers || []).reduce((n, c) => n + Object.keys(GPU_RESOURCES).reduce((m, r) => m + (+((c.resources || {}).limits || {})[r] || +((c.resources || {}).requests || {})[r] || 0), 0), 0);
-    if (!req || !p.spec.nodeName || ['Succeeded', 'Failed'].includes((p.status || {}).phase)) return [];
-    const labels = p.metadata.labels || {}, owner = ((p.metadata.ownerReferences || [])[0] || {});
-    const start = toEpoch((p.status || {}).startTime) ?? t;
-    return [{ t: start, job: labels.app || labels['app.kubernetes.io/name'] || owner.name || p.metadata.name, pod: p.metadata.name, namespace: p.metadata.namespace,
-      class: labels['gpu-health.aiinfra/class'] || labels['workload-class'] || (owner.kind === 'Job' ? 'batch' : 'inference'), owner: labels.team || labels.owner || '',
-      ...(labels['service-type'] || labels['service_type'] ? { serviceType: labels['service-type'] || labels['service_type'] } : {}),
-      ...(labels['llm_isvc_name'] || labels.pool ? { pool: labels['llm_isvc_name'] || labels.pool } : {}),
-      node: p.spec.nodeName, gpuCount: req, start, source: 'kubernetes' }];
+    const a = podAccelerators(p);
+    if (!(a.gpuCount || a.partitions) || !p.spec.nodeName || ['Succeeded', 'Failed'].includes((p.status || {}).phase)) return [];
+    return [podPlacement(p, a, toEpoch((p.status || {}).startTime) ?? t)];
   });
 }
+export const podPlacement = (p, a, start) => ({ t: start, ...podWorkload(p), node: p.spec.nodeName, gpuCount: a.gpuCount,
+  ...(a.partitions ? { partitions: a.partitions, profile: a.profiles.join(',') } : {}), start, source: 'kubernetes' });
 
 // `scontrol show node -o` → inventory.
 export function slurmNodes(text, { t = Math.floor(Date.now() / 1000) } = {}) {

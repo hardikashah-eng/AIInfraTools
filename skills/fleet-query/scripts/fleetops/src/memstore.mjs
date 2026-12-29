@@ -1,6 +1,7 @@
 // The DataStore interface in memory: same append (with validation and dedupe), scan, query and summary. For the
 // root-cause benchmark, which builds hundreds of small stores, and for tests. The tools take either.
 import { KINDS, validate } from './schema.mjs';
+import { LIFECYCLE, latest } from './lifecycle.mjs';
 
 export class MemStore {
   constructor() { this.dir = ':memory:'; this.data = {}; }
@@ -24,7 +25,7 @@ export class MemStore {
   *scan(kind, { from = -Infinity, to = Infinity, where } = {}) {
     const arr = this.data[kind] || [];
     if (this.sorted && this.sorted[kind] === false) { arr.sort((a, b) => a.t - b.t); this.sorted[kind] = true; }
-    for (const r of arr) { if (r.t <= from || r.t > to) continue; if (where && !where(r)) continue; yield r; }
+    for (const r of LIFECYCLE.has(kind) ? latest(arr) : arr) { if (r.t <= from || r.t > to) continue; if (where && !where(r)) continue; yield r; }
   }
   query(kind, opts = {}) {
     const out = [];

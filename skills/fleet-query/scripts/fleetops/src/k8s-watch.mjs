@@ -20,10 +20,11 @@ export function inCluster(env = process.env, saDir = SA) {
 
 // GET path → parsed JSON, with the service account's token and CA; 403 and 404 give null (no RBAC, or no DRA API)
 export function apiClient({ host = process.env.KUBERNETES_SERVICE_HOST, port = process.env.KUBERNETES_SERVICE_PORT || 443, saDir = SA, timeoutMs = 20000 } = {}) {
-  const token = fs.readFileSync(path.join(saDir, 'token'), 'utf8').trim(), ca = fs.readFileSync(path.join(saDir, 'ca.crt'));
+  const ca = fs.readFileSync(path.join(saDir, 'ca.crt'));
+  const token = () => fs.readFileSync(path.join(saDir, 'token'), 'utf8').trim();   // read each time: the kubelet rotates it
   const h = String(host).includes(':') ? `[${host}]` : host;
   return p => new Promise((resolve, reject) => {
-    const req = https.get(`https://${h}:${port}${p}`, { ca, headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, timeout: timeoutMs }, res => {
+    const req = https.get(`https://${h}:${port}${p}`, { ca, headers: { authorization: `Bearer ${token()}`, accept: 'application/json' }, timeout: timeoutMs }, res => {
       const chunks = []; res.on('data', c => chunks.push(c)); res.on('end', () => {
         if (res.statusCode === 403 || res.statusCode === 404) return resolve(null);
         if (res.statusCode !== 200) return reject(new Error(`GET ${p}: HTTP ${res.statusCode}`));
