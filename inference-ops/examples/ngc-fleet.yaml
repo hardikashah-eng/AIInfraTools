@@ -1,0 +1,93 @@
+# Synthetic fleet for `aiinfra inference ngc-preflight` (no real cluster). Built from the public NGC release notes:
+# vLLM 26.09/26.10/26.12 and SGLang 26.12 (docs.nvidia.com/deeplearning/frameworks/{vllm,sglang}-release-notes).
+# chat-b200: NVFP4 model on B200 nodes, 26.10, installs a CPython 3.12 wheel at start.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-b200
+  namespace: inference
+spec:
+  replicas: 2
+  template:
+    spec:
+      nodeSelector:
+        nvidia.com/gpu.product: NVIDIA-B200
+        kubernetes.io/arch: amd64
+      containers:
+        - name: vllm
+          image: nvcr.io/nvidia/vllm:26.10-py3
+          command: ["sh", "-c"]
+          args:
+            - pip install /wheels/custom_sampler-1.2-cp312-cp312-linux_x86_64.whl && vllm serve nvidia/Example-MoE-NVFP4 --tensor-parallel-size 8 --gpu-memory-utilization 0.9
+          resources:
+            limits:
+              nvidia.com/gpu: 8
+---
+# edge-spark: Nemotron Nano V3 NVFP4 on DGX Spark, 26.09, memory and sequences left at their defaults
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edge-spark
+  namespace: edge
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: nvidia.com/gpu.product
+                    operator: In
+                    values: ["NVIDIA-GB10"]
+      containers:
+        - name: vllm
+          image: nvcr.io/nvidia/vllm:26.09-py3
+          command: ["vllm", "serve", "nvidia/NVIDIA-Nemotron-Nano-V3-NVFP4"]
+          env:
+            - name: PYTHONPATH
+              value: /opt/plugins/lib/python3.12/site-packages
+---
+# reasoning-sglang: SGLang on the 26.12 image, Nemotron 3 Super with MTP
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reasoning-sglang
+  namespace: inference
+spec:
+  template:
+    spec:
+      containers:
+        - name: sglang
+          image: nvcr.io/nvidia/sglang:26.12-py3
+          command: ["python3", "-m", "sglang.launch_server"]
+          args: ["--model-path", "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8", "--speculative-algorithm", "EAGLE", "--tp", "8"]
+---
+# batch-latest: an unpinned NGC tag
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: batch-latest
+  namespace: batch
+spec:
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: nvcr.io/nvidia/vllm:latest
+          command: ["vllm", "serve", "meta-llama/Llama-3.1-8B-Instruct", "--gpu-memory-utilization", "0.85"]
+      restartPolicy: Never
+---
+# upstream-vllm: not an NGC image, ignored
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: upstream-vllm
+  namespace: inference
+spec:
+  template:
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.35.0
+          command: ["vllm", "serve", "m"]
