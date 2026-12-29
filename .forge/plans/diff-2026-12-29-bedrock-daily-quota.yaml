@@ -1,0 +1,14 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: hybrid bedrock-quota checks Bedrock's Cross-Model Max Tokens Per Day quota (per account and Region, all models) from the same CloudWatch metrics - per UTC day and worst rolling 24 h, when it ran out, which models used it - with --tpd, and --burndown rates for models without EstimatedTPMQuotaUsage.
+areas:
+  - hybrid-tracing/src/bedrock-quota.mjs
+  - hybrid-tracing/tools/hybrid.mjs
+  - hybrid-tracing/tests/bedrock-quota-daily.test.mjs
+  - hybrid-tracing/docs/BEDROCK-QUOTA.md
+  - CHANGELOG.md
+size:
+  files: 5
+  lines: 420
+scores:
+  Risk: 10
+  Complexity: n/a
