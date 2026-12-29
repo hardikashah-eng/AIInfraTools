@@ -257,9 +257,10 @@ export function metricsLint({ files = [], scrapes = [] } = {}) {
           continue;
         }
         const sev = hasScrape && scrapeLabels.has(r.to) && !scrapeLabels.has(r.from) ? 'error' : hasScrape && scrapeLabels.has(r.from) ? 'info' : 'warning';
+        const when = r.upgradeWhen || 'the exporter is upgraded'; // who moves: an exporter release, or an emitter's semantic conventions
         const msg = sev === 'error' ? `${r.release} renamed the label ${r.from} to ${r.to}. The scrape (${scrapeNames}) carries ${r.to} and not ${r.from}, so matchers, groupings and legends on it come up empty${q.kind === 'variable' ? ' and this variable has no values' : ''}.`
-          : sev === 'info' ? `${r.release} renames the label ${r.from} to ${r.to}. The scrape (${scrapeNames}) still carries ${r.from}; migrate before the exporter is upgraded.`
-            : `${r.release} renames the label ${r.from} to ${r.to}; matchers, groupings and legends on it come up empty once the exporter is upgraded${hasScrape ? ' (the scrapes given carry neither label)' : ''}.`;
+          : sev === 'info' ? `${r.release} renames the label ${r.from} to ${r.to}. The scrape (${scrapeNames}) still carries ${r.from}; migrate before ${when}.`
+            : `${r.release} renames the label ${r.from} to ${r.to}; matchers, groupings and legends on it come up empty once ${when}${hasScrape ? ' (the scrapes given carry neither label)' : ''}.`;
         add({ ...base, metric: null, label: l, rule: 'renamed', severity: sev, message: `${msg} ${r.note}`, suggestion: `use the label ${r.to} (in matchers, by()/without()/on(), label_values() and legends)`, source: r.source });
       }
       // thresholds in the wrong unit
