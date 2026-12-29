@@ -219,7 +219,18 @@ const prLink = (p, multi) => `[${multi ? p.repo.split('/')[1] : ''}#${p.number}]
 const lines = p => `+${n(p.handAdditions)}/−${n(p.handDeletions)}${p.additions !== p.handAdditions || p.deletions !== p.handDeletions ? ` <sub>(+${n(p.additions - p.handAdditions)} gen)</sub>` : ''}`;
 const acc = a => (a ? `${a.score} ${a.grade}${a.late ? ' ⚠️late' : ''}` : '—');
 
-export function markdown(b, { fullWeeks = 2, whyLen = 160 } = {}) {
+// an issue holds 65,536 characters: the first of these that fits is used. [full weeks, reason length, rows per
+// week]: shorter reasons first, then fewer rows per week (newest kept), then fewer full weeks
+export const FITS = [[2, 160, 1e9], [2, 80, 1e9], [2, 80, 120], [2, 60, 80], [2, 60, 50], [1, 60, 50], [1, 40, 30], [0, 160, 0]];
+
+export function markdown(b, opts) {
+  if (opts) return render(b, opts);
+  for (const [fullWeeks, whyLen, perWeek] of FITS) { const md = render(b, { fullWeeks, whyLen, perWeek }); if (md.length <= ISSUE_MAX) return md; }
+  const md = render(b, { fullWeeks: 0, whyLen: 40, perWeek: 0 });
+  return md.length <= ISSUE_MAX ? md : md.slice(0, ISSUE_MAX - 40) + '\n\n…(cut to fit an issue)\n';
+}
+
+function render(b, { fullWeeks = 2, whyLen = 160, perWeek = 1e9 }) {
   const t = b.totals, L = [], multi = b.repos.length > 1;
   L.push(MARKER, `# ${ISSUE_TITLE}`, '');
   if (multi) L.push(`**Repositories:** ${b.repos.map(r => `[${r}](https://github.com/${r}/pulls)`).join(' · ')}  `);
@@ -246,10 +257,12 @@ export function markdown(b, { fullWeeks = 2, whyLen = 160 } = {}) {
     L.push(`### Week of ${w.key}: ${w.prs} merged, +${n(w.handAdditions)} / −${n(w.handDeletions)} hand-written lines, ${featText(w.features)}`, '');
     if (i >= fullWeeks) { L.push(`<sub>One line per PR in the [dashboard](${PAGES_URL}).</sub>`, ''); return; }
     L.push('| PR | Merged | Source | Area | Lines | Features | Planning | Why |', '|---|---|---|---|---|---|---|---|');
-    for (const p of b.merged.filter(p => weekOf(p.merged) === w.key)) {
+    const rows = b.merged.filter(p => weekOf(p.merged) === w.key);
+    for (const p of rows.slice(0, perWeek)) {
       const f = p.features.length ? p.features.map(x => x.kind).join(', ') : '—';
       L.push(`| ${prLink(p, multi)} | ${p.merged.slice(5, 10)} | ${p.source} | ${p.area || '—'} | ${lines(p)} | ${f} | ${acc(p.planAccuracy)} | ${cell(clip(p.why, whyLen))} |`);
     }
+    if (rows.length > perWeek) L.push('', `<sub>…and ${rows.length - perWeek} more this week in the [dashboard](${PAGES_URL}).</sub>`);
     L.push('');
   });
 
@@ -262,12 +275,7 @@ export function markdown(b, { fullWeeks = 2, whyLen = 160 } = {}) {
   if (multi) table('By repository', '| Repository | Merged | Hand-written lines | CHANGELOG entries |', b.byRepo.map(s => `| ${s.key} | ${s.prs} | +${n(s.handAdditions)} / −${n(s.handDeletions)} | ${featText(s.features)} |`));
   table('By source', '| Source | Merged | Hand-written lines | CHANGELOG entries |', b.sources.map(s => `| ${s.key} | ${s.prs} | +${n(s.handAdditions)} / −${n(s.handDeletions)} | ${featText(s.features)} |`));
   table('By area (the top-level folder with most of the PR\'s lines)', '| Area | Merged | Hand-written lines | CHANGELOG entries |', b.areas.map(s => `| ${s.key} | ${s.prs} | +${n(s.handAdditions)} / −${n(s.handDeletions)} | ${featText(s.features)} |`));
-  let md = L.join('\n') + '\n';
-  // an issue holds 65,536 characters: fewer full weeks, then shorter reasons, until it fits
-  if (md.length > ISSUE_MAX && fullWeeks > 0) return markdown(b, { fullWeeks: fullWeeks - 1, whyLen });
-  if (md.length > ISSUE_MAX && whyLen > 60) return markdown(b, { fullWeeks, whyLen: Math.floor(whyLen / 2) });
-  if (md.length > ISSUE_MAX) md = md.slice(0, ISSUE_MAX - 40) + '\n\n…(cut to fit an issue)\n';
-  return md;
+  return L.join('\n') + '\n';
 }
 
 // ---- HTML (the dashboard) --------------------------------------------------------------------------------------------
