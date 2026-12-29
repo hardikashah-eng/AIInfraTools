@@ -4,6 +4,24 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/);
 change the `--json` output, and when it does the change is listed here (see [schemas/](schemas/README.md)).
 
 ## Unreleased
+
+### New: planning accuracy, a PR's plan before its code against what it did
+
+- **A pull request can now commit a plan before any code, and Forge's workflow scores how close it came.** The plan,
+  `.forge/plans/<branch>.yaml` from [the template](.forge/plans/TEMPLATE.yaml), names the areas the change will touch,
+  its size in files and lines, and the Forge scores it expects. When the PR is done,
+  [`scripts/plan-accuracy.mjs`](scripts/plan-accuracy.mjs) scores it from 0 to 100:
+  - areas, 50%: F1 of planned areas touched and changed files inside the plan;
+  - size, 25%: relative error;
+  - Forge scores, 25%: mean absolute difference.
+
+  It lists the files outside the plan and the areas left untouched. The estimate is the plan as it stood at the first
+  code commit. A plan edited afterwards is scored on its earlier version, and one added after the code is marked late
+  and not trusted.
+- **On every PR with a plan**, the Forge workflow posts the result as its own comment, updated on each push. It runs
+  the base branch's copy of the script, so a PR cannot change what grades it, and it never blocks.
+  `--fail-below N` is there for when it should. See [docs/FORGE-PLAN-ACCURACY.md](docs/FORGE-PLAN-ACCURACY.md).
+
 ### Fixed: imports covering more than one day lost records in the Docker and Helm installs
 
 - **A deduplicated import into a Parquet store kept only the first day's records, and counted the rest as written.**

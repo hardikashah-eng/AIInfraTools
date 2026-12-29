@@ -80,6 +80,7 @@
     "lint": "eslint .",
     "check:formats": "node scripts/check-formats.mjs",
     "check:risk-profile": "node scripts/check-risk-profile.mjs",
+    "check:plan": "node scripts/plan-accuracy.mjs",
     "test:all": "for t in fleetops gpu-health fleetscope inference-sizer hybrid-tracing gpu-ledger harness-ledger inference-ops; do (cd $t && npm test) || exit 1; done"
   },
   "publishConfig": {
