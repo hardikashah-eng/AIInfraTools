@@ -8,15 +8,17 @@ name: PR board
 # here. The board across all of the owner's repositories is built by `node scripts/pr-board.mjs --gh --repo …` in a
 # private place (docs/PR-BOARD.md).
 #
-# pull_request_target runs the default branch's copy of this workflow and checks out the default branch, never the
-# PR's code, so the write token below never runs code from a pull request.
+# It runs on every push to main (so a merge shows at once), every 3 hours (PRs opened, marked ready or closed without
+# merging show within 3 hours) and on demand. Not on pull_request_target: this repository's Actions settings refuse to
+# start workflows on that trigger (startup_failure, as pr-agent.yml shows). Every trigger here runs main's code, never
+# a pull request's.
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: '17 */3 * * *'
   workflow_dispatch:
-  pull_request_target:
-    types: [opened, reopened, closed, ready_for_review, converted_to_draft]
 
 permissions:
   contents: read
