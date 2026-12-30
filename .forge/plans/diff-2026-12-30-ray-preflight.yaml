@@ -1,0 +1,18 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: aiinfra inference ray-preflight checks Ray Serve and KubeRay fleets (RayCluster, RayService, RayJob, workloads, Serve configs, Python apps, ServiceMonitors, PodMonitors, Prometheus scrape configs) for the Ray 2.59 and 2.61 changes - removed Serve APIs, '#' in deployment names, target_ongoing_requests null, token auth on every cluster and metrics endpoints behind the token, HAProxy stats port, Ray Serve LLM vLLM bumps; CLI, docs, example, tests and an MCP tool.
+areas:
+  - inference-ops/src/ray-preflight.mjs
+  - inference-ops/src/commands/ray-preflight.mjs
+  - inference-ops/tests/ray-preflight.test.mjs
+  - inference-ops/docs/ray-preflight.md
+  - inference-ops/examples/ray-*
+  - inference-ops/README.md
+  - mcp/inference.mjs
+  - tests/mcp.test.mjs
+  - CHANGELOG.md
+size:
+  files: 10
+  lines: 1150
+scores:
+  Risk: 10
+  Complexity: n/a
