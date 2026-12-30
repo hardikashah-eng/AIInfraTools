@@ -1,0 +1,17 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: Accelerator registry adds the AMD Instinct MI350P PCIe card from AMD's product page (144 GB HBM3E, 4 TB/s, 1.15/2.3/4.6 PF BF16/FP8/MXFP4 dense, 600 W), so the sizer, fit page and FleetScope can plan it and telemetry naming an MI350P resolves to it instead of the MI350X (1000 W) it matched before; registry tests, accelerator docs, sizer README, rebuilt sizer, FleetScope and fleetops pages.
+areas:
+  - inference-sizer/src/accelerators.js
+  - inference-sizer/docs/ACCELERATORS.md
+  - inference-sizer/README.md
+  - tests/accelerators.test.mjs
+  - inference-sizer/dist/
+  - fleetscope/dist/
+  - fleetops/dist/
+  - CHANGELOG.md
+size:
+  files: 9
+  lines: 90
+scores:
+  Risk: 15
+  Complexity: n/a
