@@ -47,6 +47,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
   what changed. Both views cover this repository only, since it and its site are public. `--repo` (repeatable) and
   `--gh` build a board across several repositories for a private place. See [docs/PR-BOARD.md](docs/PR-BOARD.md).
 
+### New: `gpu-health amd-operator`, AMD GPU Operator DeviceConfigs against operator and exporter v1.5.x
+
+- **An AMD GPU Operator DeviceConfig can look healthy while its nodes publish no GPUs or its remediation sees no
+  faults.** [`amd-operator`](gpu-health/docs/AMD-OPERATOR.md) reads DeviceConfigs, the Device Metrics Exporter config
+  each one loads and the nodes each one selects, and reports per DeviceConfig what the operator's v1.4.1 to v1.5.1
+  releases and the exporter's v1.5.0 to v1.5.5 releases refuse or leave blind:
+  - the DRA driver with the device plugin (the operator rejects it), a DRA driver older than v1.0.1 with amdgpu
+    31.40 and later (it stops advertising GPUs), an unpinned DRA image, and Kubernetes below 1.32;
+  - a ROCm version in `driver.version` where the amdgpu version is due from ROCm 7.1;
+  - Auto Node Remediation on MI350P and Radeon AI nodes (not fully validated in v1.5.1), or with the exporter's
+    high-resolution mode on, which drops the AFID and in-band RAS / CPER health checks remediation acts on;
+  - the `KFD_PROCESS_ID` label going off by default in exporter v1.5.0, `SlowPeriodSecs` with no effect,
+    `FastPeriodMs` values other than 1, 10 or 100, `PollingRate` outside 30s to 24h, and the profiler on MI350P with
+    driver 31.60.
+- Read-only, offline, with `--json` and `--fail` (exit 3 on an error); reachable over MCP through `run_command`.
+
 ### New: install without surprises
 
 - **`aiinfra up --demo`: a hub with something to see, on a machine with no GPUs.** A synthetic GPU fault behind a burst of
