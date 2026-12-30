@@ -190,3 +190,34 @@ test('images.yml publishes the chart on a release, after its images, signed; rel
   const rel = read('.github/workflows/release.yml');
   assert.ok(rel.indexOf('Wait for the images') > 0 && rel.indexOf('Wait for the images') < rel.indexOf('Publish to npm'));
 });
+
+test('on a cluster, a clone installs the images of its own code, not the last release\'s', () => {
+  const root = fs.mkdtempSync(path.join(process.env.TMPDIR || '/tmp', 'ait-clone-')), bin = path.join(root, 'bin'), out = path.join(root, 'values'), clone = path.join(root, 'clone');
+  for (const f of ['deploy/cloud/up.sh', 'deploy/cloud/lib.sh', 'deploy/web/Dockerfile', `${CHART}/Chart.yaml`]) {
+    fs.mkdirSync(path.dirname(path.join(clone, f)), { recursive: true }); fs.copyFileSync(path.join(ROOT, f), path.join(clone, f));
+  }
+  // kubectl answers; helm keeps the values files it was given, in order
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'kubectl'), '#!/bin/sh\n[ "$1 $2" = "config current-context" ] && echo ctx; exit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'helm'), `#!/bin/sh\n[ "$1" = upgrade ] || exit 0\necho "args $*" > "${out}"\nwhile [ $# -gt 0 ]; do [ "$1" = -f ] && cat "$2" >> "${out}"; shift; done\n`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, AIINFRATOOLS_STATE: path.join(root, 'state'), GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (...a) => execFileSync('git', ['-C', clone, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', ...a], { env, encoding: 'utf8' }).trim();
+  const up = (...a) => { const r = spawnSync(path.join(clone, 'deploy/cloud/up.sh'), ['k8s', ...a], { env, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return fs.readFileSync(out, 'utf8'); };
+  const version = /^appVersion: "(.+)"$/m.exec(read(`${CHART}/Chart.yaml`))[1];
+
+  assert.doesNotMatch(up(), /tag:|image\.tag/, 'no repository (a source archive): the chart\'s own release');
+  git('init', '-q', '-b', 'main'); git('add', '.'); git('commit', '-qm', 'one');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const sha = `sha-${git('rev-parse', 'HEAD').slice(0, 7)}`;
+  assert.match(up(), new RegExp(`tag: "${sha}"`), 'a commit on main: its own images');
+  // the case that failed: a site from a clone of main asks for a command (cluster-watcher) the release does not have
+  assert.match(up('--hub', 'http://h:9400', '--hub-token', 'x'), new RegExp(`tag: "${sha}"[\\s\\S]*token: "x"`));
+  const mine = path.join(root, 'mine.yaml'); fs.writeFileSync(mine, 'image: { tag: mine }\n');
+  assert.match(up('--values', mine), new RegExp(`${sha}[\\s\\S]*tag: mine`), 'your values file comes later, so it wins');
+  const given = up('--image-tag', '0.8.0'); assert.match(given, /image\.tag=0\.8\.0/); assert.doesNotMatch(given, /sha-/);
+  git('tag', `v${version}`);
+  assert.doesNotMatch(up(), /tag:|image\.tag/, 'the release\'s own checkout: the release');
+  git('commit', '-q', '--allow-empty', '-m', 'local');
+  assert.match(up(), /tag: "main"\n {2}pullPolicy: Always/, 'a commit nobody published: main, pulled each time');
+  fs.rmSync(root, { recursive: true, force: true });
+});

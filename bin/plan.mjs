@@ -13,6 +13,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readChart, rbac, ports } from './airgap.mjs';
 import { detect, probe as upProbe, TARGETS } from './up.mjs';
@@ -167,7 +168,15 @@ function undo(target, o, kube) {
   return `aiinfra down ${[target, ...args].join(' ')}${keep}`;
 }
 
-export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, version, now = new Date(), readFile = f => fs.readFileSync(f) } = {}) {
+// the images up.sh takes from a clone when no --image-tag is given (clone_image_tag in deploy/cloud/lib.sh): '' for the
+// npm package and a release's own checkout
+export function cloneImageTag(root = ROOT) {
+  const r = spawnSync('bash', ['-c', '. "$1" && clone_image_tag', 'bash', path.join(root, 'deploy', 'cloud', 'lib.sh')], { encoding: 'utf8' });
+  return r.status === 0 && TAG.test(r.stdout) ? r.stdout : '';
+}
+
+// cloneTag: cloneImageTag()'s answer. The plan's command then names it, so --from-plan runs the images reviewed.
+export function makePlan(argv, { cloneTag = '', probe, chart = readChart(), chartDir = CHART, version, now = new Date(), readFile = f => fs.readFileSync(f) } = {}) {
   const p = parseArgs(argv);
   let target = p.target, why = 'given on the command line';
   if (!target) {
@@ -191,6 +200,9 @@ export function makePlan(argv, { probe, chart = readChart(), chartDir = CHART, v
   const expose = o['--expose'] || 'private';
   // up.sh hands --values files to helm only (a Kubernetes target); the single-machine targets do not read them
   const { values: v, requests: req } = withValues(chart.values, requests(fs.readFileSync(path.join(chart.dir, 'values.yaml'), 'utf8')), kube ? p.values.map(f => [f, readFile(f)]) : []);
+  if (cloneTag && !o['--image-tag'] && !(kube && v['image.tag']) && (kube || siteMode)) { // the vm hub builds from the clone
+    o['--image-tag'] = cloneTag; p.argv.push('--image-tag', cloneTag);
+  }
   const tag = o['--image-tag'] || (kube && v['image.tag']) || chart.chart.appVersion;
   const warnings = [];
 
@@ -312,7 +324,7 @@ export function render(p) {
 }
 
 const version = () => JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-export function main(argv, { probe, log = s => process.stdout.write(s), err = s => process.stderr.write(s), write = (f, s) => fs.writeFileSync(f, s, { mode: 0o644 }) } = {}) {
+export function main(argv, { cloneTag = cloneImageTag(), probe, log = s => process.stdout.write(s), err = s => process.stderr.write(s), write = (f, s) => fs.writeFileSync(f, s, { mode: 0o644 }) } = {}) {
   if (argv.includes('-h') || argv.includes('--help')) { log(USAGE); return 0; }
   const a = argv.slice(), take = k => { const i = a.indexOf(k); if (i < 0) return undefined; const v = a[i + 1]; a.splice(i, v !== undefined && !v.startsWith('--') ? 2 : 1); return v !== undefined && !v.startsWith('--') ? v : ''; };
   // --json takes no value: take() would swallow what follows it (`plan --json k8s` lost its target and auto-detected one)
@@ -322,7 +334,7 @@ export function main(argv, { probe, log = s => process.stdout.write(s), err = s 
   if (out === '') { err('aiinfra plan: --out needs a file name\n'); return 2; }
   let p;
   // e.code is an exit code only when makePlan set one (2: no target); a missing values file's is the string ENOENT
-  try { p = makePlan(a, { probe, version: version() }); } catch (e) { err(`aiinfra plan: ${e.message}\n`); return Number.isInteger(e.code) ? e.code : 2; }
+  try { p = makePlan(a, { cloneTag, probe, version: version() }); } catch (e) { err(`aiinfra plan: ${e.message}\n`); return Number.isInteger(e.code) ? e.code : 2; }
   if (out) write(out, JSON.stringify(p, null, 2) + '\n');
   log(json ? JSON.stringify(p, null, 2) + '\n' : render(p) + (out ? `\nWritten to ${out}. Review it, then: aiinfra up --from-plan ${out}\n` : '\nTo keep it and run exactly this: aiinfra up --plan plan.json, then aiinfra up --from-plan plan.json\n'));
   return 0;

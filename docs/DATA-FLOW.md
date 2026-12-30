@@ -88,6 +88,7 @@ and Hybrid Path Doctor pages make none either.
 | `bin/report.mjs` | subprocess ×1 | `aiinfra report` | this machine: runs the tools' CLIs | nothing | none needed |
 | `bin/review.mjs` | subprocess ×1 | `aiinfra review` | this machine: runs the tools' CLIs with Node | nothing | none needed |
 | `bin/scan.mjs` | fetch ×1, subprocess ×1 | `aiinfra scan` | services on this machine, or the `--host` you name | GET requests to health and metrics paths | read-only |
+| `bin/plan.mjs` | subprocess ×1 | `aiinfra plan`, `aiinfra up --plan` | none: git on this machine, for the commit of a clone (`clone_image_tag` in `deploy/cloud/lib.sh`) | nothing | never leaves the machine |
 | `bin/up.mjs` | subprocess ×3 | `aiinfra up` | this machine: the install scripts; docker or helm then pull images from your registry | nothing of yours | you run it; `aiinfra plan` shows it first |
 | `deploy/cloud/check.sh` | download ×7 | cloud test deploy check | services on 127.0.0.1 | GET requests, the read token | read-only |
 | `deploy/cloud/grafana-check.mjs` | fetch ×3 | cloud test deploy check | the Grafana `--url` you give | admin GET requests | read-only |
