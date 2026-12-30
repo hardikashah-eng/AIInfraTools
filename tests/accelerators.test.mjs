@@ -45,6 +45,8 @@ test('registry: telemetry SKU names resolve to the most specific chip (power fal
     'MI355X': 'MI355X', 'GB300': 'GB300-NVL72', 'unknown-chip': null, '': null,
     'NVIDIA Vera Rubin': 'VR200-NVL72', 'NVIDIA R200': 'VR200-NVL72', 'VR200': 'VR200-NVL72', 'NVIDIA Rubin CPX': null, 'AMD Instinct MI455X': 'MI455X-Helios', 'AMD Instinct MI450X': 'MI450X-Helios', 'MI450X': 'MI450X-Helios',
     'NVIDIA RTX PRO 6000 Blackwell Server Edition': 'RTX-PRO-6000', 'NVIDIA RTX 6000 Ada Generation': null,
+    // the AMD node labeller's amd.com/gpu.product-name and amd-smi's name: an MI350P is not an MI350X
+    'AMD_Instinct_MI350P': 'MI350P', 'AMD Instinct MI350P': 'MI350P', 'MI350P': 'MI350P', 'AMD_Instinct_MI350X_OAM': 'MI350X',
   };
   for (const [sku, id] of Object.entries(cases)) assert.equal((R.match(sku) || {}).id || null, id, sku);
   // the values the old hard-coded power table had, unchanged
@@ -52,6 +54,9 @@ test('registry: telemetry SKU names resolve to the most specific chip (power fal
     'L40S': 350, 'L4': 72, 'A10': 150, 'T4': 70, 'MI325X': 1000, 'MI300X': 750, 'MI250': 560, 'V100': 300 };
   for (const [sku, w] of Object.entries(old)) assert.equal(tdpOf(`NVIDIA ${sku}`.replace(/NVIDIA (MI)/, 'AMD Instinct $1')), w, sku);
   assert.equal(tdpOf('AMD Instinct MI355X'), 1400);
+  // MI350P: 600 W TBP from AMD's product page, where it used to take the MI350X's 1000 W
+  assert.equal(tdpOf('AMD_Instinct_MI350P'), 600);
+  assert.equal(tdpOf('AMD Instinct MI350X'), 1000);
   assert.equal(tdpOf(null), null);
   assert.equal(R.vendorKeyOf('AMD'), 'amd'); assert.equal(R.vendorKeyOf('NVIDIA H100 80GB HBM3'), 'nvidia'); assert.equal(R.vendorKeyOf({ id: 'MI355X' }), 'amd');
   assert.throws(() => R.vendor('acme-npu'), /no vendor adapter for acme-npu; known: nvidia, amd, tpu, gaudi, neuron, sambanova, ascend, hygon, intel/);
@@ -64,7 +69,12 @@ test('registry: the sizer catalog and FleetScope read it (same figures for the c
     MI300X: [192, 5.3, 1307, 2615, 1.5, 2.6, 750], B200: [180, 8.0, 2250, 4500, 3.2, 5.5, 1000], B300: [262, 8.0, 2250, 4500, 4.0, 7.0, 1100], GB200: [186, 8.0, 2500, 5000, 3.6, 6.0, 1200] };
   for (const [k, v] of Object.entries(was)) { const g = E.GPUS[k]; assert.deepEqual([g.hbm, g.bw, g.bf16, g.fp8, g.onprem, g.rent, g.tdpW], v, k); }
   assert.deepEqual(Object.keys(E.GPUS).slice(0, 8), Object.keys(was), 'FleetScope keeps its order');
-  for (const k of ['GB300', 'MI325X', 'MI355X']) assert.ok(E.GPUS[k] && E.GPUS[k].hbm > 0, k);
+  for (const k of ['GB300', 'MI325X', 'MI355X', 'MI350P']) assert.ok(E.GPUS[k] && E.GPUS[k].hbm > 0, k);
+  // MI350P: AMD's product page figures, dense, per card; a PCIe card in an 8-card server
+  const p = C.GPUS.find(g => g.id === 'MI350P');
+  assert.deepEqual([p.hbmGB, p.hbmTBs, p.tfBf16, p.tfFp8, p.tfFp4, p.tdpW, p.scaleUpGBs, p.domain], [144, 4, 1150, 2300, 4600, 600, 64, 8]);
+  assert.ok(!p.estimated && !/estimated/.test(p.label));
+  assert.equal(R.vendor('MI350P').k8sResource, 'amd.com/gpu');
   // both pages inline the registry ahead of the code that reads it
   for (const f of ['inference-sizer/dist/index.html', 'fleetscope/dist/index.html']) {
     const h = fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');

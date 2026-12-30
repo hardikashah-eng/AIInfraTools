@@ -76,6 +76,18 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - **`data import k8s-pods` sees MIG slices**, which it skipped. They count as `partitions`, not whole GPUs.
 - **Fixed: the in-cluster reader kept its first service-account token**, which the kubelet rotates; it now reads it each time.
 
+### New: the AMD Instinct MI350P in the accelerator registry, and MI350P nodes no longer read as MI350X
+
+- **The MI350P, AMD's CDNA 4 PCIe card, is sized and planned like any built-in chip**: 144 GB HBM3E at 4 TB/s,
+  1.15 / 2.3 / 4.6 PF dense BF16 / FP8 / MXFP4 and 600 W, from
+  [AMD's product page](https://www.amd.com/en/products/accelerators/instinct/mi350/mi350p.html), in the Inference
+  Sizer (`--gpu MI350P`, `--compare`, the fit page), FleetScope and fleetops' serving manifests (`amd.com/gpu`). It is a
+  PCIe card: chips talk over PCIe 5.0 x16, and eight per server with 400 Gb/s each are assumed, as for the RTX PRO
+  6000.
+- **Fixed: telemetry and node labels naming an MI350P resolved to the MI350X**, so fleetops' power model read a 600 W
+  card as a 1000 W one, and gpu-ledger and `gpu-health accept` took the MI350X's entry for it. `AMD_Instinct_MI350P` (the node labeller's
+  `amd.com/gpu.product-name`) and `AMD Instinct MI350P` now resolve to the MI350P; the MI350X is unchanged.
+
 ### New: catalog refresh (2026-12-28)
 
 - **Catalog refresh (2026-12-28):** new models Mistral 5 Flash Preview 422B-A24B and Mistral 5 Nano Preview 95B-A7B
