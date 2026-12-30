@@ -69,6 +69,10 @@ an engine:
   migration. With `--target 1.116`, the v1.116.0 release candidate's billing changes too: custom and partial custom
   prices, `base_model` deployments, removed `mode: evaluation` and Supabase logging, and alert thresholds on
   `litellm_overhead_latency_metric` written in milliseconds.
+- [ray-preflight](docs/ray-preflight.md): Ray 2.59 and 2.61 across a fleet's Ray Serve applications and KubeRay
+  clusters: token authentication on every cluster (hand-run heads that no longer start), the metrics endpoints behind
+  the token (and the ServiceMonitors, PodMonitors and scrape jobs that start being refused), `#` in deployment names,
+  removed Serve APIs, `target_ongoing_requests: null`, the HAProxy stats port, and Ray Serve LLM's vLLM moves.
 - [lmcache-preflight](docs/lmcache-preflight.md): LMCache v0.5.7.post1 and v0.5.9 across a fleet's servers,
   coordinators and engines: the server's move from ZMQ to gRPC and the engines that can no longer reach it, server URLs
   without a scheme, chunk sizes that must now agree, the coordinator's `/metrics` behind the API key (and the
