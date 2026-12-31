@@ -38,6 +38,19 @@ change the `--json` output, and when it does the change is listed here (see [sch
   the base branch's copy of the script, so a PR cannot change what grades it, and it never blocks.
   `--fail-below N` is there for when it should. See [docs/FORGE-PLAN-ACCURACY.md](docs/FORGE-PLAN-ACCURACY.md).
 
+### Changed: `aiinfra inference dynamo-preflight` checks the ledger entries Dynamo added after v1.8.0 went GA
+
+- **Since 17 December, Dynamo's [breaking-change ledger](https://docs.nvidia.com/dynamo/reference/releases/deprecations)
+  has grown in both its v1.8.0 and Upcoming v1.9.0 sections.** [`dynamo-preflight`](inference-ops/docs/dynamo-preflight.md)
+  now reports fifteen more. From v1.8.0: `DYN_LOG` filters on metric targets that moved to `dynamo_metrics` with no
+  alias, duplicate names in a DynamoGraphDeployment's `spec.env` (refused by admission), a compilation cache with no
+  `mountPath` on a non-vLLM backend, `--routing-pool` without `--routing-pool-region`, `--endpoint-types chat,realtime`,
+  the deprecated `--realtime` and `muse` parser aliases, leftover `DYN_KVBM_*` variables, the `aisimulate` → `aisim`
+  rename and `ais_perf_model.roles`. From v1.9.0 (Upcoming): `durable_kv_events` in a Router config (an unknown-field
+  error), a model card's top-level `context_length` (read as 0 without `runtime_config.context_length`), flat Planner
+  Sweeper presets, probes on `/v1/models` at the `--grpc-metrics-port`, and workers whose `"ais"` prefill load model
+  a v1.5 frontend cannot read. Each names its ledger entry and pull request.
+
 ### New: `aiinfra inference ray-preflight`, Ray 2.59 and 2.61 across Ray Serve applications, KubeRay clusters and their scrapes
 
 - **Ray 2.61 runs every cluster with token authentication and puts the metrics endpoints behind the token.** A head
