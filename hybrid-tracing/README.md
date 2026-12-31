@@ -51,6 +51,10 @@ metrics (`EstimatedTPMQuotaUsage`, token counts, throttles, `TimeToFirstToken`) 
 serves on Bedrock. Per model it shows peak and p95 quota use per minute, how much faster the output burndown spends the
 quota than the token counts suggest, and throttles that came below the estimated quota. With `max_tokens`, it shows the
 reservation that caused them and the largest `max_tokens` that fits. It also writes the GetMetricData queries to run.
+[Foundry provisioned throughput](docs/FOUNDRY-PTU.md) (`aiinfra hybrid foundry-ptu`) does the same for Azure OpenAI in
+Microsoft Foundry from Azure Monitor metrics and the deployment list: per deployment, PTU utilization (peak, p95, minutes
+at 100%), 429s, and the spillover that shows up only on the standard deployment (`IsSpillover = True`), with spillover
+targets that are missing, not standard or another model, and PTUs that sit idle.
 The Path Doctor also runs [in the browser](https://hardikashah-eng.github.io/AIInfraTools/pathdoctor/#sample) on a local file;
 nothing is uploaded.
 

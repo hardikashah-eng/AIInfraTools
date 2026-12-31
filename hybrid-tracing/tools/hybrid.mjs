@@ -17,6 +17,7 @@ import { readRequests, knownOffsets } from '../src/skew.mjs';
 import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
 import { readJson, readText } from '../src/read-json.mjs';
 import { fromGetMetricData, fromRows, perModel, analyze as analyzeBedrock, queries as bedrockQueries } from '../src/bedrock-quota.mjs';
+import { fromAzureMonitor, fromRows as foundryRows, readDeployments, analyze as analyzeFoundry, DEFAULTS as FOUNDRY_DEFAULTS } from '../src/foundry-ptu.mjs';
 
 const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid cache-scope --input FILE [--config LITELLM_YAML] [--scope key|team] [--max-lost PCT] [--top N] [--fail] [--json]\n  aiinfra hybrid dynamo --dynamo REQUEST_TRACE_JSONL[.gz] [--otlp OTLP_JSON ...] [--metrics [SITE=]FILE ...] [--known OFFSETS_JSON]\n      [--site-key K] [--ref-site S] [--dynamo-site S] [--one-way-bounds] [--no-skew] [--request KEY] [--limit N] [--segments] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
 
@@ -254,7 +255,8 @@ function dynamoCmd(args) {
 }
 
 const BEDROCK_USAGE = '  aiinfra hybrid bedrock-quota --metrics FILE [--metrics FILE …] [--queries QUERIES_JSON] [--quota [MODEL=]TPM …] [--max-tokens [MODEL=]N …]\n      [--tpd TOKENS] [--burndown [MODEL=]RATE …] [--near PCT] [--fail] [--json]\n  aiinfra hybrid bedrock-quota --emit-queries FILE --models ID[,ID…] [--period S]\n';
-const bedrockHelp = () => usage.replace('\n\nAnalyze local', `\n${BEDROCK_USAGE.replace(/\n$/, '')}\n\nAnalyze local`);
+const FOUNDRY_USAGE = '  aiinfra hybrid foundry-ptu --metrics FILE [--metrics FILE …] [--deployments FILE] [--near PCT] [--idle PCT] [--fail] [--json]\n';
+const bedrockHelp = () => usage.replace('\n\nAnalyze local', `\n${BEDROCK_USAGE.replace(/\n$/, '')}\n${FOUNDRY_USAGE.replace(/\n$/, '')}\n\nAnalyze local`);
 
 // errors are reported here, named for this command, so main's catch-all keeps its list
 function bedrockQuotaCmd(args) {
@@ -313,12 +315,54 @@ function bedrockQuota(args) {
   if (values.fail && r.counts.error) process.exitCode = 3;
 }
 
+function foundryPtuCmd(args) {
+  try { return foundryPtu(args); } catch (e) { process.stderr.write(`hybrid foundry-ptu: ${e.message}\n`); process.exitCode = 1; }
+}
+
+const percentFlag = (v, flag) => { const n = Number(v); if (v === undefined) return undefined; if (v.trim() === '' || !Number.isFinite(n)) throw new Error(`${flag} takes a percent (got ${v})`); return n; };
+
+function foundryPtu(args) {
+  const { values } = parseArgs({ args, options: { metrics: { type: 'string', multiple: true }, deployments: { type: 'string' }, near: { type: 'string' }, idle: { type: 'string' },
+    fail: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(bedrockHelp() + `\nfoundry-ptu: Azure OpenAI (Microsoft Foundry) provisioned deployments from Azure Monitor metrics: AzureOpenAIProvisionedManagedUtilizationV2\n(peak, p95, minutes at 100%) and AzureOpenAIRequests by StatusCode and IsSpillover, per ModelDeploymentName. Reads\n\`az monitor metrics list -o json\` responses (or rows: t, deployment, metric, value, statusCode, isSpillover) and, with --deployments,\n\`az cognitiveservices account deployment list -o json\` for SKU, PTUs, model and spilloverDeploymentName. Finds 429s with no spillover,\noverflow that shows up only on the standard deployment (IsSpillover = True), spillover targets that are missing, not standard or\nanother model, and idle PTUs (p95 under --idle, default ${FOUNDRY_DEFAULTS.idlePct}%). --near (default ${FOUNDRY_DEFAULTS.nearPct}%) flags utilization close to 100%.\n--fail exits 3 on an error finding. See docs/FOUNDRY-PTU.md.\n`);
+  if (!values.metrics || !values.metrics.length) throw new Error('--metrics is required: Azure Monitor metric responses (az monitor metrics list -o json) or rows');
+  const input = { points: [], skipped: [], legacy: [], seriesCount: {} };
+  for (const f of values.metrics) {
+    const text = readText(f), t = text.trim();
+    let doc = null;
+    if (t[0] === '{' || t[0] === '[') { try { doc = JSON.parse(t); } catch { /* JSON lines: rows */ } }
+    const pages = doc === null ? [] : Array.isArray(doc) ? doc : [doc];
+    const r = pages.length && pages.every(p => p && Array.isArray(p.value)) ? fromAzureMonitor(pages) : foundryRows(doc === null ? parseRecords(text, f) : pages);
+    input.points.push(...r.points); input.skipped.push(...r.skipped.map(x => `${f}: ${x}`)); input.legacy.push(...r.legacy.filter(x => !input.legacy.includes(x)));
+    for (const [k, n] of Object.entries(r.seriesCount)) input.seriesCount[k] = Math.max(input.seriesCount[k] || 0, n);
+  }
+  const deployments = values.deployments ? readDeployments(readJson(values.deployments)) : null;
+  const r = analyzeFoundry(input, { deployments, nearPct: percentFlag(values.near, '--near'), idlePct: percentFlag(values.idle, '--idle') });
+  r.skipped = input.skipped;
+  if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  else {
+    const pad = (v, n) => String(v ?? '–').padEnd(n);
+    const u = v => (v === null || v === undefined ? '–' : `${v}%`);
+    process.stdout.write([
+      `Foundry provisioned throughput: ${r.verdict} (${r.counts.error} error, ${r.counts.warning} warning, ${r.counts.info} info) across ${r.deployments.length} deployment${r.deployments.length === 1 ? '' : 's'}; ${r.totals.throttled} 429s on provisioned deployments, ${r.totals.spilled} spilled requests`,
+      '',
+      `${pad('deployment', 28)}${pad('sku', 28)}${pad('PTUs', 6)}${pad('peak', 7)}${pad('p95', 7)}${pad('min@100', 9)}${pad('requests', 10)}${pad('429', 8)}${pad('spilled in', 11)}spills to`,
+      ...r.deployments.map(d => `${pad(d.deployment, 28)}${pad(d.sku, 28)}${pad(d.ptus, 6)}${pad(u(d.utilization && d.utilization.peak), 7)}${pad(u(d.utilization && d.utilization.p95), 7)}${pad(d.utilization ? d.utilization.minutesAt100 : null, 9)}${pad(d.requests ? d.requests.total : null, 10)}${pad(d.requests ? d.requests.throttled : null, 8)}${pad(d.requests ? d.requests.spilledIn : null, 11)}${d.spilloverTo ?? '–'}`),
+      ...(r.findings.length ? ['', ...r.findings.map(f => `${f.severity.padEnd(8)}${f.id}  ${f.deployment}: ${f.message}\n        → ${f.advice}`)] : []),
+      ...(r.skipped.length ? ['', `Skipped ${r.skipped.length} series or rows: ${r.skipped.slice(0, 3).join('; ')}${r.skipped.length > 3 ? '; …' : ''}`] : []),
+      '', r.scope,
+    ].join('\n') + '\n');
+  }
+  if (values.fail && r.counts.error) process.exitCode = 3;
+}
+
 function main() {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === '--help' || command === '-h') return process.stdout.write(bedrockHelp());
   if (command === 'aiperf-receipt') return aiperfCmd(args);
   if (command === 'retry-amplification') return retryExercise(args);
   if (command === 'bedrock-quota') return bedrockQuotaCmd(args);
+  if (command === 'foundry-ptu') return foundryPtuCmd(args);
   if (command === 'demo') return demo(args);
   if (command === 'lint') return lintCmd(args);
   if (command === 'ttft-timeout') return ttftCmd(args);

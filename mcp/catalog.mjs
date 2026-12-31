@@ -62,6 +62,7 @@ export const CATALOG = {
   'hybrid retry-amplification': ex('synthetic onboarding exercise, not an operational diagnostic'),
   'hybrid demo': ex('interactive onboarding with synthetic evidence, not an operational diagnostic'),
   'hybrid bedrock-quota': RUN, // CloudWatch GetMetricData results as files; --emit-queries writes a local query file only
+  'hybrid foundry-ptu': RUN, // Azure Monitor metric responses and the deployment list as files; no Azure call
   'workload-profile list': RUN, 'workload-profile synth': RUN, 'workload-profile inspect': RUN,
   // single-command tools
   preflight: RUN,

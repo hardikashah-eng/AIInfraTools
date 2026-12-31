@@ -5,6 +5,19 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### New: `aiinfra hybrid foundry-ptu`, Azure OpenAI provisioned deployments: utilization, 429s and the spillover nobody alerts on
+
+- **A provisioned deployment that spills over records no 429 for what it spilled.** Microsoft Foundry sends a PTU
+  deployment's non-200 answers (429 at 100% utilization, 400 on long context, 500, 503) to the standard deployment named
+  in `spilloverDeploymentName`, billed at its token rates, and counts them only there, as `AzureOpenAIRequests` with
+  `IsSpillover = True` ([spillover](https://learn.microsoft.com/en-us/azure/ai-services/openai/how-to/spillover-traffic-management)).
+  [`foundry-ptu`](hybrid-tracing/docs/FOUNDRY-PTU.md) reads Azure Monitor metric responses (`az monitor metrics list -o
+  json`) and the deployment list, offline, and reports per deployment: `AzureOpenAIProvisionedManagedUtilizationV2`
+  peak, p95 and minutes at 100%, requests by status, overflow received and from where, 429s with no spillover (an error;
+  `--fail` exits 3), spillover targets that are missing, not standard or another model and version, idle PTUs
+  (`--idle`), and the deprecated V1 utilization metric. The Bedrock counterpart is `bedrock-quota`.
+- Read-only and reached over MCP through `run_command`.
+
 ### Changed: `aiinfra inference residency` checks Amazon Bedrock cross-Region inference profiles where they process
 
 - **`bedrock/global.anthropic.claude-…` with `aws_region_name: eu-central-1` passed an EU residency gate. It is a global
