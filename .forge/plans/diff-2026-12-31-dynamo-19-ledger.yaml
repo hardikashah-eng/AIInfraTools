@@ -1,0 +1,13 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: inference dynamo-preflight checks the Dynamo ledger entries added since GA - v1.8.0 (DYN_LOG metric targets, DGD spec.env duplicates, compilationCache.mountPath, --routing-pool-region, realtime endpoint types, muse parsers, DYN_KVBM_*, aisim rename, ais_perf_model.roles) and the Upcoming v1.9.0 removals (durable_kv_events, top-level context_length in model cards, flat Sweeper presets, the grpc-metrics-port /v1/models probe, the ais prefill load model with pre-1.6 frontends).
+areas:
+  - inference-ops/src/dynamo-preflight.mjs
+  - inference-ops/tests/dynamo-preflight-ledger.test.mjs
+  - inference-ops/docs/dynamo-preflight.md
+  - CHANGELOG.md
+size:
+  files: 4
+  lines: 420
+scores:
+  Risk: 10
+  Complexity: n/a
