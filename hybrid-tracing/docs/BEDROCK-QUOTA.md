@@ -21,7 +21,14 @@ That leaves two things invisible in the console:
 - **A model can be throttled with estimated use well under the quota.** Callers with a large `max_tokens` reserve far
   more than they use.
 
-This command reads the metrics you already have in CloudWatch, offline, and shows both.
+There is also a daily quota, and since 21 September 2026 it is shared. Bedrock "replaced the per-model *Model
+invocation max tokens per day* quota with a *Cross-Model Max Tokens Per Day* quota that is scoped per account, per
+Region across all supported Amazon Bedrock models"
+([document history](https://docs.aws.amazon.com/bedrock/latest/userguide/doc-history.html)), counted like the
+per-minute quota. One model's burst now spends every other model's day, and no CloudWatch metric or console page adds
+the models up.
+
+This command reads the metrics you already have in CloudWatch, offline, and shows all three.
 
 ```bash
 aiinfra hybrid bedrock-quota --emit-queries q.json --models us.anthropic.claude-sonnet-4-6-v1,us.anthropic.claude-sonnet-4-5-v1
@@ -59,6 +66,14 @@ cross-Region inference profiles. The values are synthetic; the shape is what `ge
 - `--quota [MODEL=]TPM`, repeatable: the tokens-per-minute quota from Service Quotas for that model (on-demand or
   cross-Region, whichever the traffic uses). A bare number applies to every model.
 - `--max-tokens [MODEL=]N`, repeatable: the `max_tokens` your callers send. This turns on the reservation check.
+- `--tpd TOKENS`: the account's Cross-Model Max Tokens Per Day quota for the Region the metrics come from (Service
+  Quotas). This turns on the daily findings. Daily totals are reported without it.
+- `--burndown [MODEL=]RATE`, repeatable: the output burndown from a model's card, used only for a model with no
+  `EstimatedTPMQuotaUsage` (the estimate already applies it). Without it, the rates AWS states are used: 10x for GPT-5.6
+  Sol, Terra and Luna on `bedrock-runtime` ([token burndown](https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-token-burndown.html)),
+  2.5x for Claude Mythos 5, 5.1 and 5.2 (document history, 9 November 2026), matched on the ModelId or inference
+  profile ID. Other models count output 1:1, and the `no-estimate` note says so. A bare rate applies to every model
+  not in that list.
 - `--near PCT` (default 80): peak use at or above this share of the quota is `quota-near`. Throttled minutes below it
   are called out.
 - `--emit-queries FILE --models ID,… [--period 60]`: writes the GetMetricData queries (ten per model) and exits.
@@ -77,18 +92,36 @@ Per model, busiest first:
 - p50 and p95 of the per-minute TTFT;
 - with `--max-tokens`, the peak reservation: input plus cache writes plus requests × `max_tokens`.
 
+And for all models together (`daily`):
+
+- quota use per UTC day: the total, its share of `--tpd`, whether the data covers the whole day (`partial`), the
+  minute the running total reached the quota (`ranOutAt`) and `--near` (`nearAt`), and each model's tokens and share,
+  largest first;
+- the worst rolling 24 hours (`rolling24h`), wherever they start, and whether the data covers 24 hours at all.
+
+AWS's pages read for this do not say when the daily quota resets. A day over the quota by the UTC calendar is an error.
+24 hours over it across midnight is a warning: it throttles only if the window rolls.
+
+```bash
+aiinfra hybrid bedrock-quota --metrics us-east-1-week.json --tpd 2000000000 --quota 4000000
+```
+
 | id | severity | when |
 | --- | --- | --- |
 | `quota-exceeded` | error | peak estimated use per minute at or over the quota |
 | `reservation-over-quota` | error if requests were throttled, else warning | with `--max-tokens`, a minute's reservations over the quota; gives the largest `max_tokens` that fits that minute and its average output, or says the quota itself must grow |
+| `daily-quota-exceeded` | error | with `--tpd`, a UTC day's use by every model at or over the quota; when it ran out and the three largest models |
 | `quota-near` | warning | peak at or over `--near` |
+| `daily-quota-rolling` | warning | with `--tpd`, no UTC day over the quota but 24 hours across midnight are |
+| `daily-quota-near` | warning | with `--tpd`, a UTC day at or over `--near` of the quota |
 | `throttled` | warning | any throttles; says how many throttled minutes were under `--near` (the reservation, not the settled use) |
 | `output-burndown` | info | the implied output burndown is 1.5x or more |
 | `client-errors` | info | client errors, which include requests refused for a service quota and are not counted as throttles |
 | `no-estimate`, `no-cache-write`, `no-quota` | note | a metric or quota missing, and what that does to the numbers |
+| `daily-partial` | note | with `--tpd`, the data covers less than 24 hours: daily use is a lower bound |
 
 The verdict is `over_quota`, `throttled`, `near_quota` or `ok`. `--json` gives `kind: aiinfra.hybrid.bedrock-quota`,
-`verdict`, `counts`, `models`, `findings` (each with its AWS source), `skipped` and `scope`.
+`verdict`, `counts`, `models`, `daily`, `findings` (each with its AWS source), `skipped` and `scope`.
 
 ## Trade-offs, assumptions, caveats
 
@@ -101,6 +134,14 @@ The verdict is `over_quota`, `throttled`, `near_quota` or `ok`. `--json` gives `
   understates any model with a burndown.
 - **Quotas are yours to give.** Service Quotas names quotas by model and inference type, not by `ModelId`. A
   cross-Region inference profile uses the cross-Region quota.
-- **Per minute.** Tokens-per-day quotas and `bedrock-mantle` (separate input and output quotas, no burndown) are not
-  checked.
+- **The daily quota is per account and Region, across every model.** The metrics carry no account or Region, so the
+  input is taken as one of each: run it once per Region, with every model's metrics. A model missing from the input is
+  missing from the day's total. A cross-Region inference profile is counted in the Region it is called from.
+- **When the day resets is not stated** in the AWS pages this was built from (the quotas page itself was not read).
+  Both the UTC calendar day and the worst rolling 24 hours are reported; only the first is an error.
+- **Five-minute or hourly periods** are spread evenly over their minutes. Daily totals are exact; `ranOutAt` is then
+  only as precise as the period.
+- **The stated burndown rates are matched by name** on ModelIds AWS has not listed here. Check the model card and pass
+  `--burndown` when the name differs. With `EstimatedTPMQuotaUsage` the table is not used.
+- **`bedrock-mantle`** (separate input and output quotas, no burndown) is not checked.
 - **Offline.** It never calls AWS. You run the `get-metric-data` command.

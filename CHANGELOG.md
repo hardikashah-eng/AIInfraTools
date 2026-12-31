@@ -47,6 +47,20 @@ change the `--json` output, and when it does the change is listed here (see [sch
   the old one. All releases up to 0.8.1 have it. If you imported history into a hub, upgrade and run the import again:
   records already there are skipped.
 
+### Changed: `aiinfra hybrid bedrock-quota` checks Bedrock's cross-model tokens-per-day quota
+
+- **Since 21 September 2026, Amazon Bedrock's daily quota is one "Cross-Model Max Tokens Per Day" per account and
+  Region, across every model, in place of a quota per model
+  ([document history](https://docs.aws.amazon.com/bedrock/latest/userguide/doc-history.html)).** One model's burst now
+  spends every other model's day, and nothing in CloudWatch adds the models up. `bedrock-quota` now does, from the
+  same metrics: quota use per UTC day and the worst rolling 24 hours (AWS's pages don't say when the day resets), each
+  model's share, and with `--tpd TOKENS` the day that ran out, the minute it did (`daily-quota-exceeded`, an error;
+  `--fail` exits 3), 24 hours over it across midnight (`daily-quota-rolling`), days near it, and data shorter than a
+  day. The JSON gains `daily`.
+- **`--burndown [MODEL=]RATE`** for a model with no `EstimatedTPMQuotaUsage`, which was counted 1:1. AWS's stated rates
+  are applied by default: 10x for GPT-5.6 Sol, Terra and Luna on `bedrock-runtime`, 2.5x for Claude Mythos 5, 5.1 and
+  5.2 (added 9 November 2026). See [hybrid-tracing/docs/BEDROCK-QUOTA.md](hybrid-tracing/docs/BEDROCK-QUOTA.md).
+
 ### New: the PR board, every pull request in one view
 
 - **What's done, what's in progress or in review, and why, in one GitHub issue (📋 PR board) and one dashboard
