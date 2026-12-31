@@ -122,6 +122,14 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - **`data import k8s-pods` sees MIG slices**, which it skipped. They count as `partitions`, not whole GPUs.
 - **Fixed: the in-cluster reader kept its first service-account token**, which the kubelet rotates; it now reads it each time.
 
+### Fixed: installing on Kubernetes from a clone of `main` used the last release's images
+
+- **`up.sh` and `aiinfra up` on a cluster now take the images of the clone's own commit (`sha-…`).** They took the last
+  release's, which can lack what `main`'s chart asks for: a site joining a hub ran `fleetops cluster-watcher`, a command
+  0.8.1 refuses, so its pod could not start. A checkout of a release tag and the npm
+  package install that release as before; a branch or local commits take `main`. `--image-tag`, or `image.tag` in your
+  own values file, still wins, and `aiinfra plan` shows the images it will use.
+
 ### New: catalog refresh (2026-12-28)
 
 - **Catalog refresh (2026-12-28):** new models Mistral 5 Flash Preview 422B-A24B and Mistral 5 Nano Preview 95B-A7B

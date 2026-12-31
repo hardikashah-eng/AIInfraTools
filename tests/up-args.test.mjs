@@ -9,6 +9,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as Up from '../bin/up.mjs';
+import { cloneImageTag } from '../bin/plan.mjs';
+
+// run from a clone, a cluster plan also names the clone's images (tests/plan.test.mjs)
+const CT = cloneImageTag(), K8S_AI = ['k8s', '--namespace', 'ai', ...(CT ? ['--image-tag', CT] : [])];
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'aiinfra-up-args-'));
 const probe = o => ({ has: c => (o.has || []).includes(c), context: () => o.context ?? null, reaches: () => !!o.reaches, docker: () => o.docker ?? null });
@@ -28,7 +32,7 @@ test('--plan=FILE writes the plan and runs nothing, like --plan FILE', () => {
   const w = quiet(() => Up.main(['k8s', '--namespace=ai', `--plan=${file}`], k8s, run));
   assert.equal(w.r, 0, w.text);
   assert.equal(calls.length, 0, '--plan=FILE must not run up.sh');
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).command, ['deploy/cloud/up.sh', 'k8s', '--namespace', 'ai']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).command, ['deploy/cloud/up.sh', ...K8S_AI]);
   assert.match(w.text, new RegExp(`aiinfra up --from-plan ${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
   // the target may follow --plan, as before: `--plan vm` plans for vm into the default file name
   const cwd = process.cwd(); process.chdir(tmp);
@@ -47,7 +51,7 @@ test('--from-plan=FILE checks the plan and runs exactly its command, like --from
   assert.match(r.text, /running the plan in /);
   assert.equal(calls.length, 1);
   assert.match(calls[0][0], /deploy\/cloud\/up\.sh$/);
-  assert.deepEqual(calls[0].slice(1), ['k8s', '--namespace', 'ai'], 'the plan\'s command, not --from-plan=FILE');
+  assert.deepEqual(calls[0].slice(1), K8S_AI, 'the plan\'s command, not --from-plan=FILE');
   // and it is refused, running nothing, when kubectl's context moved since the review
   const moved = quiet(() => Up.main([`--from-plan=${file}`], probe({ has: ['kubectl'], context: 'other', reaches: true }), run));
   assert.equal(moved.r, 3, moved.text); assert.equal(calls.length, 1); assert.match(moved.text, /not running the plan/);

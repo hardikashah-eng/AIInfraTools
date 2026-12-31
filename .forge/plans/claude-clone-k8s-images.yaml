@@ -1,0 +1,15 @@
+summary: up.sh from a clone of main installs the images of that commit on Kubernetes, not the last release's.
+areas:
+  - deploy/cloud/up.sh
+  - deploy/cloud/lib.sh
+  - bin/plan.mjs
+  - tests/deploy.test.mjs
+  - tests/plan.test.mjs
+  - docs/DEPLOY.md
+  - CHANGELOG.md
+size:
+  files: 7
+  lines: 110
+scores:
+  Risk: 20
+  Complexity: n/a

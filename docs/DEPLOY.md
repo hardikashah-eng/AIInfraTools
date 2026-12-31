@@ -167,7 +167,7 @@ When it finishes, it prints how to open Grafana and the pages, and where the tok
 | `--expose internal` | load balancers on the private network (GKE, EKS and AKS annotations set for you): for a hub that other sites reach over VPN or interconnect |
 | `--expose public` | internet-facing load balancers. fleetops needs a token and Grafana a password, but put TLS in front (an Ingress, below) |
 | `--site NAME` | this cluster's name on its records (default: the cloud and region, or the kubectl context) |
-| `--image-tag TAG` | the images of the chart's release (default), `main` for the latest commit, or `sha-…` |
+| `--image-tag TAG` | the images of the chart's release (default), `main` for the latest commit, or `sha-…`. On a cluster, a clone of `main` takes its own commit's images (`sha-…`), since its chart can need more than the last release has; a branch or local commits take `main` |
 | `--values FILE` | any other chart value ([values.yaml](../deploy/helm/aiinfratools/values.yaml)): storage class, store size, an Ingress, node selectors |
 | `--no-node-agent` | no node agent (on GKE Autopilot it is off anyway: Autopilot allows neither host networking nor `CAP_SYSLOG`) |
 | `--demo` | a new hub filled with synthetic data, to look around; nothing real is collected ([above](#look-around-first-aiinfra-up---demo)) |

@@ -14,7 +14,8 @@
 # Options: --cluster NAME (aiinfratools)  --namespace NS (aiinfratools)  --site NAME (from the cloud and region)
 #          --expose private|internal|public  (private: port-forward only; internal: a load balancer on the private
 #          network, for sites reaching the hub over VPN/interconnect; public: an internet-facing load balancer)
-#          --use-existing (never create a cluster; fail if it is missing)  --image-tag TAG (the chart's release)
+#          --use-existing (never create a cluster; fail if it is missing)  --image-tag TAG (the chart's release;
+#          on a cluster, from a clone of main: the images of that commit)
 #          --values FILE (more Helm values)  --dry-run (print what would run, change nothing)
 #          --no-node-agent (skip the per-node agent: kernel log, GPU inventory, NIC counters to fleetops)
 #          --demo (a new hub filled with a synthetic week, to look around; no collector or node agent, so nothing real
@@ -25,7 +26,7 @@
 set -euo pipefail
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
-usage() { sed -n '2,24p' "$0"; exit "${1:-0}"; }
+usage() { sed -n '2,25p' "$0"; exit "${1:-0}"; }
 [ $# -ge 1 ] || usage 2
 TARGET="$1"; shift
 case "$TARGET" in gcp|aws|azure|k8s|vm) ;; -h|--help) usage;; *) echo "unknown target $TARGET" >&2; usage 2;; esac
@@ -151,6 +152,7 @@ if [ "$TARGET" = vm ]; then
     exit 0
   fi
   start_collector "$HUB" "$HUB_TOKEN"
+  TAG="${TAG:-$(clone_image_tag)}"
   start_node_agent "ghcr.io/hardikashah-eng/aiinfratools-fleetops:${TAG:-$(sed -n 's/^appVersion: *"*\([^"]*\)"*$/\1/p' "$ROOT/deploy/helm/aiinfratools/Chart.yaml")}" "$HUB" "$HUB_TOKEN"
   say "collector running (docker logs aiinfratools-collector)$([ "$NODE_AGENT" = 0 ] || echo ', node agent: docker logs aiinfratools-node-agent')"
   exit 0
@@ -207,7 +209,19 @@ SITE=$(site_name "$SITE")
 [ "$DRY" = 1 ] || kubectl version --request-timeout=15s >/dev/null 2>&1 || die "kubectl can't reach the cluster"
 
 SET=(--set "platform=$PLATFORM" --set "site=$SITE")
-[ -z "$TAG" ] || SET+=(--set "image.tag=$TAG")
+tv=""; dv=""; trap 'rm -f "$tv" "$dv"' EXIT
+if [ -n "$TAG" ]; then SET+=(--set "image.tag=$TAG")
+else
+  CTAG=$(clone_image_tag)
+  if [ -n "$CTAG" ]; then
+    say "images: $CTAG, to match this clone (--image-tag TAG for others)"
+    # as the first values file, not --set: an image.tag in your own --values file still wins
+    dv=$(mktemp); printf 'image:\n  tag: "%s"\n' "$CTAG" > "$dv"
+    # main moves: a node must not keep an older copy
+    [ "$CTAG" != main ] || printf '  pullPolicy: Always\n' >> "$dv"
+    VALUES=(-f "$dv" ${VALUES[@]+"${VALUES[@]}"})
+  fi
+fi
 [ "$AUTOPILOT" = 0 ] && [ "$NODE_AGENT" = 1 ] || SET+=(--set nodeAgent.enabled=false)
 case "$EXPOSE" in
   internal) SET+=(--set expose.type=LoadBalancer --set expose.internal=true);;
@@ -224,7 +238,7 @@ if [ -n "$HUB" ]; then
   say "site $SITE: a collector and a cluster watcher, sending to $HUB"
   SET+=(--set fleetops.enabled=false --set grafana.enabled=false --set web.enabled=false --set "collector.hub.url=$HUB")
   # the token goes in a values file, not the command line (process lists, shell history)
-  tv=$(mktemp); trap 'rm -f "$tv"' EXIT; ( umask 077; printf 'collector:\n  hub:\n    token: "%s"\n' "$HUB_TOKEN" > "$tv" ); VALUES+=(-f "$tv")
+  tv=$(mktemp); ( umask 077; printf 'collector:\n  hub:\n    token: "%s"\n' "$HUB_TOKEN" > "$tv" ); VALUES+=(-f "$tv")
 else
   say "hub $SITE: fleetops, Grafana, the pages$([ "$DEMO" = 1 ] && echo ', and synthetic demo data' || echo ' and a collector')"
 fi
