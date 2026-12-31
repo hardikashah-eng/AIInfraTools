@@ -28,13 +28,14 @@ compose_dir() {
 # has it too.
 clone_image_tag() {
   [ -e "$ROOT/.git" ] && [ -f "$ROOT/deploy/web/Dockerfile" ] || return 0
-  local v c p
+  local v c o
   v=$(sed -n 's/^appVersion: *"*\([^"]*\)"*$/\1/p' "$CHART/Chart.yaml")
   if c=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null); then
     ! git -C "$ROOT" tag --points-at HEAD 2>/dev/null | grep -xF "v$v" >/dev/null || return 0
     if git -C "$ROOT" merge-base --is-ancestor HEAD refs/remotes/origin/main 2>/dev/null; then
-      while p=$(git -C "$ROOT" cat-file commit "$c" 2>/dev/null | sed -n '1,/^$/{s/^parent //p; s/^committer github-actions\[bot\] .*/bot/p;}') \
-        && [[ "$p" =~ ^([0-9a-f]+)$'\n'bot$ ]]; do c=${BASH_REMATCH[1]}; done
+      while o=$(git -C "$ROOT" cat-file commit "$c" 2>/dev/null) && [[ "${o%%$'\n\n'*}" == *"committer github-actions[bot] "* ]]; do
+        c=$(sed -n '/^parent /{s///p;q;}' <<< "$o")
+      done
       printf 'sha-%s' "${c:0:7}"; return 0
     fi
   fi
