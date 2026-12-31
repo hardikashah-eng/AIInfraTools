@@ -1,0 +1,11 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    { "kind": "Node", "metadata": { "name": "mi300-a", "labels": { "feature.node.kubernetes.io/amd-gpu": "true", "pool": "mi300", "amd.com/gpu.product-name": "AMD_Instinct_MI300X_OAM" } }, "status": { "nodeInfo": { "kubeletVersion": "v1.33.4" } } },
+    { "kind": "Node", "metadata": { "name": "mi300-b", "labels": { "feature.node.kubernetes.io/amd-gpu": "true", "pool": "mi300", "amd.com/gpu.product-name": "AMD_Instinct_MI300X_OAM" } }, "status": { "nodeInfo": { "kubeletVersion": "v1.33.4" } } },
+    { "kind": "Node", "metadata": { "name": "pcie-a", "labels": { "feature.node.kubernetes.io/amd-gpu": "true", "pool": "pcie", "amd.com/gpu.product-name": "AMD_Instinct_MI350P" } }, "status": { "nodeInfo": { "kubeletVersion": "v1.33.4" } } },
+    { "kind": "Node", "metadata": { "name": "pcie-b", "labels": { "feature.node.kubernetes.io/amd-gpu": "true", "pool": "pcie", "amd.com/gpu.product-name": "AMD_Radeon_Graphics" } }, "status": { "nodeInfo": { "kubeletVersion": "v1.33.4" } } },
+    { "kind": "Node", "metadata": { "name": "cpu-a", "labels": { "pool": "cpu" } }, "status": { "nodeInfo": { "kubeletVersion": "v1.33.4" } } }
+  ]
+}

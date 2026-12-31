@@ -1,0 +1,17 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: gpu-health amd-operator reads AMD GPU Operator DeviceConfigs, the Device Metrics Exporter config they load and the nodes they select, and reports what the v1.5.x operator and exporter releases refuse or leave blind - DRA driver with the device plugin, DRA driver before v1.0.1 on amdgpu 31.40+, Kubernetes below 1.32 for DRA, ROCm versions written where the amdgpu version is due, Auto Node Remediation on MI350P and Radeon AI or with high-resolution mode hiding RAS faults, deprecated SlowPeriodSecs, FastPeriodMs values, PollingRate bounds and the KFD_PROCESS_ID label going off; CLI, docs, fixtures, tests and the MCP catalog.
+areas:
+  - gpu-health/src/amd-operator.mjs
+  - gpu-health/tools/gpu-health.mjs
+  - gpu-health/tests/amd-operator.test.mjs
+  - gpu-health/tests/fixtures/amd-operator/
+  - gpu-health/docs/AMD-OPERATOR.md
+  - gpu-health/README.md
+  - mcp/catalog.mjs
+  - CHANGELOG.md
+size:
+  files: 11
+  lines: 950
+scores:
+  Risk: 10
+  Complexity: n/a

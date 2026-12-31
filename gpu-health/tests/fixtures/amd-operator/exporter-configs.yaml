@@ -1,0 +1,27 @@
+# The Device Metrics Exporter configs the DeviceConfigs name (keys from the exporter's v1.5.0 to v1.5.5 release notes).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gpu-config
+  namespace: kube-amd-gpu
+data:
+  config.json: |
+    {
+      "GPUConfig": { "Labels": ["GPU_UUID", "SERIAL_NUMBER", "GPU_ID", "POD", "NAMESPACE", "CONTAINER", "HOSTNAME"] },
+      "CommonConfig": {
+        "HighResolution": { "FastPeriodMs": 50, "SlowPeriodSecs": 5 },
+        "HealthService": { "PollingRate": "10s" }
+      }
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gpu-config-pcie
+  namespace: kube-amd-gpu
+data:
+  config.json: |
+    {
+      "GPUConfig": { "Labels": ["GPU_UUID", "GPU_ID", "POD", "NAMESPACE", "CONTAINER", "HOSTNAME"] },
+      "CommonConfig": { "HealthService": { "PollingRate": "5m" } }
+    }
