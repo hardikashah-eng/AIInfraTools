@@ -1,0 +1,71 @@
+[
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-inference/providers/Microsoft.CognitiveServices/accounts/example-foundry/deployments/gpt-4.1-ptum",
+    "name": "gpt-4.1-ptum",
+    "type": "Microsoft.CognitiveServices/accounts/deployments",
+    "sku": {
+      "name": "GlobalProvisionedManaged",
+      "capacity": 100
+    },
+    "properties": {
+      "model": {
+        "format": "OpenAI",
+        "name": "gpt-4.1",
+        "version": "2025-04-14"
+      },
+      "provisioningState": "Succeeded",
+      "spilloverDeploymentName": "gpt-4.1-paygo"
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-inference/providers/Microsoft.CognitiveServices/accounts/example-foundry/deployments/gpt-4.1-paygo",
+    "name": "gpt-4.1-paygo",
+    "type": "Microsoft.CognitiveServices/accounts/deployments",
+    "sku": {
+      "name": "GlobalStandard",
+      "capacity": 500
+    },
+    "properties": {
+      "model": {
+        "format": "OpenAI",
+        "name": "gpt-4.1",
+        "version": "2025-04-14"
+      },
+      "provisioningState": "Succeeded"
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-inference/providers/Microsoft.CognitiveServices/accounts/example-foundry/deployments/o4-mini-ptu",
+    "name": "o4-mini-ptu",
+    "type": "Microsoft.CognitiveServices/accounts/deployments",
+    "sku": {
+      "name": "DataZoneProvisionedManaged",
+      "capacity": 50
+    },
+    "properties": {
+      "model": {
+        "format": "OpenAI",
+        "name": "o4-mini",
+        "version": "2025-04-16"
+      },
+      "provisioningState": "Succeeded"
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-inference/providers/Microsoft.CognitiveServices/accounts/example-foundry/deployments/gpt-4o-ptu",
+    "name": "gpt-4o-ptu",
+    "type": "Microsoft.CognitiveServices/accounts/deployments",
+    "sku": {
+      "name": "ProvisionedManaged",
+      "capacity": 200
+    },
+    "properties": {
+      "model": {
+        "format": "OpenAI",
+        "name": "gpt-4o",
+        "version": "2024-11-20"
+      },
+      "provisioningState": "Succeeded"
+    }
+  }
+]
