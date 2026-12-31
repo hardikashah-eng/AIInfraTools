@@ -1,0 +1,15 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: gpu-health metrics-lint checks label VALUES, not only names - matchers that select a value an upstream release rewrites (Dynamo v1.7 service="kv_dc_relay" to pool_relay, Dynamo v1.9 decimal worker_id, router_worker_id and router_id to lowercase hex), with the scrape telling which form the fleet exports today.
+areas:
+  - gpu-health/src/promql.mjs
+  - gpu-health/src/metric-renames.mjs
+  - gpu-health/src/metrics-lint.mjs
+  - gpu-health/tests/metrics-lint-label-values.test.mjs
+  - gpu-health/docs/METRICS-LINT.md
+  - CHANGELOG.md
+size:
+  files: 6
+  lines: 330
+scores:
+  Risk: 10
+  Complexity: n/a
