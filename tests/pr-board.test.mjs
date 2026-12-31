@@ -169,6 +169,14 @@ test('markdown: the issue body, escaped, with repositories named when there are 
   const mdBig = markdown(board(big, { days: 30, now: NOW, repos: ['o/r'] }));
   assert.ok(mdBig.length <= 65000, `${mdBig.length}`);
   assert.match(mdBig, /One line per PR in the \[dashboard\]/);
+  // a single busy week keeps rows: shorter reasons and a row cap come before dropping the week
+  const busy = Array.from({ length: 240 }, (_, i) => ({ ...sample()[0], number: 2000 + i, why: 'reason '.repeat(40), title: 'a busy week '.repeat(8), merged: `2026-12-2${8 + (i % 2)}T00:00:00Z` }));
+  const mdBusy = markdown(board(busy, { days: 30, now: NOW, repos: ['o/r'] }));
+  assert.ok(mdBusy.length <= 65000, `${mdBusy.length}`);
+  const rows = (mdBusy.match(/^\| \[#\d+\]/gm) || []).length;
+  assert.ok(rows >= 50 && rows < 240, `${rows} rows`);
+  assert.match(mdBusy, new RegExp(`…and ${240 - rows} more this week in the \\[dashboard\\]`));
+  assert.match(mdBusy, /\| \[#2239\]/, 'the newest PRs are the ones kept');
 });
 
 test('html: a self-contained page with the data embedded safely', () => {
