@@ -53,6 +53,18 @@ change the `--json` output, and when it does the change is listed here (see [sch
   `max_queued_requests`, and Ray Serve LLM moving to vLLM 0.27.0 and then 0.34.0 (checked further by `vllm-preflight`).
 - Read-only, offline and exposed over MCP as `inference_ray_preflight`. `--fail` exits 3 when something blocks.
 
+### Changed: `gpu-health metrics-lint` checks label values, not only metric and label names
+
+- **A release can keep a label's name and rewrite its values, and the dashboards on the old value go blank with no
+  rename to find.** NVIDIA Dynamo v1.7.0 renamed the KV DC Relay to Pool Relay (`service="kv_dc_relay"` →
+  `service="pool_relay"`), and the Upcoming v1.9.0 in its [ledger](https://docs.nvidia.com/dynamo/reference/releases/deprecations)
+  writes `worker_id`, `router_worker_id` and `router_id` as lowercase hex (`worker_id="123"` becomes `"7b"`).
+  [`metrics-lint`](gpu-health/docs/METRICS-LINT.md#label-values) now reads each matcher's operator and value and flags
+  the ones that select only the old form (rule `label-value`): an equality that selects nothing, `=~"[0-9]+"` that
+  silently drops the IDs with a letter, `!=` that stops excluding. With `--scrape`, the values the exporters carry
+  today decide the severity (an error once only the new form is there). The suggestion gives the new value and, while
+  both run, a matcher for both.
+
 ### Fixed: imports covering more than one day lost records in the Docker and Helm installs
 
 - **A deduplicated import into a Parquet store kept only the first day's records, and counted the rest as written.**

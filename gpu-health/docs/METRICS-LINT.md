@@ -59,6 +59,9 @@ checked. Histogram and counter suffixes stay on the name: a query on `x_bucket` 
 | `metric-type` | **error** | with a scrape, a dcgm-exporter NVLink series the scrape declares a gauge, read with `rate()`, `irate()`, `increase()` or `resets()`: dcgm-exporter 4.6.0-4.8.3 moved NVLink bandwidth metrics from counters to gauges ([#658](https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/dcgm-exporter.html)), so a panel or alert written for the counters reads garbage |
 | | **warning** | the scrapes disagree on a series' type (one declares it a counter, another a gauge: two exporter versions in the fleet), read with a function for either; or `delta()`, `idelta()`, `deriv()` or `predict_linear()` on a series declared a counter: a reset shows as a large negative change |
 | | **info** | `rate()`, `irate()`, `increase()` or `resets()` on a series declared a gauge whose name doesn't say it only grows. Not flagged at all when the name ends like a count (`_total`, `_count`, `_errors`, `_counter`, `_replays`, `_violations`, `_accumulated`…): exporters often type those gauges, and `increase()` over them is the usual idiom |
+| `label-value` | **error** with a scrape that carries the label only in its new form: the matcher selects nothing (or, for `!=`, stops excluding) | a matcher on a label value an upstream release rewrites while the label keeps its name (see [Label values](#label-values)) |
+| | **info** when a scrape still carries the old form (it works today), and without a scrape for a change the ledger lists as upcoming | |
+| | **warning** without a scrape for a change that has shipped | |
 
 Comparisons are checked only where the metric reaches the comparison unchanged: arithmetic (`* 100`), a variable, or
 a function that changes the unit (`rate`, `count`, `histogram_quantile`…) puts the threshold on something else and
@@ -84,6 +87,25 @@ read by counts: `sum(rate(x[5m]))` is `rate`, and `rate(sum(x)[5m:])` is `sum`.
 
 A rename finding that already explains a missing metric (error or info) is not repeated as `absent`. When the scrapes
 export neither name, both are reported: the panel is blank today, and the rename says what it should become.
+
+## Label values
+
+Some releases keep a label's name and rewrite its values. A renamed-label check passes, and a matcher on the old value
+quietly selects nothing. `label-value` reads each matcher's operator and value:
+
+| Label | Old form | New form | Release | Source |
+|---|---|---|---|---|
+| `service` | `kv_dc_relay` | `pool_relay` | NVIDIA Dynamo v1.7.0: the KV DC Relay is renamed Pool Relay with no aliases | [ledger](https://docs.nvidia.com/dynamo/reference/releases/deprecations), [#17215](https://github.com/ai-dynamo/dynamo/pull/17215) |
+| `worker_id`, `router_worker_id`, `router_id` | decimal (`123`) | lowercase hex (`7b`) | NVIDIA Dynamo v1.9.0, listed as Upcoming in the ledger | [ledger](https://docs.nvidia.com/dynamo/reference/releases/deprecations), [#19460](https://github.com/ai-dynamo/dynamo/pull/19460) |
+
+- An ID from 0 to 9 reads the same in both forms and is not flagged. A list of IDs (`=~"12|34"`) is flagged when one of
+  them changes, and the suggestion converts each.
+- `=~"[0-9]+"` (or `\d+`) still matches hex IDs that happen to have no letter, so the finding says it drops part of the
+  fleet, not all of it; the suggestion widens the class to `[0-9a-f]`.
+- `!=` and `!~` stop excluding: the series they were meant to leave out come back in.
+- Without a scrape the suggestion also gives a matcher that covers both forms while old and new emitters run side by
+  side. With a scrape, the values it carries for these labels decide the severity.
+- Variables in a value (`worker_id=~"$worker"`) are not read: what they expand to depends on the dashboard.
 
 ## Output
 

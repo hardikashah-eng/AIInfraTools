@@ -8,7 +8,7 @@
 import path from 'node:path';
 import { extract, grafanaQuery } from './promql.mjs';
 import { parseYamlDocs } from './yaml.mjs';
-import { RENAME_BY_FROM, LABEL_BY_FROM, UNIT_BY_FROM, CONDITIONAL_BY_METRIC, CONDITIONAL_BY_LABEL } from './metric-renames.mjs';
+import { RENAME_BY_FROM, LABEL_BY_FROM, UNIT_BY_FROM, CONDITIONAL_BY_METRIC, CONDITIONAL_BY_LABEL, VALUE_CHANGE_BY_LABEL } from './metric-renames.mjs';
 
 export class UsageError extends Error { constructor(m) { super(m); this.exitCode = 2; } }
 
@@ -84,7 +84,7 @@ export function loadQueryFile(text, file) {
 
 // Prometheus text exposition (/metrics) → the series names it exports, its declared families and its label names
 export function parseScrape(text, file) {
-  const samples = new Set(), families = new Map(), labels = new Set();
+  const samples = new Set(), families = new Map(), labels = new Set(), values = new Map(); // values: only for labels whose values an upstream release rewrites
   for (const line of String(text).split(/\r?\n/)) {
     const l = line.trim();
     if (!l) continue;
@@ -94,7 +94,10 @@ export function parseScrape(text, file) {
     if (l[0] === '#') continue;
     if (!(m = l.match(/^([A-Za-z_:][\w:]*)\s*(\{(.*)\})?\s+\S/))) continue;
     samples.add(m[1]);
-    if (m[3]) for (const x of m[3].matchAll(/([A-Za-z_]\w*)\s*=\s*"/g)) labels.add(x[1]);
+    if (m[3]) for (const x of m[3].matchAll(/([A-Za-z_]\w*)\s*=\s*"((?:[^"\\]|\\.)*)"/g)) {
+      labels.add(x[1]);
+      if (VALUE_CHANGE_BY_LABEL[x[1]]) { if (!values.has(x[1])) values.set(x[1], new Set()); values.get(x[1]).add(x[2]); }
+    }
   }
   // a family declared by # TYPE exports these series even before it has samples
   const SUFFIX = { histogram: ['_bucket', '_sum', '_count', '_created'], gaugehistogram: ['_bucket', '_gsum', '_gcount'], summary: ['', '_sum', '_count', '_created'],
@@ -104,7 +107,7 @@ export function parseScrape(text, file) {
     for (const sfx of SUFFIX[type] || ['']) names.add(f + sfx);
     if (type === 'counter' && f.endsWith('_total')) names.add(f);
   }
-  return { file, samples, families, labels, names };
+  return { file, samples, families, labels, names, values };
 }
 
 // ---- checks ---------------------------------------------------------------------------------------------------------
@@ -308,6 +311,27 @@ export function metricsLint({ files = [], scrapes = [] } = {}) {
           : sev === 'info' ? `${r.release} renames the label ${r.from} to ${r.to}. The scrape (${scrapeNames}) still carries ${r.from}; migrate before ${when}.`
             : `${r.release} renames the label ${r.from} to ${r.to}; matchers, groupings and legends on it come up empty once ${when}${hasScrape ? ' (the scrapes given carry neither label)' : ''}.`;
         add({ ...base, metric: null, label: l, rule: 'renamed', severity: sev, message: `${msg} ${r.note}`, suggestion: `use the label ${r.to} (in matchers, by()/without()/on(), label_values() and legends)`, source: r.source });
+      }
+      // label values an upstream release rewrites (the label keeps its name): a matcher on the old form selects nothing
+      for (const l of ex.labels || []) {
+        const c = l.context === 'matcher' && l.value !== null && l.value !== undefined ? VALUE_CHANGE_BY_LABEL[l.name] : null;
+        if (!c || !c.matches(l.op, l.value)) continue;
+        const seenValues = [...new Set(sc.flatMap(s => [...(s.values.get(l.name) || [])]))];
+        const oldNow = seenValues.filter(c.old), newNow = seenValues.filter(c.now);
+        const sev = newNow.length && !oldNow.length ? 'error' : oldNow.length ? 'info' : c.upcoming ? 'info' : 'warning';
+        const neg = l.op === '!=' || l.op === '!~', mtext = `${l.name}${l.op}"${l.value}"`;
+        const partial = !neg && l.op === '=~' && !/^\d+(\|\d+)*$/.test(l.value) && c.id === 'dynamo-hex-ids'; // [0-9]+ still matches hex IDs with no letter
+        const effect = neg ? `${mtext} stops excluding anything, so the series it was meant to leave out come back in`
+          : partial ? `${mtext} matches only the IDs whose hex form has no letter, so ${q.kind === 'alert' ? 'this alert silently watches part of the fleet' : 'this drops part of the fleet without a sign'}`
+            : `${mtext} selects nothing and ${q.kind === 'variable' ? 'this variable has no values' : BLANK[q.kind]}`;
+        const msg = sev === 'error' ? `${c.release} ${c.what}. The scrape (${scrapeNames}) carries ${l.name} values like ${newNow.slice(0, 2).map(v => `"${v}"`).join(', ')} and none in the old form: ${effect}.`
+          : sev === 'info' && oldNow.length ? `${c.release} ${c.what}. The scrape (${scrapeNames}) still carries the old form (${oldNow.slice(0, 2).map(v => `"${v}"`).join(', ')}), so this works today; once the emitters are upgraded, ${effect}.`
+            : `${c.release} ${c.what}; once the emitters are upgraded, ${effect}${hasScrape ? ' (the scrapes given carry neither form)' : ' (give --scrape to see which form yours exports)'}.`;
+        const to = c.rewrite(l.value), both = neg ? '!~' : '=~';
+        const old = /^\d+(\|\d+)*$|^kv_dc_relay$/.test(l.value) ? l.value : null; // a literal old value can be OR-ed with the new one
+        add({ ...base, metric: null, label: l.name, rule: 'label-value', severity: sev, message: msg,
+          suggestion: to !== null ? `match the new form: ${l.name}${l.op}"${to}"${sev !== 'error' && old ? ` (while both run, ${l.name}${both}"${old}|${to}" covers both)` : ''}` : `rewrite the matcher for the new form of ${l.name}`,
+          source: c.source });
       }
       // thresholds in the wrong unit
       for (const c of ex.comparisons) {

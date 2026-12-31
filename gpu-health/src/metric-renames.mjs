@@ -19,6 +19,7 @@ export const SOURCES = {
   amdExporter: 'https://instinct.docs.amd.com/projects/device-metrics-exporter/en/latest/releasenotes.html',
   dcgmExporterNotes: 'https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/dcgm-exporter.html',
   semconv146: 'https://github.com/open-telemetry/semantic-conventions/releases',
+  dynamoLedger: 'https://docs.nvidia.com/dynamo/reference/releases/deprecations',
 };
 
 const DCGM410 = 'dcgm-exporter 4.10.0', DCGM49 = 'dcgm-exporter 4.9.0', DYNAMO = 'NVIDIA Dynamo\'s metrics catalog (old name deprecated)';
@@ -197,6 +198,28 @@ export const CONDITIONAL = [
   amdDeprecated('gpu_jpeg_activity'),
   amdDeprecated('gpu_vcn_activity'),
 ];
+
+// Label VALUES an upstream release rewrites: the label keeps its name, so a renamed-label check passes, but a matcher
+// on the old value selects nothing.
+//   labels     the labels whose values change
+//   matches    (op, value) → true when this matcher selects the old form and not the new one
+//   rewrite    (value) → the matcher value in the new form, or null when it can't be derived
+//   old, now   (value seen in a scrape) → true when it is in the old or the new form
+//   upcoming   the release is announced, not shipped
+const decimalOnly = v => /^\d+$/.test(v) && Number(v) >= 10; // 0–9 read the same in hex
+const digitRegex = v => /^(\^?\(?(\[0-9\]|\\d)(\+|\*|\{\d+(,\d*)?\})\)?\$?|\d+(\|\d+)*)$/.test(v); // [0-9]+, \d+, ^[0-9]{2,}$, 12|34
+export const LABEL_VALUE_CHANGES = [
+  { id: 'dynamo-pool-relay', labels: ['service'], release: 'NVIDIA Dynamo v1.7.0', source: `${SOURCES.dynamoLedger} https://github.com/ai-dynamo/dynamo/pull/17215`,
+    matches: (op, v) => (op === '=' || op === '!=') && v === 'kv_dc_relay' || (op === '=~' || op === '!~') && /(^|[|(^])kv_dc_relay($|[|)$])/.test(v) && !/pool_relay/.test(v),
+    rewrite: v => v.replace(/kv_dc_relay/g, 'pool_relay'), old: v => v === 'kv_dc_relay', now: v => v === 'pool_relay',
+    what: 'renames the KV DC Relay to Pool Relay with no aliases, so its series carry service="pool_relay", not service="kv_dc_relay"' },
+  { id: 'dynamo-hex-ids', labels: ['worker_id', 'router_worker_id', 'router_id'], release: 'NVIDIA Dynamo v1.9.0 (upcoming in the ledger)', upcoming: true, source: `${SOURCES.dynamoLedger} https://github.com/ai-dynamo/dynamo/pull/19460`,
+    matches: (op, v) => ((op === '=' || op === '!=') && decimalOnly(v)) || ((op === '=~' || op === '!~') && digitRegex(v) && (!/^\d+(\|\d+)*$/.test(v) || v.split('|').some(decimalOnly))),
+    rewrite: v => (/^\d+(\|\d+)*$/.test(v) ? v.split('|').map(x => Number(x).toString(16)).join('|') : /\[0-9\]|\\d/.test(v) ? v.replace(/\[0-9\]|\\d/g, '[0-9a-f]') : null),
+    old: v => /^\d+$/.test(v) && Number(v) >= 10, now: v => /^[0-9a-f]+$/.test(v) && /[a-f]/.test(v),
+    what: 'writes the discovery instance IDs in the worker_id, router_worker_id and router_id labels as lowercase hex (worker 123 becomes worker_id="7b")' },
+];
+export const VALUE_CHANGE_BY_LABEL = Object.fromEntries(LABEL_VALUE_CHANGES.flatMap(c => c.labels.map(l => [l, c])));
 
 export const RENAME_BY_FROM = Object.fromEntries(RENAMES.map(r => [r.from, r]));
 export const LABEL_BY_FROM = Object.fromEntries(LABEL_RENAMES.map(r => [r.from, r]));
