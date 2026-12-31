@@ -57,7 +57,7 @@ export function tokenize(expr) {
   return out;
 }
 
-// { metrics: [{ name, inAbsent, fn }], labels: [{ name, context }], comparisons: [{ metrics, op, value }], dynamic: [names] }
+// { metrics: [{ name, inAbsent, fn }], labels: [{ name, context, op?, value? }] (op and value on matchers), comparisons: [{ metrics, op, value }], dynamic: [names] }
 export function extract(expr) {
   const toks = tokenize(expr);
   const metrics = [], labels = [], dynamic = [];
@@ -89,7 +89,7 @@ export function extract(expr) {
             for (const n of names) metrics.push({ name: n, inAbsent: inAbsent(), fn: innerFn(), at: tk.at });
             if (names.length) tk.metric = names;
           }
-        } else labels.push({ name: tk.v, context: 'matcher' });
+        } else labels.push({ name: tk.v, context: 'matcher', op, value: val && val.t === 'str' ? val.v : null });
         k += 2; continue;
       }
       // {"metric.name", label="x"}: a quoted metric name in the braces (Prometheus 3)
