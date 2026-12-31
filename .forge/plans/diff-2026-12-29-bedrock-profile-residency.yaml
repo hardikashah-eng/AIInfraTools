@@ -1,0 +1,19 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: inference residency resolves Amazon Bedrock cross-Region inference profiles (global., geographic, application) to the Regions that process the request, from get-inference-profile output, instead of trusting the calling Region; LiteLLM and Agent Router; CLI flag and MCP input.
+areas:
+  - inference-ops/src/bedrock-profiles.mjs
+  - inference-ops/src/residency.mjs
+  - inference-ops/src/agent-router.mjs
+  - inference-ops/src/commands/residency.mjs
+  - inference-ops/tests/residency-bedrock-profiles.test.mjs
+  - inference-ops/examples/residency-bedrock-*
+  - inference-ops/docs/residency.md
+  - mcp/inference.mjs
+  - tests/mcp.test.mjs
+  - CHANGELOG.md
+size:
+  files: 11
+  lines: 520
+scores:
+  Risk: 15
+  Complexity: n/a

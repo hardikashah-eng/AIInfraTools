@@ -5,6 +5,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### Changed: `aiinfra inference residency` checks Amazon Bedrock cross-Region inference profiles where they process
+
+- **`bedrock/global.anthropic.claude-…` with `aws_region_name: eu-central-1` passed an EU residency gate. It is a global
+  inference profile: Bedrock can run the request in "supported commercial AWS Regions worldwide"
+  ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/global-cross-region-inference.html)).** A Bedrock model
+  that is a cross-Region inference profile (`global.`, `us.`, `eu.`, `jp.`, `in.`… or an inference-profile or
+  application-inference-profile ARN) is now checked on its destination Regions and the calling Region, on LiteLLM and
+  on Agent Router (`AWSBedrock` backends). AWS says not to read the destinations from the prefix, so they come from
+  `aws bedrock get-inference-profile` / `list-inference-profiles` output: `--bedrock-profiles F[,F]` (MCP:
+  `bedrock_profiles`). Without it a global profile is any Region, the policy's new `regions.bedrockProfiles` can name
+  the Regions, and anything else is unknown instead of a pass. Bedrock's December profiles (EU for Claude Fable 5.2
+  and Mythos 5.2, Japan and India for the 5.5 models) are why it matters now: moving a class from `global.` to its
+  geography is the fix, and an India profile reaches Hyderabad as well as Mumbai. Rows gain `profile`, `sourceRegion`
+  and `destinations`. The example policy maps `eu.*` to EU Regions. See
+  [inference-ops/docs/residency.md](inference-ops/docs/residency.md#amazon-bedrock-cross-region-inference-profiles).
+
 ### New: planning accuracy, a PR's plan before its code against what it did
 
 - **A pull request can now commit a plan before any code, and Forge's workflow scores how close it came.** The plan,

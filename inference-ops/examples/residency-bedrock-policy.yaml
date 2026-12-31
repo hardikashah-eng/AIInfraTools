@@ -1,0 +1,14 @@
+# Where each data class may be processed.
+classes:
+  eu-personal:
+    allowed: [eu-*]
+    groups: [support-agent]
+  jp-personal:
+    allowed: [ap-northeast-1, ap-northeast-3]
+    groups: [jp-agent]
+  in-personal:
+    allowed: [ap-south-1]          # Mumbai only: the India profile also reaches Hyderabad
+    groups: [in-agent]
+  us-internal:
+    allowed: [us-*]
+    groups: [us-agent]

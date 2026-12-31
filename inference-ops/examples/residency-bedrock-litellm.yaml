@@ -1,0 +1,32 @@
+# Bedrock deployments that look in-region by their aws_region_name, and are not: each model is a cross-Region
+# inference profile, processed in the profile's destination Regions.
+model_list:
+  - model_name: support-agent                 # EU geographic profile (EU cross-Region inference, December 2026)
+    litellm_params:
+      model: bedrock/eu.anthropic.claude-fable-5-2
+      aws_region_name: eu-central-1
+    model_info: { id: support-eu-profile }
+  - model_name: support-agent-burst           # the overflow group: called from Frankfurt, but a global profile
+    litellm_params:
+      model: bedrock/converse/global.anthropic.claude-sonnet-4-5-20250929-v1:0
+      aws_region_name: eu-central-1
+    model_info: { id: support-global-profile, region: eu-central-1 }
+  - model_name: jp-agent
+    litellm_params:
+      model: bedrock/jp.anthropic.claude-sonnet-5-5
+      aws_region_name: ap-northeast-1
+    model_info: { id: jp-profile }
+  - model_name: in-agent
+    litellm_params:
+      model: bedrock/in.anthropic.claude-haiku-5-5
+      aws_region_name: ap-south-1
+    model_info: { id: in-profile }
+  - model_name: us-agent
+    litellm_params:
+      model: bedrock/anthropic.claude-sonnet-4-5-20250929-v1:0
+      model_id: arn:aws:bedrock:us-east-1:111122223333:application-inference-profile/a1b2c3d4e5f6
+      aws_region_name: us-east-1
+    model_info: { id: us-app-profile }
+router_settings:
+  fallbacks:
+    - support-agent: [support-agent-burst]

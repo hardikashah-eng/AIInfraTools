@@ -15,3 +15,6 @@ regions:
     openai: us
   pools:                      # (Agent Router) InferencePool → region: self-hosted in this cluster
     "bge-m3-*": fra-dc1
+  bedrockProfiles:            # a Bedrock cross-Region inference profile → the Regions that process it. An EU
+    "eu.*": [eu-*]            # geographic profile stays in EU Regions; list exact ones from get-inference-profile
+                              # (or pass --bedrock-profiles) when a class allows only some of them
