@@ -520,6 +520,12 @@ button, select, input { font: inherit; color: inherit; }
     A({ id: 'MI355X', label: 'AMD Instinct MI355X (8-GPU)', vendor: 'AMD', vendorKey: 'amd', hbmGB: 288, hbmTBs: 8, tfBf16: 2516.6, tfFp8: 5033.2, tfFp4: 10066.3, scaleUpGBs: 504, domain: 8, nicGbps: 400, tdpW: 1400, price: 4.5, onprem: 2.6, match: 'MI355',
       // Infinity Fabric: 7 links × 144 GB/s (bidirectional) = 504 GB/s per direction
       source: 'https://www.amd.com/en/products/accelerators/instinct/mi350/mi355x.html' }),
+    // MI350P (announced 2026-05-07): CDNA 4 on a PCIe 5.0 x16 add-in card, 144 GB HBM3E at 4 TB/s; 1.15 / 2.3 / 4.6 PF
+    // BF16 / FP8 / MXFP4 dense (2.3 / 4.6 PF BF16 / FP8 with structured sparsity); 600 W TBP (450 W configurable). AMD
+    // names no Infinity Fabric links for it, so cards talk over PCIe 5.0 x16 (64 GB/s per direction), and the 8 per
+    // server and 400 Gb/s per card are a typical PCIe server's, as for the RTX PRO 6000. It matches before MI350X.
+    A({ id: 'MI350P', label: 'AMD Instinct MI350P (PCIe, 8 per server)', vendor: 'AMD', vendorKey: 'amd', hbmGB: 144, hbmTBs: 4, tfBf16: 1150, tfFp8: 2300, tfFp4: 4600, scaleUpGBs: 64, domain: 8, nicGbps: 400, tdpW: 600, price: 2.6, onprem: 1.5, match: 'MI350P',
+      source: 'https://www.amd.com/en/products/accelerators/instinct/mi350/mi350p.html' }),
     A({ id: 'MI325X', label: 'AMD Instinct MI325X (8-GPU)', vendor: 'AMD', vendorKey: 'amd', hbmGB: 256, hbmTBs: 6, tfBf16: 1307.4, tfFp8: 2614.9, scaleUpGBs: 448, domain: 8, nicGbps: 400, tdpW: 1000, price: 2.9, onprem: 1.7, match: 'MI325',
       // platform peer-to-peer I/O 896 GB/s bidirectional = 448 GB/s per direction
       source: 'https://www.amd.com/en/products/accelerators/instinct/mi300/mi325x.html' }),
