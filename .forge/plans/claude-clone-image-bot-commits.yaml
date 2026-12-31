@@ -1,0 +1,10 @@
+summary: A clone whose newest commit is the skills robot's installs the images of the commit under it, since GitHub builds none for the robot's.
+areas:
+  - deploy/cloud/lib.sh
+  - tests/deploy.test.mjs
+size:
+  files: 2
+  lines: 25
+scores:
+  Risk: 15
+  Complexity: n/a

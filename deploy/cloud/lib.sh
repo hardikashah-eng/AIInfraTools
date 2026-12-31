@@ -23,13 +23,21 @@ compose_dir() {
 # is ahead of it: its chart runs commands that release's image doesn't have. Prints nothing (use the chart's release) in
 # the npm package, a source archive or a checkout of the release's own tag; sha-<commit> for a commit on origin/main
 # (images.yml pushes one for each); main for any other commit (a branch or local work, whose images nobody published).
+# A commit the workflows push to main themselves (skills-sync.yml) starts no workflow, so it has no images: its parent's
+# are used, the same code apart from the skills' copies. The parent is read from the commit itself, so a clone of depth 1
+# has it too.
 clone_image_tag() {
   [ -e "$ROOT/.git" ] && [ -f "$ROOT/deploy/web/Dockerfile" ] || return 0
-  local v c
+  local v c o
   v=$(sed -n 's/^appVersion: *"*\([^"]*\)"*$/\1/p' "$CHART/Chart.yaml")
   if c=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null); then
     ! git -C "$ROOT" tag --points-at HEAD 2>/dev/null | grep -xF "v$v" >/dev/null || return 0
-    if git -C "$ROOT" merge-base --is-ancestor HEAD refs/remotes/origin/main 2>/dev/null; then printf 'sha-%s' "${c:0:7}"; return 0; fi
+    if git -C "$ROOT" merge-base --is-ancestor HEAD refs/remotes/origin/main 2>/dev/null; then
+      while o=$(git -C "$ROOT" cat-file commit "$c" 2>/dev/null) && [[ "${o%%$'\n\n'*}" == *"committer github-actions[bot] "* ]]; do
+        c=$(sed -n '/^parent /{s///p;q;}' <<< "$o")
+      done
+      printf 'sha-%s' "${c:0:7}"; return 0
+    fi
   fi
   printf main
 }
