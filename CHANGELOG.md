@@ -94,6 +94,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
   the images it installs can be pulled by anyone.
 
 
+### Changed: `gpu-health metrics-lint` checks that each query reads a metric as the type the exporter declares
+
+- **dcgm-exporter 4.6.0-4.8.3 moved NVLink bandwidth metrics from counters to gauges
+  ([#658](https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/dcgm-exporter.html)). A `rate()` panel written
+  for the counters still draws after the upgrade, and the number means nothing.** The new rule `metric-type` reads the
+  scrape's `# TYPE` lines and flags `rate()`, `irate()`, `increase()` or `resets()` on a gauge, and `delta()`,
+  `idelta()`, `deriv()` or `predict_linear()` on a counter (Prometheus says each "should only be used with" the
+  other type):
+  - an error for a dcgm-exporter NVLink series declared a gauge;
+  - a warning when the scrapes disagree on a series' type, which is two exporter versions in one fleet, and for a gauge
+    function on a counter;
+  - info for a counter function on any other gauge.
+
+  Gauges named like counts (`_total`, `_errors`, `_accumulated`…) are skipped, since exporters type those loosely and
+  `increase()` is the idiom. See [gpu-health/docs/METRICS-LINT.md](gpu-health/docs/METRICS-LINT.md).
+
 ### New: `fleetops cluster-watcher`, and following a Kubernetes cluster instead of listing it every round
 
 - **`fleetops/src/k8s-stream.mjs` lists pods and events once, in pages, then watches them.** Each accelerator pod gets

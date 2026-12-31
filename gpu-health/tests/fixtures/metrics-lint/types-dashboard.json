@@ -1,0 +1,11 @@
+{
+  "title": "GPU fabric and power (metric types)",
+  "panels": [
+    { "title": "NVLink bandwidth", "targets": [{ "expr": "sum by (hostname, gpu) (rate(DCGM_FI_DEV_NVLINK_BANDWIDTH_TOTAL[5m]))" }] },
+    { "title": "Power trend", "targets": [{ "expr": "deriv(DCGM_FI_DEV_POWER_USAGE[10m])" }] },
+    { "title": "Energy per hour", "targets": [{ "expr": "delta(DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION[1h]) / 3.6e9" }] },
+    { "title": "Temperature change", "targets": [{ "expr": "rate(DCGM_FI_DEV_GPU_TEMP[5m])" }] },
+    { "title": "PCIe replays", "targets": [{ "expr": "increase(DCGM_FI_DEV_PCIE_REPLAY_COUNTER[1h])" }] },
+    { "title": "Framebuffer", "targets": [{ "expr": "max by (gpu) (DCGM_FI_DEV_FB_USED)" }] }
+  ]
+}

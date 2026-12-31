@@ -56,6 +56,9 @@ checked. Histogram and counter suffixes stay on the name: a query on `x_bucket` 
 | | **info** when a scrape exports it (it works today), for high-resolution mode without a scrape (a setting most fleets leave off), for labels (a scrape can't tell), and always for ECC totals (exported, with a known issue) | |
 | | **warning** without a scrape for a driver deprecation (an ordinary driver upgrade brings it) | |
 | `absent` | **error**, only with a scrape | a metric no scrape exports, for an exporter a scrape covers: the panel is blank, the alert can never fire. The suggestion is the nearest exported name (with or without `_total`, `:`↔`_`, the rename map, or at most 3 edits). |
+| `metric-type` | **error** | with a scrape, a dcgm-exporter NVLink series the scrape declares a gauge, read with `rate()`, `irate()`, `increase()` or `resets()`: dcgm-exporter 4.6.0-4.8.3 moved NVLink bandwidth metrics from counters to gauges ([#658](https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/dcgm-exporter.html)), so a panel or alert written for the counters reads garbage |
+| | **warning** | the scrapes disagree on a series' type (one declares it a counter, another a gauge: two exporter versions in the fleet), read with a function for either; or `delta()`, `idelta()`, `deriv()` or `predict_linear()` on a series declared a counter: a reset shows as a large negative change |
+| | **info** | `rate()`, `irate()`, `increase()` or `resets()` on a series declared a gauge whose name doesn't say it only grows. Not flagged at all when the name ends like a count (`_total`, `_count`, `_errors`, `_counter`, `_replays`, `_violations`, `_accumulated`…): exporters often type those gauges, and `increase()` over them is the usual idiom |
 
 Comparisons are checked only where the metric reaches the comparison unchanged: arithmetic (`* 100`), a variable, or
 a function that changes the unit (`rate`, `count`, `histogram_quantile`…) puts the threshold on something else and
@@ -71,6 +74,13 @@ What `absent` exempts:
   before the first `:` or `_`). A dashboard that also reads `kube_pod_info` isn't flagged when only a dcgm-exporter scrape
   is given; those names are listed as `unchecked`. Runtime prefixes every exporter has (`process`, `go`, `python`,
   `promhttp`, `http`, `net`, `scrape`, `up`) never establish coverage.
+
+`metric-type` follows Prometheus' own rule for its functions: `rate`, `irate` and `increase` "should only be used with
+counters", `delta`, `idelta`, `deriv` and `predict_linear` "should only be used with gauges"
+([functions](https://prometheus.io/docs/prometheus/latest/querying/functions/)). The type is what the scrape's
+`# TYPE` line declares for the series' family (`x_total` is counter `x`'s); untyped series, histograms and recording
+rule outputs are not checked, and without a scrape there is nothing to check. Only the innermost function a metric is
+read by counts: `sum(rate(x[5m]))` is `rate`, and `rate(sum(x)[5m:])` is `sum`.
 
 A rename finding that already explains a missing metric (error or info) is not repeated as `absent`. When the scrapes
 export neither name, both are reported: the panel is blank today, and the rename says what it should become.
@@ -261,5 +271,9 @@ Unit-bearing fields from dcgm-exporter 4.9.0, checked only against a scrape (`un
   release notes, checked on fixtures written from them, not on a live exporter. Whether an exporter keeps the old
   names next to the new ones is not stated; a scrape tells. The exporter's `config.json` (high-resolution mode,
   profiler metrics, the field list) is not read here.
+- **Types are what the exporter declares.** `metric-type` trusts `# TYPE`. Exporters type loosely: a cumulative count
+  declared a gauge reads right with `increase()`, which is why such names are skipped and other gauges are only info;
+  a rate declared a counter (some profiling fields have been) is the reverse case and is not caught. dcgm-exporter's
+  note for #658 names no fields, so the NVLink error matches any `DCGM_*NVLINK*` series the scrape declares a gauge.
 - **Library panels** are referenced by uid in a dashboard; lint the library panel's own JSON.
 - The YAML reader is a subset (no anchors or tags), enough for rule files and PrometheusRule objects.

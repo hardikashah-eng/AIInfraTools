@@ -1,0 +1,9 @@
+groups:
+  - name: gpu-types
+    rules:
+      - alert: FramebufferFullSoon
+        expr: predict_linear(DCGM_FI_DEV_FB_USED[30m], 3600) > 80000
+      - alert: NVLinkIdle
+        expr: irate(DCGM_FI_DEV_NVLINK_BANDWIDTH_TOTAL[2m]) == 0
+      - record: gpu:energy_slope
+        expr: deriv(DCGM_FI_DEV_TOTAL_ENERGY_CONSUMPTION[15m])
