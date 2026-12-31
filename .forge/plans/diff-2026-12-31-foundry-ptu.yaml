@@ -1,0 +1,17 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: New aiinfra hybrid foundry-ptu - Azure OpenAI / Microsoft Foundry provisioned (PTU) deployments from Azure Monitor metric exports - utilization V2 peaks and minutes at 100%, 429s, spillover seen only on the standard deployment (IsSpillover), spillover config checked against the deployment list, idle PTUs, deprecated metrics.
+areas:
+  - hybrid-tracing/src/foundry-ptu.mjs
+  - hybrid-tracing/tools/hybrid.mjs
+  - hybrid-tracing/tests/foundry-ptu.test.mjs
+  - hybrid-tracing/docs/FOUNDRY-PTU.md
+  - hybrid-tracing/examples/foundry-ptu*
+  - hybrid-tracing/README.md
+  - mcp/catalog.mjs
+  - CHANGELOG.md
+size:
+  files: 10
+  lines: 1100
+scores:
+  Risk: 10
+  Complexity: n/a
