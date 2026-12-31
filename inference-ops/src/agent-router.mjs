@@ -208,7 +208,8 @@ export function translate(items, policy = {}) {
         for (const t of targets(ref, rns, at)) {
           for (const m of models) {
             const id = `ar${model_list.length}`;
-            model_list.push({ model_name: m.name, litellm_params: {}, model_info: Object.assign({ id }, t.region != null ? { region: t.region } : {}) });
+            const sent = override != null ? override : m.how === 'exact' ? m.name : null; // the model Bedrock gets: an inference profile is read by placeOf
+            model_list.push({ model_name: m.name, litellm_params: t.schema === 'AWSBedrock' && sent != null ? { model: `bedrock/${sent}` } : {}, model_info: Object.assign({ id }, t.region != null ? { region: t.region } : {}) });
             deps.set(id, { route: rname, rule: ri + 1, how: m.how, regex: m.regex, backend: t.label, backendKind: t.kind, schema: t.schema, priority, weight, share: sum ? weight / sum : 0,
               modelNameOverride: override, model: override != null ? override : m.how === 'exact' ? m.name : null,
               region: t.region, regionSource: t.source, dangling: t.dangling || null });
@@ -232,10 +233,17 @@ function fixFor(r, d) {
   return d.backendKind === 'InferencePool' ? 'Map the pool to its region in the policy\'s regions.pools.' : 'Add a host pattern for its Backend to the policy\'s regions.hosts, or set the region in its BackendSecurityPolicy.';
 }
 
+// what to change for a Bedrock inference profile that is not ok
+function profileFix(r, d) {
+  const where = `AIGatewayRoute ${d.route} rule ${d.rule}`;
+  if (r.verdict === 'unknown') return `Save \`aws bedrock get-inference-profile --inference-profile-identifier ${r.profile.id}${r.sourceRegion ? ` --region ${r.sourceRegion}` : ''}\` and pass it with --bedrock-profiles, or name its Regions in the policy's regions.bedrockProfiles.`;
+  return `Set ${d.backend}'s model (modelNameOverride in ${where}) to an in-Region model ID or to an inference profile whose destination Regions are all allowed${d.priority > 0 ? `, or remove the priority ${d.priority} backendRef` : ''}.`;
+}
+
 // the audit on Agent Router resources: residency's audit, its rows read back as routes, rules and backendRefs
-export function auditAgentRouter(items, policy) {
+export function auditAgentRouter(items, policy, opts = {}) {
   const { cfg, deps, findings } = translate(items, policy);
-  const a = audit(cfg, policy);
+  const a = audit(cfg, policy, opts);
   const rows = a.rows.map(r => {
     const d = r.deployment != null ? deps.get(r.deployment) : null;
     if (!d) return Object.assign({}, r, { why: `no rule matches ${MODEL_HEADER}: ${r.reachedGroup} and no catch-all rule serves it`, fix: `Add a rule for ${r.reachedGroup} or remove it from the class.` });
@@ -245,9 +253,12 @@ export function auditAgentRouter(items, policy) {
     if (d.priority > 0) path.push(`priority ${d.priority} fallback`);
     const verdict = d.dangling ? 'missing' : r.verdict;
     const why = d.dangling ? d.dangling : verdict === 'unknown' ? `region unknown (${d.regionSource})` : r.why;
-    const row = { class: r.class, group: r.group, reachedGroup: r.reachedGroup, path, deployment: d.backend, model: d.model, region: d.region, regionSource: d.regionSource, verdict, why,
+    const p = r.profile && !d.dangling; // an inference profile: processed in its destination Regions, not the credentials' Region
+    const row = { class: r.class, group: r.group, reachedGroup: r.reachedGroup, path, deployment: d.backend, model: d.model, region: p ? r.region : d.region, regionSource: p ? r.regionSource : d.regionSource,
+      verdict, why: p && verdict === 'unknown' ? r.why : why,
       route: d.route, rule: d.rule, backendKind: d.backendKind, schema: d.schema, priority: d.priority, weight: d.weight, share: d.share, modelNameOverride: d.modelNameOverride };
-    if (verdict !== 'ok') row.fix = fixFor(row, d);
+    if (p) Object.assign(row, { profile: r.profile, sourceRegion: r.sourceRegion, destinations: r.destinations });
+    if (verdict !== 'ok') row.fix = p ? profileFix(row, d) : fixFor(row, d);
     return row;
   });
   const n = v => rows.filter(r => r.verdict === v).length;

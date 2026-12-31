@@ -154,16 +154,30 @@ test('aiinfra up --plan writes the plan and runs nothing; --from-plan runs exact
   assert.equal(w.r, 0); assert.equal(calls.length, 0, '--plan runs nothing');
   assert.match(w.text, /aiinfra up --from-plan/);
   const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.deepEqual(saved.command, ['deploy/cloud/up.sh', 'k8s', '--namespace', 'ai']);
+  const ct = Plan.cloneImageTag(), want = ['k8s', '--namespace', 'ai', ...(ct ? ['--image-tag', ct] : [])]; // a clone's own images
+  assert.deepEqual(saved.command, ['deploy/cloud/up.sh', ...want]);
 
   const r = quiet(() => Up.fromPlan(['--from-plan', file], k8s, run));
   assert.equal(r.r, 0); assert.equal(calls.length, 1);
-  assert.match(calls[0][0], /deploy\/cloud\/up\.sh$/); assert.deepEqual(calls[0].slice(1), ['k8s', '--namespace', 'ai']);
+  assert.match(calls[0][0], /deploy\/cloud\/up\.sh$/); assert.deepEqual(calls[0].slice(1), want);
 
   const moved = quiet(() => Up.main(['--from-plan', file], probe({ context: 'other' }), run));
   assert.equal(moved.r, 3); assert.equal(calls.length, 1, 'nothing runs when the context changed'); assert.match(moved.text, /not running the plan/);
   assert.equal(quiet(() => Up.main(['--from-plan', file, '--namespace', 'x'], k8s, run)).r, 2, 'extra options are refused: they belong in the plan');
   assert.equal(quiet(() => Up.main(['--from-plan', path.join(tmp, 'none.json')], k8s, run)).r, 2);
+});
+
+test('from a clone, a cluster plan names the clone\'s images; --image-tag, a values file and the vm hub keep theirs', () => {
+  const cloneTag = 'sha-abc1234', image = p => p.workloads.find(w => /aiinfratools-fleetops:/.test(w.image)).image.split(':')[1];
+  const hub = plan(['k8s'], { cloneTag });
+  assert.equal(image(hub), cloneTag); assert.deepEqual(hub.command.slice(-2), ['--image-tag', cloneTag], '--from-plan runs the images reviewed');
+  const site = plan(['k8s', '--hub', 'https://hub.example.com'], { cloneTag });
+  assert.ok(site.workloads.find(w => w.component === 'cluster-watcher').image.endsWith(`:${cloneTag}`));
+  assert.equal(image(plan(['k8s', '--image-tag', '0.8.0'], { cloneTag })), '0.8.0');
+  const own = plan(['k8s', '--values', 'v.yaml'], { cloneTag, readFile: () => 'image:\n  tag: mine\n' });
+  assert.equal(image(own), 'mine'); assert.ok(!own.command.includes('--image-tag'));
+  assert.ok(!plan(['vm'], { cloneTag }).command.includes('--image-tag'), 'the single-machine hub builds from the clone');
+  assert.ok(plan(['vm', '--hub', 'https://hub.example.com'], { cloneTag }).command.includes(cloneTag), 'a machine joining a hub pulls');
 });
 
 test('--json before the target keeps the target (it takes no value)', () => {

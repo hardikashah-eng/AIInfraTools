@@ -141,6 +141,25 @@ const NOT_UNIT_RATIO = {
   dynamo_tokio_worker_busy_ratio: '0–1000 (mean poll time rescaled; see the Dynamo metrics catalog)',
 };
 
+// Functions that only mean something on one metric type (Prometheus: rate, irate and increase "should only be used with
+// counters", resets is for counters; delta, idelta, deriv and predict_linear "should only be used with gauges").
+const COUNTER_FNS = new Set(['rate', 'irate', 'increase', 'resets']);
+const GAUGE_FNS = new Set(['delta', 'idelta', 'deriv', 'predict_linear']);
+const PROM_FUNCTIONS = 'https://prometheus.io/docs/prometheus/latest/querying/functions/';
+// dcgm-exporter 4.6.0-4.8.3 (2026-07-15): "NVLink bandwidth metrics corrected from counters to gauges" (#658); the
+// release notes name no fields, so this only adds context to a finding the scrape's # TYPE already proves
+const NVLINK_GAUGES = { release: 'dcgm-exporter 4.6.0-4.8.3', note: 'dcgm-exporter 4.6.0-4.8.3 (2026-07-15) moved NVLink bandwidth metrics from counters to gauges (#658): a panel or alert written for the counters reads the new gauges wrong.', source: 'https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/dcgm-exporter.html' };
+// a gauge whose name says it only grows: exporters often type cumulative error and event counts as gauges, and
+// increase()/rate() over them is the usual idiom, so such a name is not flagged on its own type
+export const CUMULATIVE_NAME = /(_total|_count|_sum|_bucket|_errors?|_counter|_retries|_replays?|_violations?|_drops?|_failures?|_accumulated|_accum|_energy)$/i;
+// the type a scrape declares for a series: its family's # TYPE (x_total is counter x's), counter and gauge only
+export function typeIn(scrape, name) {
+  const t = scrape.families.get(name);
+  if (t) return t === 'counter' || t === 'gauge' ? t : null;
+  if (name.endsWith('_total') && scrape.families.get(name.slice(0, -6)) === 'counter') return 'counter';
+  return null;
+}
+
 const BLANK = { panel: 'this panel is blank', variable: 'this variable has no values', annotation: 'this annotation never shows', alert: 'this alert can never fire', record: 'this recording rule records nothing' };
 const BREAKS = { panel: 'this panel goes blank', variable: 'this variable loses its values', annotation: 'this annotation stops showing', alert: 'this alert stops firing', record: 'this recording rule stops recording' };
 const SEVERITIES = ['error', 'warning', 'info'];
@@ -235,6 +254,33 @@ export function metricsLint({ files = [], scrapes = [] } = {}) {
         add({ ...base, metric: name, label: null, rule: 'absent', severity: 'error',
           message: `No scrape (${scrapeNames}) exports ${name}, though they export other ${prefixOf(name)} metrics, so ${BLANK[q.kind]}.`,
           suggestion: near ? `did you mean ${near}?` : 'check the exporter\'s version and its collector list (a field that isn\'t collected isn\'t exported)', source: null });
+      }
+      // a function for one metric type on a series the scrapes declare the other (or declare differently)
+      for (const m of hasScrape ? ex.metrics : []) {
+        if (!m.fn || !(COUNTER_FNS.has(m.fn) || GAUGE_FNS.has(m.fn))) continue;
+        const want = COUNTER_FNS.has(m.fn) ? 'counter' : 'gauge', other = want === 'counter' ? 'gauge' : 'counter';
+        const typed = sc.map(s => [path.basename(s.file), typeIn(s, m.name)]).filter(([, t]) => t);
+        const wrong = typed.filter(([, t]) => t === other).map(([f]) => f), right = typed.filter(([, t]) => t === want).map(([f]) => f);
+        if (!wrong.length) continue;
+        const nv = /^DCGM_/.test(m.name) && /NVLINK/i.test(m.name) ? NVLINK_GAUGES : null;
+        if (want === 'counter' && !right.length && !nv && CUMULATIVE_NAME.test(m.name)) continue; // a cumulative count typed gauge
+        const effect = want === 'counter'
+          ? `${m.fn}() treats every drop in a gauge as a counter reset and adds it back, so the result is not a rate of anything`
+          : `a counter reset (an exporter, driver or GPU restart) shows as a large negative ${m.fn === 'deriv' || m.fn === 'predict_linear' ? 'slope' : 'change'}`;
+        const harm = want === 'counter' ? (q.kind === 'alert' ? 'this alert fires on noise or never' : q.kind === 'record' ? 'this rule records a number that means nothing' : 'this shows a number that means nothing')
+          : (q.kind === 'alert' ? 'this alert can fire falsely on a restart' : 'this dips below zero on every restart');
+        const msg = right.length
+          ? `The scrapes disagree on ${m.name}: ${wrong.join(', ')} declare${wrong.length === 1 ? 's' : ''} it a ${other}, ${right.join(', ')} a ${want} (exporter versions differ). ${m.fn}() is for ${want}s, so on the ${other} side ${effect}.`
+          : `${m.fn}() is for ${want}s, and the scrape (${wrong.join(', ')}) declares ${m.name} a ${other}: ${effect}, so ${harm}.`;
+        const fix = want === 'counter'
+          ? `read the gauge directly (${m.name}, or avg_over_time(${m.name}[5m]) to smooth it)${right.length ? `; while both exporter versions run, split the panel or rule by the exporter's version` : ''}`
+          : `use ${m.fn === 'deriv' || m.fn === 'predict_linear' ? 'rate()' : 'increase()'} on a counter, which handles resets`;
+        // an error only where the type is known to have changed; a gauge read with rate() may be a cumulative count the
+        // exporter types loosely, so on its own it is info
+        const sev = nv ? 'error' : right.length ? 'warning' : want === 'counter' ? 'info' : 'warning';
+        const loose = sev === 'info' ? ` Some exporters declare cumulative counts as gauges: if ${m.name} only ever grows, the query is right and the declared type is what is off.` : '';
+        add({ ...base, metric: m.name, label: null, rule: 'metric-type', severity: sev,
+          message: `${msg}${nv ? ` ${nv.note}` : loose}`, suggestion: fix, source: nv ? nv.source : PROM_FUNCTIONS });
       }
       // labels: matchers, by()/without()/on(), label_values(), label_replace(), and {{label}} in legends
       const labelUses = new Set([...(ex.labels || []).map(l => l.name), ...(q.label ? [q.label] : []), ...[...String(q.legend || '').matchAll(/\{\{\s*([A-Za-z_]\w*)\s*\}\}/g)].map(m => m[1])]);

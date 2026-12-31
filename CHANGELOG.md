@@ -5,6 +5,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
 
 ## Unreleased
 
+### Changed: `aiinfra inference residency` checks Amazon Bedrock cross-Region inference profiles where they process
+
+- **`bedrock/global.anthropic.claude-…` with `aws_region_name: eu-central-1` passed an EU residency gate. It is a global
+  inference profile: Bedrock can run the request in "supported commercial AWS Regions worldwide"
+  ([AWS](https://docs.aws.amazon.com/bedrock/latest/userguide/global-cross-region-inference.html)).** A Bedrock model
+  that is a cross-Region inference profile (`global.`, `us.`, `eu.`, `jp.`, `in.`… or an inference-profile or
+  application-inference-profile ARN) is now checked on its destination Regions and the calling Region, on LiteLLM and
+  on Agent Router (`AWSBedrock` backends). AWS says not to read the destinations from the prefix, so they come from
+  `aws bedrock get-inference-profile` / `list-inference-profiles` output: `--bedrock-profiles F[,F]` (MCP:
+  `bedrock_profiles`). Without it a global profile is any Region, the policy's new `regions.bedrockProfiles` can name
+  the Regions, and anything else is unknown instead of a pass. Bedrock's December profiles (EU for Claude Fable 5.2
+  and Mythos 5.2, Japan and India for the 5.5 models) are why it matters now: moving a class from `global.` to its
+  geography is the fix, and an India profile reaches Hyderabad as well as Mumbai. Rows gain `profile`, `sourceRegion`
+  and `destinations`. The example policy maps `eu.*` to EU Regions. See
+  [inference-ops/docs/residency.md](inference-ops/docs/residency.md#amazon-bedrock-cross-region-inference-profiles).
+
 ### New: planning accuracy, a PR's plan before its code against what it did
 
 - **A pull request can now commit a plan before any code, and Forge's workflow scores how close it came.** The plan,
@@ -22,6 +38,21 @@ change the `--json` output, and when it does the change is listed here (see [sch
   the base branch's copy of the script, so a PR cannot change what grades it, and it never blocks.
   `--fail-below N` is there for when it should. See [docs/FORGE-PLAN-ACCURACY.md](docs/FORGE-PLAN-ACCURACY.md).
 
+### New: `aiinfra inference ray-preflight`, Ray 2.59 and 2.61 across Ray Serve applications, KubeRay clusters and their scrapes
+
+- **Ray 2.61 runs every cluster with token authentication and puts the metrics endpoints behind the token.** A head
+  started by hand with `ray start --head` no longer comes up without a token, `RAY_AUTH_MODE` accepts only `token` and
+  `disabled`, and Prometheus is refused unless `RAY_AUTH_SKIP_METRICS=1`: the cluster keeps serving while every Ray and
+  Ray Serve panel goes blank. [`ray-preflight`](inference-ops/docs/ray-preflight.md) reads RayCluster, RayService and
+  RayJob resources, workloads that run `ray start`, Serve configs (files, ConfigMaps, `serveConfigV2`), Python Serve
+  applications (as text), Services, ServiceMonitors, PodMonitors and Prometheus scrape configs, and names the heads,
+  scrapes and annotations that break, per cluster and from the version each runs.
+- **Ray Serve's own changes**: a `#` in a deployment name (a `ValueError` from 2.59), the removed `deploy_mode`,
+  `ServeDeployMode`, `use_new_handle_api` and `RAY_AGENT_ADDRESS`, `target_ongoing_requests: null` (rejected from
+  2.61), the HAProxy stats page on port 9101, the new 429 `BackpressureConfig` for deployments with
+  `max_queued_requests`, and Ray Serve LLM moving to vLLM 0.27.0 and then 0.34.0 (checked further by `vllm-preflight`).
+- Read-only, offline and exposed over MCP as `inference_ray_preflight`. `--fail` exits 3 when something blocks.
+
 ### Fixed: imports covering more than one day lost records in the Docker and Helm installs
 
 - **A deduplicated import into a Parquet store kept only the first day's records, and counted the rest as written.**
@@ -30,6 +61,20 @@ change the `--json` output, and when it does the change is listed here (see [sch
   when one batch covered several days: the write buffer was replaced at the first new day while the import kept filling
   the old one. All releases up to 0.8.1 have it. If you imported history into a hub, upgrade and run the import again:
   records already there are skipped.
+
+### Changed: `aiinfra hybrid bedrock-quota` checks Bedrock's cross-model tokens-per-day quota
+
+- **Since 21 September 2026, Amazon Bedrock's daily quota is one "Cross-Model Max Tokens Per Day" per account and
+  Region, across every model, in place of a quota per model
+  ([document history](https://docs.aws.amazon.com/bedrock/latest/userguide/doc-history.html)).** One model's burst now
+  spends every other model's day, and nothing in CloudWatch adds the models up. `bedrock-quota` now does, from the
+  same metrics: quota use per UTC day and the worst rolling 24 hours (AWS's pages don't say when the day resets), each
+  model's share, and with `--tpd TOKENS` the day that ran out, the minute it did (`daily-quota-exceeded`, an error;
+  `--fail` exits 3), 24 hours over it across midnight (`daily-quota-rolling`), days near it, and data shorter than a
+  day. The JSON gains `daily`.
+- **`--burndown [MODEL=]RATE`** for a model with no `EstimatedTPMQuotaUsage`, which was counted 1:1. AWS's stated rates
+  are applied by default: 10x for GPT-5.6 Sol, Terra and Luna on `bedrock-runtime`, 2.5x for Claude Mythos 5, 5.1 and
+  5.2 (added 9 November 2026). See [hybrid-tracing/docs/BEDROCK-QUOTA.md](hybrid-tracing/docs/BEDROCK-QUOTA.md).
 
 ### New: the PR board, every pull request in one view
 
@@ -47,6 +92,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
   what changed. Both views cover this repository only, since it and its site are public. `--repo` (repeatable) and
   `--gh` build a board across several repositories for a private place. See [docs/PR-BOARD.md](docs/PR-BOARD.md).
 
+### New: `gpu-health amd-operator`, AMD GPU Operator DeviceConfigs against operator and exporter v1.5.x
+
+- **An AMD GPU Operator DeviceConfig can look healthy while its nodes publish no GPUs or its remediation sees no
+  faults.** [`amd-operator`](gpu-health/docs/AMD-OPERATOR.md) reads DeviceConfigs, the Device Metrics Exporter config
+  each one loads and the nodes each one selects, and reports per DeviceConfig what the operator's v1.4.1 to v1.5.1
+  releases and the exporter's v1.5.0 to v1.5.5 releases refuse or leave blind:
+  - the DRA driver with the device plugin (the operator rejects it), a DRA driver older than v1.0.1 with amdgpu
+    31.40 and later (it stops advertising GPUs), an unpinned DRA image, and Kubernetes below 1.32;
+  - a ROCm version in `driver.version` where the amdgpu version is due from ROCm 7.1;
+  - Auto Node Remediation on MI350P and Radeon AI nodes (not fully validated in v1.5.1), or with the exporter's
+    high-resolution mode on, which drops the AFID and in-band RAS / CPER health checks remediation acts on;
+  - the `KFD_PROCESS_ID` label going off by default in exporter v1.5.0, `SlowPeriodSecs` with no effect,
+    `FastPeriodMs` values other than 1, 10 or 100, `PollingRate` outside 30s to 24h, and the profiler on MI350P with
+    driver 31.60.
+- Read-only, offline, with `--json` and `--fail` (exit 3 on an error); reachable over MCP through `run_command`.
+
 ### New: install without surprises
 
 - **`aiinfra up --demo`: a hub with something to see, on a machine with no GPUs.** A synthetic GPU fault behind a burst of
@@ -63,6 +124,22 @@ change the `--json` output, and when it does the change is listed here (see [sch
   `down`, with Docker and on a kind cluster; and every Monday the package npm serves. A release reaches npm only once
   the images it installs can be pulled by anyone.
 
+
+### Changed: `gpu-health metrics-lint` checks that each query reads a metric as the type the exporter declares
+
+- **dcgm-exporter 4.6.0-4.8.3 moved NVLink bandwidth metrics from counters to gauges
+  ([#658](https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/dcgm-exporter.html)). A `rate()` panel written
+  for the counters still draws after the upgrade, and the number means nothing.** The new rule `metric-type` reads the
+  scrape's `# TYPE` lines and flags `rate()`, `irate()`, `increase()` or `resets()` on a gauge, and `delta()`,
+  `idelta()`, `deriv()` or `predict_linear()` on a counter (Prometheus says each "should only be used with" the
+  other type):
+  - an error for a dcgm-exporter NVLink series declared a gauge;
+  - a warning when the scrapes disagree on a series' type, which is two exporter versions in one fleet, and for a gauge
+    function on a counter;
+  - info for a counter function on any other gauge.
+
+  Gauges named like counts (`_total`, `_errors`, `_accumulated`…) are skipped, since exporters type those loosely and
+  `increase()` is the idiom. See [gpu-health/docs/METRICS-LINT.md](gpu-health/docs/METRICS-LINT.md).
 
 ### New: `fleetops cluster-watcher`, and following a Kubernetes cluster instead of listing it every round
 
@@ -87,6 +164,14 @@ change the `--json` output, and when it does the change is listed here (see [sch
 - **Fixed: telemetry and node labels naming an MI350P resolved to the MI350X**, so fleetops' power model read a 600 W
   card as a 1000 W one, and gpu-ledger and `gpu-health accept` took the MI350X's entry for it. `AMD_Instinct_MI350P` (the node labeller's
   `amd.com/gpu.product-name`) and `AMD Instinct MI350P` now resolve to the MI350P; the MI350X is unchanged.
+
+### Fixed: installing on Kubernetes from a clone of `main` used the last release's images
+
+- **`up.sh` and `aiinfra up` on a cluster now take the images of the clone's own commit (`sha-…`).** They took the last
+  release's, which can lack what `main`'s chart asks for: a site joining a hub ran `fleetops cluster-watcher`, a command
+  0.8.1 refuses, so its pod could not start. A checkout of a release tag and the npm
+  package install that release as before; a branch or local commits take `main`. `--image-tag`, or `image.tag` in your
+  own values file, still wins, and `aiinfra plan` shows the images it will use.
 
 ### New: catalog refresh (2026-12-28)
 

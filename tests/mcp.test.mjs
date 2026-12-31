@@ -233,6 +233,7 @@ const INFERENCE_CALLS = {
   'dynamo-preflight': [{ profiles: [EX('dynamo-upgrade.yaml'), EX('dynamo-values.yaml')], target: '1.7' }, r => r.verdict === 'blocked' && r.blocking === 3 && r.components.length === 4],
   'trtllm-preflight': [{ profiles: [EX('trtllm-upgrade.yaml')], target: '1.4' }, r => r.verdict === 'blocked' && r.blocking === 3 && r.blockingReleased === 1 && r.servers.length === 4 && r.findings.some(f => f.id === 'transceiver-to-nixl')],
   'lmcache-preflight': [{ profiles: [EX('lmcache-fleet.yaml')], target: '0.5.9' }, r => r.verdict === 'blocked' && r.blocking === 7 && r.components.length === 4 && r.findings.some(f => f.id === 'transport-default')],
+  'ray-preflight': [{ profiles: [EX('ray-fleet.yaml')], target: '2.61' }, r => r.verdict === 'blocked' && r.blocking === 5 && r.components.length === 2 && r.findings.some(f => f.id === 'metrics-auth')],
   'ascend-preflight': [{ manifests: [EX('ascend-fleet.yaml')], target: '0.35' }, r => r.verdict === 'blocked' && r.blocking === 7 && r.engines.length === 3 && r.findings.some(f => f.id === 'kv-lease-mismatch')],
   'litellm-preflight': [{ profiles: [EX('litellm-gateway.yaml'), EX('litellm-Dockerfile'), EX('litellm-keys.json')], target: '1.114' }, r => r.verdict === 'blocked' && r.blocking === 2 && r.components.length === 4 && r.findings.some(f => f.id === 'proxy-extra')],
   'vllm-preflight': [{ profiles: [EX('vllm-upgrade.yaml')], target: '0.34' }, r => r.verdict === 'blocked' && r.blocking === 1 && r.findings.some(f => f.id === 'pd-block-size')],
@@ -269,7 +270,9 @@ test('inference_*: every installed inference command has a tool, and each runs o
     // the same tool on Agent Router (Envoy AI Gateway) resources: told apart by their API group
     const ar = await call('inference_residency', { config: EX('residency-agent-router.yaml'), policy: EX('residency-policy.yaml') });
     assert.ok(!ar.isError, ar.content[0].text.slice(0, 300));
-    assert.ok(ar.structuredContent.gateway === 'agent-router' && ar.structuredContent.counts.violation === 2 && ar.structuredContent.counts.missing === 2, 'inference_residency on Agent Router');
+    assert.ok(ar.structuredContent.gateway === 'agent-router' && ar.structuredContent.counts.violation === 2 && ar.structuredContent.counts.missing === 2, 'inference_residency on Agent Router');    // Bedrock cross-Region inference profiles, with get-inference-profile output: a global fallback and a second India Region leak
+    const bp = await call('inference_residency', { config: EX('residency-bedrock-litellm.yaml'), policy: EX('residency-bedrock-policy.yaml'), bedrock_profiles: [EX('residency-bedrock-profiles.json')] });
+    assert.ok(!bp.isError && bp.structuredContent.counts.violation === 2 && bp.structuredContent.counts.ok === 2, 'inference_residency with bedrock_profiles');
   }
   if (installed().length) {
     const bad = await call(tools.find(x => x.name.startsWith('inference_')).name, {});

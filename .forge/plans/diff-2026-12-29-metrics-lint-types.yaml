@@ -1,0 +1,15 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: gpu-health metrics-lint gains a metric-type rule - rate()/irate()/increase()/resets() on a series the scrape declares a gauge, delta()/idelta()/deriv()/predict_linear() on a counter, and a series typed differently across scrapes (dcgm-exporter 4.8.3 moved NVLink bandwidth from counters to gauges).
+areas:
+  - gpu-health/src/promql.mjs
+  - gpu-health/src/metrics-lint.mjs
+  - gpu-health/tests/metrics-lint-types.test.mjs
+  - gpu-health/tests/fixtures/metrics-lint/types-*
+  - gpu-health/docs/METRICS-LINT.md
+  - CHANGELOG.md
+size:
+  files: 8
+  lines: 330
+scores:
+  Risk: 10
+  Complexity: n/a

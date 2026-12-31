@@ -18,6 +18,7 @@ import { flakinessFromState, flakinessHtml, flakinessMarkdown, flakinessDigest, 
 import { metricsLint, metricsLintText, UsageError } from '../src/metrics-lint.mjs';
 import { collectors, collectorsText } from '../src/collectors.mjs';
 import { fabric, fabricText, readInputs } from '../src/fabric.mjs';
+import { amdOperator, amdOperatorText } from '../src/amd-operator.mjs';
 import { plan as acceptPlan, planText as acceptPlanText, checkDir as acceptCheck, checkText as acceptCheckText } from '../src/accept.mjs';
 
 const HELP = `gpu-health — GPU health, efficiency and savings, with an approval queue for fixes
@@ -53,6 +54,13 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
                                                    registration, degraded bandwidth, unhealthy routes, split cliques, short
                                                    domains (FILE: nvidia-smi -q text or dcgm-exporter /metrics text; --fail
                                                    exits 3 when a GPU is degraded or not registered; see docs/FABRIC.md)
+  gpu-health amd-operator FILE... [--k8s-version V] [--fail]
+                                                   AMD GPU Operator DeviceConfigs, the Device Metrics Exporter config each
+                                                   loads and the nodes each selects, against what operator v1.5.x and exporter
+                                                   v1.5.x refuse or leave blind: DRA driver with the device plugin or before
+                                                   v1.0.1, auto remediation where it is unvalidated or blind (FILE: DeviceConfig,
+                                                   exporter ConfigMap or config.json, kubectl get nodes -o json; --fail exits 3
+                                                   on any error; see docs/AMD-OPERATOR.md)
   gpu-health accept plan --sku S [--vendor nvidia|amd] [--node N] [--gpus N] [--diag-level 3] [--burn-in-level 4] [--format sh]
                                                    node acceptance: the commands to run on one drained node (DCGM or ROCm
                                                    diag, burn-in, NCCL/RCCL all-reduce, ibstat and port counters, kernel log);
@@ -71,7 +79,7 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
 const BOOL = new Set(['json', 'help', 'mixed', 'execute', 'live', 'allow-live', 'fail']);
 const VALUE = new Set(['state', 'config', 'out', 'now', 'days', 'samples', 'jobs', 'prom', 'cloud-monitoring', 'vendor', 'steps',
   'probes', 'results', 'cluster', 'status', 'by', 'reason', 'head', 'from', 'to', 'format', 'port', 'host', 'scrape', 'interval',
-  'exporter-version', 'expect', 'sku', 'node', 'gpus', 'diag-level', 'burn-in-level']);
+  'exporter-version', 'expect', 'sku', 'node', 'gpus', 'diag-level', 'burn-in-level', 'k8s-version']);
 const REPEAT = new Set(['scrape']); // may be given more than once; the values join as one comma list
 function args(argv) {
   const o = { _: [] }, bad = [];
@@ -388,6 +396,16 @@ async function main() {
     const r = fabric({ files, skipped, host: o.host != null ? String(o.host) : null, expect: o.expect ?? null, cfg: config(o) });
     if (J) Object.assign(OUT, r); else process.stdout.write(fabricText(r));
     if (o.fail && !r.summary.ok) process.exitCode = 3;
+    return;
+  }
+
+  if (cmd === 'amd-operator') {
+    const files = o._.slice(1);
+    if (!files.length) throw new UsageError('give one or more DeviceConfig, Device Metrics Exporter config or Node files\n\n  gpu-health amd-operator FILE... [--k8s-version V] [--fail] [--json]');
+    const load = f => { try { return { file: f, text: read(f) }; } catch (e) { throw new UsageError(`cannot read ${f}: ${e.code || e.message}`); } };
+    const r = amdOperator({ files: files.map(load), k8sVersion: o['k8s-version'] ?? null });
+    if (J) Object.assign(OUT, r); else process.stdout.write(amdOperatorText(r));
+    if (o.fail && r.summary.errors) process.exitCode = 3;
     return;
   }
 

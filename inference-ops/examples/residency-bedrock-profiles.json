@@ -1,0 +1,48 @@
+{
+  "inferenceProfileSummaries": [
+    {
+      "inferenceProfileName": "EU Claude Fable 5.2",
+      "inferenceProfileArn": "arn:aws:bedrock:eu-central-1:111122223333:inference-profile/eu.anthropic.claude-fable-5-2",
+      "inferenceProfileId": "eu.anthropic.claude-fable-5-2",
+      "models": [
+        { "modelArn": "arn:aws:bedrock:eu-central-1::foundation-model/anthropic.claude-fable-5-2" },
+        { "modelArn": "arn:aws:bedrock:eu-west-1::foundation-model/anthropic.claude-fable-5-2" },
+        { "modelArn": "arn:aws:bedrock:eu-west-3::foundation-model/anthropic.claude-fable-5-2" }
+      ],
+      "status": "ACTIVE",
+      "type": "SYSTEM_DEFINED"
+    },
+    {
+      "inferenceProfileName": "Global Claude Sonnet 4.5",
+      "inferenceProfileArn": "arn:aws:bedrock:eu-central-1:111122223333:inference-profile/global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "inferenceProfileId": "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "models": [
+        { "modelArn": "arn:aws:bedrock:::foundation-model/anthropic.claude-sonnet-4-5-20250929-v1:0" }
+      ],
+      "status": "ACTIVE",
+      "type": "SYSTEM_DEFINED"
+    },
+    {
+      "inferenceProfileName": "JP Claude Sonnet 5.5",
+      "inferenceProfileArn": "arn:aws:bedrock:ap-northeast-1:111122223333:inference-profile/jp.anthropic.claude-sonnet-5-5",
+      "inferenceProfileId": "jp.anthropic.claude-sonnet-5-5",
+      "models": [
+        { "modelArn": "arn:aws:bedrock:ap-northeast-1::foundation-model/anthropic.claude-sonnet-5-5" },
+        { "modelArn": "arn:aws:bedrock:ap-northeast-3::foundation-model/anthropic.claude-sonnet-5-5" }
+      ],
+      "status": "ACTIVE",
+      "type": "SYSTEM_DEFINED"
+    },
+    {
+      "inferenceProfileName": "IN Claude Haiku 5.5",
+      "inferenceProfileArn": "arn:aws:bedrock:ap-south-1:111122223333:inference-profile/in.anthropic.claude-haiku-5-5",
+      "inferenceProfileId": "in.anthropic.claude-haiku-5-5",
+      "models": [
+        { "modelArn": "arn:aws:bedrock:ap-south-1::foundation-model/anthropic.claude-haiku-5-5" },
+        { "modelArn": "arn:aws:bedrock:ap-south-2::foundation-model/anthropic.claude-haiku-5-5" }
+      ],
+      "status": "ACTIVE",
+      "type": "SYSTEM_DEFINED"
+    }
+  ]
+}

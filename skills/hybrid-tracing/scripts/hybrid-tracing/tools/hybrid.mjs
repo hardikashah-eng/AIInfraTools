@@ -253,7 +253,7 @@ function dynamoCmd(args) {
   ].join('\n') + '\n');
 }
 
-const BEDROCK_USAGE = '  aiinfra hybrid bedrock-quota --metrics FILE [--metrics FILE …] [--queries QUERIES_JSON] [--quota [MODEL=]TPM …] [--max-tokens [MODEL=]N …]\n      [--near PCT] [--fail] [--json]\n  aiinfra hybrid bedrock-quota --emit-queries FILE --models ID[,ID…] [--period S]\n';
+const BEDROCK_USAGE = '  aiinfra hybrid bedrock-quota --metrics FILE [--metrics FILE …] [--queries QUERIES_JSON] [--quota [MODEL=]TPM …] [--max-tokens [MODEL=]N …]\n      [--tpd TOKENS] [--burndown [MODEL=]RATE …] [--near PCT] [--fail] [--json]\n  aiinfra hybrid bedrock-quota --emit-queries FILE --models ID[,ID…] [--period S]\n';
 const bedrockHelp = () => usage.replace('\n\nAnalyze local', `\n${BEDROCK_USAGE.replace(/\n$/, '')}\n\nAnalyze local`);
 
 // errors are reported here, named for this command, so main's catch-all keeps its list
@@ -263,9 +263,9 @@ function bedrockQuotaCmd(args) {
 
 function bedrockQuota(args) {
   const { values } = parseArgs({ args, options: { metrics: { type: 'string', multiple: true }, queries: { type: 'string' }, quota: { type: 'string', multiple: true },
-    'max-tokens': { type: 'string', multiple: true }, near: { type: 'string' }, 'emit-queries': { type: 'string' }, models: { type: 'string' }, period: { type: 'string' },
+    'max-tokens': { type: 'string', multiple: true }, near: { type: 'string' }, tpd: { type: 'string' }, burndown: { type: 'string', multiple: true }, 'emit-queries': { type: 'string' }, models: { type: 'string' }, period: { type: 'string' },
     fail: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
-  if (values.help) return process.stdout.write(bedrockHelp() + '\nbedrock-quota: Amazon Bedrock tokens-per-minute quota headroom from CloudWatch (AWS/Bedrock: EstimatedTPMQuotaUsage, token counts,\nthrottles, TimeToFirstToken per ModelId). Reads `aws cloudwatch get-metric-data` results (with the --queries that made them, or\nlabelled "<metric> <ModelId>" as --emit-queries writes them) or rows (t, model, metric, value). Per model: peak and p95 use\nagainst --quota, the implied output burndown, throttles below the estimated quota, and with --max-tokens the reservation at\nthe peak and the max_tokens that fits. --fail exits 3 on an error finding. See docs/BEDROCK-QUOTA.md.\n');
+  if (values.help) return process.stdout.write(bedrockHelp() + '\nbedrock-quota: Amazon Bedrock tokens-per-minute quota headroom from CloudWatch (AWS/Bedrock: EstimatedTPMQuotaUsage, token counts,\nthrottles, TimeToFirstToken per ModelId). Reads `aws cloudwatch get-metric-data` results (with the --queries that made them, or\nlabelled "<metric> <ModelId>" as --emit-queries writes them) or rows (t, model, metric, value). Per model: peak and p95 use\nagainst --quota, the implied output burndown, throttles below the estimated quota, and with --max-tokens the reservation at\nthe peak and the max_tokens that fits. Every model\'s use by UTC day and the worst rolling 24 hours, and with --tpd the\naccount\'s Cross-Model Max Tokens Per Day quota for the Region: which day ran out, when, and which models used it. --burndown\ngives a model card\'s output rate for a model with no EstimatedTPMQuotaUsage. --fail exits 3 on an error finding. See\ndocs/BEDROCK-QUOTA.md.\n');
   if (values['emit-queries']) {
     const models = String(values.models || '').split(',').map(x => x.trim()).filter(Boolean);
     const period = values.period === undefined ? 60 : Number(values.period);
@@ -289,7 +289,9 @@ function bedrockQuota(args) {
   }
   const near = values.near === undefined ? undefined : Number(values.near);
   if (values.near !== undefined && (values.near.trim() === '' || !Number.isFinite(near))) throw new Error(`--near takes a percent (got ${values.near})`);
-  const r = analyzeBedrock(points, { quota: perModel(values.quota, '--quota'), maxTokens: perModel(values['max-tokens'], '--max-tokens'), nearPct: near });
+  const tpd = values.tpd === undefined ? null : Number(values.tpd);
+  if (values.tpd !== undefined && (values.tpd.trim() === '' || !Number.isFinite(tpd) || tpd <= 0)) throw new Error(`--tpd takes the tokens-per-day quota, a positive number (got ${values.tpd})`);
+  const r = analyzeBedrock(points, { quota: perModel(values.quota, '--quota'), maxTokens: perModel(values['max-tokens'], '--max-tokens'), nearPct: near, tpd, burndown: perModel(values.burndown, '--burndown') });
   r.skipped = skipped;
   if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
   else {
@@ -300,6 +302,9 @@ function bedrockQuota(args) {
       '',
       `${pad('model', 40)}${pad('minutes', 8)}${pad('peak/min', 10)}${pad('quota', 10)}${pad('peak', 6)}${pad('p95', 6)}${pad('out burn', 9)}${pad('throttled', 11)}ttft p95`,
       ...r.models.map(m => `${pad(m.model, 40)}${pad(m.minutes, 8)}${pad(m.quotaUse.peakPerMinute, 10)}${pad(m.quota, 10)}${pad(p(m.peakUtilization), 6)}${pad(p(m.p95Utilization), 6)}${pad(m.impliedOutputBurndown === null ? '–' : `${m.impliedOutputBurndown}x`, 9)}${pad(m.throttles ? `${m.throttles} (${Math.round(m.throttleShare * 1000) / 10}%)` : 0, 11)}${m.ttftMs ? `${m.ttftMs.p95} ms` : '–'}`),
+      '', `Tokens per day, all ${r.daily.models} model${r.daily.models === 1 ? '' : 's'} (quota use, UTC)${r.daily.quota ? ` against ${r.daily.quota.toLocaleString('en-US')} a day` : ''}:`,
+      ...r.daily.days.map(d => `  ${d.day}  ${pad(d.total.toLocaleString('en-US'), 16)}${pad(p(d.utilization), 6)}${d.partial ? `partial (${d.from.slice(11, 16)}–${d.to.slice(11, 16) === '00:00' ? '24:00' : d.to.slice(11, 16)})  ` : ''}${d.ranOutAt ? `ran out ${d.ranOutAt.slice(11, 16)}  ` : ''}${d.byModel.slice(0, 2).map(x => `${x.model} ${p(x.share)}`).join(', ')}`),
+      `  worst 24 h: ${r.daily.rolling24h.total.toLocaleString('en-US')}${r.daily.rolling24h.utilization !== null ? ` (${p(r.daily.rolling24h.utilization)})` : ''}${r.daily.rolling24h.from ? ` from ${r.daily.rolling24h.from}` : ''}${r.daily.rolling24h.covered ? '' : ' (the data covers less than a day)'}`,
       ...(r.findings.length ? ['', ...r.findings.map(f => `${f.severity.padEnd(8)}${f.id}  ${f.model}: ${f.message}\n        → ${f.advice}`)] : []),
       ...(skipped.length ? ['', `Skipped ${skipped.length} series or rows: ${skipped.slice(0, 3).join('; ')}${skipped.length > 3 ? '; …' : ''}`] : []),
       '', r.scope,

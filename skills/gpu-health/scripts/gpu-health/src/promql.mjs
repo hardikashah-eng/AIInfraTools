@@ -57,7 +57,7 @@ export function tokenize(expr) {
   return out;
 }
 
-// { metrics: [{ name, inAbsent }], labels: [{ name, context }], comparisons: [{ metrics, op, value }], dynamic: [names] }
+// { metrics: [{ name, inAbsent, fn }], labels: [{ name, context }], comparisons: [{ metrics, op, value }], dynamic: [names] }
 export function extract(expr) {
   const toks = tokenize(expr);
   const metrics = [], labels = [], dynamic = [];
@@ -65,6 +65,8 @@ export function extract(expr) {
   let pendingGroup = false; // "by"/"without"/… seen: the next "(" opens a label list
   const top = () => stack[stack.length - 1];
   const inAbsent = () => stack.some(f => f.kind === 'func' && ABSENT.has(f.name));
+  // the innermost function the metric is read by (rate in sum(rate(x[5m]))), or null
+  const innerFn = () => { for (let i = stack.length - 1; i >= 0; i--) if (stack[i].kind === 'func') return stack[i].name; return null; };
   const next = k => toks[k + 1];
   for (let k = 0; k < toks.length; k++) {
     const tk = toks[k], f = top();
@@ -84,7 +86,7 @@ export function extract(expr) {
         if (tk.v === '__name__') {
           if (val && val.t === 'str') {
             const names = op === '=' ? [val.v] : op === '=~' && /^[A-Za-z_:][\w:]*(\|[A-Za-z_:][\w:]*)*$/.test(val.v) ? val.v.split('|') : [];
-            for (const n of names) metrics.push({ name: n, inAbsent: inAbsent(), at: tk.at });
+            for (const n of names) metrics.push({ name: n, inAbsent: inAbsent(), fn: innerFn(), at: tk.at });
             if (names.length) tk.metric = names;
           }
         } else labels.push({ name: tk.v, context: 'matcher' });
@@ -93,7 +95,7 @@ export function extract(expr) {
       // {"metric.name", label="x"}: a quoted metric name in the braces (Prometheus 3)
       if (tk.t === 'str') {
         const pv = toks[k - 1], nv = next(k);
-        if (pv && pv.t === 'op' && (pv.v === '{' || pv.v === ',') && (!nv || (nv.t === 'op' && (nv.v === ',' || nv.v === '}')))) { metrics.push({ name: tk.v, inAbsent: inAbsent(), at: tk.at }); tk.metric = [tk.v]; }
+        if (pv && pv.t === 'op' && (pv.v === '{' || pv.v === ',') && (!nv || (nv.t === 'op' && (nv.v === ',' || nv.v === '}')))) { metrics.push({ name: tk.v, inAbsent: inAbsent(), fn: innerFn(), at: tk.at }); tk.metric = [tk.v]; }
       }
       continue;
     }
@@ -130,7 +132,7 @@ export function extract(expr) {
     if (AGGREGATIONS.has(tk.v) && nx && nx.t === 'id' && (nx.v === 'by' || nx.v === 'without')) { tk.fn = true; tk.agg = true; continue; }
     if (prevIsAt(toks, k)) continue; // @ start() / @ end()
     tk.metric = [tk.v];
-    metrics.push({ name: tk.v, inAbsent: inAbsent(), at: tk.at });
+    metrics.push({ name: tk.v, inAbsent: inAbsent(), fn: innerFn(), at: tk.at });
   }
   return { metrics, labels, dynamic, comparisons: comparisons(toks) };
 }

@@ -13,12 +13,30 @@
 // minute, and the quotas you have (--quota), and reports per model: peak and p95 quota use per minute, the implied
 // output burndown, throttles and whether they came below the estimated quota, the max_tokens reservation at the peak
 // and the max_tokens that would fit, and TTFT. It also writes the GetMetricData queries to run. Read-only, offline.
+//
+// Since 21 September 2026 the daily quota is no longer per model: a "Cross-Model Max Tokens Per Day" quota "scoped per
+// account, per Region across all supported Amazon Bedrock models" replaced "Model invocation max tokens per day"
+// (doc-history), counted the same way (quotas-token-burndown: "Maximum tokens per day across all supported Amazon
+// Bedrock models for this account"). One model's burst now spends every other model's day. dailyUse adds every model's
+// per-minute quota use into UTC days and the worst rolling 24 hours (AWS does not say when the day resets), and with
+// --tpd says which day ran out, at what minute, and which models used it.
 
 export const SOURCES = {
   metrics: 'https://docs.aws.amazon.com/bedrock/latest/userguide/monitoring-runtime-metrics.html',
   burndown: 'https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-token-burndown.html',
   launch: 'https://aws.amazon.com/blogs/machine-learning/improve-operational-visibility-for-inference-workloads-on-amazon-bedrock-with-new-cloudwatch-metrics-for-ttft-and-estimated-quota-consumption',
+  daily: 'https://docs.aws.amazon.com/bedrock/latest/userguide/doc-history.html',
+  quotas: 'https://docs.aws.amazon.com/bedrock/latest/userguide/quotas-runtime.html',
 };
+// Output burndown rates AWS states, used only for a model with no EstimatedTPMQuotaUsage (the estimate already applies
+// its rate): GPT-5.6 Sol, Terra and Luna on bedrock-runtime burn 10x (quotas-token-burndown); Claude Mythos 5, 5.1 and
+// 5.2 burn 2.5x (document history, 9 November 2026). Other models' rates are on their model cards: give them with
+// --burndown. Matched on the ModelId or inference profile ID.
+export const BURNDOWN = [
+  { re: /gpt-5[.-]6[.-](sol|terra|luna)(?![a-z])/i, rate: 10, what: 'GPT-5.6 Sol, Terra and Luna on bedrock-runtime', source: SOURCES.burndown },
+  { re: /claude-mythos-5(?:[.-][12])?(?:-v\d+(?::\d+)?)?$/i, rate: 2.5, what: 'Claude Mythos 5, 5.1 and 5.2', source: SOURCES.daily },
+];
+export const DAY = 86400;
 export const NAMESPACE = 'AWS/Bedrock';
 // the runtime metrics read, and the statistic each is queried with
 export const METRICS = {
@@ -104,14 +122,66 @@ export function perModel(list, flag) {
   return out;
 }
 const lookup = (p, model) => p.by[model] ?? p.all ?? null;
+// the output burndown counted for a model with no EstimatedTPMQuotaUsage: --burndown, then AWS's stated rates, else 1:1
+export function burndownOf(model, given = { all: null, by: {} }) {
+  if (given.by[model] != null) return { rate: given.by[model], from: '--burndown' };
+  const k = BURNDOWN.find(b => b.re.test(model));
+  if (k) return { rate: k.rate, from: k.what };
+  if (given.all != null) return { rate: given.all, from: '--burndown' };
+  return { rate: 1, from: null };
+}
+
+// ---- the daily quota ---------------------------------------------------------------------------------------------
+// series: [{ model, points: [[minute, quota tokens], …] }] for one account and Region. Every model's use, summed by UTC
+// day and over the worst rolling 24 hours; with a quota, when each day ran out and who used it.
+export function dailyUse(series, { tpd = null, nearPct = DEFAULTS.nearPct } = {}) {
+  const fleet = new Map(), byDay = new Map();
+  let lo = Infinity, hi = -Infinity;
+  for (const { model, points } of series) for (const [t, v] of points) {
+    fleet.set(t, (fleet.get(t) || 0) + v);
+    lo = Math.min(lo, t); hi = Math.max(hi, t + 60);
+    const d = Math.floor(t / DAY) * DAY;
+    if (!byDay.has(d)) byDay.set(d, new Map());
+    const m = byDay.get(d); m.set(model, (m.get(model) || 0) + v);
+  }
+  const minutes = [...fleet].sort(([a], [b]) => a - b);
+  const at = (d, share) => { // the minute a day's running total reached share × tpd
+    let cum = 0;
+    for (const [t, v] of minutes) { if (t < d || t >= d + DAY) continue; cum += v; if (cum >= share * tpd) return iso(t); }
+    return null;
+  };
+  const days = [...byDay].sort(([a], [b]) => a - b).map(([d, m]) => {
+    const total = [...m.values()].reduce((a, b) => a + b, 0);
+    return {
+      day: iso(d).slice(0, 10), total: round(total), utilization: tpd ? round(total / tpd, 3) : null,
+      partial: d < lo || d + DAY > hi, from: iso(Math.max(d, lo)), to: iso(Math.min(d + DAY, hi)),
+      ranOutAt: tpd && total >= tpd ? at(d, 1) : null, nearAt: tpd && total >= tpd * nearPct / 100 ? at(d, nearPct / 100) : null,
+      byModel: [...m].sort((a, b) => b[1] - a[1]).map(([model, v]) => ({ model, tokens: round(v), share: total > 0 ? round(v / total, 3) : null })),
+    };
+  });
+  // the worst 24 hours, wherever they start: two pointers over the minutes with use
+  let best = { total: 0, from: null, to: null }, sum = 0, j = 0;
+  for (let i = 0; i < minutes.length; i++) {
+    sum += minutes[i][1];
+    while (minutes[i][0] - minutes[j][0] >= DAY) sum -= minutes[j++][1];
+    if (sum > best.total) best = { total: sum, from: minutes[j][0], to: minutes[i][0] + 60 };
+  }
+  const peak = days.reduce((b, d) => (!b || d.total > b.total ? d : b), null);
+  return {
+    quota: tpd, nearPct, models: series.length, hours: minutes.length ? round((hi - lo) / 3600, 1) : 0, days, peakDay: peak ? peak.day : null,
+    rolling24h: { total: round(best.total), from: best.from === null ? null : iso(best.from), to: best.to === null ? null : iso(best.to), utilization: tpd ? round(best.total / tpd, 3) : null, covered: hi - lo >= DAY },
+  };
+}
 
 // ---- the analysis ------------------------------------------------------------------------------------------------
 const pct = (xs, q) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(q * s.length) - 1)]; };
 const iso = t => new Date(t * 1000).toISOString().replace('.000Z', 'Z');
 
-export function analyze(points, { quota = { all: null, by: {} }, maxTokens = { all: null, by: {} }, nearPct = DEFAULTS.nearPct } = {}) {
+export function analyze(points, { quota = { all: null, by: {} }, maxTokens = { all: null, by: {} }, nearPct = DEFAULTS.nearPct, tpd = null, burndown = { all: null, by: {} } } = {}) {
   if (!points.length) throw new Error('no Bedrock runtime metric points: give GetMetricData results (with --queries, or labelled "<metric> <ModelId>") or rows');
   if (!Number.isFinite(nearPct) || nearPct <= 0 || nearPct > 100) throw new Error('--near takes a percent between 0 and 100');
+  if (tpd !== null && (!Number.isFinite(tpd) || tpd <= 0)) throw new Error('--tpd takes the tokens-per-day quota, a positive number');
+  const series = [];
   // per model and minute; a Sum over a longer period is spread evenly over its minutes (an average, so peaks flatten)
   const models = new Map();
   const coarse = new Set();
@@ -135,8 +205,10 @@ export function analyze(points, { quota = { all: null, by: {} }, maxTokens = { a
     const tot = f => rows.reduce((s, r) => s + (r[f] || 0), 0);
     const has = name => seen.has(name);
     const Q = lookup(quota, model), MT = lookup(maxTokens, model);
-    const estOf = r => (has('EstimatedTPMQuotaUsage') ? r.est || 0 : (r.in || 0) + (r.cw || 0) + (r.out || 0));
+    const bd = has('EstimatedTPMQuotaUsage') ? null : burndownOf(model, burndown);
+    const estOf = r => (bd ? (r.in || 0) + (r.cw || 0) + (r.out || 0) * bd.rate : r.est || 0);
     const ests = rows.map(estOf);
+    series.push({ model, points: rows.map((r, i) => [r.t, ests[i]]) });
     const peakIdx = ests.indexOf(Math.max(...ests));
     const inv = tot('inv'), thr = tot('thr');
     const sumIn = tot('in'), sumCw = tot('cw'), sumOut = tot('out'), sumEst = has('EstimatedTPMQuotaUsage') ? tot('est') : null;
@@ -151,7 +223,7 @@ export function analyze(points, { quota = { all: null, by: {} }, maxTokens = { a
       requests: round(inv), throttles: round(thr), throttleShare: inv + thr > 0 ? round(thr / (inv + thr), 4) : null,
       clientErrors: has('InvocationClientErrors') ? round(tot('cerr')) : null, serverErrors: has('InvocationServerErrors') ? round(tot('serr')) : null,
       tokens: { input: round(sumIn), cacheWrite: has('CacheWriteInputTokenCount') ? round(sumCw) : null, cacheRead: has('CacheReadInputTokenCount') ? round(tot('cr')) : null, output: round(sumOut) },
-      quotaUse: { source: has('EstimatedTPMQuotaUsage') ? 'EstimatedTPMQuotaUsage' : 'tokens (no estimate: output counted 1:1)', total: round(sumEst ?? ests.reduce((a, b) => a + b, 0)), peakPerMinute: round(ests[peakIdx]), peakAt: rows.length ? iso(rows[peakIdx].t) : null, p95PerMinute: round(pct(ests, 0.95)) },
+      quotaUse: { source: !bd ? 'EstimatedTPMQuotaUsage' : bd.rate === 1 ? 'tokens (no estimate: output counted 1:1)' : `tokens (no estimate: output counted ${bd.rate}x, ${bd.from})`, total: round(sumEst ?? ests.reduce((a, b) => a + b, 0)), peakPerMinute: round(ests[peakIdx]), peakAt: rows.length ? iso(rows[peakIdx].t) : null, p95PerMinute: round(pct(ests, 0.95)) },
       quota: Q, peakUtilization: Q ? round(ests[peakIdx] / Q, 3) : null, p95Utilization: Q ? round(pct(ests, 0.95) / Q, 3) : null,
       impliedOutputBurndown: round(implied, 2), quotaPerToken: round(burn, 2),
       outputShareOfQuota: sumEst ? round((sumEst - sumIn - sumCw) / sumEst, 3) : null,
@@ -159,7 +231,8 @@ export function analyze(points, { quota = { all: null, by: {} }, maxTokens = { a
       reservation: MT ? { maxTokens: MT, peakPerMinute: round(reserved[rPeakIdx]), peakAt: iso(rows[rPeakIdx].t), peakUtilization: Q ? round(reserved[rPeakIdx] / Q, 3) : null } : null,
     };
 
-    if (!has('EstimatedTPMQuotaUsage')) add('note', model, 'no-estimate', 'No EstimatedTPMQuotaUsage for this model: quota use is counted from tokens with output at 1:1, which understates it for any model with an output burndown.', 'Add EstimatedTPMQuotaUsage to the queries (it is emitted for Converse, ConverseStream, InvokeModel and InvokeModelWithResponseStream).', SOURCES.metrics);
+    if (bd && bd.rate === 1) add('note', model, 'no-estimate', 'No EstimatedTPMQuotaUsage for this model: quota use is counted from tokens with output at 1:1, which understates it for any model with an output burndown.', 'Add EstimatedTPMQuotaUsage to the queries (it is emitted for Converse, ConverseStream, InvokeModel and InvokeModelWithResponseStream), or give the model card\'s rate with --burndown.', SOURCES.metrics);
+    else if (bd) add('note', model, 'no-estimate', `No EstimatedTPMQuotaUsage for this model: quota use is counted from tokens with output at ${bd.rate}x (${bd.from}).`, 'Add EstimatedTPMQuotaUsage to the queries: it is AWS\'s own count.', SOURCES.metrics);
     if (has('EstimatedTPMQuotaUsage') && !has('CacheWriteInputTokenCount') && sumOut > 0) add('note', model, 'no-cache-write', 'No CacheWriteInputTokenCount for this model: the implied output burndown includes any cache writes, so it is an upper bound.', 'Add CacheWriteInputTokenCount to the queries.', SOURCES.metrics);
     if (!Q) add('note', model, 'no-quota', `No quota given for this model: peak use is ${m.quotaUse.peakPerMinute} tokens a minute.`, `Pass --quota ${model}=TPM from Service Quotas (the tokens-per-minute quota for this model, on-demand or cross-Region).`, SOURCES.burndown);
     else if (ests[peakIdx] >= Q) add('error', model, 'quota-exceeded', `Estimated quota use reached ${m.quotaUse.peakPerMinute} tokens in the minute at ${m.quotaUse.peakAt}, ${Math.round(m.peakUtilization * 100)}% of the ${Q} TPM quota${has('EstimatedTPMQuotaUsage') ? '' : ' (from tokens, output 1:1)'}.`, 'Raise the quota, spread the load (cross-Region inference profiles, or keep this traffic on your own GPUs), or cut output tokens.');
@@ -180,6 +253,21 @@ export function analyze(points, { quota = { all: null, by: {} }, maxTokens = { a
     if (implied !== null && implied >= 1.5 && sumOut > 0) add('info', model, 'output-burndown', `Each output token takes about ${round(implied, 1)} quota tokens here: output is ${round(sumOut / (sumIn + sumCw + sumOut) * 100, 1)}% of the tokens but ${round(m.outputShareOfQuota * 100, 1)}% of the quota used, and the quota runs out ${round(burn, 1)}x faster than the token count suggests.`, 'Size the quota on EstimatedTPMQuotaUsage, not on token counts; cap output (max_tokens, shorter answers) where it does not cost quality.', SOURCES.burndown);
     return m;
   });
+  const daily = dailyUse(series, { tpd, nearPct });
+  if (tpd) {
+    const ALL = '(all models)', fmtN = v => Math.round(v).toLocaleString('en-US');
+    const top = d => d.byModel.slice(0, 3).map(x => `${x.model} ${Math.round(x.share * 100)}%`).join(', ');
+    const over = daily.days.filter(d => d.total >= tpd), near = daily.days.filter(d => d.total < tpd && d.total >= tpd * nearPct / 100);
+    for (const d of over) add('error', ALL, 'daily-quota-exceeded', `${d.day} (UTC) used ${fmtN(d.total)} quota tokens across ${d.byModel.length} model${d.byModel.length === 1 ? '' : 's'}, ${Math.round(d.utilization * 100)}% of the ${fmtN(tpd)} tokens-per-day quota${d.partial ? ' in the part of the day the data covers' : ''}; the running total reached it in the minute at ${d.ranOutAt}. Largest: ${top(d)}.`,
+      'Raise Cross-Model Max Tokens Per Day in Service Quotas for this account and Region, move the largest consumer to your own GPUs, another Region or account, or cut output tokens (burndown).', SOURCES.daily);
+    const R = daily.rolling24h;
+    if (!over.length && R.total >= tpd) add('warning', ALL, 'daily-quota-rolling', `No UTC day reached the ${fmtN(tpd)} tokens-per-day quota, but the 24 hours from ${R.from} to ${R.to} used ${fmtN(R.total)} (${Math.round(R.utilization * 100)}%). AWS's pages read here do not say when the day resets; if it is a rolling window, that stretch was throttled.`,
+      'Check the quota\'s reset in Service Quotas or with AWS support, and keep the busiest 24 hours under it.', SOURCES.quotas);
+    for (const d of near) add('warning', ALL, 'daily-quota-near', `${d.day} (UTC) used ${Math.round(d.utilization * 100)}% of the ${fmtN(tpd)} tokens-per-day quota${d.partial ? ' in the part of the day the data covers' : ''}, reaching ${nearPct}% at ${d.nearAt}. Largest: ${top(d)}.`,
+      'Ask for a higher Cross-Model Max Tokens Per Day before the next traffic step: every model in the account and Region draws on it.', SOURCES.daily);
+    const pk = daily.days.find(d => d.day === daily.peakDay);
+    if (!daily.rolling24h.covered) add('note', ALL, 'daily-partial', `The data covers ${daily.hours} hours, less than a day: daily use is a lower bound${pk && pk.utilization !== null ? ` (${Math.round(pk.utilization * 100)}% of the quota so far on ${pk.day})` : ''}.`, 'Query at least 24 hours (one-minute or five-minute periods) to check the daily quota.', SOURCES.daily);
+  }
   const RANK = { error: 0, warning: 1, info: 2, note: 3 };
   findings.sort((a, b) => RANK[a.severity] - RANK[b.severity]);
   const counts = { error: 0, warning: 0, info: 0, note: 0 };
@@ -187,8 +275,8 @@ export function analyze(points, { quota = { all: null, by: {} }, maxTokens = { a
   const ids = new Set(findings.map(f => f.id));
   return {
     kind: 'aiinfra.hybrid.bedrock-quota', version: 1, nearPct,
-    verdict: ids.has('quota-exceeded') ? 'over_quota' : ids.has('throttled') || ids.has('reservation-over-quota') ? 'throttled' : ids.has('quota-near') ? 'near_quota' : 'ok',
-    counts, models: out.sort((a, b) => (b.peakUtilization ?? -1) - (a.peakUtilization ?? -1) || a.model.localeCompare(b.model)), findings,
-    scope: `CloudWatch ${NAMESPACE} runtime metrics per ModelId and minute${coarse.size ? ` (${[...coarse].join(', ')}: a period over a minute is spread evenly, so per-minute peaks are flattened)` : ''}. EstimatedTPMQuotaUsage is AWS's approximation of settled use; throttling follows reservations (input + max_tokens at the start), which CloudWatch does not publish. The reservation check is an upper bound: it holds every request of a minute at once.`,
+    verdict: ids.has('quota-exceeded') || ids.has('daily-quota-exceeded') ? 'over_quota' : ids.has('throttled') || ids.has('reservation-over-quota') ? 'throttled' : ids.has('quota-near') || ids.has('daily-quota-near') || ids.has('daily-quota-rolling') ? 'near_quota' : 'ok',
+    counts, models: out.sort((a, b) => (b.peakUtilization ?? -1) - (a.peakUtilization ?? -1) || a.model.localeCompare(b.model)), daily, findings,
+    scope: `CloudWatch ${NAMESPACE} runtime metrics per ModelId and minute${coarse.size ? ` (${[...coarse].join(', ')}: a period over a minute is spread evenly, so per-minute peaks are flattened)` : ''}. EstimatedTPMQuotaUsage is AWS's approximation of settled use; throttling follows reservations (input + max_tokens at the start), which CloudWatch does not publish. The reservation check is an upper bound: it holds every request of a minute at once. The tokens-per-day quota spans every model in one account and Region: run this once per Region, with every model's metrics, or daily use is understated.`,
   };
 }

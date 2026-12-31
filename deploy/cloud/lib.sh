@@ -19,6 +19,20 @@ compose_dir() {
   elif [ -f "$ROOT/deploy/web/Dockerfile" ]; then printf '%s' "$ROOT/fleetops/deploy/compose"
   else printf '%s' "$STATE_DIR/compose"; fi
 }
+# clone_image_tag: the published images that match a clone's code. The chart's appVersion names the last release, and main
+# is ahead of it: its chart runs commands that release's image doesn't have. Prints nothing (use the chart's release) in
+# the npm package, a source archive or a checkout of the release's own tag; sha-<commit> for a commit on origin/main
+# (images.yml pushes one for each); main for any other commit (a branch or local work, whose images nobody published).
+clone_image_tag() {
+  [ -e "$ROOT/.git" ] && [ -f "$ROOT/deploy/web/Dockerfile" ] || return 0
+  local v c
+  v=$(sed -n 's/^appVersion: *"*\([^"]*\)"*$/\1/p' "$CHART/Chart.yaml")
+  if c=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null); then
+    ! git -C "$ROOT" tag --points-at HEAD 2>/dev/null | grep -xF "v$v" >/dev/null || return 0
+    if git -C "$ROOT" merge-base --is-ancestor HEAD refs/remotes/origin/main 2>/dev/null; then printf 'sha-%s' "${c:0:7}"; return 0; fi
+  fi
+  printf main
+}
 state_file() { printf '%s/%s-%s' "$STATE_DIR" "$1" "$2"; }
 arch() { case "$(uname -m)" in x86_64|amd64) echo amd64;; aarch64|arm64) echo arm64;; *) die "unsupported CPU $(uname -m)";; esac; }
 
