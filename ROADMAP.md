@@ -349,6 +349,37 @@ OpenAI server.
   `--mode disagg|auto`.
 - **Still needed:** a deployment on a real cluster, a load test against the plan, and P/D roles that span nodes.
 
+### 20. Drop-in serving engine hooks
+
+Bridge the gap between planning and production: what the Inference Sizer and FleetScope decide should become the
+exact launch flags and config each engine takes, and what the engines report in production should flow back into the
+plan, with no hand translation either way.
+
+- **Sizing → launch flags:** lightweight exporters that turn a sizing plan (model, GPU, parallelism, precision,
+  context length, KV-cache budget, prefill/decode split) into a ready-to-run configuration for:
+  - **vLLM**: `vllm serve` flags and a config file;
+  - **SGLang**: `sglang serve` / `launch_server` flags;
+  - **llm-d**: Helm values and the router's scheduling config.
+  Each is emitted as plain flags, a config file, or a Kubernetes manifest, so it fits a bare host, a script or a cluster.
+- **Metrics → the plan:** ingest each engine's OpenTelemetry and Prometheus metrics (vLLM's `vllm:*`, SGLang's,
+  llm-d's and the GenAI semantic conventions) and compare what is served with what was planned. Drift re-fits the
+  sizer's efficiencies through the calibration that already exists (milestone 2).
+- **Checked before launch:** every flag a hook emits is validated against the engine version it targets, using the
+  preflights that already exist (`vllm-preflight`, `sglang-preflight`, `router-preflight`), so a plan never asks for a
+  removed or renamed flag.
+
+**Exists today:** fleetops `serving` emits vLLM Deployments and LeaderWorkerSets with their launch arguments, and
+`llmd.mjs` emits llm-d disaggregated prefill/decode manifests (milestone 19); FleetScope calibrates against vLLM
+metrics.
+
+**Missing:** SGLang output, flags and config files without Kubernetes, one `--emit vllm|sglang|llmd` from the sizer
+itself, and the loop from production engine metrics back to the plan.
+
+**Done when:** one sizing plan launches unchanged on vLLM, SGLang and llm-d, and the engines' own metrics show it within
+the planned targets, or name the setting that drifted.
+
+**Status:** proposed.
+
 ### 17. Fabric and storage stalls
 
 - **Fabric:** slow NCCL links traced to switch ports and congestion counters (UFM, SONiC, switch telemetry), not
