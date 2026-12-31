@@ -269,6 +269,30 @@ function componentRules(c) {
   }
   if (!('response-plane' in f) && !envSet(c, 'DYN_RESPONSE_PLANE') && (isFrontend(c) || isWorker(c))) add('1.8.0', 'deprecated', 'info', 'response-plane-default', 'response plane (default tcp)', 'The ledger deprecates tcp as the default response plane in v1.8.0; velo becomes the default in v2.0.0.', 'Set DYN_RESPONSE_PLANE=tcp (or --response-plane tcp) to keep tcp, or velo to switch on your schedule.', `${AT('1.8.0')} ${PR(20271)}`);
 
+  // v1.8.0, entries the ledger added after GA
+  const log = c.env.DYN_LOG;
+  if (log && /dynamo_runtime::metrics|dynamo_llm::http::service::metrics/.test(log) && !/\bdynamo_metrics\b/.test(log)) add('1.8.0', 'changed', 'warning', 'dyn-log-metrics-target', `env DYN_LOG=${log}`,
+    'From v1.8.0 metric log events use the dynamo_metrics target; dynamo_runtime::metrics and dynamo_llm::http::service::metrics are not aliased, so this filter no longer selects them (only the OTLP exporter and transport instruments stay under dynamo_runtime::metrics).', 'Add dynamo_metrics=<level> to DYN_LOG.', AT('1.8.0'));
+  if ('routing-pool' in f && !('routing-pool-region' in f)) add('1.8.0', 'changed', 'error', 'routing-pool-region', `--routing-pool ${f['routing-pool'] === true ? '' : f['routing-pool']}`.trim(),
+    'From v1.8.0 a Pool Relay started with --routing-pool requires --routing-pool-region (it registers with Global Discovery on each lease heartbeat).', 'Add --routing-pool-region with the relay\'s region.', `${AT('1.8.0')} ${PR(17716)} ${PR(18077)}`);
+  const types = typeof f['endpoint-types'] === 'string' ? f['endpoint-types'].split(',').map(x => x.trim()) : String(c.env.DYN_ENDPOINT_TYPES ?? '').split(',').map(x => x.trim());
+  if (types.includes('chat') && types.includes('realtime')) add('1.8.0', 'changed', 'error', 'realtime-endpoint-types', `endpoint types ${types.join(',')}`, 'From v1.8.0 realtime workers reject --endpoint-types chat,realtime at startup.', 'Run realtime on its own worker with --endpoint-types realtime, and chat on another.', `${AT('1.8.0')} ${PR(20116)} ${PR(17520)}`);
+  const rt = ['realtime' in f ? '--realtime' : null, /^(1|true)$/i.test(String(c.env.DYN_OMNI_REALTIME ?? '')) ? `env DYN_OMNI_REALTIME=${c.env.DYN_OMNI_REALTIME}` : null].filter(Boolean);
+  if (rt.length) add('1.8.0', 'deprecated', 'warning', 'omni-realtime-selector', rt.join(', '), 'The ledger deprecates the Omni realtime selectors --realtime and DYN_OMNI_REALTIME=true in v1.8.0.', 'Use --endpoint-types realtime (DYN_ENDPOINT_TYPES=realtime).', `${AT('1.8.0')} ${PR(20116)}`);
+  const muse = ['dyn-tool-call-parser', 'dyn-reasoning-parser'].filter(k => f[k] === 'muse');
+  if (muse.length) add('1.8.0', 'deprecated', 'warning', 'muse-parser', muse.map(k => `--${k} muse`).join(', '), 'The ledger deprecates the muse tool-call and reasoning parser alias in v1.8.0.', 'Use muse_glimmer (or muse_spark_open for Muse Spark Open).', `${AT('1.8.0')} ${PR(18252)}`);
+  const kvbmEnv = Object.keys(c.env).filter(k => k.startsWith('DYN_KVBM_'));
+  if (kvbmEnv.length) add('1.8.0', 'removed', 'warning', 'kvbm-env', `env ${kvbmEnv.join(', ')}`, 'v1.8.0 removes KVBM (deprecated since v1.5.0) and its DYN_KVBM_* variables: they are ignored.', 'Remove them; for offload use LMCacheMPConnector or vLLM\'s OffloadingConnector.', AT('1.8.0'));
+  if (/\baisimulate(_core)?\b/.test(words2(c.argv))) add('1.8.0', 'changed', 'error', 'aisim-rename', 'aisimulate', 'v1.8.0 renames the aisimulate and aisimulate_core packages to aisim and aisim_core, and the aisimulate.* entry-point groups to aisim.*.', 'Use aisim (python -m aisim…, aisim.* entry points).', `${AT('1.8.0')} ${PR(18745)}`);
+  if (typeof f['ais-perf-model'] === 'string' && /"(roles|dataset_profiles)"\s*:/.test(f['ais-perf-model'])) add('1.8.0', 'changed', 'error', 'ais-perf-model-roles', '--ais-perf-model {"roles": …}', 'From v1.8.0 the Planner\'s ais_perf_model no longer takes a roles (or dataset_profiles) mapping: it is one perf model config, or a list of configs that each name their worker_type.', 'Flatten the roles entries into one config or a list, each with worker_type.', `${AT('1.8.0')} ${PR(18680)}`);
+
+  // v1.9.0 (upcoming), entries the ledger added after GA
+  if (/\bdurable_kv_events\b/.test(words2(c.argv))) add('1.9.0', 'removed', 'error', 'durable-kv-events', 'durable_kv_events', 'The ledger removes the v1.3 Router-config compatibility in v1.9.0: a Router config with durable_kv_events fails with an unknown-field error (false was ignored until now).', 'Remove durable_kv_events from the Router config.', `${AT('1.9.0')} ${PR(20574)}`);
+  if (isFrontend(c) && 'grpc-metrics-port' in f) {
+    const port = String(f['grpc-metrics-port']);
+    const old = Object.entries(c.probes).filter(([, p]) => record(p.httpGet) && /^\/(v1\/models|openapi\.json|docs)\b/.test(String(p.httpGet.path || '')) && String(p.httpGet.port) === port);
+    if (old.length) add('1.9.0', 'changed', 'error', 'grpc-metrics-port-routes', old.map(([k, p]) => `${k} ${p.httpGet.path} on ${port}`).join(', '), 'The ledger says the --grpc-metrics-port listener no longer answers /v1/models, /openapi.json or /docs in v1.9.0; it serves /health, /live and /metrics, so this probe fails.', 'Point the probe at /health on that port.', AT('1.9.0'));
+  }
   // v1.9.0 (upcoming)
   if (/mocker/.test(c.module || '')) {
     if ('sglang-page-size' in f) add('1.9.0', 'removed', 'error', 'mocker-sglang-aliases', `--sglang-page-size ${f['sglang-page-size']}`, 'The ledger removes the mocker\'s --sglang-page-size alias in v1.9.0.', `Use --block-size ${f['sglang-page-size']}.`, `${AT('1.9.0')} ${PR(20549)}`);
@@ -296,6 +320,38 @@ function documentRules(d) {
   }
   if (flat.some(([p]) => lastKey(p) === 'prefill_busy_threshold')) add('1.7.0', 'deprecated', 'warning', 'prefill-busy-threshold', 'prefill_busy_threshold', 'v1.7.0 deprecates the absolute prefill busy threshold in the policy YAML.', 'Use prefill_busy_threshold_frac.', `${AT('1.7.0')} ${PR(16620)}`);
   if (d.kind === 'DynamoGraphDeploymentRequest' && !flat.some(([p]) => /(^|\.)hardware\.gpuSku$/.test(p))) add('1.7.0', 'changed', 'info', 'gpu-sku-default', 'spec.hardware.gpuSku (unset)', 'From v1.7.0 a DGDR without gpuSku picks the node type with the most GPUs, and the v1beta1 defaults for autoApply, enableGpuDiscovery and useMocker come from the admission webhook.', 'Set spec.hardware.gpuSku if the request should land on a particular GPU.', `${AT('1.7.0')} ${PR(17308)}`);
+  // v1.8.0, entries the ledger added after GA
+  if (d.kind === 'DynamoGraphDeployment' && record(d.doc.spec) && Array.isArray(d.doc.spec.env)) {
+    const names = d.doc.spec.env.filter(record).map(e => e.name), dup = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+    if (dup.length) add('1.8.0', 'changed', 'error', 'dgd-env-duplicates', `spec.env: ${dup.join(', ')}`, 'From v1.8.0 admission rejects duplicate names in a DynamoGraphDeployment\'s spec.env, even on unchanged updates, and the list is applied in source order.', 'Keep one entry per name.', `${AT('1.8.0')} ${PR(15376)}`);
+  }
+  if (/^Dynamo(Graph|Component)Deployment$/.test(d.kind)) {
+    const walk = (x, at, backend) => {
+      if (Array.isArray(x)) { x.forEach((v, i) => walk(v, `${at}[${i}]`, backend)); return; }
+      if (!record(x)) return;
+      const be = typeof x.backendFramework === 'string' ? x.backendFramework : backend;
+      const missing = [];
+      if (record(x.compilationCache) && !x.compilationCache.mountPath) missing.push(`${at ? at + '.' : ''}compilationCache.mountPath`);
+      if (Array.isArray(x.volumeMounts)) x.volumeMounts.forEach((v, i) => { if (record(v) && v.useAsCompilationCache === true && !v.mountPoint) missing.push(`${at ? at + '.' : ''}volumeMounts[${i}].mountPoint`); });
+      if (missing.length && !/^vllm$/i.test(be || '')) add('1.8.0', 'changed', be ? 'error' : 'warning', 'compilation-cache-mount', missing.join(', '),
+        `From v1.8.0 admission requires a compilation cache mount path unless the resolved backend is vLLM${be ? ` (this one is ${be})` : ' (no backendFramework here, so it depends on how it resolves)'}.`, 'Set compilationCache.mountPath (volumeMounts[].mountPoint for v1alpha1 useAsCompilationCache).', `${AT('1.8.0')} ${PR(19465)}`);
+      for (const [k, v] of Object.entries(x)) if (k !== 'compilationCache' && k !== 'volumeMounts') walk(v, at ? `${at}.${k}` : k, be);
+    };
+    walk(d.doc.spec, 'spec', null);
+  }
+  const roles = flat.filter(([p]) => /(^|\.)ais_perf_model\.(roles|dataset_profiles)(\.|\[|$)/.test(p)).map(([p]) => p.replace(/^(.*?ais_perf_model\.(roles|dataset_profiles)).*$/, '$1'));
+  if (roles.length) add('1.8.0', 'changed', 'error', 'ais-perf-model-roles', [...new Set(roles)].join(', '), 'From v1.8.0 the Planner\'s ais_perf_model no longer takes a roles (or dataset_profiles) mapping: it is one perf model config, or a list of configs that each name their worker_type.', 'Flatten the roles entries into one config or a list, each with worker_type.', `${AT('1.8.0')} ${PR(18680)}`);
+  // v1.9.0 (upcoming), entries the ledger added after GA
+  const durable = flat.filter(([p]) => lastKey(p) === 'durable_kv_events').map(([p]) => p);
+  if (durable.length) add('1.9.0', 'removed', 'error', 'durable-kv-events', durable.join(', '), 'The ledger removes the v1.3 Router-config compatibility in v1.9.0: a Router config with durable_kv_events fails with an unknown-field error, including through KvRouterConfig.from_json (false was ignored until now).', 'Remove durable_kv_events from the Router config.', `${AT('1.9.0')} ${PR(20574)}`);
+  if (!d.doc.kind && 'context_length' in d.doc && (record(d.doc.runtime_config) || /card/i.test(d.file))) {
+    const rc = record(d.doc.runtime_config) && d.doc.runtime_config.context_length !== undefined && d.doc.runtime_config.context_length !== null;
+    add('1.9.0', 'removed', rc ? 'warning' : 'error', 'model-card-context-length', 'context_length (top level)', `The ledger removes v1.2 model-card compatibility in v1.9.0: the top-level context_length is no longer read or written${rc ? '; runtime_config.context_length is set, so only the top-level copy goes' : ', and without runtime_config.context_length the card\'s context length becomes 0'}.`, 'Move it to runtime_config.context_length.', `${AT('1.9.0')} ${PR(20601)}`);
+  }
+  const SWEEP = ['scaling_policy', 'fpm_sampling', 'load_sensitivity', 'load_predictor_candidates'];
+  const flatPresets = [...new Set(flat.filter(([p]) => SWEEP.includes(lastKey(p))).map(([p]) => p.replace(/\[\d+\]$/, '')))];
+  const sweeper = flatPresets.length > 1 || flat.some(([p]) => /(^|\.)(planner|sweep\w*)(\.|\[)/i.test(p)) || /planner|sweep/i.test(d.file);
+  if (flatPresets.length && sweeper) add('1.9.0', 'removed', 'error', 'sweeper-flat-presets', flatPresets.join(', '), 'The ledger removes the flat Planner Sweeper presets in v1.9.0 (deprecated since v1.5.0).', 'Nest them: scaling_policy: {preset: [...]}, fpm_sampling: {preset: [...]}, load_sensitivity: {preset: [...]}, and load_predictor: {preset: [...]} in place of load_predictor_candidates.', `${AT('1.9.0')} ${PR(20558)}`);
   for (const k of ['dgdrV1Beta2.enabled', 'dgdrV1Beta2.plannerLiveRetune']) for (const [p] of has(k)) add('1.8.0', 'changed', 'warning', 'dgdr-v1beta2-gate', p, 'DGDR v1beta2 is available without a feature gate in v1.8.0.', 'Remove the value from your overrides (keep retune.executor: dgdr in the Planner config for live retune).', AT('1.8.0'));
   return out;
 }
@@ -331,6 +387,12 @@ export function preflight({ components = [], documents = [] }, { target, from = 
   if (fronts.length && vcmp(t.version, '1.9.0') >= 0) findings.push({ id: 'worker-id-labels', component: fronts.map(c => c.name).join(', '), severity: 'info', setting: 'worker_id, router_worker_id, router_id labels',
     message: 'The ledger changes the Prometheus labels for discovery instance IDs to lowercase hex in v1.9.0 (worker_id="123" becomes worker_id="7b"): dashboards and alerts that select a decimal worker_id stop matching.',
     advice: 'Update dashboard and alert selectors on worker_id, router_worker_id and router_id; gpu-health metrics-lint lists the queries that use them.', source: `${AT('1.9.0')} ${PR(19460)}`, since: '1.9.0', kind: 'changed', upcoming: UPCOMING.includes('1.9.0') });
+  // v1.9.0: workers write router_prefill_load_model as "ais"; a v1.5 or older frontend does not recognise the card
+  const loadModel = comps.filter(c => 'router-prefill-load-model' in flagsOf(c.argv) || 'DYN_ROUTER_PREFILL_LOAD_MODEL' in c.env);
+  const oldFronts = fronts.filter(c => c.version.current !== null && vcmp(c.version.current, '1.6.0') < 0);
+  if (vcmp(t.version, '1.9.0') >= 0 && loadModel.length && oldFronts.length) findings.push({ id: 'prefill-load-model-cards', component: oldFronts.map(c => c.name).join(', '), severity: 'warning', setting: 'router_prefill_load_model',
+    message: `The ledger says v1.9.0 workers write router_prefill_load_model as "ais" (it was "aic"); frontends from v1.6 read both, but a v1.5 or older frontend does not recognise the card. ${loadModel.map(c => c.name).join(', ')} set${loadModel.length === 1 ? 's' : ''} the prefill load model, and ${oldFronts.map(c => `${c.name} runs ${c.version.current}`).join(', ')}.`,
+    advice: 'Upgrade the frontends to v1.6 or later before the workers.', source: `${AT('1.9.0')} ${PR(20621)}`, since: '1.9.0', kind: 'changed', upcoming: UPCOMING.includes('1.9.0') });
   // v1.8.0: a standalone KV indexer refcounts repeated block stores by default; SGLang event sources need idempotent stores
   const reaches18 = vcmp(t.version, '1.8.0') >= 0, older = c => c.version.current === null || vcmp(c.version.current, '1.8.0') < 0;
   const indexers = comps.filter(c => /indexer/.test(c.module || '') && older(c) && !('idempotent-stores' in flagsOf(c.argv)));

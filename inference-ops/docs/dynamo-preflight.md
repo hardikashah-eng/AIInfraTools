@@ -96,6 +96,21 @@ release and, where the ledger gives one, the Dynamo pull request.
 | `frontend-request-encoding` | 1.8.0 changed | info | a frontend: control-token text encodes as ordinary text, NUL bytes answer 400, duplicate JSON keys are rejected, Responses `encrypted_content` uses a new replay encoding; names the switches not yet set ([#18159](https://github.com/ai-dynamo/dynamo/pull/18159), [#18307](https://github.com/ai-dynamo/dynamo/pull/18307)) |
 | `graph-failed-state` | 1.8.0 changed | info | once per fleet with DynamoGraphDeployments below 1.8: a crash-looping graph now reports `failed` with `component_crash_looping` (it stayed `pending`), so Argo CD and CI waits change ([#16426](https://github.com/ai-dynamo/dynamo/pull/16426)) |
 | `mocker-sglang-aliases` | 1.9.0 removed (upcoming) | error | the mocker's `--sglang-page-size` and `--sglang-schedule-policy fcfs` |
+| `dyn-log-metrics-target` | 1.8.0 changed | warning | `DYN_LOG` naming `dynamo_runtime::metrics` or `dynamo_llm::http::service::metrics` without `dynamo_metrics`: metric log events moved to `dynamo_metrics` with no alias |
+| `dgd-env-duplicates` | 1.8.0 changed | error | a DynamoGraphDeployment's `spec.env` with a name twice: admission rejects it, even on unchanged updates ([#15376](https://github.com/ai-dynamo/dynamo/pull/15376)) |
+| `compilation-cache-mount` | 1.8.0 changed | error (warning when no `backendFramework` says which) | a `compilationCache` without `mountPath`, or a v1alpha1 `useAsCompilationCache` volume mount without `mountPoint`, on a non-vLLM DynamoGraphDeployment or DynamoComponentDeployment ([#19465](https://github.com/ai-dynamo/dynamo/pull/19465)) |
+| `routing-pool-region` | 1.8.0 changed | error | a Pool Relay with `--routing-pool` and no `--routing-pool-region` ([#17716](https://github.com/ai-dynamo/dynamo/pull/17716), [#18077](https://github.com/ai-dynamo/dynamo/pull/18077)) |
+| `realtime-endpoint-types` | 1.8.0 changed | error | `--endpoint-types` (or `DYN_ENDPOINT_TYPES`) with both `chat` and `realtime`: realtime workers refuse it at startup ([#20116](https://github.com/ai-dynamo/dynamo/pull/20116)) |
+| `omni-realtime-selector` | 1.8.0 deprecated | warning | `--realtime` or `DYN_OMNI_REALTIME=true`: use `--endpoint-types realtime` ([#20116](https://github.com/ai-dynamo/dynamo/pull/20116)) |
+| `muse-parser` | 1.8.0 deprecated | warning | `--dyn-tool-call-parser muse` or `--dyn-reasoning-parser muse`: use `muse_glimmer` (or `muse_spark_open`) ([#18252](https://github.com/ai-dynamo/dynamo/pull/18252)) |
+| `kvbm-env` | 1.8.0 removed | warning | `DYN_KVBM_*` variables: KVBM and its variables are gone, so they are ignored |
+| `aisim-rename` | 1.8.0 changed | error | `aisimulate` or `aisimulate_core` on a command line: renamed `aisim` and `aisim_core`, entry points `aisim.*` ([#18745](https://github.com/ai-dynamo/dynamo/pull/18745)) |
+| `ais-perf-model-roles` | 1.8.0 changed | error | an `ais_perf_model` with `roles` or `dataset_profiles`, in a document or the `--ais-perf-model` JSON: it is one config or a list, each with `worker_type` ([#18680](https://github.com/ai-dynamo/dynamo/pull/18680)) |
+| `durable-kv-events` | 1.9.0 removed (upcoming) | error | `durable_kv_events` in a Router config (document or flag): an unknown-field error, `false` included ([#20574](https://github.com/ai-dynamo/dynamo/pull/20574)) |
+| `model-card-context-length` | 1.9.0 removed (upcoming) | error (warning when `runtime_config.context_length` is set) | a saved model card (a non-Kubernetes JSON or YAML with `runtime_config`, or a file named for a card) with a top-level `context_length`: no longer read, and without `runtime_config.context_length` the context length becomes 0 ([#20601](https://github.com/ai-dynamo/dynamo/pull/20601)) |
+| `sweeper-flat-presets` | 1.9.0 removed (upcoming) | error | flat `scaling_policy`, `fpm_sampling`, `load_sensitivity` or `load_predictor_candidates` in a Planner Sweeper config: nest them under `preset` (`load_predictor: {preset: …}` for the candidates) ([#20558](https://github.com/ai-dynamo/dynamo/pull/20558)) |
+| `grpc-metrics-port-routes` | 1.9.0 changed (upcoming) | error | a frontend probe on `/v1/models`, `/openapi.json` or `/docs` at its `--grpc-metrics-port`: that listener now serves only `/health`, `/live` and `/metrics` |
+| `prefill-load-model-cards` | 1.9.0 changed (upcoming) | warning | once per fleet: a component sets `--router-prefill-load-model` or `DYN_ROUTER_PREFILL_LOAD_MODEL` while a frontend runs v1.5 or older: workers write `"ais"`, which those frontends do not recognise; upgrade frontends first ([#20621](https://github.com/ai-dynamo/dynamo/pull/20621)) |
 
 ## Output
 
@@ -126,5 +141,11 @@ arguments and inputs exit 2, and an unreadable file exits 1.
   as info so the people who own the waits and the clients know.
 - The GlobalPlanner flags are matched on any `dynamo.*planner*` module, because the ledger names the component, not
   its module path. Router policies passed by path are read only when the file is given as a `--profile`.
+- The entries added after GA come from the ledger as read on 29 December 2026. Those a file cannot show are not checked:
+  workers requiring `agent_context.input_trigger` from v1.11 (custom `PreprocessedRequest` senders must set it), the
+  `DYN_HTTP_GRACEFUL_SHUTDOWN_TIMEOUT_SECS` drain (5 s by default), and the Rust API removals.
+- A Sweeper preset is matched when the document has two of the flat keys, or a `planner` or `sweep` key or file name:
+  a lone `scaling_policy` in another chart's values is not a Sweeper preset. A model card is a document with no `kind`
+  that has `runtime_config`, or a file whose name says `card`.
 - Workers' metric renames for dashboards (`service="kv_dc_relay"`, `worker_id`) are reported once. `gpu-health
   metrics-lint` checks the dashboards themselves.
