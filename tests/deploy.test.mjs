@@ -212,6 +212,12 @@ test('on a cluster, a clone installs the images of its own code, not the last re
   assert.match(up(), new RegExp(`tag: "${sha}"`), 'a commit on main: its own images');
   // the case that failed: a site from a clone of main asks for a command (cluster-watcher) the release does not have
   assert.match(up('--hub', 'http://h:9400', '--hub-token', 'x'), new RegExp(`tag: "${sha}"[\\s\\S]*token: "x"`));
+  // a commit skills-sync.yml pushes to main starts no workflow, so no images (2026-12-31: main's newest commit was one)
+  execFileSync('git', ['-C', clone, '-c', 'user.name=github-actions[bot]', '-c', 'user.email=b@example.com', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'skills: regenerate from the tools'], { env });
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.match(up(), new RegExp(`tag: "${sha}"`), 'the workflow\'s own commit: its parent\'s images');
+  const shallow = path.join(root, 'shallow'); execFileSync('git', ['clone', '-q', '--depth', '1', `file://${clone}`, shallow], { env });
+  assert.equal(execFileSync('bash', ['-c', '. "$1/deploy/cloud/lib.sh"; clone_image_tag', 'bash', shallow], { env, encoding: 'utf8' }), sha, 'and in a clone of depth 1');
   const mine = path.join(root, 'mine.yaml'); fs.writeFileSync(mine, 'image: { tag: mine }\n');
   assert.match(up('--values', mine), new RegExp(`${sha}[\\s\\S]*tag: mine`), 'your values file comes later, so it wins');
   const given = up('--image-tag', '0.8.0'); assert.match(given, /image\.tag=0\.8\.0/); assert.doesNotMatch(given, /sha-/);
