@@ -8,6 +8,10 @@
 //
 // A deployment's region, first found wins: model_info.region; the provider's own region parameter (aws_region_name,
 // vertex_location, region_name); the api_base host matched against the policy's host patterns; else unknown.
+// A Bedrock deployment whose model is a cross-Region inference profile (global., eu., jp.… or an inference-profile
+// ARN) is processed where the profile sends it, not in the Region the gateway calls: placeOf reads its destination
+// Regions (bedrock-profiles.mjs), and every one of them must be allowed.
+import { bedrockModel, profileOf, destinationsOf } from './bedrock-profiles.mjs';
 
 const glob = p => new RegExp('^' + String(p).replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$', 'i');
 export const matches = (patterns, v) => [].concat(patterns || []).some(p => glob(p).test(v));
@@ -26,6 +30,18 @@ export function regionOf(dep, policy = {}) {
   const byProv = (policy.regions && policy.regions.providers) || {};
   if (byProv[prov]) return { region: byProv[prov], source: `provider ${prov}` };
   return { region: null, source: lp.model ? `provider ${prov}: no region set` : 'no model' };
+}
+
+// Where a deployment's requests are processed: its region, or for a Bedrock inference profile the profile's
+// destination Regions (opts.profiles: readProfiles(...).profiles).
+export function placeOf(dep, policy = {}, opts = {}) {
+  const r = regionOf(dep, policy), lp = dep.litellm_params || {};
+  const prov = String(lp.custom_llm_provider || String(lp.model || '').split('/')[0]);
+  if (prov !== 'bedrock') return r;
+  const p = profileOf(bedrockModel(lp.model, lp.model_id));
+  if (!p) return r;
+  const d = destinationsOf(p, r.region, { profiles: opts.profiles || [], policy });
+  return { region: d.destinations ? d.destinations.join(',') : p.region || r.region, source: d.source, destinations: d.destinations, sourceRegion: p.region || r.region, profile: { kind: p.kind, id: p.id } };
 }
 
 // every fallback edge in the config: group → [groups], with its kind
@@ -82,7 +98,7 @@ export function reach(cfg, g) {
 }
 
 // the audit: for every data class, every group it covers, every reachable deployment
-export function audit(cfg, policy) {
+export function audit(cfg, policy, opts = {}) {
   if (!cfg || !Array.isArray(cfg.model_list)) throw new Error('the gateway config has no model_list');
   const classes = policy.classes || {};
   if (!Object.keys(classes).length) throw new Error('the policy has no classes: say which groups carry which data and where it may go');
@@ -95,10 +111,21 @@ export function audit(cfg, policy) {
       covered.add(g);
       for (const x of reach(cfg, g)) {
         if (x.missing) { rows.push({ class: cls, group: g, reachedGroup: x.group, path: x.path, deployment: null, region: null, verdict: 'missing', why: `no deployment serves ${x.group}` }); continue; }
-        const r = regionOf(x.dep, policy);
-        const verdict = r.region == null ? 'unknown' : matches(allowed, r.region) ? 'ok' : 'violation';
-        rows.push({ class: cls, group: g, reachedGroup: x.group, path: x.path, deployment: x.deployment, model: x.model, region: r.region, regionSource: r.source, verdict,
-          why: verdict === 'violation' ? `${r.region} is not in ${allowed.join(', ')}` : verdict === 'unknown' ? `region unknown (${r.source})` : null });
+        const r = placeOf(x.dep, policy, opts);
+        // a profile's request is sent to (and logged in) the calling Region, then processed in a destination Region:
+        // both must be allowed. A class allowed anywhere takes any profile; a disallowed calling Region is a violation
+        // even when the destinations are unknown.
+        const anywhere = matches(allowed, '*');
+        const places = r.destinations ? [...new Set(r.destinations.concat(r.sourceRegion ? [r.sourceRegion] : []))] : null;
+        const out = !r.profile ? (r.region == null ? null : matches(allowed, r.region) ? [] : [r.region])
+          : anywhere ? [] : places ? places.filter(d => !matches(allowed, d)) : r.sourceRegion && !matches(allowed, r.sourceRegion) ? [r.sourceRegion] : null;
+        const verdict = out == null ? 'unknown' : out.length ? 'violation' : 'ok';
+        const where = out && out.includes('*') ? 'any commercial AWS Region' : out ? out.join(', ') : null;
+        const via = !r.profile ? '' : r.destinations ? ` (${r.profile.kind} inference profile ${r.profile.id}${r.sourceRegion ? ` called from ${r.sourceRegion}` : ''}${out && out.length === 1 && out[0] === r.sourceRegion ? '' : ' is processed there'})`
+          : ` (the calling Region of ${r.profile.kind} inference profile ${r.profile.id}; its destination Regions are not known either)`;
+        rows.push(Object.assign({ class: cls, group: g, reachedGroup: x.group, path: x.path, deployment: x.deployment, model: x.model, region: r.region, regionSource: r.source, verdict,
+          why: verdict === 'violation' ? `${where} ${out.length > 1 ? 'are' : 'is'} not in ${allowed.join(', ')}${via}` : verdict === 'unknown' ? `region unknown (${r.source})` : null },
+        r.profile ? { profile: r.profile, sourceRegion: r.sourceRegion, destinations: r.destinations } : {}));
       }
     }
   }
