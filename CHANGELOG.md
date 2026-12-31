@@ -38,6 +38,21 @@ change the `--json` output, and when it does the change is listed here (see [sch
   the base branch's copy of the script, so a PR cannot change what grades it, and it never blocks.
   `--fail-below N` is there for when it should. See [docs/FORGE-PLAN-ACCURACY.md](docs/FORGE-PLAN-ACCURACY.md).
 
+### New: `aiinfra inference ray-preflight`, Ray 2.59 and 2.61 across Ray Serve applications, KubeRay clusters and their scrapes
+
+- **Ray 2.61 runs every cluster with token authentication and puts the metrics endpoints behind the token.** A head
+  started by hand with `ray start --head` no longer comes up without a token, `RAY_AUTH_MODE` accepts only `token` and
+  `disabled`, and Prometheus is refused unless `RAY_AUTH_SKIP_METRICS=1`: the cluster keeps serving while every Ray and
+  Ray Serve panel goes blank. [`ray-preflight`](inference-ops/docs/ray-preflight.md) reads RayCluster, RayService and
+  RayJob resources, workloads that run `ray start`, Serve configs (files, ConfigMaps, `serveConfigV2`), Python Serve
+  applications (as text), Services, ServiceMonitors, PodMonitors and Prometheus scrape configs, and names the heads,
+  scrapes and annotations that break, per cluster and from the version each runs.
+- **Ray Serve's own changes**: a `#` in a deployment name (a `ValueError` from 2.59), the removed `deploy_mode`,
+  `ServeDeployMode`, `use_new_handle_api` and `RAY_AGENT_ADDRESS`, `target_ongoing_requests: null` (rejected from
+  2.61), the HAProxy stats page on port 9101, the new 429 `BackpressureConfig` for deployments with
+  `max_queued_requests`, and Ray Serve LLM moving to vLLM 0.27.0 and then 0.34.0 (checked further by `vllm-preflight`).
+- Read-only, offline and exposed over MCP as `inference_ray_preflight`. `--fail` exits 3 when something blocks.
+
 ### Fixed: imports covering more than one day lost records in the Docker and Helm installs
 
 - **A deduplicated import into a Parquet store kept only the first day's records, and counted the rest as written.**
