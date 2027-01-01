@@ -38,6 +38,21 @@ change the `--json` output, and when it does the change is listed here (see [sch
   the base branch's copy of the script, so a PR cannot change what grades it, and it never blocks.
   `--fail-below N` is there for when it should. See [docs/FORGE-PLAN-ACCURACY.md](docs/FORGE-PLAN-ACCURACY.md).
 
+### Changed: gpu-health reads DCGM 4.6/4.7's canonical field names, and `gpu-health collectors` reports them
+
+- **DCGM 4.6.0 and 4.7.0 renamed most fields and kept the old names as "deprecated aliases"
+  ([DCGM release notes](https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/changelog.html)):
+  `DCGM_FI_DEV_POWER_USAGE` → `DCGM_FI_DEV_BOARD_POWER_WATTS`, `DCGM_FI_DEV_GPU_TEMP` → `DCGM_FI_DEV_GPU_TEMP_CELSIUS`,
+  `DCGM_FI_PROF_SM_ACTIVE` → `DCGM_FI_PROF_SM_UTIL_RATIO` and 359 more.** A collector list moved to the canonical names
+  left gpu-health blind to temperature, power, utilization, row remapping and NVLink errors, and `collectors` reported
+  those checks blind. The NVIDIA profile now reads both names of each field it maps (same unit and scale), and
+  `collectors` counts either name.
+- **`gpu-health collectors`** lists each list's deprecated names with their canonical names (`sources[].deprecated`,
+  one line per list; not a finding, since DCGM keeps them), warns on a field listed under both names (`both-names`:
+  exported twice), and flags a canonical name gpu-health does not read (`canonical-unread`: an error for
+  `DCGM_FI_DEV_XID_ERROR`, since faults are read from `DCGM_FI_DEV_XID_ERRORS` only). `DCGM_FI_DEV_GPU_UTIL_RATIO`
+  (field 1613, 0.0–1.0) and `DCGM_FI_DEV_FB_USED_RATIO` (unit not stated) are not treated as aliases.
+
 ### Changed: `aiinfra inference dynamo-preflight` checks the ledger entries Dynamo added after v1.8.0 went GA
 
 - **Since 17 December, Dynamo's [breaking-change ledger](https://docs.nvidia.com/dynamo/reference/releases/deprecations)

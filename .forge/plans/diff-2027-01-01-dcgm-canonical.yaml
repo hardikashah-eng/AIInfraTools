@@ -1,0 +1,17 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: gpu-health reads DCGM 4.6/4.7's canonical field names (DCGM_FI_DEV_BOARD_POWER_WATTS, DCGM_FI_DEV_GPU_TEMP_CELSIUS, DCGM_FI_PROF_SM_UTIL_RATIO …) as well as the legacy ones, and gpu-health collectors recognizes them (no false blind checks), names the canonical replacement of each deprecated legacy name a collector list uses, and flags lists that export one field under both names.
+areas:
+  - gpu-health/src/dcgm-canonical.mjs
+  - gpu-health/src/vendors.mjs
+  - gpu-health/src/collectors.mjs
+  - gpu-health/tests/dcgm-canonical.test.mjs
+  - gpu-health/docs/COLLECTORS.md
+  - gpu-health/docs/VENDORS.md
+  - fleetops/dist/
+  - CHANGELOG.md
+size:
+  files: 7
+  lines: 600
+scores:
+  Risk: 15
+  Complexity: n/a

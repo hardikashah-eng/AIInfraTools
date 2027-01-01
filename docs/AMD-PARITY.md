@@ -67,6 +67,7 @@ test fails when a new one appears without a line here.
 - `fleetops/src/dra-health.mjs`: gap (DRA taints).
 - `fleetops/src/inject.mjs`: gap (fault injection).
 - `gpu-health/src/collectors.mjs`: gap (collector check).
+- `gpu-health/src/dcgm-canonical.mjs`: n/a, DCGM's own field names and their 4.6/4.7 canonical aliases; AMD device-metrics-exporter's renames are listed in `gpu-health/src/metric-renames.mjs`.
 
 ## What the audit fixed
 
