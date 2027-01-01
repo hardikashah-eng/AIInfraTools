@@ -65,7 +65,23 @@ an explicit `--collectors` or `--configmap-data` replaces a YAML config's source
 | `faults` | `DCGM_FI_DEV_XID_ERRORS` |
 
 The table is generated from the code at run time (`requirements` in the JSON output), so it changes when the mapping
-does. `memory` reads `DCGM_FI_DEV_FB_USED` (MiB); a list with only dcgm-exporter 4.9's `DCGM_FI_DEV_FB_USED_BYTES`
+does.
+
+**DCGM's canonical names count too.** DCGM 4.6.0 and 4.7.0 gave most fields a canonical name (`DCGM_FI_DEV_GPU_TEMP` →
+`DCGM_FI_DEV_GPU_TEMP_CELSIUS`, `DCGM_FI_DEV_POWER_USAGE` → `DCGM_FI_DEV_BOARD_POWER_WATTS`,
+`DCGM_FI_PROF_SM_ACTIVE` → `DCGM_FI_PROF_SM_UTIL_RATIO`, `…_BANDWIDTH_L*` → `…_THROUGHPUT_L*` …). "Existing names remain
+available as deprecated aliases" ([DCGM release notes](https://docs.nvidia.com/datacenter/dcgm/latest/release-notes/changelog.html)),
+and NVIDIA's [exporter metrics reference](https://docs.nvidia.com/datacenter/dcgm/latest/reference/dcgm-exporter-metrics.html)
+lists each legacy configured name with its canonical field; the default collector list still uses the legacy names.
+gpu-health reads either name of every field in the table above, so a list that moved to the canonical names keeps
+its checks (`requirements[].canonical` gives the pairs). The exception is `faults`: gpu-health reads XIDs from
+`DCGM_FI_DEV_XID_ERRORS` only, so a list with just `DCGM_FI_DEV_XID_ERROR` is blind and says so (`canonical-unread`).
+Two names are not treated as aliases of the same value: `DCGM_FI_DEV_GPU_UTIL_RATIO` is a new field (ID 1613, 0.0–1.0)
+beside the integer percentage (DCGM 4.7.0), and the notes don't give the unit of `DCGM_FI_DEV_FB_USED_RATIO`.
+
+Each list's legacy names are reported under `sources[].deprecated` (and one line per list in the text), not as
+findings: nothing breaks while DCGM keeps the aliases. When you move a list to the canonical names, the series named
+after them move too, so change dashboards and alerts in the same rollout and run [`metrics-lint`](METRICS-LINT.md). `memory` reads `DCGM_FI_DEV_FB_USED` (MiB); a list with only dcgm-exporter 4.9's `DCGM_FI_DEV_FB_USED_BYTES`
 leaves it blind unless you map that field in the config.
 
 ## Rules
@@ -82,6 +98,8 @@ leaves it blind unless you map that field in the config.
 | `bad-type` | **error** | a type other than `counter`, `gauge`, `untyped`, `label` |
 | `unknown-field` | warning | a name that is not `DCGM_FI_…` or `DCGM_EXP_…` |
 | `duplicate` | warning | a field listed twice |
+| `both-names` | warning | a field listed under its legacy and its DCGM 4.6/4.7 canonical name: one DCGM field exported twice, so a query that sums across names counts it twice (for `DCGM_FI_DEV_GPU_UTIL` and `DCGM_FI_DEV_GPU_UTIL_RATIO`: two different fields, say so) |
+| `canonical-unread` | **error** for the XID field (the `faults` check is blind), warning otherwise | a canonical name whose legacy name gpu-health reads but which gpu-health does not read itself, with the legacy name not collected |
 | `old-name` | info | a field dcgm-exporter 4.10.0 ships under a new name (`…_BYTES` → `…_BYTES_PER_SECOND`): the list keeps exporting the old name, so dashboards written for the new collectors find nothing. Run [`metrics-lint`](METRICS-LINT.md) on the dashboards. |
 | `no-pod-attribution` | warning | an exporter without Kubernetes mode: no series names the pod on a GPU, so per-job receipts and savings, and fleetops `impact` and `logs`, cannot tie a GPU to its job |
 | `source-missing` | warning | an exporter loads a file, config or ConfigMap that was not given: its coverage is unknown, not complete |
@@ -97,12 +115,14 @@ Text: each exporter (version, the list it loads, Kubernetes mode), then each lis
 {
  "kind": "gpu-health.collectors",
  "summary": { "sources": 1, "exporters": 2, "scrapes": 1, "checks": 11, "blind": 1, "errors": 2, "warnings": 1, "infos": 1 },
- "sources": [{ "id": "ConfigMap gpu-monitoring/dcgm-collectors fleet-counters.csv", "kind": "configmap", "fields": 23, "collected": ["…"], "usedBy": ["DaemonSet/gpu-monitoring/dcgm-exporter exporter"] }],
+ "sources": [{ "id": "ConfigMap gpu-monitoring/dcgm-collectors fleet-counters.csv", "kind": "configmap", "fields": 23, "collected": ["…"], "usedBy": ["DaemonSet/gpu-monitoring/dcgm-exporter exporter"],
+              "deprecated": [{ "name": "DCGM_FI_DEV_GPU_TEMP", "canonical": "DCGM_FI_DEV_GPU_TEMP_CELSIUS", "release": "DCGM 4.6.0", "same": true }] }],
  "exporters": [{ "id": "…", "image": "…", "version": "4.8.4", "versionFrom": "image tag", "collectors": "/etc/dcgm-exporter/fleet-counters.csv",
                  "via": "collectors flag or DCGM_EXPORTER_COLLECTORS", "source": "…", "preset": null, "kubernetes": true }],
  "checks": [{ "source": "…", "check": "utilization", "status": "not-exported", "fields": ["…"], "missing": [], "notExported": ["…"] }],
  "findings": [{ "severity": "error", "rule": "retired", "source": "…", "exporter": null, "field": "DCGM_FI_DEV_PCIE_TX_THROUGHPUT", "message": "…", "fix": "…", "url": "https://…" }],
- "requirements": [{ "check": "ecc", "fields": ["DCGM_FI_DEV_ECC_SBE_AGG_TOTAL", "DCGM_FI_DEV_ECC_DBE_AGG_TOTAL"] }]
+ "requirements": [{ "check": "ecc", "fields": ["DCGM_FI_DEV_ECC_SBE_AGG_TOTAL", "DCGM_FI_DEV_ECC_DBE_AGG_TOTAL"] },
+                  { "check": "temperature", "fields": ["DCGM_FI_DEV_GPU_TEMP"], "canonical": { "DCGM_FI_DEV_GPU_TEMP": "DCGM_FI_DEV_GPU_TEMP_CELSIUS" } }]
 }
 ```
 

@@ -19,6 +19,7 @@ import path from 'node:path';
 import { parseYamlDocs } from './yaml.mjs';
 import { VENDORS, CHECKS } from './vendors.mjs';
 import { RENAME_BY_FROM } from './metric-renames.mjs';
+import { CANONICAL, LEGACY, SOURCES as DCGM_SOURCES } from './dcgm-canonical.mjs';
 import { parseScrape, nearMatch, UsageError } from './metrics-lint.mjs';
 
 export { UsageError };
@@ -47,8 +48,19 @@ const RETIRED_IN = [4, 8, 4];
 export function requirements(vendors = VENDORS, mappings = {}) {
   const over = (mappings && mappings.nvidia) || {};
   const m = Object.assign({}, vendors.nvidia.mapping, over, { fields: Object.assign({}, vendors.nvidia.mapping.fields, over.fields || {}) }), byField = {};
-  for (const [name, [field]] of Object.entries(m.fields)) for (const f of field === 'clockReasons' ? ['throttle', 'powerBrake'] : [field]) (byField[f] = byField[f] || []).push(name);
-  const out = Object.entries(CHECKS).map(([check, fields]) => ({ check, fields: [...new Set(fields.flatMap(f => byField[f] || []))] })).filter(r => r.fields.length);
+  // a DCGM canonical name the mapping reads the same as its legacy name is not a field of its own: it satisfies the
+  // legacy name's place (`canonical`: legacy → canonical), so messages keep naming the fields the default lists use
+  const canonical = {};
+  for (const [name, [field]] of Object.entries(m.fields)) {
+    const legacy = LEGACY[name];
+    if (legacy && m.fields[legacy] && m.fields[legacy][0] === field) { canonical[legacy] = name; continue; }
+    for (const f of field === 'clockReasons' ? ['throttle', 'powerBrake'] : [field]) (byField[f] = byField[f] || []).push(name);
+  }
+  const out = Object.entries(CHECKS).map(([check, fields]) => {
+    const names = [...new Set(fields.flatMap(f => byField[f] || []))];
+    const aliases = Object.fromEntries(names.filter(n => canonical[n]).map(n => [n, canonical[n]]));
+    return { check, fields: names, ...(Object.keys(aliases).length ? { canonical: aliases } : {}) };
+  }).filter(r => r.fields.length);
   if (m.fault) out.push({ check: 'faults', fields: [m.fault] });
   return out;
 }
@@ -298,16 +310,33 @@ export function collectors({ files = [], scrapes = [], exporterVersion: given = 
       const r = RENAME_BY_FROM[f.name];
       if (r && /^dcgm-exporter/.test(r.release)) add({ severity: 'info', rule: 'old-name', source: s.id, field: f.name, message: `${r.release} ships ${f.name} as ${r.to}; this list keeps exporting ${f.name}, so dashboards and alerts written for the new collectors find nothing here (and the reverse).`, fix: `pick one name across the fleet; run gpu-health metrics-lint on the dashboards against a scrape`, url: r.source });
     }
+    // DCGM 4.6/4.7 canonical names: one field listed under both names, and a canonical name gpu-health doesn't read
+    // where it reads the legacy one
+    const read = new Set(reqs.flatMap(q => [...q.fields, ...Object.values(q.canonical || {})]));
+    // listed under a name DCGM 4.6/4.7 deprecated: reported per source (not a finding: DCGM keeps them working, and
+    // NVIDIA's default collector list still uses them)
+    s.deprecated = [...collected].filter(n => CANONICAL[n]).map(n => ({ name: n, canonical: CANONICAL[n].name, release: CANONICAL[n].release, same: CANONICAL[n].same, ...(CANONICAL[n].note ? { note: CANONICAL[n].note } : {}) }));
+    for (const n of collected) {
+      const legacy = LEGACY[n];
+      if (legacy && collected.has(legacy)) add({ severity: 'warning', rule: 'both-names', source: s.id, field: `${legacy}, ${n}`,
+        message: `${s.id} collects ${legacy} and its canonical name ${n} (${CANONICAL[legacy].release}): ${CANONICAL[legacy].same ? 'one DCGM field exported twice, so a query that sums across metric names counts it twice' : `not the same value: ${CANONICAL[legacy].note}`}.`,
+        fix: CANONICAL[legacy].same ? 'keep one of the two lines' : `keep both only if you mean to; read ${n} in its own unit`, url: DCGM_SOURCES.notes });
+      if (legacy && read.has(legacy) && !read.has(n) && !collected.has(legacy)) add({ severity: reqs.some(q => q.check === 'faults' && q.fields.includes(legacy)) ? 'error' : 'warning', rule: 'canonical-unread', source: s.id, field: n,
+        message: `${n} is the ${CANONICAL[legacy].release} canonical name of ${legacy}, which gpu-health reads; gpu-health does not read ${n}${CANONICAL[legacy].same ? '' : ` (${CANONICAL[legacy].note})`}.`,
+        fix: `collect ${legacy} (NVIDIA's default list does), or map ${n} in the config's ingest.mappings.nvidia`, url: DCGM_SOURCES.notes });
+    }
     // coverage of gpu-health's checks
     for (const q of reqs) {
-      const have = q.fields.filter(f => collected.has(f));
+      const alias = q.canonical || {};
+      const pick = f => (collected.has(f) ? f : alias[f] && collected.has(alias[f]) ? alias[f] : null);
+      const have = q.fields.map(pick).filter(Boolean);
       const notExported = sc.length ? have.filter(f => !exported.has(f)) : [];
       const live = have.filter(f => !notExported.includes(f));
       const status = !have.length ? 'blind' : sc.length && !live.length ? 'not-exported' : 'covered';
-      checks.push({ source: s.id, check: q.check, status, fields: have, missing: q.fields.filter(f => !collected.has(f)), notExported });
+      checks.push({ source: s.id, check: q.check, status, fields: have, missing: q.fields.filter(f => !pick(f)), notExported });
       if (status === 'blind') add({ severity: q.check === 'faults' ? 'error' : 'warning', rule: 'blind-check', source: s.id, field: null, check: q.check,
         message: `gpu-health's ${q.check} check is blind with this list: it reads ${q.fields.join(' or ')}, and none is collected. ${WHY[q.check] || ''} No finding from it means no data, not healthy.`.trim(),
-        fix: `add ${q.fields[0]}${q.fields.length > 1 ? ` (or ${q.fields.slice(1).join(', ')})` : ''} to the collector list`, url: null });
+        fix: `add ${q.fields[0]}${q.fields.length > 1 ? ` (or ${q.fields.slice(1).join(', ')})` : ''} to the collector list${q.canonical ? `; the DCGM 4.6/4.7 canonical names (${Object.values(q.canonical).join(', ')}) count too` : ''}`, url: null });
       if (notExported.length) {
         const near = notExported.map(f => [f, nearMatch(f, exported) || [...exported].find(n => n.startsWith(f + '_'))]).filter(([, n]) => n);
         add({ severity: status === 'not-exported' ? 'error' : 'warning', rule: 'not-exported', source: s.id, field: notExported.join(', '), check: q.check,
@@ -322,7 +351,7 @@ export function collectors({ files = [], scrapes = [], exporterVersion: given = 
   return {
     kind: 'gpu-health.collectors',
     summary: { sources: sources.length, exporters: exporters.length, scrapes: sc.length, checks: reqs.length, blind: checks.filter(c => c.status !== 'covered').length, errors: count('error'), warnings: count('warning'), infos: count('info') },
-    sources: sources.map(s => ({ id: s.id, file: s.file, kind: s.kind, fields: s.fields.length, collected: s.fields.filter(f => f.type !== 'label').map(f => f.name), usedBy: (users.get(s) || []).map(u => u.id) })),
+    sources: sources.map(s => ({ id: s.id, file: s.file, kind: s.kind, fields: s.fields.length, collected: s.fields.filter(f => f.type !== 'label').map(f => f.name), usedBy: (users.get(s) || []).map(u => u.id), ...(s.deprecated && s.deprecated.length ? { deprecated: s.deprecated } : {}) })),
     exporters: exporterRows,
     checks,
     findings,
@@ -341,6 +370,7 @@ export function collectorsText(r) {
     L.push('', `${src.id}: ${src.fields} field${src.fields === 1 ? '' : 's'}${src.usedBy.length ? `, loaded by ${src.usedBy.join(', ')}` : ''}`);
     const w = Math.max(...cs.map(c => c.check.length));
     for (const c of cs) L.push(`  ${c.check.padEnd(w)}  ${c.status.padEnd(12)}  ${c.status === 'covered' ? c.fields.join(', ') : c.status === 'blind' ? `needs ${c.missing.join(' or ')}` : `listed, not exported: ${c.notExported.join(', ')}`}`);
+    if (src.deprecated) L.push(`  ${src.deprecated.length} name${src.deprecated.length === 1 ? '' : 's'} DCGM 4.6/4.7 deprecated (still working; canonical name after →): ${src.deprecated.slice(0, 4).map(d => `${d.name} → ${d.canonical}`).join(', ')}${src.deprecated.length > 4 ? `, +${src.deprecated.length - 4} more (--json)` : ''}`);
   }
   if (r.findings.length) L.push('');
   for (const f of r.findings) {

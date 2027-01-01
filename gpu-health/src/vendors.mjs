@@ -25,6 +25,7 @@
 // them in the config file.
 
 import { platformProfile } from './platforms.mjs';
+import { withCanonical } from './dcgm-canonical.mjs';
 
 export const VENDORS = {
   nvidia: {
@@ -32,7 +33,9 @@ export const VENDORS = {
     detect: 'DCGM_FI_',
     mapping: {
       node: ['Hostname', 'hostname', 'instance'], gpu: ['gpu', 'device'], sku: ['modelName'], job: ['pod', 'exported_pod'],
-      fields: {
+      // each legacy DCGM name and its DCGM 4.6/4.7 canonical name (DCGM_FI_DEV_GPU_TEMP and DCGM_FI_DEV_GPU_TEMP_CELSIUS…)
+      // read the same, so a collector list that moved to the canonical names keeps every check (src/dcgm-canonical.mjs)
+      fields: withCanonical({
         DCGM_FI_PROF_PIPE_TENSOR_ACTIVE: ['tensor', 1], DCGM_FI_PROF_SM_ACTIVE: ['sm', 1], DCGM_FI_PROF_DRAM_ACTIVE: ['dram', 1],
         DCGM_FI_DEV_FB_USED: ['memUsedGB', 1 / 1024], DCGM_FI_DEV_FB_TOTAL: ['memTotalGB', 1 / 1024],
         DCGM_FI_DEV_SM_CLOCK: ['clockMHz', 1], DCGM_FI_DEV_MAX_SM_CLOCK: ['maxClockMHz', 1], DCGM_FI_DEV_GPU_TEMP: ['tempC', 1], DCGM_FI_DEV_POWER_USAGE: ['powerW', 1], DCGM_FI_DEV_POWER_MGMT_LIMIT: ['powerLimitW', 1], DCGM_FI_DEV_ENFORCED_POWER_LIMIT: ['powerLimitW', 1],
@@ -44,7 +47,7 @@ export const VENDORS = {
         DCGM_FI_DEV_PCIE_LINK_WIDTH: ['pcieWidth', 1], DCGM_FI_DEV_PCIE_MAX_LINK_WIDTH: ['pcieWidthMax', 1],
         DCGM_FI_DEV_PCIE_LINK_GEN: ['pcieGen', 1], DCGM_FI_DEV_PCIE_MAX_LINK_GEN: ['pcieGenMax', 1],
         DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_COUNT_TOTAL: ['linkErrTotal', 1],
-      },
+      }),
       fault: 'DCGM_FI_DEV_XID_ERRORS', faultPrefix: 'xid', // value = last XID seen in the interval (0 = none)
     },
     faults: {
