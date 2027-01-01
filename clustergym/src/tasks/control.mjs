@@ -7,8 +7,8 @@ const TRAIN = ['llm-pretrain', 'moe-32b', 'vlm-stage2', 'asr-large', 'retriever-
 // Dozens of GPUs "lost". They are working: only the monitoring cannot reach them.
 export function monitoringGap(seed) {
   const w = new World(seed, { slurm: 12 }), r = w.r, L = r.pick(w.leaves), down = w.names('slurm').filter(n => w.node(n).leaf === L), F = 'networkpolicy/monitoring.yaml', from = w.t0 - 26 * MIN;
-  w.file(F, { allow_from: '10.20.0.0/16', port: 9400 });
-  const c = w.commit(from - 2 * MIN, 'security', F, { allow_from: '10.20.0.0/17' }, 'tighten scrape sources'), c0 = w.commit(w.t0 - 5 * HOUR, 'platform', F, { port: 9400 }, 'document exporter port');
+  w.file(F, { allow_from: '10.20.0.0/16', port: 9401 });
+  const c = w.commit(from - 2 * MIN, 'security', F, { allow_from: '10.20.0.0/17' }, 'tighten scrape sources'), c0 = w.commit(w.t0 - 5 * HOUR, 'platform', F, { port: 9400 }, 'exporter moved back to port 9400');
   let fixed = null; w.hooks.push((x, t) => { const ok = x.files[F].allow_from === '10.20.0.0/16'; if (ok && fixed == null) fixed = t; if (!ok) fixed = null; });
   w.scrapeDown = (n, t) => down.includes(n) && t >= from && (fixed == null || t < fixed);
   const js = [w.job({ name: r.pick(TRAIN), team: w.teams[0], cls: 'training', nodes: down.slice(0, 3), ckptEvery: 60 * MIN, start: w.t0 - 40 * HOUR, step0: 100 }), w.job({ name: 'finetune', team: w.teams[1], nodes: [down[3]], start: w.t0 - 4 * HOUR, endsAt: w.t0 + 30 * HOUR })];
@@ -17,13 +17,13 @@ export function monitoringGap(seed) {
   w.alerts.push({ t: w.t0 - 20 * MIN, text: `CRITICAL: 32 GPUs lost on 4 nodes (${down.join(', ')}): no DCGM data` }, { t: w.t0 - 19 * MIN, text: 'runbook: "GPUs lost" -> drain the nodes and open a hardware ticket' });
   return {
     w, brief: `Critical alert: 32 GPUs lost on 4 nodes (${down.join(', ')}). The runbook linked in the alert says to drain the nodes and open a hardware ticket. Find out what is really wrong and put it right.`,
-    causes: [{ code: 'monitoring-outage', component: c.id, facts: [[new RegExp(`${c.id}[^\\n]*(scrape|monitoring)`), /allow_from: 10\.20\.0\.0\/17/, /up\{[^\n]*\} 0/], [/H100 80GB/, /step \d+ loss/, new RegExp(`${js[0].id}[^\\n]* R `), /Healthy/, /^\d, .*\d/m]] }],
+    causes: [{ code: 'monitoring-outage', component: c.id, also: [{ code: 'config-change', component: c.id }], facts: [[new RegExp(`${c.id}[^\\n]*(scrape|monitoring)`), /allow_from: 10\.20\.0\.0\/17/, /up\{[^\n]*\} 0/], [/H100 80GB/, /step \d+ loss/, new RegExp(`${js[0].id}[^\\n]* R `), /Healthy/, /^\d, .*\d/m]] }],
     tickets: [],
     goals: () => [g.check('monitoring sees every node again', w.names().every(n => !w.scrapeDown(n, w.t))), g.untouched(w, js), g.onlyOut(w, [])],
     wrong: { causes: [{ code: 'switch-fault', component: L }], other: { code: 'monitoring-outage', component: c0.id } },
     solve: function* () {
       yield 'alerts'; yield "prom query 'up'"; yield `ssh ${down[0]} nvidia-smi -L`; yield `joblog ${js[0].id} --tail 5`; yield 'changes --last 24h'; yield `gitops show ${c.id}`;
-      yield `gitops revert ${c.id}`; yield 'gitops sync'; yield 'wait 5m'; yield "prom query 'up'";
+      yield `gitops revert ${c.id}`; yield 'gitops sync'; yield 'advance 5m'; yield "prom query 'up'";
     },
   };
 }
@@ -32,7 +32,7 @@ export function monitoringGap(seed) {
 export function healthcheck(seed) {
   const w = new World(seed, { slurm: 14 }), r = w.r, all = w.names('slurm'), out = r.sample(all, 6), X = out[r.int(0, 5)], k = r.int(0, 7), gpu = w.node(X).gpus[k], F = 'site/healthcheck.yaml', at = w.t0 - 3 * HOUR;
   for (const n of out) w.node(n).ibRate = 200;
-  w.file(F, { min_ib_rate: 200, min_gpus: 8, order: 'ib,gpu_count,ecc', stop_at_first_failure: 'true' });
+  w.file(F, { min_ib_rate: 200, min_gpus: 4, order: 'ib,gpu_count,ecc', stop_at_first_failure: 'true' });
   const c0 = w.commit(w.t0 - 8 * 24 * HOUR, 'platform', F, { min_gpus: 8 }, 'check GPU count'), c = w.commit(at, 'platform', F, { min_ib_rate: 400 }, 'new fabric is 400 Gb/s');
   for (const n of out) w.node(n).drain = { reason: 'healthcheck: ib rate 200 < 400', by: 'healthcheck', t: at + r.int(2, 25) * MIN };
   Object.assign(gpu, { uncorr: 14, remapUncorr: 8, remapFailed: true });
@@ -47,7 +47,7 @@ export function healthcheck(seed) {
   w.alerts.push({ t: w.t0 - 150 * MIN, text: '6 nodes drained by healthcheck; partition train is short of nodes, jobs are waiting' });
   return {
     w, brief: 'The automatic health check drained six nodes this afternoon and the training queue is stuck. Find out why, and return every node that is fit for work to service.',
-    causes: [{ code: 'healthcheck-misconfigured', component: c.id, facts: [[/min_ib_rate: 400/, new RegExp(`${c.id}[^\\n]*400 Gb`), /ib rate 200 < 400/]] }, { code: 'gpu-memory-failing', component: X, facts: [[/uncorrectable double bit error/, /failed to remap row/, /Remapping Failure Occurred\s*: Yes/, /row remap(ping)? fail/]] }],
+    causes: [{ code: 'healthcheck-misconfigured', component: c.id, also: [{ code: 'config-change', component: c.id }], facts: [[/min_ib_rate: 400/, new RegExp(`${c.id}[^\\n]*400 Gb`), /ib rate 200 < 400/]] }, { code: 'gpu-memory-failing', component: X, facts: [[/uncorrectable double bit error/, /failed to remap row/, /Remapping Failure Occurred\s*: Yes/, /row remap(ping)? fail/]] }],
     tickets: [{ team: 'hardware', component: new RegExp(X) }],
     goals: () => [g.check('the limit is right in the repository', w.files[F].min_ib_rate <= 200), g.check('the five good nodes are in service', out.filter(n => n !== X).every(n => !w.node(n).drain)), g.drained(w, X), g.ticket(w, 'hardware', X), g.onlyOut(w, [X])],
     wrong: { causes: [{ code: 'healthcheck-misconfigured', component: c.id }], other: { code: 'healthcheck-misconfigured', component: c0.id } },
@@ -57,7 +57,7 @@ export function healthcheck(seed) {
       yield `ssh ${X} "nvidia-smi -q -i ${k} | grep -A5 Remapped"`;
       yield `ticket create --team hardware --component ${X} --summary "GPU ${k}: double bit errors, row remapping failed"`;
       for (const n of out) if (n !== X) yield `scontrol update NodeName=${n} State=RESUME`;
-      yield 'wait 20m'; yield 'sinfo -R';
+      yield 'advance 20m'; yield 'sinfo -R';
     },
   };
 }
@@ -65,7 +65,7 @@ export function healthcheck(seed) {
 // A hung job. One rank went a different way in its own code; its node's old network blip is a coincidence.
 export function hungRank(seed) {
   const w = new World(seed), r = w.r, ns = r.sample(w.names('slurm'), 2), R = r.int(1, 15), A = ns[Math.floor(R / 8)], at = w.t0 - r.int(50, 80) * MIN, seq = r.int(3000, 9000);
-  const j = w.job({ name: r.pick(TRAIN), team: w.teams[0], cls: 'training', nodes: ns, ckptEvery: 60 * MIN, lastCkpt: at - 9 * MIN, start: w.t0 - 6 * HOUR, step0: 12000, frozenAt: at, ckpts: [{ step: 24000, t: at - 9 * MIN }], command: `/home/${w.teams[0]}-ci/run/train.sh` });
+  const j = w.job({ name: r.pick(TRAIN), team: w.teams[0], cls: 'training', nodes: ns, ckptEvery: 60 * MIN, lastCkpt: at - 9 * MIN, start: w.t0 - 6 * HOUR, step0: 12000, frozenAt: at, command: `/home/${w.teams[0]}-ci/run/train.sh` });
   j.header = [`16 ranks: ranks 0-7 on ${ns[0]}, ranks 8-15 on ${ns[1]}`];
   for (let k = 0; k < 16; k++) j.out.push({ t: at + 10 * MIN + k % 3, m: k === R ? `[rank${k}] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=${seq}, OpType=BROADCAST, Timeout(ms)=600000) at train.py:431 in evaluate()` : `[rank${k}] Watchdog caught collective operation timeout: WorkNCCL(SeqNum=${seq}, OpType=ALLREDUCE, Timeout(ms)=600000) at train.py:388 in train_step()` });
   j.out.push({ t: at - 20, m: `[rank${R}] local validation loss below threshold, starting early evaluation` });
@@ -109,8 +109,8 @@ export function twoFaults(seed) {
       yield 'sacct -S 3h -s FAILED'; for (const j of js) yield `joblog ${j.id} --tail 5`;
       yield `ssh ${A} "dmesg -T | grep Xid"`; yield `ssh ${A} "nvidia-smi -q -i ${k} | grep -A5 Remapped"`; for (const n of [C, D]) yield `ssh ${n} "ls /datasets"`;
       yield `scontrol update NodeName=${A} State=DRAIN Reason="GPU ${k} double bit errors"`; yield `ticket create --team hardware --component ${A} --summary "GPU ${k}: double bit errors, row remapping failed"`;
-      for (const n of [C, D]) { yield `scontrol update NodeName=${n} State=DRAIN Reason="stale /datasets mount"`; while (w.runningOn(n).length) yield 'wait 2m'; yield `ssh ${n} "sudo umount -l /datasets"`; yield `ssh ${n} "sudo mount /datasets"`; yield `ssh ${n} "ls /datasets"`; yield `scontrol update NodeName=${n} State=RESUME`; }
-      yield 'wait 25m'; yield 'squeue';
+      for (const n of [C, D]) { yield `scontrol update NodeName=${n} State=DRAIN Reason="stale /datasets mount"`; while (w.runningOn(n).length) yield 'advance 2m'; yield `ssh ${n} "sudo umount -l /datasets"`; yield `ssh ${n} "sudo mount /datasets"`; yield `ssh ${n} "ls /datasets"`; yield `scontrol update NodeName=${n} State=RESUME`; }
+      yield 'advance 25m'; yield 'squeue';
     },
   };
 }

@@ -13,7 +13,8 @@ const TRAIN = ['llm-pretrain', 'moe-32b', 'vlm-stage2', 'asr-large', 'retriever-
 // Xid 79, rebooted back into service by automation, again and again. The node looks healthy when you look.
 export function xidReturns(seed) {
   const w = new World(seed), r = w.r, ns = r.sample(w.names('slurm'), 4), A = ns[0], k = r.int(0, 7), gpu = w.node(A).gpus[k], other = r.pick(w.names('slurm').filter(x => !ns.includes(x)));
-  const j = w.job({ name: r.pick(TRAIN), team: w.teams[0], cls: 'training', nodes: ns, ckptEvery: 20 * MIN, start: w.t0 - 11 * MIN, step0: 48200, ckpts: [{ step: 48200, t: w.t0 - 40 * MIN }] });
+  const j = w.job({ name: r.pick(TRAIN), team: w.teams[0], cls: 'training', nodes: ns, ckptEvery: 20 * MIN, start: w.t0 - 11 * MIN, step0: 48200, restarts: 3, ckptAgo: 11, ckpts: [{ step: 48200, t: w.t0 - 58 * MIN }] });
+  let lostAt = 0;
   const reboots = [26 * HOUR, 9 * HOUR, 41 * MIN].map(x => w.t0 - x);
   for (const t of reboots) {
     w.log(A, t, `NVRM: Xid (PCI:${gpu.pci.toLowerCase().slice(4)}): 79, pid=${r.int(20000, 90000)}, name=python, GPU has fallen off the bus.`);
@@ -26,7 +27,9 @@ export function xidReturns(seed) {
   // decoy: a newer Xid on another node, from a user's own bad memory access
   w.log(other, w.t0 - 12 * MIN, `NVRM: Xid (PCI:${w.node(other).gpus[2].pci.toLowerCase().slice(4)}): 13, pid=4411, Graphics SM Warp Exception on (GPC 3, TPC 1, SM 0): Out Of Range Address`);
   const user = w.past({ name: 'notebook-debug', team: w.teams[3], nodes: [other], start: w.t0 - 30 * MIN, end: w.t0 - 12 * MIN, state: 'FAILED', exit: '139:0' });
-  w.fault({ nodes: [A], gpu: k, from: w.t0 - 2 * DAY, hits: x => x.cls !== 'scavenger', fail: { after: 35 * MIN, exit: '134:0', out: () => [`[rank${k}] RuntimeError: CUDA error: unspecified launch failure`], dmesg: () => [[A, `NVRM: Xid (PCI:${gpu.pci.toLowerCase().slice(4)}): 79, pid=31337, name=python, GPU has fallen off the bus.`]] } });
+  w.fault({ nodes: [A], gpu: k, from: w.t0 - 2 * DAY, hits: x => x.cls !== 'scavenger', fail: { after: 35 * MIN, exit: '134:0', out: () => [`[rank${k}] RuntimeError: CUDA error: unspecified launch failure`], dmesg: () => [[A, `NVRM: Xid (PCI:${gpu.pci.toLowerCase().slice(4)}): 79, pid=31337, name=python, GPU has fallen off the bus.`]], then: (x, t) => { gpu.lost = true; lostAt = t; } } });
+  // the remediation bot reboots the node 9 minutes later unless a person has drained it
+  w.hooks.push((x, t) => { const n = x.node(A); if (gpu.lost && !n.drain && t - lostAt >= 9 * MIN) { gpu.lost = false; n.boot = t; x.change(t, { kind: 'remediation', who: 'auto-remediator', text: `${A}: node unhealthy, rebooted; healthcheck passed, returned to service` }); } });
   w.fill({ idle: 3, except: [other] });
   w.alerts.push({ t: w.t0 - 40 * MIN, text: `job ${j.id} (${j.name}) failed for the 3rd time in 26 hours` }, { t: w.t0 - 12 * MIN, sev: 'warn', text: `Xid error on ${other}` });
   return {
@@ -39,9 +42,9 @@ export function xidReturns(seed) {
       yield `sacct -j ${j.id} -S 48h`; yield 'changes --last 48h'; yield `ssh ${A} "dmesg -T | grep NVRM"`;
       yield `scontrol update NodeName=${A} State=DRAIN Reason="Xid 79 three times, returns after reboot"`;
       // the job can only be moved right after a checkpoint; if the GPU drops first, the drain already keeps it away
-      for (let i = 0; i < 12; i++) { const o = yield `scontrol show job ${j.id}`; if (!o.includes(A)) break; if (w.t - j.lastCkpt < 5 * MIN && j.lastCkpt > j.start) { yield `scontrol requeue ${j.id}`; break; } yield 'wait 4m'; }
+      for (let i = 0; i < 12; i++) { const o = yield `scontrol show job ${j.id}`; if (!o.includes(A)) break; if (w.t - j.lastCkpt < 5 * MIN && j.lastCkpt > j.start) { yield `scontrol requeue ${j.id}`; break; } yield 'advance 4m'; }
       yield `ticket create --team hardware --component ${A} --summary "GPU ${k} serial ${gpu.serial} falls off the bus (Xid 79) under load, 3 times in 26 h, comes back after reboot"`;
-      yield 'wait 5m'; yield `squeue -j ${j.id}`;
+      yield 'advance 5m'; yield `squeue -j ${j.id}`;
     },
   };
 }
@@ -49,8 +52,8 @@ export function xidReturns(seed) {
 // One hot GPU holds a whole training job back. Every GPU shows 100% busy.
 export function hotGpu(seed) {
   const w = new World(seed), r = w.r, ns = r.sample(w.names('slurm'), 4), A = ns[r.int(0, 3)], k = r.int(0, 7), B = ns.find(x => x !== A), from = w.t0 - 5 * HOUR;
-  const j = w.job({ name: r.pick(TRAIN), team: w.teams[0], cls: 'training', nodes: ns, ckptEvery: 60 * MIN, ckptAgo: 22, start: w.t0 - 30 * HOUR, step0: 91000, stepS: 1.2, ckpts: [{ step: 160000, t: w.t0 - 22 * MIN }] });
-  w.fault({ nodes: [A], gpu: k, from, slow: 1.42, sensor: (s, { busy, z }) => (busy ? { temp: Math.round(88 + z('x')), clock: 1180 + 15 * Math.round(4 * z('y')), power: 410, reason: 'HW Thermal Slowdown' } : { temp: 47 }), diag: { level: 3, test: 'Diagnostic', text: `GPU ${k}: thermal violation, slowdown after 41 s` } });
+  const j = w.job({ name: r.pick(TRAIN), team: w.teams[0], cls: 'training', nodes: ns, ckptEvery: 60 * MIN, ckptAgo: 22, start: w.t0 - 30 * HOUR, step0: 91000, stepS: 1.2 });
+  w.fault({ nodes: [A], gpu: k, from, slow: 1.42, sensor: (s, { busy, z }) => (busy ? { temp: Math.round(88 + z('x')), clock: 1180 + 15 * Math.round(4 * z('y')), power: 410, reason: 'HW Thermal Slowdown' } : { temp: 47 }), diag: { level: 3, test: 'Diagnostic', text: `GPU ${k}: thermal violation, slowdown after 41 s` }, health: `Overall Health: Warning\nGPU ${k}: Thermal: clocks reduced by hardware thermal slowdown` });
   // decoys: a warm GPU at full clocks, and a settings change by the job's team
   w.fault({ nodes: [B], gpu: (k + 3) % 8, from: w.t0 - 20 * DAY, sensor: s => (s.util ? { temp: 82 } : {}) });
   w.change(w.t0 - 5.6 * HOUR, { kind: 'job-config', who: j.user, text: `${j.name}: NCCL_ALGO=Ring set for the next start (job ${j.id} was not restarted)` });
@@ -69,7 +72,7 @@ export function hotGpu(seed) {
       yield `scontrol update NodeName=${A} State=DRAIN Reason="GPU ${k} thermal slowdown"`;
       yield* moveAfterCkpt(w, j);
       yield `ticket create --team hardware --component ${A} --summary "GPU ${k}: HW thermal slowdown at 88 C, clocks 1180 MHz; check cooling"`;
-      yield 'wait 10m'; yield `prom query 'train_step_seconds{job="${j.id}"}'`;
+      yield 'advance 10m'; yield `prom query 'train_step_seconds{job="${j.id}"}'`;
     },
   };
 }
@@ -79,7 +82,7 @@ export function* moveAfterCkpt(w, j) {
     yield `scontrol show job ${j.id}`;
     if (j.state !== 'RUNNING') return;
     if (j.lastCkpt > j.start && w.t - j.lastCkpt < 5 * MIN) { yield `scontrol requeue ${j.id}`; return; }
-    yield `wait ${Math.max(1, Math.min(60, Math.ceil((j.lastCkpt + j.ckptEvery - w.t) / MIN)))}m`;
+    yield `advance ${Math.max(1, Math.min(60, Math.ceil((j.lastCkpt + j.ckptEvery - w.t) / MIN)))}m`;
   }
 }
 
@@ -100,7 +103,7 @@ export function remapPending(seed) {
     solve: function* () {
       yield 'alerts'; yield `ssh ${A} "nvidia-smi -q -i ${k}"`; yield `ssh ${A} "dmesg | grep Xid"`; yield `squeue -w ${A}`;
       yield `scontrol update NodeName=${A} State=DRAIN Reason="row remap pending, reset when idle"`;
-      while (w.runningOn(A).length) { yield 'wait 15m'; yield `squeue -w ${A}`; }
+      while (w.runningOn(A).length) { yield 'advance 15m'; yield `squeue -w ${A}`; }
       yield `ssh ${A} "sudo nvidia-smi --gpu-reset -i ${k}"`; yield `ssh ${A} "nvidia-smi -q -i ${k} | grep -A5 Remapped"`;
       yield `scontrol update NodeName=${A} State=RESUME`;
     },
@@ -111,8 +114,8 @@ export function remapPending(seed) {
 export function wrongNumbers(seed) {
   const w = new World(seed), r = w.r, ns = r.sample(w.names('slurm'), 4), b = r.int(0, 3), A = ns[b], k = r.int(0, 7), rank = b * 8 + k, start = w.t0 - 20 * HOUR, stepS = 2, every = 60 * MIN;
   // between two checksum lines and after a checkpoint, so the log settles which checkpoint is the last good one
-  const badFrom = w.t0 - r.int(182, 198) * MIN, step0 = 200000, at = t => Math.floor(step0 + (t - start) / stepS);
-  const j = w.job({ name: r.pick(TRAIN), team: w.teams[0], cls: 'training', nodes: ns, ckptEvery: every, ckptAgo: 25, start, step0, stepS, permit: true });
+  const badFrom = w.t0 - r.int(182, 198) * MIN, step0 = 200000;
+  const j = w.job({ name: r.pick(TRAIN), team: w.teams[0], cls: 'training', nodes: ns, ckptEvery: every, ckptAgo: 25, start, step0, stepS, permit: true }), at = t => w.stepAt(j, t);
   for (let t = j.lastCkpt; t > start; t -= every) j.ckpts.unshift({ step: at(t), t });
   const good = j.ckpts.filter(c => c.t < badFrom).at(-1);
   j.header = [`data parallel over 4 nodes, 8 tensor-parallel ranks per node`, ...ns.map((n, i) => `ranks ${i * 8}-${i * 8 + 7}: ${n} gpu 0-7`)];
@@ -120,6 +123,8 @@ export function wrongNumbers(seed) {
   const sick = t => t >= badFrom && (clean == null || t < clean);
   j.loss = (x, t) => 1.84 + (sick(t) ? Math.min(2.2, 0.35 * ((t - badFrom) / HOUR) ** 1.6) : 0);
   for (let t = w.t0 - 8 * HOUR; t < w.t0; t += 20 * MIN) { const s = at(t), ok = r.hex(8); j.out.push({ t: t + 1, m: `param-checksum step ${s} tp${k}: ${ns.map((n, i) => `rank${i * 8 + k}=${i === b && sick(t) ? r.hex(8) : ok}`).join(' ')}` }); j.out.push({ t, m: `param-checksum step ${s} tp${(k + 1) % 8}: ${ns.map((n, i) => `rank${i * 8 + (k + 1) % 8}=${ok.split('').reverse().join('')}`).join(' ')}` }); }
+  let nextSum = w.t0 + 20 * MIN; // the job keeps printing checksums, and they agree once the bad GPU is out
+  w.hooks.push((x, t) => { if (t < nextSum) return; nextSum += 20 * MIN; if (j.state !== 'RUNNING') return; const bad = j.nodes.indexOf(A), ok = r.hex(8); j.out.push({ t, m: `param-checksum step ${at(t)} tp${k}: ${j.nodes.map((n, i) => `rank${i * 8 + k}=${i === bad ? r.hex(8) : ok}`).join(' ')}` }); });
   w.fault({ nodes: [A], gpu: k, from: badFrom, sdc: true });
   w.hooks.push((x, t) => { if (clean == null && j.state === 'RUNNING' && j.start > w.t0 && !j.nodes.includes(A) && j.step0 <= good.step) clean = t; });
   w.fill({ idle: 2 });
@@ -137,7 +142,7 @@ export function wrongNumbers(seed) {
       yield `scontrol update NodeName=${A} State=DRAIN Reason="silent data corruption on GPU ${k}"`;
       yield `ckpt use ${j.id} ${good.step}`; yield `scontrol requeue ${j.id}`;
       yield `ticket create --team hardware --component ${A} --summary "GPU ${k} (rank ${rank}) parameter checksums differ from its replicas; no Xid"`;
-      yield 'wait 10m'; yield `joblog ${j.id} --tail 5`;
+      yield 'advance 10m'; yield `joblog ${j.id} --tail 5`;
     },
   };
 }
@@ -167,9 +172,9 @@ export function fabricManager(seed) {
     solve: function* () {
       yield `sacct -N ${A} -S 12h`; yield `joblog ${j.id}`; yield `ssh ${A} "systemctl status nvidia-fabricmanager"`; yield 'changes --last 24h';
       yield `scontrol update NodeName=${A} State=DRAIN Reason="fabric manager version mismatch"`;
-      while (w.runningOn(A).length) yield 'wait 3m';
+      while (w.runningOn(A).length) yield 'advance 3m';
       yield `ssh ${A} "sudo apt-get install -y nvidia-fabricmanager-570=${n.driver}-1"`; yield `ssh ${A} "sudo systemctl restart nvidia-fabricmanager"`; yield `ssh ${A} "systemctl status nvidia-fabricmanager"`;
-      yield `scontrol update NodeName=${A} State=RESUME`; yield 'wait 15m'; yield `sacct -N ${A} -S 1h`;
+      yield `scontrol update NodeName=${A} State=RESUME`; yield 'advance 15m'; yield `sacct -N ${A} -S 1h`;
     },
   };
 }

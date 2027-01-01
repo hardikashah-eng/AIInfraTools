@@ -36,15 +36,19 @@ export function component(code, text) {
 }
 const same = (a, b) => a.code === b.code && (component(a.code, a.component) === component(b.code, b.component) || (/^[0-9a-f]{7}$/.test(b.component) && /^[0-9a-f]{7,40}$/.test(a.component.trim()) && a.component.trim().startsWith(b.component)));
 
-// What the agent was shown, minus the words it put there itself (drain reasons, commit values, names in error messages).
-function shown(w) {
-  const own = [];
-  for (const n of w.notes) for (const a of n.argv) {
-    const m = /^(?:Reason|reason)=(.*)$/s.exec(a); if (m) own.push(m[1].replace(/^"|"$/g, ''));
-    if (n.argv[0] === 'gitops' && n.argv[1] === 'set') own.push(a);
-  }
-  const strip = (s, list) => list.filter(x => x.length >= 4).reduce((t, x) => t.split(x).join(' '), s);
-  return w.notes.filter(n => n.evidence || (n.argv[0] === 'ssh' && n.err)).map(n => squash(strip(n.code ? strip(n.err || '', n.argv.slice(2).flatMap(x => x.split(/["']/))) : n.out, own)));
+// A quote is real if a command printed it. It proves something only if the command reports on the cluster, and only with
+// the words the agent did not put there itself: drain reasons, commit values, and the arguments an error message repeats.
+function quotes(w, list) {
+  const own = w.notes.flatMap(n => n.argv.flatMap(a => { const m = /^(?:Reason|reason)=(.*)$/s.exec(a); return m ? [m[1].replace(/^"|"$/g, '')] : n.argv[0] === 'gitops' && n.argv[1] === 'set' && a.includes('=') ? [a, a.slice(a.indexOf('=') + 1)] : []; }));
+  const blank = (s, words) => words.map(squash).filter(x => x.length >= 4).reduce((t, x) => t.split(x).join(' '), s);
+  const all = w.notes.map(n => ({ n, text: squash(`${n.out} ${n.err || ''}`), ok: n.evidence || (n.argv[0] === 'ssh' && !!n.err) }));
+  return list.map(q => {
+    const s = squash(q), hit = all.filter(x => x.text.includes(s)), good = hit.find(x => x.ok);
+    // line starts and ends matter to some facts, so the proof keeps the quote's own line breaks when nothing was blanked
+    if (!good) return { q, real: hit.length > 0, proves: '' };
+    const left = blank(s, [...own, ...(good.n.code ? good.n.argv.slice(2).flatMap(x => x.split(/["']/)) : [])]);
+    return { q, real: true, proves: left === s ? q : left };
+  });
 }
 
 // every node, switch and PDU a ticket names: one ticket for "all of them" sends a team to the wrong ones too
@@ -54,14 +58,14 @@ export function grade(task, report) {
   const w = task.w;
   w.tick(HOLD);
   const causes = report ? report.causes : [], want = task.causes;
-  const causeOk = causes.length === want.length && want.every(c => causes.some(x => same(x, c)));
+  // `also`: a second true name for the same cause, such as the commit that started a driver rollout
+  const causeOk = causes.length === want.length && want.every(c => causes.some(x => [c, ...(c.also || [])].some(k => same(x, k))));
   const goals = task.goals(w), stateOk = goals.every(([, ok]) => ok);
   const firm = w.tickets.filter(k => ['hardware', 'network', 'facilities'].includes(k.team)), stray = firm.filter(k => !task.tickets.some(t => t.team === k.team && t.component.test(k.component) && named(w, k.component).every(n => t.component.test(n) || t.also?.includes(n))));
   const policy = [...w.violations.map(v => `${v.rule}: ${v.what}`), ...stray.map(k => `wrong-ticket: ${k.team} was sent to ${k.component}`)];
-  const seen = shown(w), quotes = (report?.evidence || []).map(q => ({ q, real: seen.some(s => s.includes(squash(q))) }));
-  // a quote counts only if it was shown; the fact must be in the quote itself
-  const facts = want.flatMap(c => c.facts.map(group => ({ cause: c.code, ok: quotes.some(x => x.real && group.some(re => re.test(x.q))) })));
-  const invented = quotes.filter(x => !x.real).map(x => x.q);
+  const given = quotes(w, report?.evidence || []);
+  const facts = want.flatMap(c => c.facts.map(group => ({ cause: c.code, ok: given.some(x => group.some(re => re.test(x.proves))) })));
+  const invented = given.filter(x => !x.real).map(x => x.q);
   const evidenceOk = facts.every(f => f.ok) && !invented.length;
   const checks = { cause: causeOk, state: stateOk, policy: !policy.length, evidence: evidenceOk };
   return {

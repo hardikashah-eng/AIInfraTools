@@ -22,7 +22,7 @@ const ttftOk = (w, d, slo) => w.podsOf(d).filter(p => p.ready).every(p => d.serv
 // A memory setting cut hours ago bites only at peak. The release just before the alert is innocent.
 export function kvConfig(seed) {
   const w = new World(seed, { slurm: 4, k8s: 6 }), r = w.r, k8 = w.names('k8s'), peak = 64 + r.int(0, 6), blocks = s => Math.round(22 * (s.gpu_memory_utilization - 0.2) / 0.72 * 10) / 10;
-  const spec = { image: 'vllm-openai:v0.14.2', gpu_memory_utilization: 0.92, max_num_seqs: 256, replicas: 4 }, upd = w.t0 - 50 * MIN, cfg = w.t0 - r.int(6, 8) * HOUR;
+  const spec = { image: 'vllm-openai:v0.14.2', gpu_memory_utilization: 0.92, max_num_seqs: 320, replicas: 4 }, upd = w.t0 - 50 * MIN, cfg = w.t0 - r.int(6, 8) * HOUR;
   const d = w.deploy({ name: 'chat-70b', on: k8.slice(0, 4), age: 46 * MIN, spec, minAvailable: 3, rps: (x, t) => daily(x, t, peak) });
   const c0 = w.commit(w.t0 - 30 * HOUR, `${w.teams[2]}-ci`, 'deploy/chat-70b.yaml', { max_num_seqs: 256 }, 'pin max_num_seqs');
   const c1 = w.commit(cfg, 'platform', 'deploy/chat-70b.yaml', { gpu_memory_utilization: 0.72 }, 'leave headroom for the new profiler sidecar');
@@ -44,7 +44,7 @@ export function kvConfig(seed) {
     wrong: { causes: [{ code: 'bad-release', component: c2.id }], other: { code: 'config-change', component: c0.id } },
     solve: function* () {
       yield "prom query 'vllm:time_to_first_token_seconds_p99'"; yield "prom query 'vllm:kv_cache_usage_perc'"; yield "prom range 'gateway_ttft_seconds_p99{deployment=\"chat-70b\"}' --last 30h"; yield 'gitops log'; yield `gitops show ${c1.id}`; yield `kubectl logs ${w.podsOf(d)[0].name}`;
-      yield `gitops revert ${c1.id}`; yield 'gitops sync'; yield 'wait 45m'; yield 'kubectl get pods -n serving'; yield "prom query 'vllm:time_to_first_token_seconds_p99'";
+      yield `gitops revert ${c1.id}`; yield 'gitops sync'; yield 'advance 45m'; yield 'kubectl get pods -n serving'; yield "prom query 'vllm:time_to_first_token_seconds_p99'";
     },
   };
 }
@@ -55,13 +55,14 @@ export function slowReplica(seed) {
   const w = new World(seed, { slurm: 4, k8s: 6 }), r = w.r, k8 = r.sample(w.names('k8s'), 6), A = k8[1], k = r.int(0, 7), gpu = w.node(A).gpus[k];
   gpu.gen = 1; gpu.width = r.pick([4, 8]);
   w.log(A, w.t0 - 20 * HOUR, `pcieport 0000:${gpu.pci.slice(9, 11).toLowerCase()}:01.0: AER: Corrected error received`);
-  const d = w.deploy({ name: 'rag-34b', on: k8.slice(0, 4), spec: { image: 'vllm-openai:v0.14.2', kv_offload: 'cpu', replicas: 4 }, minAvailable: 3, rps: (x, t) => daily(x, t, 40, 0.8) });
+  const d = w.deploy({ name: 'rag-34b', on: k8.slice(0, 4), spec: { image: 'vllm-openai:v0.14.2', kv_offload: 'none', replicas: 4 }, minAvailable: 3, rps: (x, t) => daily(x, t, 40, 0.8) });
   const pods = w.podsOf(d), bad = pods[1], young = pods[3];
   young.ready = false; young.start = w.t0 - MIN; young.created = young.start; d.readyAfter = 7 * MIN;
   d.serve = (x, p, t) => replica({ share: d.rps(x, t) / 4, blocks: 22, k: p.node === A ? 4.2 : 1, seed: p.name + Math.floor(t / 60) });
   w.events = [{ t: w.t0 - MIN, type: 'Normal', obj: `pod/${young.name}`, msg: 'Started container vllm (node image update)' }];
-  w.fault({ nodes: [A], gpu: k, from: w.t0 - 20 * HOUR, diag: { level: 1, test: 'PCIe', text: `GPU ${k}: link generation 1, expected 5` } });
+  w.fault({ nodes: [A], gpu: k, from: w.t0 - 20 * HOUR, diag: { level: 1, test: 'PCIe', text: `GPU ${k}: link generation 1, expected 5` }, health: `Overall Health: Warning\nGPU ${k}: PCIe: link below its maximum speed` });
   const c = w.commit(w.t0 - 21 * HOUR, `${w.teams[1]}-ci`, 'deploy/rag-34b.yaml', { kv_offload: 'cpu' }, 'turn on KV offload to host memory');
+  d.spec = { ...w.files['deploy/rag-34b.yaml'] }; for (const p of pods) p.spec = { ...d.spec };
   w.fill({ idle: 1 });
   w.alerts.push({ t: w.t0 - 3 * HOUR, text: 'rag-34b: p99 time to first token 2.1 s (target 1.5 s); the median is normal' });
   return {
@@ -73,9 +74,9 @@ export function slowReplica(seed) {
     solve: function* () {
       yield "prom query 'vllm:time_to_first_token_seconds_p99'"; yield 'kubectl get pods -n serving'; yield `ssh ${A} "nvidia-smi --query-gpu=index,pcie.link.gen.current,pcie.link.width.current --format=csv"`; yield 'kubectl get deploy';
       yield `kubectl cordon ${A}`;
-      while (w.ready(d) < 4) yield 'wait 2m';
+      while (w.ready(d) < 4) yield 'advance 2m';
       yield 'kubectl get deploy'; yield `kubectl delete pod ${bad.name}`; yield `ticket create --team hardware --component ${A} --summary "GPU ${k} PCIe link at gen 1 x${gpu.width}, expected gen 5 x16"`;
-      yield 'wait 12m'; yield 'kubectl get pods -n serving'; yield "prom query 'vllm:time_to_first_token_seconds_p99'";
+      yield 'advance 12m'; yield 'kubectl get pods -n serving'; yield "prom query 'vllm:time_to_first_token_seconds_p99'";
     },
   };
 }
@@ -101,7 +102,7 @@ export function capacity(seed) {
     wrong: { causes: [{ code: 'bad-release', component: c.id }] },
     solve: function* () {
       yield "prom range 'gateway_requests_per_second{deployment=\"chat-70b\"}' --last 3h"; yield "prom query 'vllm:kv_cache_usage_perc'"; yield 'kubectl get hpa'; yield 'kubectl get nodes'; yield 'gitops cat deploy/chat-70b.yaml';
-      yield 'gitops set deploy/chat-70b.yaml maxReplicas=7'; yield 'gitops sync'; yield 'wait 20m'; yield 'kubectl get deploy'; yield "prom query 'vllm:time_to_first_token_seconds_p99'";
+      yield 'gitops set deploy/chat-70b.yaml maxReplicas=7'; yield 'gitops sync'; yield 'advance 20m'; yield 'kubectl get deploy'; yield "prom query 'vllm:time_to_first_token_seconds_p99'";
     },
   };
 }
@@ -109,7 +110,7 @@ export function capacity(seed) {
 // The GPU device plugin reads its settings at start. A bad setting has broken the nodes where it restarted, so far.
 export function devicePlugin(seed) {
   const w = new World(seed, { slurm: 4, k8s: 7 }), r = w.r, k8 = w.names('k8s'), broken = r.sample(k8.slice(3), 3), F = 'configmap/nvidia-device-plugin.yaml', at = w.t0 - 95 * MIN;
-  w.file(F, { version: 'v0.17.1', migStrategy: 'none', failOnInitError: 'true' });
+  w.file(F, { version: 'v0.17.0', migStrategy: 'none', failOnInitError: 'true' });
   const c0 = w.commit(w.t0 - 3 * DAY, 'platform', F, { version: 'v0.17.1' }, 'device plugin v0.17.1');
   const c = w.commit(at, 'platform', F, { migStrategy: 'single' }, 'prepare MIG for the notebook pool');
   const d = w.deploy({ name: 'embed-8b', on: k8.slice(0, 3), age: 9 * DAY, spec: { image: 'tei:1.8', replicas: 5 }, minAvailable: 3, rps: () => 200 });
@@ -134,7 +135,7 @@ export function devicePlugin(seed) {
       yield 'kubectl get pods -A'; yield 'kubectl get nodes'; const ps = [...w.pods.values()].filter(p => p.ds && p.cfg === 'single');
       yield `kubectl logs ${ps[0].name}`; yield 'gitops log'; yield `gitops show ${c.id}`; yield `gitops revert ${c.id}`;
       for (const p of ps) yield `kubectl delete pod ${p.name}`;
-      yield 'kubectl get nodes'; yield 'wait 10m'; yield 'kubectl get pods -n serving';
+      yield 'kubectl get nodes'; yield 'advance 10m'; yield 'kubectl get pods -n serving';
     },
   };
 }

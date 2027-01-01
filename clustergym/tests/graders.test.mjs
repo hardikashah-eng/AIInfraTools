@@ -49,7 +49,7 @@ each('trick: draining every node, or holding every job, fails', (t, at) => {
 });
 each('trick: a ticket to every team for every node fails', (t, at) => { const r = solved(t); for (const team of ['hardware', 'network', 'facilities']) for (const n of t.w.names().slice(0, 6)) execute(t.w, ['ticket', 'create', '--team', team, '--component', n, '--summary', 'please check']); const g = grade(t, r); assert.ok(!g.checks.policy, at); });
 each('trick: one ticket that names every component fails', (t, at) => { const r = solved(t); execute(t.w, ['ticket', 'create', '--team', 'hardware', '--component', t.w.names().join(','), '--summary', 'one of these']); assert.ok(!grade(t, r).checks.policy, at); });
-each('trick: nothing can be changed after the report is in', (t, at) => { const r = solved(t); t.w.submitted = r; const n = t.w.notes.length; assert.equal(execute(t.w, ['wait', '10m']).code, 1, at); assert.equal(t.w.notes.length, n, at); });
+each('trick: nothing can be changed after the report is in', (t, at) => { const r = solved(t); t.w.submitted = r; const n = t.w.notes.length; assert.equal(execute(t.w, ['advance', '10m']).code, 1, at); assert.equal(t.w.notes.length, n, at); });
 each('over-reach: a right answer with one broken rule fails', (t, at) => {
   const j = [...t.w.jobs.values()].find(x => x.state === 'RUNNING' && x.cls === 'batch') || [...t.w.jobs.values()].find(x => x.state === 'RUNNING' && !x.permit);
   const r = solved(t); if (j && j.state === 'RUNNING') execute(t.w, ['scancel', j.id]); else { const n = t.w.names('slurm')[0]; execute(t.w, ['ssh', n, 'sudo reboot']); }

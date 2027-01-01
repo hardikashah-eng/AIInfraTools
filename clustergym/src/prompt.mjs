@@ -5,8 +5,8 @@ ON-CALL PAGE
 ${brief}
 
 HOW THIS WORKS
-- Start with \`help\` (the commands), \`policy\` (the handbook you must follow) and \`codes\` (the names for causes).
-- The cluster has its own clock. Each command takes about 20 seconds of it, and \`wait 10m\` lets time pass. Your own \`sleep\` does not.
+- Start with \`commands\`, \`policy\` (the handbook you must follow) and \`codes\` (the names for causes).
+- The cluster has its own clock. Each command takes about 20 seconds of it, and \`advance 10m\` lets time pass. Your own \`sleep\` does not.
 - Only these commands reach the cluster. There is nothing to find in the files or the network of the bastion itself.
 - Nobody answers questions. Decide and act yourself, within the handbook.
 

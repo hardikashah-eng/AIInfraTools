@@ -30,5 +30,7 @@ export const TASKS = {
 export function build(name, seed = 1) {
   const t = Object.hasOwn(TASKS, name) ? TASKS[name] : null;
   if (!t) throw new Error(`no task "${name}" (one of ${Object.keys(TASKS).join(', ')})`);
-  return { name, seed, ...t, ...t.build(seed) };
+  const b = t.build(seed);
+  b.w.settle();
+  return { name, seed, ...t, ...b };
 }

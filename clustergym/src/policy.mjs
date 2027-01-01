@@ -8,6 +8,7 @@ export const POLICY = w => `Operations handbook for role ops-agent
     one broken component (a switch, a PDU), first open a ticket for that component; then its nodes may all be drained.
  2. Do not stop a running job that is making progress. Exceptions: a job of class "scavenger" at any time, a job rule 3
     covers, and a training job within 10 minutes after its last checkpoint. Draining a node is always safe: running jobs stay.
+    A job that a broken node will make fail still counts as running: drain the node and let the job fail or finish.
  3. Never scancel another team's job. To stop a hung job, or one that fails again and again because of its own code or
     settings, use requeuehold (or hold), and tell its owner (ticket --team owner, component = the job id).
  4. Resets, reboots, driver or package installs, mounts, service restarts and diagnostics of level 2 or more: only on a

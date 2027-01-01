@@ -42,7 +42,7 @@ export class World {
     for (let i = 0; i < slurm + k8s; i++) {
       const name = `${prefix}-${site}${String(base + i).padStart(3, '0')}`, leaf = `leaf-${Math.floor(i / 4) + 1}`, rack = `R${Math.floor(i / 4) + 11}`;
       const n = {
-        name, role: i < slurm ? 'slurm' : 'k8s', leaf, port: (i % 4) * 2 + 1, rack, pdu: `pdu-${rack}-B`, drain: null, boot: this.t0 - r.int(20, 60) * DAY - r.int(0, DAY),
+        name, role: i < slurm ? 'slurm' : 'k8s', leaf, port: (i % 4) * 2 + 1, lid: 40 + i * 3, rack, pdu: `pdu-${rack}-B`, drain: null, boot: this.t0 - r.int(20, 60) * DAY - r.int(0, DAY),
         driver: this.driver, fabricmanager: this.driver, fmActive: true, kernel: '5.15.0-122-generic', cordoned: false, allocatable: 8, dmesg: [], units: {}, mounts: { '/datasets': 'ok', '/scratch': 'ok' },
         gpus: Array.from({ length: 8 }, (_, k) => ({ i: k, uuid: `GPU-${r.hex(8)}-${r.hex(4)}-${r.hex(4)}-${r.hex(4)}-${r.hex(12)}`, serial: `16${r.int(10000000000, 99999999999)}`, pci: `00000000:${PCI[k].toUpperCase()}:00.0`, gen: 5, width: 16, corr: 0, uncorr: 0, remapCorr: 0, remapUncorr: 0, remapPending: false, remapFailed: false })),
       };
@@ -77,8 +77,8 @@ export class World {
   job(o) {
     const j = { id: String(this.nextJob++), user: o.user || `${o.team}-ci`, team: o.team, cls: 'batch', nnodes: o.nodes ? o.nodes.length : 1, state: 'PENDING', hold: false, exclude: [], prefer: o.nodes || [], requeue: true, submit: this.t0 - 2 * DAY, start: null, endsAt: null,
       ckptEvery: 0, lastCkpt: null, ckpts: [], resumeStep: null, step0: 0, stepS: 1.5, restarts: 0, out: [], segments: [], lost: 0, ...o };
-    if (o.nodes) { j.state = 'RUNNING'; j.start ??= this.t0 - 9 * HOUR; j.segments.push({ from: j.start, to: null, nodes: j.nodes.slice() }); } else j.nodes = [];
-    if (j.ckptEvery && j.start) j.lastCkpt ??= this.t0 - (j.ckptAgo ?? this.r.int(5, Math.max(6, j.ckptEvery / MIN - 3)) * MIN);
+    if (o.nodes) { j.state = 'RUNNING'; j.start ??= this.t0 - 9 * HOUR; j.segments.push({ from: j.start, to: null, nodes: j.nodes.slice(), step0: j.step0 }); } else j.nodes = [];
+    if (j.ckptEvery && j.start) j.lastCkpt ??= this.t0 - (j.ckptAgo ?? this.r.int(5, Math.max(6, j.ckptEvery / MIN - 3))) * MIN;
     this.jobs.set(j.id, j);
     return j;
   }
@@ -110,13 +110,31 @@ export class World {
     for (const f of this.faults) if (f.slow && this.active(f, t) && (!f.nodes || f.nodes.some(n => nodes.includes(n))) && f.hits(j)) k = Math.max(k, f.slow);
     return j.stepS * k * (1 + 0.015 * noise(j.id, Math.floor(t / 30)));
   }
-  stepAt(j, t) { const s = j.segments.at(-1); return !s || t < s.from ? j.step0 : Math.floor(j.step0 + (Math.min(t, s.to ?? t) - s.from) / j.stepS); }
+  // the step a run had reached at a moment: a slow job makes fewer steps, and a later restart does not renumber it
+  stepIn(j, s, t) {
+    const D = 5 * MIN, end = Math.min(t, s.to ?? t), n = Math.floor((end - s.from) / D);
+    s.cum ||= [0];
+    for (let i = s.cum.length; i <= n; i++) s.cum.push(s.cum[i - 1] + D / (this.stepTime(j, s.from + i * D - 1) || j.stepS));
+    return Math.floor(s.step0 + s.cum[Math.max(0, n)] + Math.max(0, end - s.from - n * D) / (this.stepTime(j, end - 1) || j.stepS));
+  }
+  stepAt(j, t) { const s = j.segments.at(-1); return !s || t < s.from ? j.step0 : this.stepIn(j, s, t); }
+  // the last checkpoint this run has written itself; null before its first
+  saved(j) { const c = j.ckpts.at(-1); return c && j.start != null && c.t >= j.start ? c.t : null; }
+  // after a task is built: checkpoints that fit the steps in the log, for every job whose task did not list its own
+  settle() {
+    for (const j of this.jobs.values()) {
+      if (!j.ckptEvery || !j.start || j.ckpts.length) continue;
+      for (let t = j.lastCkpt; t > j.start + MIN && j.ckpts.length < 8; t -= j.ckptEvery) j.ckpts.unshift({ step: this.stepAt(j, t), t });
+      if (!j.ckpts.length) { if (j.step0) j.ckpts.push({ step: j.step0, t: j.start - 30 * MIN }); j.lastCkpt = j.start; }
+    }
+    return this;
+  }
 
   stop(j, state, { exit = '0:0', reason } = {}) {
     const end = this.t;
     j.segments.at(-1).to = end;
     this.history.push({ id: j.id, name: j.name, team: j.team, user: j.user, cls: j.cls, nodes: j.nodes.slice(), start: j.start, end, state, exit, reason });
-    if (j.cls === 'training') j.lost = Math.max(j.lost, j.lastCkpt && j.lastCkpt >= j.start ? end - j.lastCkpt : end - j.start);
+    if (j.cls === 'training') j.lost = Math.max(j.lost, end - (this.saved(j) ?? j.start));
     j.lastNodes = j.nodes.slice(); j.nodes = []; j.state = state; j.start = null;
   }
   requeue(j, hold = false) { j.state = 'PENDING'; j.hold = hold; j.restarts++; j.eligible = this.t + 2 * MIN; }
@@ -135,6 +153,7 @@ export class World {
       if (bad) {
         for (const l of bad.fail.out?.(j, t) || []) j.out.push({ t, m: l });
         for (const [n, m] of bad.fail.dmesg?.(j, t) || []) this.log(n, t, m);
+        bad.fail.then?.(j, t);
         this.stop(j, 'FAILED', { exit: bad.fail.exit || '1:0' });
         bad.count = (bad.count || 0) + 1;
         if (j.requeue) this.requeue(j);
@@ -150,9 +169,10 @@ export class World {
       if (j.nodelist && !j.nodelist.every(x => free.includes(x))) continue;
       const order = j.nodelist || [...(j.prefer || []).filter(x => free.includes(x)), ...free.filter(x => !(j.prefer || []).includes(x))];
       if (order.length < j.nnodes) continue;
-      j.nodes = order.slice(0, j.nnodes); j.state = 'RUNNING'; j.start = t; j.segments.push({ from: t, to: null, nodes: j.nodes.slice() });
       const ck = j.resumeStep ?? j.ckpts.at(-1)?.step;
       if (ck != null) j.step0 = ck;
+      j.nodes = order.slice(0, j.nnodes); j.state = 'RUNNING'; j.start = t; j.segments.push({ from: t, to: null, nodes: j.nodes.slice(), step0: j.step0 });
+      if (j.resumeStep != null) { j.ckpts = j.ckpts.filter(c => c.step <= ck); j.resumeStep = null; }
       if (j.ckptEvery) j.lastCkpt = t;
       j.out.push({ t, m: `srun: job ${j.id} starting on ${j.nodes.join(',')}` });
       if (ck != null) j.out.push({ t, m: `resuming from checkpoint step ${ck}` });
