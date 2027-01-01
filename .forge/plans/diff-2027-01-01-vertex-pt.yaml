@@ -1,0 +1,17 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: aiinfra hybrid vertex-pt reads Cloud Monitoring time series for Vertex AI (Gemini platform) Provisioned Throughput (consumed_token_throughput against dedicated_token_limit and dedicated_gsu_limit, model_invocation_count and token_count by traffic type) and reports per model how full the GSUs run, how much traffic spilled to pay-as-you-go, and how many GSUs the measured peak and p95 need.
+areas:
+  - hybrid-tracing/src/vertex-pt.mjs
+  - hybrid-tracing/tools/hybrid.mjs
+  - hybrid-tracing/tests/vertex-pt.test.mjs
+  - hybrid-tracing/examples/vertex-pt-timeseries.json
+  - hybrid-tracing/docs/VERTEX-PT.md
+  - hybrid-tracing/README.md
+  - mcp/catalog.mjs
+  - CHANGELOG.md
+size:
+  files: 8
+  lines: 800
+scores:
+  Risk: 10
+  Complexity: n/a
