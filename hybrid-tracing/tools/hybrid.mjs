@@ -13,12 +13,13 @@ import { requestsFromRecords, requestsFromLiteLLM, readConfig, replayTtft, patch
 import { requestsFromRows, readLimitsConfig, replayLimits, patchLimitsYaml } from '../src/token-limits.mjs';
 import { requestsFromRows as cacheRows, readCacheConfig, replayScopes } from '../src/cache-scope.mjs';
 import { readRequestTrace, joinDynamo, readMetrics } from '../src/dynamo.mjs';
+import { fromTimeSeries, fromRows as vertexRows, analyze as analyzeVertex } from '../src/vertex-pt.mjs';
 import { readRequests, knownOffsets } from '../src/skew.mjs';
 import { parseRecords, parseYaml } from '../../inference-ops/src/cli.mjs';
 import { readJson, readText } from '../src/read-json.mjs';
 import { fromGetMetricData, fromRows, perModel, analyze as analyzeBedrock, queries as bedrockQueries } from '../src/bedrock-quota.mjs';
 
-const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid cache-scope --input FILE [--config LITELLM_YAML] [--scope key|team] [--max-lost PCT] [--top N] [--fail] [--json]\n  aiinfra hybrid dynamo --dynamo REQUEST_TRACE_JSONL[.gz] [--otlp OTLP_JSON ...] [--metrics [SITE=]FILE ...] [--known OFFSETS_JSON]\n      [--site-key K] [--ref-site S] [--dynamo-site S] [--one-way-bounds] [--no-skew] [--request KEY] [--limit N] [--segments] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
+const usage = 'Usage:\n  aiinfra hybrid demo [--json]\n  aiinfra hybrid aiperf-receipt --arrivals FILE --input PROFILE_JSONL --slo-ms MS [--run-manifest FILE] [--json]\n  aiinfra hybrid retry-amplification [--json]\n  aiinfra hybrid diagnose --input FILE [--json] [--preset litellm-v2] [--sites FILE] [--service NAME]\n  aiinfra hybrid doctor --input OTLP_JSON [--sites FILE] [--service NAME] [--json]\n  aiinfra hybrid lint --input OTLP_JSON [--rules FILE.json] [--allow-content] [--fail] [--strict] [--json]\n  aiinfra hybrid ttft-timeout --input FILE [--sites FILE] [--service NAME] [--config LITELLM_YAML] [--timeout S | --sweep S,S,…]\n      [--max-cut PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid token-limits --input FILE [--config LITELLM_YAML] [--itpm N] [--otpm N] [--max-output N] [--reserve-fraction F]\n      [--window S] [--max-reject PCT] [--headroom PCT] [--min-samples N] [--patch-out FILE] [--fail] [--json]\n  aiinfra hybrid cache-scope --input FILE [--config LITELLM_YAML] [--scope key|team] [--max-lost PCT] [--top N] [--fail] [--json]\n  aiinfra hybrid vertex-pt --metrics FILE [--metrics FILE …] [--model-label LABEL] [--near PCT] [--spill-error PCT] [--fail] [--json]\n  aiinfra hybrid dynamo --dynamo REQUEST_TRACE_JSONL[.gz] [--otlp OTLP_JSON ...] [--metrics [SITE=]FILE ...] [--known OFFSETS_JSON]\n      [--site-key K] [--ref-site S] [--dynamo-site S] [--one-way-bounds] [--no-skew] [--request KEY] [--limit N] [--segments] [--json]\n\nAnalyze local hybrid inference evidence. No network access or infrastructure changes.\n';
 
 function aiperfCmd(args) {
   const { values } = parseArgs({ args, options: {
@@ -52,6 +53,49 @@ function retryExercise(args) {
     `${r.logicalOutcomes} logical outcome; ${r.attempts} attempts. WAN cause: unknown.`,
     ...paths.map(path => `${path.slo}; ${path.failedAttemptMs} ms in failed attempts; ${path.diagnosis}.`),
   ].join('\n')) + '\n');
+}
+
+// errors are reported here, named for this command, so main's catch-all keeps its list
+function vertexPtCmd(args) {
+  try { return vertexPt(args); } catch (e) { process.stderr.write(`hybrid vertex-pt: ${e.message}\n`); process.exitCode = 1; }
+}
+
+function vertexPt(args) {
+  const { values } = parseArgs({ args, options: { metrics: { type: 'string', multiple: true }, 'model-label': { type: 'string' }, near: { type: 'string' }, 'spill-error': { type: 'string' },
+    fail: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return process.stdout.write(usage + '\nvertex-pt: Vertex AI (Gemini platform) Provisioned Throughput from Cloud Monitoring (aiplatform.googleapis.com/publisher/online_serving/:\ndedicated_gsu_limit, dedicated_token_limit, consumed_token_throughput, model_invocation_count, token_count, first_token_latencies by request_type).\nReads projects.timeSeries.list JSON (one or many pages) or rows (time, metric, model, request_type, value). Per model: GSUs, utilization (peak, p95, mean),\nthe GSUs the measured peak and p95 need, traffic by type (dedicated, spillover, shared) and time to first token by type. --fail exits 3 on an error\n(spillover at or above --spill-error, default 10%). Read-only; no Google Cloud call.\n');
+  if (!values.metrics || !values.metrics.length) throw new Error('--metrics is required: Cloud Monitoring projects.timeSeries.list responses (JSON) or rows (CSV, JSON lines)');
+  const pctFlag = (v, flag) => { if (v === undefined) return undefined; const n = Number(v); if (v.trim() === '' || !Number.isFinite(n)) throw new Error(`${flag} takes a percent (got ${v})`); return n; };
+  const modelLabel = values['model-label'];
+  if (modelLabel !== undefined && !/^[A-Za-z_][\w.]*$/.test(modelLabel)) throw new Error(`--model-label takes a label name such as model_user_id (got ${modelLabel})`);
+  const input = { points: [], skipped: [] };
+  for (const f of values.metrics) {
+    const text = readText(f), t = text.trim();
+    let doc = null;
+    if (t[0] === '{' || t[0] === '[') { try { doc = JSON.parse(t); } catch { /* JSON lines: rows */ } }
+    const pages = doc === null ? [] : Array.isArray(doc) ? doc : [doc];
+    const series = pages.length && pages.every(p => p && (Array.isArray(p.timeSeries) || (p.metric && p.points)));
+    const r = series ? fromTimeSeries(pages, { modelLabel }) : vertexRows(doc === null ? parseRecords(text, f) : pages);
+    input.points.push(...r.points); input.skipped.push(...r.skipped.map(x => `${f}: ${x}`));
+  }
+  if (!input.points.length) throw new Error(`no Provisioned Throughput points in ${values.metrics.join(', ')}${input.skipped.length ? ` (${input.skipped[0]})` : ''}`);
+  const r = analyzeVertex(input, { nearPct: pctFlag(values.near, '--near'), spillErrorPct: pctFlag(values['spill-error'], '--spill-error') });
+  r.skipped = input.skipped;
+  if (values.json) process.stdout.write(JSON.stringify(r, null, 2) + '\n');
+  else {
+    const pad = (v, n) => String(v ?? '–').padEnd(n);
+    const u = v => (v === null || v === undefined ? '–' : `${v}%`);
+    process.stdout.write([
+      `Vertex AI Provisioned Throughput: ${r.verdict} (${r.counts.error} error, ${r.counts.warning} warning, ${r.counts.info} info) across ${r.models.length} model${r.models.length === 1 ? '' : 's'}`,
+      '',
+      `${pad('model', 36)}${pad('GSUs', 6)}${pad('per GSU/s', 11)}${pad('peak', 7)}${pad('p95', 7)}${pad('need pk/p95', 13)}${pad('spill', 8)}shared`,
+      ...r.models.map(m => `${pad(m.model, 36)}${pad(m.gsus, 6)}${pad(m.perGsu, 11)}${pad(u(m.utilization && m.utilization.peak), 7)}${pad(u(m.utilization && m.utilization.p95), 7)}${pad(m.gsusNeeded.peak === null ? '–' : `${m.gsusNeeded.peak}/${m.gsusNeeded.p95}`, 13)}${pad(u(m.spilloverShare), 8)}${u(m.sharedShare)}`),
+      ...(r.findings.length ? ['', ...r.findings.map(f => `${f.severity.padEnd(8)}${f.id}  ${f.model}: ${f.message}\n        → ${f.advice}`)] : []),
+      ...(r.skipped.length ? ['', `Skipped ${r.skipped.length} series or rows: ${r.skipped.slice(0, 3).join('; ')}${r.skipped.length > 3 ? '; …' : ''}`] : []),
+      '', r.scope,
+    ].join('\n') + '\n');
+  }
+  if (values.fail && r.counts.error) process.exitCode = 3;
 }
 
 function demo(args) {
@@ -325,6 +369,7 @@ function main() {
   if (command === 'token-limits') return tokenLimitsCmd(args);
   if (command === 'cache-scope') return cacheScopeCmd(args);
   if (command === 'dynamo') return dynamoCmd(args);
+  if (command === 'vertex-pt') return vertexPtCmd(args);
   if (command !== 'diagnose' && command !== 'doctor') throw new Error(`unknown command: ${command}`);
   const { values } = parseArgs({ args, options: {
     input: { type: 'string' }, preset: { type: 'string' }, sites: { type: 'string' }, service: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },

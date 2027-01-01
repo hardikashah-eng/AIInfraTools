@@ -46,6 +46,11 @@ and whether team scope keeps them.
 files, OTLP traces and metrics. It joins them to other sites' traces (vLLM or llm-d on AMD or Intel) on the
 `x-request-id`, corrects the clocks, and shows where each request's time went: queue, prefill, KV transfer and decode,
 by site.
+[Vertex AI Provisioned Throughput](docs/VERTEX-PT.md) (`aiinfra hybrid vertex-pt`) reads the Cloud Monitoring
+metrics Google publishes for Provisioned Throughput (`dedicated_gsu_limit`, `dedicated_token_limit`,
+`consumed_token_throughput`, and requests, tokens and time to first token by `request_type`). Per model it shows how
+full the GSUs run (peak, p95), how much traffic spilled to pay-as-you-go and how much slower it started, and how many
+GSUs the measured peak and p95 need.
 [Bedrock quota headroom](docs/BEDROCK-QUOTA.md) (`aiinfra hybrid bedrock-quota`) reads CloudWatch's `AWS/Bedrock`
 metrics (`EstimatedTPMQuotaUsage`, token counts, throttles, `TimeToFirstToken`) for the models a fleet spills to or
 serves on Bedrock. Per model it shows peak and p95 quota use per minute, how much faster the output burndown spends the

@@ -21,6 +21,20 @@ change the `--json` output, and when it does the change is listed here (see [sch
   and `destinations`. The example policy maps `eu.*` to EU Regions. See
   [inference-ops/docs/residency.md](inference-ops/docs/residency.md#amazon-bedrock-cross-region-inference-profiles).
 
+### New: `aiinfra hybrid vertex-pt`, Vertex AI Provisioned Throughput across models: fill, spillover and GSUs needed
+
+- **Per model, from the Cloud Monitoring metrics Google already publishes
+  ([Use Provisioned Throughput](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/provisioned-throughput/use-provisioned-throughput)):**
+  GSUs bought (`dedicated_gsu_limit`), tokens per second per GSU, utilization of the dedicated limit
+  (`consumed_token_throughput` over `dedicated_token_limit`: peak, p95, mean), the GSUs the measured peak and p95
+  need, and requests, tokens and time to first token by traffic type (`dedicated`, `spillover`, `shared`).
+  Character-based models are read in characters.
+- **Findings:** `spillover` (error at `--spill-error`, default 10%; says when the overflow comes from sub-interval
+  bursts, since a burst over the quota within a second spills whole requests), `saturated`, `pt-unused` (GSUs bought,
+  nothing ran on them), `idle-gsus`, `shared-traffic` and `no-dedicated-limit`.
+- Reads `projects.timeSeries.list` JSON or rows from any tool; read-only, offline, `--json` and `--fail` (exit 3),
+  and reachable over MCP through `run_command`. See [hybrid-tracing/docs/VERTEX-PT.md](hybrid-tracing/docs/VERTEX-PT.md).
+
 ### New: planning accuracy, a PR's plan before its code against what it did
 
 - **A pull request can now commit a plan before any code, and Forge's workflow scores how close it came.** The plan,
