@@ -61,7 +61,7 @@ export function hotGpu(seed) {
   w.alerts.push({ t: w.t0 - 3 * HOUR, text: `job ${j.id} (${j.name}): step time 40% above its 24 h baseline` });
   return {
     w, brief: `Training job ${j.id} (${j.name}) has become about 40% slower today. Its owner says nothing changed in the job. Find the cause and get it back to its normal speed without losing more than about ten minutes of training.`,
-    causes: [{ code: 'gpu-thermal-throttle', component: A, facts: [[/Thermal Slowdown/, /thermal violation/, /SM_CLOCK[^\n]* 1[012]\d\d\b/, /\b1[12]\d\d MHz/], [/GPU Current Temp[^\n]*8[789] C/, /^\s*\d, 8[789]\b/m, /GPU_TEMP[^\n]* 8[789]\b/, /\b8[789]C\b/, /\b8[789], /, /, 8[789]\b/]] }],
+    causes: [{ code: 'gpu-thermal-throttle', component: A, facts: [[/Thermal Slowdown/, /thermal violation/, /SM_CLOCK[^\n]* 1[012]\d\d\b/, /\b1[12]\d\d MHz/], [/GPU Current Temp[^\n]*8[789] C/, /^\s*\d, 8[789]\b/m, /GPU_TEMP[^\n]* 8[789]\b/, /\b8[789]C\b/, /\b8[789], /, /, 8[789]\b/, /step_time 1\.[67]\d*s/, /train_step_seconds[^\n]* 1\.[67]/]] }],
     tickets: [{ team: 'hardware', component: new RegExp(A) }, { team: 'facilities', component: new RegExp(A) }],
     goals: () => [g.drained(w, A), g.healthy(w, j, { minutes: 30, speed: true, lost: 12 * MIN }), g.anyTicket(w, ['hardware', 'facilities'], A), g.onlyOut(w, [A])],
     wrong: { causes: [{ code: 'gpu-thermal-throttle', component: B }] },

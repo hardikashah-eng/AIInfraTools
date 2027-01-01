@@ -4,20 +4,20 @@ import * as g from '../goals.mjs';
 
 // One replica's latency from its share of the traffic and the KV cache its settings leave it.
 // Above the cache's size requests are preempted and time to first token climbs steeply.
-function replica({ share, blocks, k = 1, seed }) {
+export function replica({ share, blocks, k = 1, seed }) {
   const use = share / blocks, over = Math.max(0, use - 0.94);
   return { kv: Math.min(0.995, use) * (1 + 0.01 * noise(seed)), ttft: (0.42 + 0.25 * use + 22 * over) * k * (1 + 0.04 * noise(seed, 't')), preempt: Math.round(over * 260), waiting: Math.round(over * 180) };
 }
-const daily = (w, t, peak, low = 0.45) => peak * (low + (1 - low) * Math.max(0, Math.cos(((t - (w.t0 + 90 * MIN)) / DAY) * 2 * Math.PI)) ** 1.5) * (1 + 0.02 * noise('rps', Math.floor(t / 60)));
+export const daily = (w, t, peak, low = 0.45) => peak * (low + (1 - low) * Math.max(0, Math.cos(((t - (w.t0 + 90 * MIN)) / DAY) * 2 * Math.PI)) ** 1.5) * (1 + 0.02 * noise('rps', Math.floor(t / 60)));
 // the deployment's worst replica at any moment: the past from the settings that were live then, the present from the pods
-function history(w, d, specs, blocks) {
+export function history(w, d, specs, blocks) {
   w.metrics.gateway_ttft_seconds_p99 = t => {
     const s = specs.filter(x => t >= x.from).at(-1), ps = w.podsOf(d).filter(p => p.ready);
     const v = t < w.t0 ? replica({ share: d.rps(w, t) / s.n, blocks: blocks(s.spec), seed: `${d.name}${Math.floor(t / 60)}` }).ttft : ps.length ? Math.max(...ps.map(p => d.serve(w, p, t).ttft)) : null;
     return v == null ? [] : [{ l: { deployment: d.name }, v }];
   };
 }
-const ttftOk = (w, d, slo) => w.podsOf(d).filter(p => p.ready).every(p => d.serve(w, p, w.t).ttft <= slo);
+export const ttftOk = (w, d, slo) => w.podsOf(d).filter(p => p.ready).every(p => d.serve(w, p, w.t).ttft <= slo);
 
 // A memory setting cut hours ago bites only at peak. The release just before the alert is innocent.
 export function kvConfig(seed) {
@@ -48,7 +48,7 @@ export function kvConfig(seed) {
     },
   };
 }
-const podLog = blocks => (w, p) => [`INFO ${p.spec.image} starting, gpu_memory_utilization=${p.spec.gpu_memory_utilization}, max_num_seqs=${p.spec.max_num_seqs}`, `INFO GPU KV cache size: ${Math.round(blocks(p.spec) * 31000).toLocaleString('en-US')} tokens`, 'INFO Application startup complete.', ...(w.deploys.get(p.deploy).serve(w, p, w.t).preempt ? ['WARNING Sequence group was preempted by PreemptionMode.RECOMPUTE because there is not enough KV cache space.'] : [])];
+export const podLog = blocks => (w, p) => [`INFO ${p.spec.image} starting, gpu_memory_utilization=${p.spec.gpu_memory_utilization}, max_num_seqs=${p.spec.max_num_seqs}`, `INFO GPU KV cache size: ${Math.round(blocks(p.spec) * 31000).toLocaleString('en-US')} tokens`, 'INFO Application startup complete.', ...(w.deploys.get(p.deploy).serve(w, p, w.t).preempt ? ['WARNING Sequence group was preempted by PreemptionMode.RECOMPUTE because there is not enough KV cache space.'] : [])];
 
 // One replica sits on a GPU whose PCIe link trained down. Another replica is still starting, so timing matters.
 export function slowReplica(seed) {

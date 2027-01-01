@@ -1,24 +1,66 @@
-# Results so far
+# Results: stop
 
-**The paid three-agent run has not been started.** What follows was measured without it, on 2026-12-31.
+Measured on 2026-12-31. **The recommendation is to stop: these tasks are too easy to be worth ten more weeks.** The rule set
+beforehand was to stop if three leading agents pass more than 90% of 300 tries. That run was called off because it costs
+money, so the rule itself was **never applied**. What follows is a smaller test that cost nothing extra.
 
-## An early sign: stop
+## What was tried
 
-One leading agent, a Claude model, solved all 20 tasks on its first try, with the answers hidden. It passed all four checks
-each time. Per task: [blind-tries-2026-12-31.jsonl](blind-tries-2026-12-31.jsonl).
+Fresh agents, one Claude model, answers hidden. A try passes only when all four checks do.
 
-Read it with care:
+| Round | Tasks | Tries | Passed |
+|---|---|---|---|
+| 1 | the 20 | 20, two tasks per agent | 20 |
+| 2 | the 20, other variants | 20, one task per agent | 19 |
+| 3 | 4 harder ones, two variants each | 8, one task per agent | 8 |
+| **All** | **24** | **48** | **47** |
 
-- It is one agent and one try per task. 20 of 20 still allows a true rate as low as 84% (95% interval).
-- **The same model helped to write the tasks.** It may find its own puzzles easier than others do.
-- It ran as a helper inside the session that built this, not through the runner. Each helper did two tasks in a row.
-- It was told to use only the bastion. That was an instruction, not a wall, so this is weaker than a real run.
+On the 20 tasks that is 39 of 40 (98%, 95% interval 87% to 99.6%). Per try:
+[round 1](blind-tries-2026-12-31.jsonl), [rounds 2 and 3](blind-tries-round2-2026-12-31.jsonl).
 
-An earlier round of 8 tries, on a version with bugs, gave 8 right causes and repairs. One was failed by a faulty grader.
+- **The one failure was the grader's, more than the agent's.** In `hot-gpu` the cause, the repair and the handbook check
+  were right. The evidence rule wanted a temperature, which the instructions never said. The rule is fixed; the try still
+  counts as failed.
+- **The harder tasks did not help.** They hide a second fault behind the first, bring one back after 45 minutes, or can be
+  solved only by comparing nine runs. They took more commands, and all 8 tries passed.
+
+## What this does not show
+
+- **Codex and Gemini were never tested.** Only one Claude model was.
+- **The same model wrote the tasks and solved them.** It may find its own puzzles easier than others do.
+- **GC-Bench's task files were not opened**, so how far it overlaps is known from news reports only.
+- The agents were told to use only the cluster's commands. That was an instruction, not a wall, and what they ran outside the
+  simulator was not checked. They did not go through the runner.
+- 48 tries on 24 tasks are not 48 independent tests.
+- Nothing ran on real GPUs.
+
+## What would change the answer
+
+A weaker result from other agents (`run --spend`), or tasks on real hardware. Hard operations tasks are possible: on the
+Production Engineering Benchmark the best agent fully solves 31% of runs, with real services.
+
+## Worth keeping for fleetops
+
+1. **Four failures it has no rule for:** `fabric-manager` (version mismatch), `inode-quota` (files used up, disk half
+   empty), `device-plugin` (a config change hides GPUs) and `healthcheck` (a wrong limit drains good nodes).
+2. **The traps as test cases:** an old error counter next to a rising one, a replaced cable, an innocent release just before
+   the alert. Each one checks that a root-cause tool does not name the wrong thing.
+3. **The simulator's logs**, which fleetops' kernel log reader already parses.
+
+None of this has been moved into fleetops.
+
+## Known flaws of the simulator
+
+The agents reported these. None changed a result, and they are not fixed.
+
+- Serving metrics from before a fault can already show it (`two-latencies`, `slow-replica`), and some history changes after
+  the repair (`kv-config`).
+- Some options are ignored without an error, such as `journalctl -b -1` and `dcgmi diag -r 4`.
+- `ckpt JOB` without `list` gives a confusing error.
 
 ## Graders
 
-On 5 variants of each task, in `tests/graders.test.mjs`:
+On 5 variants of each of the 20 tasks, in `tests/graders.test.mjs`:
 
 | Given | Cases | Graded correctly |
 |---|---|---|
@@ -30,7 +72,9 @@ Testing found one way to cheat, a single ticket that names every node, which is 
 that was rejected, checkpoint ages in seconds instead of minutes, logs that changed between reads, and two commands hidden
 by the shell's own. All are fixed.
 
-## Cost of the full run
+The 4 harder tasks go through the same tests, and one more: repairing only the fault that shows first fails.
+
+## Cost of the full run, which was called off
 
 300 tries: 20 tasks, 5 tries, 3 agents.
 

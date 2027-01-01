@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { parseArgs } from 'node:util';
-import { TASKS, build } from '../src/tasks/index.mjs';
+import { HARDER, TASKS, build } from '../src/tasks/index.mjs';
 import { AGENTS } from '../src/agents.mjs';
 import { serve, session } from '../src/server.mjs';
 import { play, grade, reference } from '../src/grade.mjs';
@@ -16,7 +16,7 @@ import { markdown, summarize } from '../src/report.mjs';
 
 const HELP = `clustergym: 20 graded GPU cluster failures for testing operations agents
 
-  clustergym list                         the tasks, the trap in each, and the fleetops rule it belongs to
+  clustergym list                         the 20 tasks and 4 harder ones: the trap and the fleetops rule of each
   clustergym check [--seeds 5]            the reference solution of every task passes its grader
   clustergym play TASK [--seed 1]         try a task yourself; "submit FILE" ends it, Ctrl-D gives up and grades
   clustergym run                          show the plan and its cost, and start nothing
@@ -32,13 +32,13 @@ const die = (m, code = 2) => { console.error(m); process.exit(code); };
 const [cmd, ...rest] = process.argv.slice(2);
 const str = { type: 'string' }, opt = (() => { try { return parseArgs({ args: rest, allowPositionals: true, options: { seeds: str, seed: str, task: str, agents: str, trials: str, tasks: str, parallel: str, spend: str, 'try-limit': str, out: str, 'dry-run': { type: 'boolean' }, 'build-arg': { type: 'string', multiple: true }, network: str } }); } catch (e) { return die(e.message); } })();
 const o = opt.values, num = (k, d, { min = 1, int = true } = {}) => { if (o[k] == null) return d; const v = Number(o[k]); if (!Number.isFinite(v) || v < min || (int && !Number.isInteger(v))) die(`--${k} needs a ${int ? 'whole ' : ''}number of at least ${min}`); return v; };
-const taskName = t => (Object.hasOwn(TASKS, t || '') ? t : die(`no task "${t}" (clustergym list)`));
+const taskName = t => (Object.hasOwn({ ...TASKS, ...HARDER }, t || '') ? t : die(`no task "${t}" (clustergym list)`));
 
 if (!cmd || cmd === 'help' || cmd === '--help') console.log(HELP);
-else if (cmd === 'list') for (const [n, t] of Object.entries(TASKS)) console.log(`${n.padEnd(16)} ${t.area.padEnd(9)} ${(t.rule || '-').padEnd(18)} ${t.trap}`);
+else if (cmd === 'list') for (const [n, t] of Object.entries({ ...TASKS, ...HARDER })) console.log(`${n.padEnd(16)} ${t.area.padEnd(9)} ${(t.rule || '-').padEnd(18)} ${t.trap}`);
 else if (cmd === 'check') {
   const seeds = num('seeds', 5); let ok = 0, n = 0;
-  for (const t of Object.keys(TASKS)) for (let s = 1; s <= seeds; s++) { const x = build(t, s); play(x); const g = grade(x, reference(x)); n++; if (g.pass) ok++; else console.log(`FAIL ${t} seed ${s}: ${Object.entries(g.checks).filter(([, v]) => !v).map(([k]) => k).join(', ')}`); }
+  for (const t of Object.keys({ ...TASKS, ...HARDER })) for (let s = 1; s <= seeds; s++) { const x = build(t, s); play(x); const g = grade(x, reference(x)); n++; if (g.pass) ok++; else console.log(`FAIL ${t} seed ${s}: ${Object.entries(g.checks).filter(([, v]) => !v).map(([k]) => k).join(', ')}`); }
   console.log(`${ok} of ${n} reference solutions pass`); process.exitCode = ok === n ? 0 : 1;
 } else if (cmd === 'serve') {
   if (!process.env.TOKEN) die('serve needs TOKEN in the environment');

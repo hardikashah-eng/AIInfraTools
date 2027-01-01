@@ -3,8 +3,9 @@
 Twenty realistic GPU cluster failures for testing operations agents. Each one gives an agent a broken cluster, limited
 permissions and a handbook, and grades what it did without a model as judge.
 
-This is an **experiment** with a rule set beforehand: if three leading agents pass more than 90% of 300 tries, the tasks are
-too easy to be worth extending, and it stops. The paid run has not been started. [docs/RESULTS.md](docs/RESULTS.md) has what is known so far.
+This was an **experiment, and its answer is to stop**. One Claude model solved 39 of 40 tries on the 20 tasks and 8 of 8 on
+4 harder ones. The planned paid run with three agents was called off, so other agents were never tested.
+[docs/RESULTS.md](docs/RESULTS.md) has the numbers, their limits and what is worth keeping.
 
 Everything is simulated. No task has been checked on real GPUs.
 

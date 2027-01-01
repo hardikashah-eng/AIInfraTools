@@ -31,3 +31,8 @@ already handle common GPU cluster failures. Code: [clustergym](../../clustergym/
 - **Harbor**, which Forge uses. It would fit a larger version. It was not installed here because it needs approval as a new
   dependency. Moving the tasks to its format is mostly packaging.
 - **A model as judge.** Handles free text, but can be talked round and is not repeatable.
+
+## Outcome (2026-12-31)
+
+Stop. One Claude model passed 47 of 48 free tries, 8 of them on harder tasks. The paid run with three agents was called off.
+Numbers and limits: `clustergym/docs/RESULTS.md`.

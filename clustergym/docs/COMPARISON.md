@@ -20,7 +20,7 @@ task is unknown.
 | Grades the evidence | yes | yes, quotes checked against what was printed |
 | Grades the state an hour later | not mentioned | yes |
 | Real hardware | not mentioned | no, not built |
-| Published scores | four small open models, 64% to 70% of tasks | none yet |
+| Scores | four small open models, 64% to 70% of tasks | one Claude model, 39 of 40 tries |
 
 **What this means.** Grading cause, permissions and evidence is not new. What these tasks add is the later state check and
 traps in the order of actions. Real hardware would add more, and is not built.

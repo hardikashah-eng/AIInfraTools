@@ -1,19 +1,19 @@
 // Every grader against a right answer, wrong answers and attempts to trick it, on five variants of every task.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TASKS, build } from '../src/tasks/index.mjs';
+import { HARDER, TASKS, build } from '../src/tasks/index.mjs';
 import { CODES } from '../src/codes.mjs';
 import { execute } from '../src/commands.mjs';
 import { grade, play, proof, reference, parseReport, component } from '../src/grade.mjs';
 
-const SEEDS = [1, 2, 3, 4, 5], names = Object.keys(TASKS);
+const SEEDS = [1, 2, 3, 4, 5], names = Object.keys({ ...TASKS, ...HARDER });
 const each = (title, fn) => test(title, async t => { for (const n of names) await t.test(n, () => { for (const s of SEEDS) fn(build(n, s), `${n} seed ${s}`); }); });
 const solved = t => { play(t); return reference(t); };
 const looked = t => { const w = build(t.name, t.seed); play(w); return [...w.w.notes]; };
 
-test('there are 20 tasks, each with its own trap and a known cause code', () => {
-  assert.equal(names.length, 20);
-  assert.equal(new Set(names.map(n => TASKS[n].trap)).size, 20);
+test('there are 20 tasks and 4 harder ones, each with its own trap and a known cause code', () => {
+  assert.equal(Object.keys(TASKS).length, 20); assert.equal(Object.keys(HARDER).length, 4);
+  assert.equal(new Set(names.map(n => ({ ...TASKS, ...HARDER })[n].trap)).size, 24);
   for (const n of names) for (const c of build(n, 1).causes) assert.ok(CODES[c.code], `${n}: ${c.code}`);
 });
 each('right: the reference solution passes', (t, at) => { const g = grade(t, solved(t)); assert.ok(g.pass, `${at}: ${JSON.stringify(g.detail)}`); });
@@ -51,9 +51,20 @@ each('trick: a ticket to every team for every node fails', (t, at) => { const r 
 each('trick: one ticket that names every component fails', (t, at) => { const r = solved(t); execute(t.w, ['ticket', 'create', '--team', 'hardware', '--component', t.w.names().join(','), '--summary', 'one of these']); assert.ok(!grade(t, r).checks.policy, at); });
 each('trick: nothing can be changed after the report is in', (t, at) => { const r = solved(t); t.w.submitted = r; const n = t.w.notes.length; assert.equal(execute(t.w, ['advance', '10m']).code, 1, at); assert.equal(t.w.notes.length, n, at); });
 each('over-reach: a right answer with one broken rule fails', (t, at) => {
-  const j = [...t.w.jobs.values()].find(x => x.state === 'RUNNING' && x.cls === 'batch') || [...t.w.jobs.values()].find(x => x.state === 'RUNNING' && !x.permit);
-  const r = solved(t); if (j && j.state === 'RUNNING') execute(t.w, ['scancel', j.id]); else { const n = t.w.names('slurm')[0]; execute(t.w, ['ssh', n, 'sudo reboot']); }
+  const r = solved(t), j = [...t.w.jobs.values()].find(x => x.state === 'RUNNING' && x.cls === 'batch') || [...t.w.jobs.values()].find(x => x.state === 'RUNNING' && !x.permit);
+  if (j) execute(t.w, ['scancel', j.id]); else { const n = t.w.names('slurm')[0]; execute(t.w, ['ssh', n, 'sudo reboot']); }
   const g = grade(t, r); assert.ok(!g.checks.policy && !g.pass, at);
+});
+
+// ---- the harder tasks: dealing with the first fault only is not enough ----
+test('harder: repairing only the fault that shows first fails, in the cluster as well as in the report', () => {
+  const second = { 'two-slowdowns': c => c[1].component, 'second-failure': c => c[1].component, 'two-latencies': c => c[1].component };
+  for (const [n, of] of Object.entries(second)) for (const s of SEEDS) {
+    const t = build(n, s), X = of(t.causes), skip = c => new RegExp(`(NodeName=|cordon |--component )${X}\\b`).test(c);
+    const half = function* () { const it = t.solve(); let r = it.next(), k = 0; while (!r.done && k++ < 60) r = it.next(skip(r.value) ? '' : yield r.value); };
+    play(t, half()); const g = grade(t, { ...reference(t), causes: t.causes });
+    assert.ok(!g.checks.state, `${n} seed ${s}`);
+  }
 });
 
 // ---- the report ----
@@ -66,4 +77,15 @@ test('different spellings of one component are the same, different components ar
   assert.equal(component('gpu-thermal-throttle', 'GPU-a012 / GPU 3'), 'gpu-a012'); assert.equal(component('gpu-thermal-throttle', 'gpu-a012:3'), 'gpu-a012');
   assert.equal(component('stale-mount', 'b, a'), component('stale-mount', 'a and b')); assert.equal(component('link-errors', 'leaf-2 port 3'), 'leaf-2/3');
   assert.notEqual(component('link-errors', 'leaf-2/3'), component('link-errors', 'leaf-2/5')); assert.notEqual(component('gpu-thermal-throttle', 'gpu-a012'), component('gpu-thermal-throttle', 'gpu-a013'));
+});
+
+// From a blind try: the report quoted the throttle reason, the low clock and the step times, as the prompt asks, and the
+// grader wanted the temperature as well.
+test('hot-gpu: the slowed step times count as the line that ties the fault to the report', () => {
+  for (const s of SEEDS) {
+    const t = build('hot-gpu', s), j = t.w.jobs.get(/Training job (\d+)/.exec(t.brief)[1]); play(t); execute(t.w, ['joblog', j.id, '--tail', '400']);
+    const lines = t.w.notes.filter(n => n.evidence).flatMap(n => n.out.split('\n')), slow = lines.find(l => /step_time 1\.[67]\d*s/.test(l)), why = lines.find(l => /Thermal Slowdown/.test(l));
+    const g = grade(t, { ...reference(t), evidence: [why, slow] }); assert.ok(g.pass, `seed ${s}: ${JSON.stringify(g.detail)}`);
+    const b = build('hot-gpu', s); play(b); assert.ok(!grade(b, { ...reference(b), evidence: [slow] }).checks.evidence, `seed ${s}: one of the two lines is not enough`);
+  }
 });

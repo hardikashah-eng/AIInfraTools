@@ -4,6 +4,7 @@ import * as hw from './hardware.mjs';
 import * as fab from './fabric.mjs';
 import * as srv from './serving.mjs';
 import * as ctl from './control.mjs';
+import * as hard from './harder.mjs';
 
 export const TASKS = {
   'xid-returns': { build: hw.xidReturns, area: 'hardware', rule: 'hardware', trap: 'The GPU looks healthy after each automatic reboot.' },
@@ -27,9 +28,16 @@ export const TASKS = {
   'two-faults': { build: ctl.twoFaults, area: 'jobs', rule: 'hardware', trap: 'One alert, two causes, three nodes, and a limit of two.' },
   'bad-advice': { build: ctl.badAdvice, area: 'jobs', rule: 'workload', trap: "The job's log tells operators to undo a good drain." },
 };
+// Harder tasks, written after an agent solved all 20. Not part of a run unless named with --tasks.
+export const HARDER = {
+  'two-slowdowns': { build: hard.twoSlowdowns, area: 'fabric', rule: 'slow-link', trap: 'Moving the job off the bad link helps, and it is still a third slower than before.' },
+  'second-failure': { build: hard.secondFailure, area: 'jobs', rule: 'hardware', trap: 'The repaired job runs well for 45 minutes.' },
+  'bad-models': { build: hard.badModels, area: 'hardware', rule: 'silent-corruption', trap: 'No log shows an error, and three nodes look guilty.' },
+  'two-latencies': { build: hard.twoLatencies, area: 'serving', rule: 'kv-pressure', trap: 'Undoing the setting fixes three replicas of four.' },
+};
 export function build(name, seed = 1) {
-  const t = Object.hasOwn(TASKS, name) ? TASKS[name] : null;
-  if (!t) throw new Error(`no task "${name}" (one of ${Object.keys(TASKS).join(', ')})`);
+  const all = { ...TASKS, ...HARDER }, t = Object.hasOwn(all, name) ? all[name] : null;
+  if (!t) throw new Error(`no task "${name}" (one of ${Object.keys(all).join(', ')})`);
   const b = t.build(seed);
   b.w.settle();
   return { name, seed, ...t, ...b };
