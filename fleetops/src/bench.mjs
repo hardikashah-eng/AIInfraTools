@@ -321,7 +321,7 @@ const SCENARIOS = {
   'device-plugin: GPU nodes that offer no GPUs': f => {
     const { r } = f, bad = r.sample(f.nodes, r.int(2, 4)), known = r.chance(0.7), k8s = [], gone = [];
     for (let t = T0 - 2 * H; t <= T0 + H; t += 600) for (const x of f.nodes) {
-      if (t >= T0 && bad.includes(x)) gone.push({ t, node: x, code: 'gpus_not_offered', class: 'node', severity: 'hard', resource: 'nvidia.com/gpu', offered: 0, expected: 8, msg: 'allocatable nvidia.com/gpu is 0 of 8', source: 'k8s-node' });
+      if (t >= T0 && bad.includes(x)) gone.push({ t, node: x, code: 'gpus_not_offered', class: 'node', severity: 'hard', offered: 0, expected: 8, msg: '0 of 8 GPUs allocatable', source: 'k8s-node' });
       else k8s.push({ t, node: x, vendor: 'nvidia', kind: 'gpu', sku: 'H100', devices: 8, source: 'kubernetes' });
     }
     f.s.append('inventory', k8s); f.s.append('log', gone);

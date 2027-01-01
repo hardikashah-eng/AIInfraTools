@@ -173,6 +173,9 @@ test('device plugin: nodes with GPUs and none to offer are found; planned, cordo
   const r = Live.k8sGpusNotOffered(list, { t: T0 });
   assert.deepEqual(r.map(x => [x.node, x.offered, x.expected]), [['died', 0, 8], ['gone', 0, 8]]);
   for (const x of r) assert.deepEqual(validate('log', x), []);
+  // an AMD node, whose plugin publishes amd.com/gpu: the same finding, and the same pause for its partitions
+  const amd = (name, cap, alloc, extra = {}) => ({ metadata: { name, labels: {} }, status: { capacity: { 'amd.com/gpu': cap }, allocatable: { 'amd.com/gpu': alloc, ...extra } } });
+  assert.deepEqual(Live.k8sGpusNotOffered({ items: [amd('mi300-1', '8', '0'), amd('mi300-2', '8', '8'), amd('mi300-3', '0', '0', { 'amd.com/cpx_nps4': '64' })] }, { t: T0 }).map(x => [x.node, x.resource, x.expected]), [['mi300-1', 'amd.com/gpu', 8]]);
 });
 
 test('device plugin: its log lines need its own prefix, so a job that prints the same words is not taken for it', () => {
@@ -216,7 +219,7 @@ test('device plugin: without a reason it says so, a driver fault is not called a
   const drv = get(diagnose(k8sFleet({ records: { log: nvml } }), i), 'device-plugin');
   assert.ok(drv.score < 0.5); assert.match(drv.title, /cannot reach the driver/);
   const xid = ['n02', 'n07'].flatMap(n => Logs.kernelLog(`${iso(T0 - 60)} ${n} kernel: NVRM: Xid (PCI:0000:3b:00): 79, GPU has fallen off the bus.`));
-  const hw = diagnose(k8sFleet({ records: { log: xid } }), i);
+  const hw = diagnose(k8sFleet({ records: { log: xid, change: [PLUGIN_CHANGE] } }), i);
   assert.equal(hw.hypotheses[0].rule, 'hardware', rules(hw));
   // a change after they were lost is not why; neither is one to something else
   const late = get(diagnose(k8sFleet({ records: { change: [{ ...PLUGIN_CHANGE, t: T0 + 1800 }, { t: T0 - H, kind: 'deploy', target: 'serving/chat', summary: 'vLLM 0.11', id: 'x' }] } }), i), 'device-plugin');

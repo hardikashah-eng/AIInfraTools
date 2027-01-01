@@ -118,6 +118,7 @@ test('power and chargeback: MI300X and MI355X telemetry names resolve to their r
 const NVIDIA_ONLY = {
   'fleetops/src/adapters/nvsentinel.mjs': 'NVSentinel is NVIDIA\'s own fault pipeline',
   'fleetops/src/nvsentinel-coverage.mjs': 'NVSentinel is NVIDIA\'s own fault pipeline',
+  'fleetops/src/config-faults.mjs': 'the fabric manager runs on NVSwitch systems only; its other three rules read either vendor\'s records',
   'fleetops/src/adapters/philly.mjs': 'a public trace recorded on an NVIDIA cluster',
   'gpu-health/src/fabric.mjs': 'NVLink fabric (GB200/GB300 NVL72); XGMI link errors come through the AMD profile',
   'fleetops/src/query/saved.mjs': 'description text only; the query counts AMD RAS lines',
