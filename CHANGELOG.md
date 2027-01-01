@@ -105,6 +105,21 @@ change the `--json` output, and when it does the change is listed here (see [sch
   what changed. Both views cover this repository only, since it and its site are public. `--repo` (repeatable) and
   `--gh` build a board across several repositories for a private place. See [docs/PR-BOARD.md](docs/PR-BOARD.md).
 
+### Fixed: gpu-health read a MIG-enabled GPU as whichever GPU instance came last, and now reports each instance
+
+- **On a GPU in MIG mode, dcgm-exporter publishes each GPU instance's activity and pod on its own series (`GPU_I_ID`,
+  `GPU_I_PROFILE`) with the physical GPU's `gpu` label
+  ([NVIDIA](https://docs.nvidia.com/datacenter/cloud-native/gpu-telemetry/latest/dcgm-exporter.html)).** gpu-health
+  wrote them all onto one GPU, so the last instance read set the GPU's tensor, SM and HBM activity and its pod. A MIG
+  GPU is now one device with its instances under `mig` (id, profile, pod, activity, faults); the GPU keeps its own
+  readings and gets no activity or pod from an instance. An instance's XID is the GPU's fault, listed once.
+  `GPU_CI_ID` series (dcgm-exporter 4.8.4) stay under their instance. `ingest.mappings.nvidia.mig` renames the labels
+  or turns this off.
+- **`gpu-health analyze` adds a `mig` section** (JSON, Markdown and HTML) when the window has instance samples: each
+  instance's profile, pods and mean activity, `idle-instance` (a pod holds it and it meets the idle-allocated
+  thresholds), `unused-instance`, `layout-changed` (dcgm-exporter 4.8.4 needs a restart after live MIG changes) and
+  `no-instance-data`. Analyses without MIG samples are unchanged. See [gpu-health/docs/MIG.md](gpu-health/docs/MIG.md).
+
 ### New: `gpu-health amd-operator`, AMD GPU Operator DeviceConfigs against operator and exporter v1.5.x
 
 - **An AMD GPU Operator DeviceConfig can look healthy while its nodes publish no GPUs or its remediation sees no

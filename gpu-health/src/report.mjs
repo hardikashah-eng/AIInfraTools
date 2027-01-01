@@ -51,6 +51,11 @@ export function markdown(a, actions) {
     for (const b of f.blocked) L.push(`- ${b.job} (${b.gpus} GPUs) is blocked: ${b.note}`);
   }
   for (const p of a.partitionPlan || []) L.push(`- Scalar partition estimate (${p.sku}, placement unverified): ${p.estimatedGpusNeeded} GPU-equivalent bin(s) versus ${p.gpusNow} devices: ${p.layout.join(' | ')}`);
+  if (a.mig) {
+    L.push('', '## MIG instances', '', `${a.mig.counts.instances} GPU instance${a.mig.counts.instances === 1 ? '' : 's'} on ${a.mig.gpus} MIG GPU${a.mig.gpus === 1 ? '' : 's'}: ${a.mig.counts.held} held a pod, ${a.mig.counts.idle} idle, ${a.mig.counts.unused} unused.`, '', '| Instance | Profile | Pods | Tensor | SM | HBM bw |', '|---|---|---|---|---|---|');
+    for (const i of a.mig.instances) L.push(`| ${cell(i.key)} | ${cell(i.profile || '–')} | ${cell(i.jobs.join(', ') || '–')} | ${pc(i.tensorMean)} | ${pc(i.smMean)} | ${pc(i.dramMean)} |`);
+    for (const f of a.mig.findings.filter(x => x.severity === 'warning')) L.push(`- **${f.rule}** ${f.message} ${f.fix}`);
+  }
   L.push('', '## Actions', '', '| Id | Mode | Status | Reason |', '|---|---|---|---|');
   for (const x of open) L.push(`| \`${cell(x.id)}\` | ${cell(x.mode)} | ${cell(x.status)} | ${cell(x.reason)} |`);
   if (!open.length) L.push('| – | | | no open actions |');
@@ -89,6 +94,7 @@ ${showCoverage(a) ? `<h2>Telemetry coverage</h2><table><tr><th>Vendor</th><th>De
 ${rows(a.jobUsage, u => `<tr><td>${esc(u.job)}</td><td>${esc(u.class)}</td><td class="n">${u.gpus}</td><td class="n">${pc(u.tensorP50)}</td><td class="n">${pc(u.smP50)}</td><td class="n">${pc(u.dramP50)}</td><td>${pc(u.effP50)} / ${pc(u.effP95)}${bar(u.effP50)}</td><td class="why">${esc(u.usageText)}</td></tr>`)}</table>
 ${a.fragmentation ? `<h2>Fragmentation</h2><p>Free healthy GPUs: <b>${a.fragmentation.freeTotal}</b> · largest block on one node: <b>${a.fragmentation.largestBlock}</b> · stranded for the smallest waiting request (${a.fragmentation.smallestPending ?? '–'} GPUs): <b>${a.fragmentation.stranded}</b></p>${a.fragmentation.blocked.map(b => `<p class="why">${esc(b.job)} (${b.gpus} GPUs) is blocked: ${esc(b.note)}</p>`).join('')}` : ''}
 ${(a.partitionPlan || []).map(p => `<p class="why">Scalar partition estimate (${esc(p.sku)}, placement unverified): ${p.estimatedGpusNeeded} GPU-equivalent bin(s) versus ${p.gpusNow} devices: ${esc(p.layout.join(' | '))}</p>`).join('')}
+${a.mig ? `<h2>MIG instances</h2><p>${a.mig.counts.instances} GPU instances on ${a.mig.gpus} MIG GPUs: ${a.mig.counts.held} held a pod, ${a.mig.counts.idle} idle, ${a.mig.counts.unused} unused.</p><table><tr><th>Instance</th><th>Profile</th><th>Pods</th><th>Tensor</th><th>SM</th><th>HBM bw</th></tr>${rows(a.mig.instances, i => `<tr><td>${esc(i.key)}</td><td>${esc(i.profile || '–')}</td><td>${esc(i.jobs.join(', ') || '–')}</td><td class="n">${pc(i.tensorMean)}</td><td class="n">${pc(i.smMean)}</td><td class="n">${pc(i.dramMean)}</td></tr>`)}</table>${a.mig.findings.filter(x => x.severity === 'warning').map(f => `<p class="why"><b>${esc(f.rule)}</b> ${esc(f.message)} ${esc(f.fix)}</p>`).join('')}` : ''}
 <h2>Actions</h2><table><tr><th>Id</th><th>Mode</th><th>Status</th><th>Reason</th></tr>${rows(open, x => `<tr><td><code>${esc(x.id)}</code></td><td>${x.mode}</td><td>${x.status}</td><td class="why">${esc(x.reason)}</td></tr>`) || '<tr><td colspan="4">No open actions.</td></tr>'}</table>
 <p class="why">Approve with <code>gpu-health actions approve &lt;id&gt; --by &lt;name&gt;</code>, or on the approval page (<code>gpu-health serve</code>).</p>
 </main></body></html>`;
