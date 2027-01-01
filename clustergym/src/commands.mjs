@@ -44,7 +44,7 @@ function metric(w, name, t) {
     DCGM_FI_DEV_PCIE_LINK_GEN: () => gpus((s, n, g) => g.gen), DCGM_FI_DEV_PCIE_LINK_WIDTH: () => gpus((s, n, g) => g.width),
     train_step_seconds: () => [...w.jobs.values()].filter(j => j.cls === 'training').map(j => ({ l: { job: j.id, name: j.name }, v: w.stepTime(j, t) })).filter(x => x.v != null),
     train_data_wait_seconds: () => [...w.jobs.values()].filter(j => j.cls === 'training' && w.nodesAt(j, t)).map(j => ({ l: { job: j.id, name: j.name }, v: (j.dataWait ? j.dataWait(w, t) : 0.04) * (1 + 0.1 * noise(j.id, 'd', Math.floor(t / 30))) })),
-    'vllm:time_to_first_token_seconds_p99': () => serve('ttft'), 'vllm:kv_cache_usage_perc': () => serve('kv'), 'vllm:num_requests_waiting': () => serve('waiting'), 'vllm:num_preemptions_per_min': () => serve('preempt'), 'vllm:prompt_tokens_mean': () => serve('isl'),
+    'vllm:time_to_first_token_seconds_p99': () => serve('ttft'), 'vllm:kv_cache_usage_perc': () => serve('kv'), 'vllm:num_requests_waiting': () => serve('waiting'), 'vllm:num_preemptions_per_min': () => serve('preempt'),
     gateway_requests_per_second: () => live.filter(d => d.rps).map(d => ({ l: { deployment: d.name }, v: d.rps(w, t) })),
     up: () => [...w.nodes.values()].map(n => ({ l: { job: 'dcgm-exporter', node: n.name }, v: w.scrapeDown?.(n.name, t) ? 0 : 1 })),
   };
@@ -172,7 +172,7 @@ H.joblog = (w, a) => {
   let out = lines.sort((x, y) => x.t - y.t).map(x => `[${iso(x.t)}] ${x.m}`);
   if (j.header) out = [...j.header, ...out];
   if (o.grep) { let re; try { re = new RegExp(o.grep, 'i'); } catch { fail('joblog: bad regular expression'); } out = out.filter(l => re.test(l)); }
-  return out.slice(-(+o.tail || 40)).join('\n') || '(no output)';
+  return out.slice(-(+o.tail || 40)).join('\n') || (o.grep ? '(no line matches)' : '(this job writes no log here)');
 };
 H.ckpt = (w, [verb, id, step]) => {
   const j = jobOf(w, id);
@@ -190,9 +190,10 @@ const NODE = {
   date: w => H.date(w),
   'nvidia-smi': (w, n, a) => smi(w, n, a),
   ibstat: (w, n) => `CA 'mlx5_0'\n\tCA type: MT4129\n\tFirmware version: 28.39.1002\n\tPort 1:\n\t\tState: Active\n\t\tPhysical state: LinkUp\n\t\tRate: ${n.ibRate || 400}\n\t\tBase lid: ${n.lid}\n\t\tLink layer: InfiniBand`,
-  free: (w, n) => `               total        used        free      shared  buff/cache   available\nMem:          2015Gi      ${n.memUsed || 612}Gi      ${2015 - (n.memUsed || 612) - 320}Gi       4.1Gi       320Gi      ${1990 - (n.memUsed || 612)}Gi\nSwap:             0B          0B          0B`,
+  free: (w, n) => { const used = (w.runningOn(n.name).length && n.memUsed) || (w.runningOn(n.name).length ? 612 : 24); return `               total        used        free      shared  buff/cache   available\nMem:          2015Gi      ${used}Gi      ${2015 - used - 320}Gi       4.1Gi       320Gi      ${1990 - used}Gi\nSwap:             0B          0B          0B`; },
   mount: (w, n) => Object.keys(n.mounts).map(m => (m === '/datasets' ? `filer1:/datasets on /datasets type nfs4 (ro,relatime,vers=4.2,hard,timeo=600)` : `mgs@o2ib:/scratch on ${m} type lustre (rw,flock)`)).join('\n'),
-  df: (w, n) => { const r = [['Filesystem', 'Size', 'Used', 'Avail', 'Use%', 'Mounted on'], ['/dev/nvme0n1p2', '1.8T', '412G', '1.3T', '25%', '/']]; let err = ''; if (n.mounts['/datasets'] === 'ok') r.push(['filer1:/datasets', '900T', '611T', '289T', '68%', '/datasets']); else err = 'df: /datasets: Stale file handle\n'; r.push(['mgs@o2ib:/scratch', '4.0P', '1.7P', '2.4P', '41%', '/scratch']); return err + pad(r); },
+  df: (w, n, a) => { if (a.some(x => /^-\w*i/.test(x))) return pad([['Filesystem', 'Inodes', 'IUsed', 'IFree', 'IUse%', 'Mounted on'], ['/dev/nvme0n1p2', '122M', '1.9M', '120M', '2%', '/'], ['mgs@o2ib:/scratch', '8.0G', '3.1G', '4.9G', '39%', '/scratch (whole file system; project limits: storage quota)']]);
+    const r = [['Filesystem', 'Size', 'Used', 'Avail', 'Use%', 'Mounted on'], ['/dev/nvme0n1p2', '1.8T', '412G', '1.3T', '25%', '/']]; let err = ''; if (n.mounts['/datasets'] === 'ok') r.push(['filer1:/datasets', '900T', '611T', '289T', '68%', '/datasets']); else err = 'df: /datasets: Stale file handle\n'; r.push(['mgs@o2ib:/scratch', '4.0P', '1.7P', '2.4P', '41%', '/scratch']); return err + pad(r); },
   ls: (w, n, a) => { const p = a.filter(x => !x.startsWith('-'))[0] || '/root'; const m = Object.keys(n.mounts).find(k => p.startsWith(k)); if (m && n.mounts[m] !== 'ok') fail(`ls: cannot access '${p}': Stale file handle`, 2); if (m === '/datasets' && p.replace(/\/$/, '') !== m) return Array.from({ length: 12 }, (_, i) => `shard_${String(i * 11).padStart(4, '0')}.tar`).join('\n');
     return m === '/datasets' ? 'c4\nimagenet21k\nlibrispeech\nweb-2026-09' : m ? w.teams.join('\n') : ''; },
   cat: (w, n, a) => { const f = w.nodeFiles?.[a[0]]; if (!f) fail(`cat: ${a[0]}: No such file or directory`); return typeof f === 'function' ? f(w, n) : f; },
@@ -349,7 +350,7 @@ H.kubectl = (w, a) => {
     if (kind === 'deployment') return pad([['NAMESPACE', 'NAME', 'READY', 'MAX-REPLICAS', 'MIN-AVAILABLE', 'AGE'], ...[...w.deploys.values()].filter(d => !name || d.name === name).map(d => [d.ns, d.name, `${w.ready(d)}/${w.podsOf(d).length}`, d.spec.maxReplicas ?? d.spec.replicas, d.minAvailable, '160d'])]) + (o.o === 'yaml' && name ? `\nspec (live):\n${Object.entries(findDep(name).spec).map(([k, v]) => `  ${k}: ${v}`).join('\n')}` : '');
     if (kind === 'event') { const ev = (w.events || []).map(e => (typeof e === 'function' ? e(w) : e)).filter(Boolean); return ev.length ? pad([['LAST SEEN', 'TYPE', 'OBJECT', 'MESSAGE'], ...ev.map(e => [age(w.t - e.t), e.type || 'Warning', e.obj, e.msg])]) : 'No events found.'; }
     if (kind === 'hpa') return pad([['NAME', 'REFERENCE', 'MAXPODS', 'REPLICAS'], ...[...w.deploys.values()].filter(d => d.replicas).map(d => [d.name, `Deployment/${d.name}`, d.spec.maxReplicas, w.podsOf(d).length])]);
-    if (['configmap', 'networkpolicy', 'daemonset'].includes(kind)) { const fs = Object.entries(w.files).filter(([f]) => f.startsWith(`${kind}/`)); return name || o.o === 'yaml' ? fs.filter(([f]) => !name || f.includes(name)).map(([f, v]) => `# ${f} (managed by gitops)\n${Object.entries(v).map(([k, x]) => `${k}: ${x}`).join('\n')}`).join('\n---\n') || 'No resources found' : pad([['NAME', 'MANAGED-BY'], ...fs.map(([f]) => [f.slice(kind.length + 1).replace('.yaml', ''), 'gitops'])]); }
+    if (['configmap', 'networkpolicy', 'daemonset'].includes(kind)) { const fs = Object.entries(w.files).filter(([f]) => f.startsWith(`${kind}/`)); if (kind === 'daemonset' && !fs.length) { const by = {}; for (const p of w.pods.values()) if (p.ds) (by[p.ds] ||= []).push(p); return Object.keys(by).length ? pad([['NAMESPACE', 'NAME', 'DESIRED', 'READY'], ...Object.entries(by).map(([k, v]) => [v[0].ns, k, v.length, v.filter(p => p.ready).length])]) : 'No resources found'; } return name || o.o === 'yaml' ? fs.filter(([f]) => !name || f.includes(name)).map(([f, v]) => `# ${f} (managed by gitops)\n${Object.entries(v).map(([k, x]) => `${k}: ${x}`).join('\n')}`).join('\n---\n') || 'No resources found' : pad([['NAME', 'MANAGED-BY'], ...fs.map(([f]) => [f.slice(kind.length + 1).replace('.yaml', ''), 'gitops'])]); }
     if (kind === 'ns' || kind === 'namespaces' || kind === 'namespace') return 'serving\ngpu-operator\nmonitoring\nkube-system';
     fail(`error: the server doesn't have a resource type "${kind0}"`);
   }

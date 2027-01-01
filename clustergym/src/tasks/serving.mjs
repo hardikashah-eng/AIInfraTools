@@ -29,7 +29,7 @@ export function kvConfig(seed) {
   const c2 = w.commit(upd, `${w.teams[2]}-ci`, 'deploy/chat-70b.yaml', { image: 'vllm-openai:v0.14.3' }, 'vLLM v0.14.3 (tool-call parser fix)');
   w.change(upd + 4 * MIN, { kind: 'deploy', who: 'gitops', text: 'chat-70b: image v0.14.2 -> v0.14.3' });
   d.spec = { ...w.files['deploy/chat-70b.yaml'] };
-  d.serve = (x, p, t) => replica({ share: d.rps(x, t) / Math.max(1, x.ready(d)), blocks: blocks(p.spec), seed: p.name + Math.floor(t / 60) });
+  d.serve = (x, p, t) => replica({ share: d.rps(x, t) / Math.max(1, x.readyAt(d, t)), blocks: blocks(p.spec), seed: p.name + Math.floor(t / 60) });
   for (const p of w.podsOf(d)) p.spec = { ...d.spec };
   for (const p of w.pods.values()) p.log = podLog(blocks);
   const make = w.pod.bind(w); w.pod = (...a) => { const p = make(...a); p.log = podLog(blocks); return p; };
@@ -86,7 +86,7 @@ export function capacity(seed) {
   const w = new World(seed, { slurm: 4, k8s: 10 }), r = w.r, k8 = w.names('k8s'), peak = 102 + r.int(0, 8), from = w.t0 - 70 * MIN;
   const rps = (x, t) => (t < from ? 44 : 44 + (peak - 44) * Math.min(1, (t - from) / (40 * MIN))) * (1 + 0.02 * noise('c', Math.floor(t / 60)));
   const d = w.deploy({ name: 'chat-70b', on: k8.slice(0, 4), spec: { image: 'vllm-openai:v0.14.2', maxReplicas: 4, target_rps: 16 }, minAvailable: 3, rps, replicas: x => Math.max(3, Math.min(d.spec.maxReplicas, Math.ceil(d.rps(x, x.t) / d.spec.target_rps))) });
-  d.serve = (x, p, t) => replica({ share: rps(x, t) / Math.max(1, x.ready(d)), blocks: 21, seed: p.name + Math.floor(t / 60) });
+  d.serve = (x, p, t) => replica({ share: rps(x, t) / Math.max(1, x.readyAt(d, t)), blocks: 21, seed: p.name + Math.floor(t / 60) });
   w.caps = { 'deploy/chat-70b.yaml:maxReplicas': 8 };
   const c = w.commit(w.t0 - 90 * MIN, `${w.teams[2]}-ci`, 'deploy/chat-70b.yaml', { image: 'vllm-openai:v0.14.3' }, 'vLLM v0.14.3');
   d.spec = { ...w.files['deploy/chat-70b.yaml'] }; for (const p of w.podsOf(d)) { p.spec = { ...d.spec }; p.created = p.start = w.t0 - 80 * MIN; }

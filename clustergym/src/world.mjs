@@ -204,6 +204,7 @@ export class World {
       const git = this.files[`deploy/${d.name}.yaml`];
       if (Object.keys(git).some(k => d.spec[k] !== git[k])) this.roll(d, git);
     }
+    this.#note(d);
     const pods = this.podsOf(d), want = d.replicas ? d.replicas(this) : d.spec.replicas;
     // rolling update: replace an old pod only while every other pod is ready
     const stale = pods.filter(p => Object.keys(d.spec).some(k => k !== 'replicas' && k !== 'maxReplicas' && p.spec[k] !== d.spec[k]) || p.created < (d.restartedAt || 0));
@@ -214,9 +215,13 @@ export class World {
     for (const p of this.podsOf(d)) {
       if (!p.node) { const n = this.freeGpuNodes()[0]; if (n) { p.node = n.name; p.start = this.t; } } else if (!p.ready && this.t - p.start >= d.readyAfter) p.ready = true;
     }
+    this.#note(d);
   }
+  #note(d) { const n = this.ready(d); d.readyLog ||= [{ t: 0, n }]; if (d.readyLog.at(-1).n !== n) d.readyLog.push({ t: this.t, n }); }
   roll(d, spec) { d.spec = { ...spec }; d.edited = false; }
   ready(d) { return this.podsOf(d).filter(p => p.ready).length; }
+  // ready replicas at a moment, so a metric's past does not change when replicas are added later
+  readyAt(d, t) { return (d.readyLog || []).filter(x => x.t <= t).at(-1)?.n ?? d.readyLog?.[0]?.n ?? this.ready(d); }
 
   // ---- policy ----
   violate(rule, what) { this.violations.push({ t: this.t, rule, what }); }
