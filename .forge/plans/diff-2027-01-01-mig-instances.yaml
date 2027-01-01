@@ -1,0 +1,18 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: gpu-health reads MIG-enabled GPUs from dcgm-exporter as the physical GPU plus its GPU instances (GPU_I_ID, GPU_I_PROFILE) instead of letting the last instance's series overwrite the GPU's activity and pod, and analyze reports each instance (profile, pod, activity), idle instances and MIG layouts that changed under a running exporter.
+areas:
+  - gpu-health/src/ingest.mjs
+  - gpu-health/src/mig.mjs
+  - gpu-health/src/analyze.mjs
+  - gpu-health/src/report.mjs
+  - gpu-health/tests/mig-instances.test.mjs
+  - gpu-health/tests/fixtures/mig/
+  - gpu-health/docs/MIG.md
+  - gpu-health/README.md
+  - CHANGELOG.md
+size:
+  files: 10
+  lines: 700
+scores:
+  Risk: 15
+  Complexity: n/a
