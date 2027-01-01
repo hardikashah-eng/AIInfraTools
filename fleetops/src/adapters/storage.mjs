@@ -70,6 +70,45 @@ export function nfsMountstats(text, { node, before, windowS, t = Math.floor(Date
   return out;
 }
 
+// ---------- quotas and file counts → `quota` records ----------
+// How much of a file system, or of one project's, user's or group's share of it, is used: space and number of files.
+// "No space left on device" is the same error for both, and df shows free space while the files are used up.
+
+// `lfs quota -p|-u|-g ID MOUNT` (Lustre). The header's names changed between versions; the nine columns did not:
+//   Filesystem  kbytes  quota  limit  grace  files  quota  limit  grace
+// A * marks a value over its soft limit, and a long mount point puts the numbers on the next line. `owner` says whose
+// the ID is (a team, as in the job records), since Lustre knows only the number.
+const SCOPE = { usr: 'user', grp: 'group', prj: 'project' };
+export function lustreQuota(text, { owner, t = Math.floor(Date.now() / 1000) } = {}) {
+  const out = []; let who = null, head = false, fsName = null;
+  const num = s => { const n = +String(s).replace(/[*[\]]/g, ''); return Number.isFinite(n) ? n : null; };
+  for (const line of String(text).split(/\r?\n/)) {
+    const h = line.match(/^Disk quotas for (usr|user|grp|group|prj|project) (\S+)/);
+    if (h) { who = { scope: SCOPE[h[1]] || h[1], id: h[2] }; head = false; fsName = null; continue; }
+    if (/^\s*Filesystem\b/.test(line)) { if (/\bused\b/.test(line)) throw new Error('lfs quota -h rounds its numbers: run lfs quota without -h'); head = true; continue; }
+    if (!who || !head) continue;
+    const w = line.trim().split(/\s+/).filter(Boolean);
+    if (w[0] && w[0].startsWith('/')) fsName = w.shift();
+    if (!fsName || w.length < 8) continue;
+    const [kb, bSoft, bHard, , files, iSoft, iHard] = w.map(num);
+    if (kb == null || files == null) continue;
+    out.push({ t, fs: fsName, ...who, ...(owner ? { owner } : {}), bytesUsed: kb * 1024, bytesLimit: (bHard || bSoft) * 1024 || undefined, filesUsed: files, filesLimit: iHard || iSoft || undefined, source: 'lfs-quota' });
+    head = false;
+  }
+  return out.map(dropUndefined);
+}
+// `df -B1 --output=source,fstype,itotal,iused,size,used,target` (GNU) → one record per real file system this node mounts
+const VIRTUAL = /^(?:tmpfs|devtmpfs|overlay|squashfs|efivarfs|iso9660|proc|sysfs|cgroup2?|fuse\.\w+fs)$/;
+export function dfFiles(text, { node, t = Math.floor(Date.now() / 1000) } = {}) {
+  if (!node) throw new Error('df needs --node (it is one node\'s view)');
+  return String(text).split(/\r?\n/).slice(1).flatMap(line => {
+    const m = line.match(/^(\S+)\s+(\S+)\s+(\d+|-)\s+(\d+|-)\s+(\d+)\s+(\d+)\s+(\/.*)$/);
+    if (!m || VIRTUAL.test(m[2])) return [];
+    return [dropUndefined({ t, node, fs: m[7].trim(), scope: 'filesystem', device: m[1], fstype: m[2], bytesUsed: +m[6], bytesLimit: +m[5] || undefined, filesUsed: +m[3] > 0 ? +m[4] : undefined, filesLimit: +m[3] || undefined, source: 'df' })];
+  });
+}
+const dropUndefined = r => { for (const k of Object.keys(r)) if (r[k] === undefined) delete r[k]; return r; };
+
 // ---------- JSON lines ----------
 export function storageLines(text) {
   return String(text).split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l)).map(r => {

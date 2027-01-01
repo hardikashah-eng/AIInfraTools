@@ -1,6 +1,6 @@
 ---
 name: fleetops
-description: Finds the root cause of GPU fleet incidents, runs them as incidents, mitigates live, measures training goodput, turns the user's traces into tuning changes, and sizes and deploys vLLM serving. It ingests DCGM, AMD and SambaNova exporters, vLLM, Prometheus, Loki, OTLP, kernel and NCCL logs, profiler traces, switch counters, Lustre and NFS stats, Slurm and Kubernetes. It detects job failures, latency regressions, training slowdowns, hangs and divergence, and ranks causes across 17 rules (hardware, bad change, shared switch or rack, version cohort, straggler, slow link to the switch port, fabric congestion, storage stalls, collective hang, silent corruption, KV pressure, load, slow replica, workload, monitoring gaps). A live agent mitigates within approval guardrails. It advises checkpoint intervals, pool sizes, and measures whether changes worked. Use for why jobs fail, latency or training slowed, wasted GPU-hours, NaNs, tuning, live mitigation, power caps, rollouts, or what models fit and deploying them.
+description: Finds the root cause of GPU fleet incidents, runs them as incidents, mitigates live, measures training goodput, turns the user's traces into tuning changes, and sizes and deploys vLLM serving. It ingests DCGM, AMD and SambaNova exporters, vLLM, Prometheus, Loki, OTLP, kernel and NCCL logs, profiler traces, switch counters, Lustre and NFS stats, Slurm and Kubernetes. It detects job failures, latency regressions, training slowdowns, hangs and divergence, and ranks causes across 21 rules (hardware, bad change, shared switch or rack, version cohort, straggler, slow link to the switch port, fabric congestion, storage stalls, collective hang, silent corruption, KV pressure, load, slow replica, workload, monitoring gaps). A live agent mitigates within approval guardrails. It advises checkpoint intervals, pool sizes, and measures whether changes worked. Use for why jobs fail, latency or training slowed, wasted GPU-hours, NaNs, tuning, live mitigation, power caps, rollouts, or what models fit and deploying them.
 license: Apache-2.0 (see LICENSE.txt)
 ---
 
@@ -49,7 +49,7 @@ seconds.
 
 1. **Get data.**
    - **No fleet at hand:** `fleetops demo --store demo [--scenario NAME]` writes a fleet with one planted cause and
-     prints the commands to try and the answer to check against. `demo --list` names the 22 scenarios.
+     prints the commands to try and the answer to check against. `demo --list` names the 26 scenarios.
    - **Files:** `fleetops data import SOURCE FILE… --store S`. Sources include `exporter` (DCGM, AMD, SambaNova text),
      `vllm`, `prom-range`, `kernel-log` (journalctl, dmesg, syslog), `app-log` (NCCL, PyTorch), `nccl-inspector`,
      `kineto`, `step-log`, `sacct`, `k8s-nodes`, `k8s-pods`, `dra`, `k8s-events`, `helm-history`, `slurm-nodes`,
@@ -299,6 +299,10 @@ Use this when asked to watch the fleet continuously, mitigate in real time, or s
 | `replica-tail` | one serving replica is slow |
 | `slow-stage` | one stage (such as prefill) slowed on every replica |
 | `silent-corruption` | one GPU computing wrong answers: replicas that disagree, failed canary or replay, first NaN |
+| `fabric-manager` | NVIDIA's fabric manager doesn't match the driver version: CUDA error 802 on healthy GPUs |
+| `quota-full` | jobs fail with "No space left on device" because a quota is used up, often the number of files |
+| `device-plugin` | GPU nodes offer Kubernetes no GPUs after a device plugin setting changed |
+| `health-check-limit` | a changed health check drained good nodes; lists which to return and which to keep out |
 | `monitoring-gap` | far fewer devices reporting than before: blame the monitoring first |
 
 ## Installing

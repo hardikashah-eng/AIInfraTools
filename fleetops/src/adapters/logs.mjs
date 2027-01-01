@@ -42,7 +42,14 @@ const KERNEL = [
   { re: /Out of memory: Kill(?:ed)? process (\d+) \(([^)]+)\)/, f: m => ({ code: 'host_oom', class: 'host-memory', severity: 'soft', pid: +m[1], process: m[2] }) },
   { re: /EDAC .*(?:UE|uncorrected)/i, f: () => ({ code: 'dimm_ue', class: 'host-memory', severity: 'hard' }) },
   { re: /EDAC .*(?:CE|corrected)/i, f: () => ({ code: 'dimm_ce', class: 'host-memory', severity: 'soft' }) },
+  // NVIDIA fabric manager's own lines (journalctl -u nvidia-fabricmanager, or /var/log/fabricmanager.log): it refuses to
+  // start when its version is not the driver's, and no CUDA program on an NVSwitch system can start without it
+  { re: /fabric manager NVIDIA GPU driver interface version (\d[\d.]*\d) don.?t match with driver version (\d[\d.]*\d)/i, f: m => ({ code: 'fabric_manager_mismatch', class: 'node', severity: 'hard', fabricManager: m[1], driver: m[2], source: 'fabricmanager' }) },
+  { re: /nvidia-fabricmanager\.service: Failed with result/i, f: () => ({ code: 'fabric_manager_failed', class: 'node', severity: 'hard', source: 'fabricmanager' }) },
+  { re: /Successfully configured all the available (?:GPUs and )?NVSwitches/i, f: () => ({ code: 'fabric_manager_ok', class: 'info', severity: 'info', source: 'fabricmanager' }) },
 ];
+// Info lines kept without keepInfo: they end a fault the same source reported (the fabric manager started again).
+const CLEARS = new Set(['fabric_manager_ok']);
 
 const MON = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 };
 // One log line's time and the rest of the line. Formats:
@@ -50,10 +57,12 @@ const MON = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Se
 //   dmesg -T:                            [Mon Nov 23 10:00:01 2026] …            (host local time: utcOffset)
 //   dmesg (raw):                         [ 1234.567890] …                        (seconds since boot: boot)
 //   syslog:                              Nov 23 10:00:01 host kernel: …           (no year: year; local time: utcOffset)
+//   fabricmanager.log:                   [Nov 23 2026 10:00:01] [ERROR] …         (host local time: utcOffset)
 export function lineTime(line, { boot, year, utcOffset = 0 } = {}) {
   let m;
   if ((m = line.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\s+(\S+)\s+(.*)$/))) return { t: toEpoch(m[1].replace(',', '.')), host: m[2], rest: m[3] };
   if ((m = line.match(/^\[\w{3} (\w{3})\s+(\d+) (\d\d):(\d\d):(\d\d) (\d{4})\]\s?(.*)$/))) return { t: Date.UTC(+m[6], MON[m[1]], +m[2], +m[3], +m[4], +m[5]) / 1000 - utcOffset * 3600, rest: m[7] };
+  if ((m = line.match(/^\[(\w{3}) (\d+) (\d{4}) (\d\d):(\d\d):(\d\d)\]\s?(.*)$/)) && MON[m[1]] != null) return { t: Date.UTC(+m[3], MON[m[1]], +m[2], +m[4], +m[5], +m[6]) / 1000 - utcOffset * 3600, rest: m[7] };
   if ((m = line.match(/^\[\s*(\d+\.\d+)\]\s?(.*)$/))) return { t: boot != null ? boot + +m[1] : null, rest: m[2] };
   if ((m = line.match(/^(\w{3})\s+(\d+) (\d\d):(\d\d):(\d\d) (\S+) (.*)$/)) && MON[m[1]] != null) return { t: Date.UTC(year ?? new Date().getUTCFullYear(), MON[m[1]], +m[2], +m[3], +m[4], +m[5]) / 1000 - utcOffset * 3600, host: m[6], rest: m[7] };
   if ((m = line.match(/^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?)\s+(.*)$/))) return { t: toEpoch(m[1]), rest: m[2] }; // kubectl logs --timestamps
@@ -82,11 +91,11 @@ export function kernelLog(text, { node, boot, year, utcOffset = 0, pciMap = {}, 
       const m = rest.match(p.re);
       if (!m) continue;
       const r = p.f(m);
-      if (r.severity === 'info' && !keepInfo) break;
+      if (r.severity === 'info' && !keepInfo && !CLEARS.has(r.code)) break;
       const n = host || node;
       if (t == null || !n) break;
       const pci = normPci(r.pci), map = pciMap[n] && typeof pciMap[n] === 'object' ? pciMap[n] : pciMap;
-      const rec = Object.assign({ t, node: n }, r, { pci, msg: rest.replace(/^kernel:\s*/, '').slice(0, 300), source: 'kernel' });
+      const rec = Object.assign({ t, node: n }, r, { pci, msg: rest.replace(/^kernel:\s*/, '').slice(0, 300), source: r.source || 'kernel' });
       if (pci && map[pci] != null && DEVICE_CLASSES.has(r.class)) rec.gpu = String(map[pci]); // a NIC's address is not a GPU
       for (const k of Object.keys(rec)) if (rec[k] === undefined) delete rec[k];
       out.push(rec);
@@ -114,6 +123,22 @@ const APP = [
   { re: /(?:(?:loss|grad(?:ient)?s?(?: norm)?)\b[^\n]{0,24}?\b(?:is |= ?|: ?)(?:nan|inf)\b|Function '\w+' returned nan values|found (?:nan|inf) in|non-finite (?:loss|grad))/i, f: () => ({ code: 'non_finite', class: 'app', severity: 'soft' }) },
   { re: /(?:CUDA|HIP) error: an illegal memory access/i, f: () => ({ code: 'cuda_illegal_access', class: 'app', severity: 'soft' }) },
   { re: /(?:torch\.(?:cuda\.)?OutOfMemoryError|(?:CUDA|HIP) out of memory)/, f: () => ({ code: 'cuda_oom', class: 'app', severity: 'soft' }) },
+  // cudaErrorSystemNotReady: on NVSwitch systems, the fabric manager is not running (or still starting)
+  { re: /system not yet initialized|cudaErrorSystemNotReady/i, f: () => ({ code: 'cuda_not_ready', class: 'node', severity: 'soft' }) },
+  // out of space or out of files (ENOSPC says the same for both), and over a quota (EDQUOT). `path` when the line names
+  // one. NCCL says it about its own shared memory: a container with a small /dev/shm, not a file system
+  { re: /\[Errno (?:28|122)\]|\bENOSPC\b|\bEDQUOT\b|No space left on device|Disk quota exceeded/i, f: m => {
+    const line = m.input, p = line.match(/['"`](\/[^'"`]+)['"`]/) || line.match(/(?:^|[\s:])(\/[\w.-]+(?:\/[\w.+=-]+)+)/);
+    return { code: /\[Errno 122\]|EDQUOT|Disk quota exceeded/i.test(line) ? 'quota_exceeded' : 'no_space', class: 'storage', severity: 'soft', path: /NCCL (?:WARN|INFO)/.test(line) ? '/dev/shm' : p ? p[1] : undefined };
+  } },
+  // NVIDIA's Kubernetes device plugin (kubectl logs --timestamps): a setting it refuses, no driver to talk to, nothing
+  // to offer, and registered. The first two need its klog prefix ("E0101 10:00:00.000000  1 main.go:132] "): a job can
+  // print words like "unable to load config" too
+  { re: /\b[WEF]\d{4} [\d:.]+\s+\d+ \w+\.go:\d+\] .*(?:unknown MIG strategy|invalid MIG configuration|must be configured with the same migEnabled value|unable to (?:load config|validate flags|finalize config)|invalid --[\w-]+ option|mig-strategy=mixed is not supported with MPS|does not match any resource patterns)/i,
+    f: () => ({ code: 'device_plugin_config', class: 'node', severity: 'hard' }) },
+  { re: /\b[IWEF]\d{4} [\d:.]+\s+\d+ \w+\.go:\d+\] .*failed to initialize NVML/i, f: () => ({ code: 'device_plugin_no_driver', class: 'node', severity: 'hard' }) },
+  { re: /No devices found\. Waiting indefinitely/i, f: () => ({ code: 'device_plugin_no_devices', class: 'node', severity: 'soft' }) },
+  { re: /Registered device plugin for '[^']+' with Kubelet/i, f: () => ({ code: 'device_plugin_ok', class: 'info', severity: 'info' }) },
   { re: /NCCL INFO NCCL version (\S+)/, f: m => ({ code: 'nccl_version', class: 'info', severity: 'info', lib: 'nccl', version: m[1].replace(/\+.*/, '') }) },
   { re: /RCCL version\s*:\s*(\d+\.\d+\.\d+)/, f: m => ({ code: 'nccl_version', class: 'info', severity: 'info', lib: 'rccl', version: m[1] }) },
 ];

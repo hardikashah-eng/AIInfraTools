@@ -301,6 +301,41 @@ const SCENARIOS = {
     serving(f, 'chat-70b', { ttft: [0.6, 0.6 * m] });
     return { incident: { symptom: 'latency', pool: 'chat-70b', metric: 'ttftP99', from: T0, to: T0 + 1800 }, cause: 'slow-stage' };
   },
+  'fabric-manager: fabric manager left behind by a driver update': f => {
+    const { r } = f, x = r.pick(f.nodes), fm = '570.86.15', driver = '570.124.06', at = T0 - r.int(5, 300) * 60;
+    f.versions[x] = Object.assign({}, f.versions[x], { driver });
+    for (let i = 0; i < r.int(4, 9); i++) { const id = job(f, x, T0 + r.int(120, 3500), 'failed'); if (r.chance(0.5)) f.s.append('log', [{ t: T0 + r.int(120, 3500), node: x, job: id, code: 'cuda_not_ready', class: 'node', severity: 'soft', msg: 'Error 802: system not yet initialized', source: 'app-log' }]); }
+    f.s.append('log', [{ t: at, node: x, code: 'fabric_manager_mismatch', class: 'node', severity: 'hard', fabricManager: fm, driver, msg: `fabric manager NVIDIA GPU driver interface version ${fm} don't match with driver version ${driver}.`, source: 'fabricmanager' }]);
+    if (r.chance(0.5)) f.s.append('change', [{ t: at - 120, kind: 'driver', target: x, field: 'driver', from: '550.54.15', to: driver, summary: `driver 550.54.15 → ${driver}`, id: `${x}:driver:${driver}` }]);
+    return { incident: JOBS_WINDOW, cause: 'fabric-manager', component: x };
+  },
+  'quota-full: a project out of files, half its space free': f => {
+    const { r } = f, bad = f.owners[0], id = String(r.int(1000, 1999)), lim = 2e6, edquot = r.chance(0.5);
+    for (const x of r.sample(f.nodes, r.int(2, 6))) for (let i = 0; i < r.int(1, 3); i++) {
+      const j = job(f, x, T0 + r.int(120, 3500), 'failed', bad);
+      if (i === 0 || r.chance(0.5)) f.s.append('log', [{ t: T0 + r.int(120, 3500), node: x, job: j, code: edquot ? 'quota_exceeded' : 'no_space', class: 'storage', severity: 'soft', path: `/scratch/${bad}/ckpt/step_${i}/model.pt`, msg: edquot ? 'OSError: [Errno 122] Disk quota exceeded' : 'OSError: [Errno 28] No space left on device', source: 'app-log' }]);
+    }
+    f.s.append('quota', f.owners.map((o, i) => ({ t: T0 + 600, fs: '/scratch', scope: 'project', id: i ? String(2000 + i) : id, owner: o, bytesUsed: (i ? 300 : 180) * 1e12, bytesLimit: 500e12, filesUsed: i ? Math.round(lim * r.u() * 0.8) : lim, filesLimit: lim, source: 'lfs-quota' })));
+    return { incident: JOBS_WINDOW, cause: 'quota-full', component: `project:${id}` };
+  },
+  'device-plugin: GPU nodes that offer no GPUs': f => {
+    const { r } = f, bad = r.sample(f.nodes, r.int(2, 4)), known = r.chance(0.7), k8s = [], gone = [];
+    for (let t = T0 - 2 * H; t <= T0 + H; t += 600) for (const x of f.nodes) {
+      if (t >= T0 && bad.includes(x)) gone.push({ t, node: x, code: 'gpus_not_offered', class: 'node', severity: 'hard', resource: 'nvidia.com/gpu', offered: 0, expected: 8, msg: 'allocatable nvidia.com/gpu is 0 of 8', source: 'k8s-node' });
+      else k8s.push({ t, node: x, vendor: 'nvidia', kind: 'gpu', sku: 'H100', devices: 8, source: 'kubernetes' });
+    }
+    f.s.append('inventory', k8s); f.s.append('log', gone);
+    if (known) f.s.append('change', [{ t: T0 - r.int(10, 2000) * 60, kind: 'config', target: 'gpu-operator/device-plugin-config', summary: 'device plugin: migStrategy single for the notebook pool', id: 'c-plugin' }]);
+    if (!known || r.chance(0.5)) f.s.append('log', bad.map(x => ({ t: T0 + 30, node: x, code: 'device_plugin_config', class: 'node', severity: 'hard', msg: 'E0115 12:00:30.000000       1 main.go:132] error starting plugins: error getting plugins: unable to load config: unknown MIG strategy: singel', source: 'app-log' })));
+    return { incident: { symptom: 'device', nodes: bad, from: T0, to: T0 + H }, cause: 'device-plugin', component: bad.slice().sort()[0] };
+  },
+  'health-check-limit: a raised limit drains good nodes': f => {
+    const { r } = f, out = spread(f, r.int(4, 7)), sick = r.chance(0.5) ? out[0] : null;
+    f.s.append('change', [{ t: T0 - r.int(1, 30) * 60, kind: 'config', target: 'site/nhc', summary: 'health check: new fabric is 400 Gb/s', id: 'c-check', files: ['site/nhc.conf'] }]);
+    f.s.append('log', out.map(x => ({ t: T0 + r.int(0, 1200), node: x, code: 'drained', class: 'node', severity: 'info', check: 'healthcheck', key: 'ib rate # < #', value: 200, limit: 400, by: 'root', msg: 'healthcheck: ib rate 200 < 400', source: 'slurm' })));
+    if (sick) f.s.append('log', [kernel(sick, T0 - r.int(1, 5) * H, 'xid48', '0')]);
+    return { incident: { symptom: 'device', nodes: out.slice().sort(), from: T0, to: T0 + H }, cause: 'health-check-limit', component: 'change:400 Gb/s' };
+  },
   'monitoring-gap: exporters stop': f => {
     const { r } = f;
     f.silent = r.sample(f.nodes, Math.ceil(f.nodes.length * (0.4 + r.u() * 0.5)));

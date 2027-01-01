@@ -114,7 +114,7 @@ test('mocked sysfs and ethtool: counters at the start and the end of the window,
   const c = spawnSync('bash', [path.join(here, '..', 'tools', 'collect.sh'), '--node', 'gpu-a1', '--no-gpu', '--no-kernel', '--dcgm', 'http://127.0.0.1:1/none', '--out', path.join(d, 'b')], { env, encoding: 'utf8', timeout: 120000 });
   assert.equal(c.status, 0, c.stderr);
   const mf = JSON.parse(fs.readFileSync(path.join(d, 'b', 'manifest.json'), 'utf8'));
-  assert.deepEqual(mf.files.map(f => f.source).sort(), ['ethtool', 'ethtool', 'ib-sysfs', 'ib-sysfs', 'mountstats']);
+  assert.deepEqual(mf.files.map(f => f.source).filter(s => s !== 'df').sort(), ['ethtool', 'ethtool', 'ib-sysfs', 'ib-sysfs', 'mountstats']);
   const st = path.join(d, 's');
   await run(process.execPath, [cli, 'data', 'import', 'bundle', path.join(d, 'b.tar.gz'), '--store', st, '--json']);
   const q = JSON.parse((await run(process.execPath, [cli, 'data', 'query', 'port', '--store', st, '--json'])).stdout), ports = q.records || q.rows || q;

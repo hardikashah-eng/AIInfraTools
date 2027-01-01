@@ -54,12 +54,12 @@ Sources (SOURCE):
   epp              llm-d / Inference Gateway EPP /metrics   [--before FILE --window S] [--pool P]  flow control per pool and
                                                              priority band: dispatched, shed, no endpoints, wait, tenants
   prom-range       Prometheus query_range JSON              --field ttftP99|tpotP99|rate|kvUsage|… [--pool P] [--site S] [--region R] [--service-type T] [--infrastructure-region R]
-  k8s-nodes        kubectl get nodes -o json                 inventory with versions; rack and zone edges
+  k8s-nodes        kubectl get nodes -o json                 inventory with versions; rack and zone edges; GPU nodes that offer no GPUs
   k8s-pods         kubectl get pods -A -o json
   dra              kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json
                                                              Kubernetes DRA: inventory with GPU UUIDs, PCI and MIG devices;
                                                              placements with the devices each pod's claims hold
-  slurm-nodes      scontrol show node -o                     (kernel version from OS=)
+  slurm-nodes      scontrol show node -o                     (kernel version from OS=; drained nodes with the reason)
   nvidia-smi-q     nvidia-smi -q                             [--node N] (default: file name)  versions, serials, PCI → GPU map
   nvidia-topo      nvidia-smi topo -m                        [--node N]  NVLink and NIC affinity
   amd-smi-static   amd-smi static --json                     [--node N] [--rocm V]  versions, IFWI, PCI → GPU map
@@ -79,13 +79,15 @@ Sources (SOURCE):
                    --labels-out writes rca eval labels from record.csv and query.csv
   mountstats       /proc/self/mountstats                      --node N [--before FILE --window S]  NFS latency per export
   storage          JSON lines {t, target, op, node?, job?, ops?, bytes?, latMs?}   anything else (S3 clients, loaders)
+  lfs-quota        lfs quota -p|-u|-g ID MOUNT (no -h)         [--owner TEAM]  Lustre quota: space and number of files used
+  df               df -B1 --output=source,fstype,itotal,iused,size,used,target   --node N  the same per file system
   mooncake         Mooncake Store master /metrics              [--server NAME] [--pool P,…]  KV-cache DRAM/SSD capacity, evictions, failed puts, per segment
   lmcache          a vLLM worker's /metrics with LMCache       --node N [--pool P] [--capacity-gb G] [--remote NAME]  local CPU cache and remote backend
   memtier          JSON lines {t, server, tier, capacityBytes?, usedBytes?, hitTokens?, evictions?, …}   any other memory tier (CXL, Redis, appliances)
   racks            CSV: node,rack,row,pdu,site
-  kernel-log       journalctl -k -o short-iso | dmesg -T | dmesg | syslog   [--node N] [--boot T] [--year Y] [--utc-offset H]
+  kernel-log       journalctl -k (or -u nvidia-fabricmanager) -o short-iso | dmesg -T | dmesg | syslog | fabricmanager.log   [--node N] [--boot T] [--year Y] [--utc-offset H]
                    XID, NVLink, PCIe AER, AMD RAS, MCE, IB link, NFS/Lustre, OOM (GPU index from nvidia-smi-q / amd-smi-static imports)
-  app-log          NCCL / PyTorch job output                 [--node N] [--job J] [--t T]
+  app-log          NCCL / PyTorch job output, NVIDIA device plugin log   [--node N] [--job J] [--t T]
   k8s-events       kubectl get events -A -o json             cordon/reboot/scale changes; NotReady/OOM/mount/evict logs
   nvsentinel       NVSentinel health events: event-exporter CloudEvents, datastore documents, kubectl get healtheventresources -o json
                    GPU faults (XIDs through gpu-health's table), what NVSentinel recommends and whether it is remediating
@@ -139,7 +141,8 @@ One log view (every source, each line tied to its GPU and what ran on it; docs/L
 
 Root-cause analysis (diagnoses are stored as incident records):
   fleetops rca detect [--from T] [--to T] [--min-failures 20] [--targets targets.json] [--diagnose] [--format md]
-        find job-failure and latency incidents (seasonal baseline + CUSUM, grouped); --diagnose ranks causes for each
+        find job-failure and latency incidents (seasonal baseline + CUSUM, grouped), and nodes that left service
+        together; --diagnose ranks causes for each
   fleetops rca diagnose --symptom job-failures|latency|device --from T --to T [--pool P] [--nodes n1,n2] [--format md]
   fleetops rca eval --labels FILE      top-1 / top-3 accuracy on labeled incidents (JSON lines: { incident, cause })
                                        labels with component / reason / time (OpenRCA) are also scored the way OpenRCA

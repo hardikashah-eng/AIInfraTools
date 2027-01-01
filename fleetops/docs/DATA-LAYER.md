@@ -154,6 +154,13 @@ and the Inference Extension's `inference_extension_flow_control_*` are both read
 
 A team's token sees the flow records of its own pools; an infra token sees every one.
 
+### `quota`
+
+`{ fs, scope, id?, owner?, node?, bytesUsed?, bytesLimit?, filesUsed?, filesLimit? }`. How full a file system is, or one
+project's, user's or group's share of it (`scope`: `project`, `user`, `group` or `filesystem`). Space and number of files
+are separate limits with one error message, so both are kept. `owner` is the team as in `placement.owner`: Lustre knows
+only a number. A team's token sees the records with its owner; an infra token sees every one.
+
 ### `memtier`
 
 `{ server, tier, segment?, node?, pool?, pools?, model?, capacityBytes?, usedBytes?, keys?, clients?, healthy?, latencyMs?, lookups?, misses?, requestedTokens?, hitTokens?, evictions?, evictedBytes?, allocFailures?, slowReads?, pingErrors?, readBytes?, writeBytes? }`.

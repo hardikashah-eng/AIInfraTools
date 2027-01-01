@@ -102,6 +102,8 @@ export function sniff(name, head) {
   if (/^#\s*Port (extended )?counters:\s*Lid/im.test(h)) return 'perfquery';
   if (/^device\s+\S+\s+mounted on\s+\S+\s+with fstype nfs/m.test(h)) return 'mountstats';
   if (/\/class\/infiniband\/[\w.-]+\/ports\/\d+\/(hw_)?counters\/\w+:\d+/.test(h)) return 'ib-sysfs';
+  if (/^Disk quotas for (usr|user|grp|group|prj|project) /m.test(h)) return 'lfs-quota';
+  if (/^Filesystem\s+Type\s+Inodes\s+IUsed\s+1B-blocks\s/m.test(h)) return 'df';
   if (/^job_stats:\s*\n-\s*job_id:/m.test(h)) return 'lustre-jobstats';
   if (/^(obdfilter|mdt)\.[\w-]+\.job_stats=/m.test(h)) return 'lustre-jobstats';
   if (/^(# (HELP|TYPE) )?(mooncake_)?master_total_capacity_bytes\b/m.test(h)) return 'mooncake';
@@ -156,8 +158,8 @@ export function sniff(name, head) {
     }
     return null;
   }
-  if (/^\[ *\d+\.\d+\]|kernel:|NVRM: Xid|amdgpu|mlx5_core/m.test(h) && !/NCCL (WARN|INFO)/.test(h)) return 'kernel-log';
-  if (/NCCL (WARN|INFO)|Watchdog caught collective operation timeout|ProcessGroupNCCL|Traceback \(most recent call last\)/.test(h)) return 'app-log';
+  if (/^\[ *\d+\.\d+\]|kernel:|NVRM: Xid|amdgpu|mlx5_core|nv-fabricmanager|fabric manager NVIDIA GPU driver/m.test(h) && !/NCCL (WARN|INFO)/.test(h)) return 'kernel-log';
+  if (/NCCL (WARN|INFO)|Watchdog caught collective operation timeout|ProcessGroupNCCL|Traceback \(most recent call last\)|Registered device plugin for '|No devices found\. Waiting indefinitely/.test(h)) return 'app-log';
   if (/^(t|timestamp|time),/i.test(t) && /isl|input|prompt/i.test(t.split(/\r?\n/)[0])) return 'requests';
   return null;
 }

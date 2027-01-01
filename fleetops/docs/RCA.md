@@ -41,6 +41,11 @@ node tools/fleetops.mjs rca eval --labels incidents.jsonl                       
 | `storage-stall` | steps wait longer on data or checkpoint writes, and one storage target the job uses got slower | that OST, export or bucket |
 | `component-fault` | per-component service and host series (`metric` records: KPIs, span latency, log errors): the series whose change in the window is most unusual for that series ([below](#service-and-host-telemetry-component-fault)) | the component it is on, and the fault its family names |
 
+| `fabric-manager` | NVIDIA's fabric manager refused to start because its version is not the driver's, or CUDA's error 802 on the failing node | a driver update that left the fabric manager behind |
+| `quota-full` | failed jobs that logged "No space left on device" or "Disk quota exceeded", and the quota or file system that is full: space or **number of files** | a limit the owner has to clear or someone has to raise |
+| `device-plugin` | Ready, schedulable GPU nodes that offer Kubernetes 0 GPUs; what the device plugin's log says, or a change to its settings in the week before | a plugin setting |
+| `health-check-limit` | three or more Slurm nodes drained by one automatic check, a change to that check just before, the same reading on all of them, and no hardware fault on most | the check's limit |
+
 `slow-link` also names the node's switch port, and whether that port's counters show a bad link or congestion.
 
 **Output.** Hypotheses are ranked by score.
@@ -50,6 +55,27 @@ node tools/fleetops.mjs rca eval --labels incidents.jsonl                       
 - **Storage:** each diagnosis is stored as an `incident` record.
 
 **Accuracy.** `rca eval` runs the diagnosis on labeled incidents (`{ "incident": { "symptom", "from", "to", "pool"? }, "cause": "<rule>" }`) and reports top-1 and top-3. Start labeling from postmortems now; the tests use one synthetic incident per rule, and each rule ranks first on its own.
+
+## Nothing is broken: versions, limits and settings
+
+Four rules (`src/config-faults.mjs`) cover faults where every GPU passes its diagnostics. Without them the diagnosis
+named the node or the tenant.
+
+| Rule | What it needs in the store | Not collected by default |
+|---|---|---|
+| `fabric-manager` | `kernel-log` of `journalctl -u nvidia-fabricmanager` or `/var/log/fabricmanager.log` (`tools/collect.sh` takes the journal); job output for CUDA's 802 | a fabric manager that runs inside the GPU Operator's driver container: its log is in the pod, not the journal |
+| `quota-full` | job output (`app-log --job J`), and `lfs-quota --owner TEAM` or `df` | Lustre quotas need `collect.sh --lfs-quota ID:MOUNT:OWNER`; `df` is taken of local disks only. NFS, GPFS, WEKA or VAST quotas: `data import custom` with `kind: quota` |
+| `device-plugin` | `k8s-nodes` (also from `serve --watch-k8s`), a change feed, the plugin's log (`collect.sh --k8s`) | the in-cluster watcher doesn't read pod logs, so there only a recorded change says why |
+| `health-check-limit` | `slurm-nodes`, and a change feed that covers the check's file | checks outside Slurm: Kubernetes node conditions are read, but not as drains |
+
+- **Look-alikes are kept apart.** NCCL's "No space left on device" is its shared memory (`/dev/shm`), not a quota. A switch that
+  really lowered the rate of every node behind it stays `shared-component`: without a recorded change to the check,
+  `health-check-limit` stays at 0.4 or less. A plugin that can't reach the driver is not called a setting.
+- **A node with a fault of its own is named.** `health-check-limit` lists the nodes to return and the ones to keep out.
+- **Detection.** `rca detect` and `incidents open` also report nodes that left service together (symptom `device`):
+  three or more by one check within an hour, or GPU nodes that offer no GPUs (two nodes, or one for ten minutes). Nodes
+  a person drained are not an incident. The live agent does not watch for these yet.
+- **Checked on** the tools' documented or published output and generated fleets, not on a real cluster.
 
 ## Service and host telemetry (`component-fault`)
 

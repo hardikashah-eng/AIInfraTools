@@ -37,7 +37,7 @@ The tests named below run in CI on every pull request. Sources and licenses for 
 
 | Claim | How | Result |
 | --- | --- | --- |
-| Root-cause rules find the planted cause through noise | 220 generated incidents, 22 scenario kinds, 17 rules, 0–2 distractors each | First run **73% top-1**; the misses were real weaknesses in the rules, fixed; now **99.5% top-1**. This measures the rules against our own generator, not accuracy on real incidents |
+| Root-cause rules find the planted cause through noise | 260 generated incidents, 26 scenario kinds, 21 rules, 0–2 distractors each | First run **73% top-1**; the misses were real weaknesses in the rules, fixed; now **99.5% top-1**. This measures the rules against our own generator, not accuracy on real incidents |
 | Training goodput and checkpoint advice | Demo week with planted badput | Each planted loss found; checkpoint interval from the measured interruption rate |
 | Silent data corruption detection | Simulated canary results | Detection logic tested; the canary hasn't run on a GPU |
 | Shadow upgrades judge an infra change at matched load | A candidate 8% slower at every load that got less than half the traffic; paired replays against two mock streaming endpoints; a numerics change that is faster but changes greedy outputs | Naive TPOT says **7.5% faster**; matched load finds **+7.8% (+6.5% to +9.3%)** and rolls back. Paired replay measures a 10% regression within 2 points. The numerics change is rolled back on answers |

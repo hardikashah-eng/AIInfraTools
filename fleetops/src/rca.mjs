@@ -11,7 +11,9 @@
 // shared-component (affected nodes behind one leaf/spine switch, rack, PDU or row), version-cohort (affected nodes run a
 // driver/firmware/kernel/image/NCCL version the rest of the fleet doesn't), straggler (one training rank computes
 // slower; the others wait in NCCL), collective-hang (watchdog timeouts; the rank that never joined), replica-tail (one
-// serving replica holds the slow requests), slow-link (one node's NCCL bandwidth well below the others'), slow-stage (the request stage that grew: queue, prefill, decode).
+// serving replica holds the slow requests), slow-link (one node's NCCL bandwidth well below the others'), slow-stage (the request stage that grew: queue, prefill, decode),
+// and in config-faults.mjs, faults that are a version, a limit or a setting while the hardware is fine: fabric-manager, quota-full,
+// device-plugin, health-check-limit.
 
 import { groups } from './adapters/topology.mjs';
 import { growth, ERROR_COUNTERS, CONGESTION_COUNTERS } from './adapters/fabric.mjs';
@@ -20,6 +22,7 @@ import { DEVICE_CLASSES } from './adapters/logs.mjs';
 import { medianUpper as median } from './stats.mjs';
 import * as Localize from './localize.mjs';
 import { componentFault, locate, locateSummary } from './localize.mjs';
+import { configFaultRules, SPACE_CODES } from './config-faults.mjs';
 
 const H = 3600;
 const share = (counts, total) => [...counts.entries()].map(([k, n]) => ({ k, n, share: total ? n / total : 0 })).sort((a, b) => b.n - a.n);
@@ -174,6 +177,8 @@ const DIM_NAME = { leaf: 'leaf switch', spine: 'spine switch', rack: 'rack', pdu
 // ---------- rules ----------
 
 const RULES = {
+  // A version, a limit or a setting, with the hardware fine (src/config-faults.mjs)
+  ...configFaultRules({ failedOf, nodesOf, affectedNodes, holdingGroup, isHardwareLog, ref, iso, clamp01, DIM_NAME }),
   // Per-component service and host telemetry (`metric` records: KPIs, span latency, log errors): the component whose
   // series changed most unusually for it, when, and the fault class its family names (src/localize.mjs).
   'component-fault'(c) { return componentFault(c.store, c.inc); },
@@ -267,9 +272,11 @@ const RULES = {
     const sick = c.health.filter(h => nodes.has(h.node) && ['quarantined', 'rma'].includes(h.to) && h.t >= c.from - 2 * H);
     // on one or two nodes where other tenants fail too, the node is the common factor, not the tenant
     const sameNodesOthers = nodes.size <= 2 ? f.filter(j => meta(j)[dim] !== top.k && nodesOf(j).some(n => nodes.has(n))).length : 0;
+    // their jobs ran out of space or files: the limit is what to change, and quota-full names it
+    const space = c.logsWin.filter(l => SPACE_CODES.has(l.code) && l.path !== '/dev/shm' && l.job && (c.jobMeta.get(String(l.job).split('#')[0]) || {})[dim] === top.k);
     // all their failures on ≤ 3 nodes that logged a hard hardware fault: that is the node, not the workload
     const hwOnTheirNodes = nodes.size <= 3 ? c.logsWin.filter(l => nodes.has(l.node) && isHardwareLog(l)) : [];
-    const score = clamp01(0.4 + 0.5 * top.share + (nodes.size >= 10 ? 0.1 : 0) + (appErr.length ? 0.05 : 0) - (otherFail > 2 * beforeRate + 0.05 ? 0.3 : 0) - (sick.length ? 0.2 : 0) - (sameNodesOthers >= 2 ? 0.3 : 0) - (hwOnTheirNodes.length ? 0.3 : 0));
+    const score = clamp01(0.4 + 0.5 * top.share + (nodes.size >= 10 ? 0.1 : 0) + (appErr.length ? 0.05 : 0) - (otherFail > 2 * beforeRate + 0.05 ? 0.3 : 0) - (sick.length ? 0.2 : 0) - (sameNodesOthers >= 2 ? 0.3 : 0) - (hwOnTheirNodes.length ? 0.3 : 0) - (space.length ? 0.25 : 0));
     return {
       cause: 'workload', title: `One ${dim} (${top.k}) owns ${Math.round(top.share * 100)}% of the failures`, score,
       evidence: [
@@ -279,7 +286,7 @@ const RULES = {
         ...(watched.length ? [{ what: bad.length || sick.length ? `${bad.length + sick.length} device signal(s) on those nodes` : `telemetry from ${watched.length} of those nodes shows no offline GPUs, fault codes or health events` }] : []),
         ...(appErr.length ? [{ what: `${appErr.length} application error(s) in their job logs: ${[...new Set(appErr.map(l => l.code))].join(', ')}`, refs: appErr.slice(0, 3).map(l => ref('log', l, { node: l.node, code: l.code })) }] : []),
       ],
-      against: [...(otherFail > 2 * beforeRate + 0.05 ? [`other ${dim}s are failing more than usual too`] : []), ...(sameNodesOthers >= 2 ? [`${sameNodesOthers} failures of other ${dim}s on the same node(s)`] : []), ...(hwOnTheirNodes.length ? [`${hwOnTheirNodes[0].node} logged ${hwOnTheirNodes[0].code}, and all their failures ran on ${nodes.size} node(s)`] : [])],
+      against: [...(otherFail > 2 * beforeRate + 0.05 ? [`other ${dim}s are failing more than usual too`] : []), ...(sameNodesOthers >= 2 ? [`${sameNodesOthers} failures of other ${dim}s on the same node(s)`] : []), ...(hwOnTheirNodes.length ? [`${hwOnTheirNodes[0].node} logged ${hwOnTheirNodes[0].code}, and all their failures ran on ${nodes.size} node(s)`] : []), ...(space.length ? [`their jobs logged ${[...new Set(space.map(l => l.code))].join(' and ')}: a limit they ran into, not their code`] : [])],
       verify: [`Read the exit codes and logs of a few of ${top.k}'s failed jobs: a shared error (bad input, config, code change) confirms it.`,
         `Check whether ${top.k} submitted a new job version or config just before ${iso(c.from)}.`,
         `If they share an error, contact the owner and pause their retries; the GPUs are not the cause.`],
@@ -446,22 +453,24 @@ const RULES = {
     if (!best) return null;
     const name = best.id.split(':').slice(1).join(':'), dim = best.g.dim;
     // logs that fit the component: fabric errors behind a switch; nodes dropping out behind a rack or PDU
-    const fits = dim === 'leaf' || dim === 'spine' ? l => l.class === 'network' : l => l.class === 'node' || l.code === 'mce';
+    const fits = dim === 'leaf' || dim === 'spine' ? l => l.class === 'network' : l => (l.class === 'node' && !/^(?:fabric_manager|cuda_not_ready|device_plugin|gpus_not_offered)/.test(l.code)) || l.code === 'mce';
     const fitting = c.logsWin.filter(l => best.g.nodes.has(l.node) && fits(l) && l.severity !== 'info');
     const outside = [...aff].filter(n => !best.g.nodes.has(n) && fleet.has(n)).length;
     // one node with most of the failures is that node's problem, whatever it shares
     const per = c.inc.symptom === 'job-failures' ? count(failedOf(c), nodesOf) : new Map();
     const inGroup = [...per].filter(([n]) => best.g.nodes.has(n)), tot = inGroup.reduce((t, [, k]) => t + k, 0), dom = inGroup.sort((a, b) => b[1] - a[1])[0];
     const dominated = dom && tot >= 5 && dom[1] / tot >= 0.6;
+    // a Ready node that offers Kubernetes no GPUs is reachable and powered: what it shares is the plugin, not a switch or rack
+    const noGpus = new Set(c.logsWin.filter(l => l.code === 'gpus_not_offered' && aff.has(l.node)).map(l => l.node)).size === aff.size;
     return {
       cause: 'shared-component', title: `${DIM_NAME[dim]} ${name}: ${best.inG} of ${aff.size} affected nodes sit behind it`,
-      score: clamp01(0.25 + 0.45 * best.lift * (0.5 + 0.5 * best.purity) + (fitting.length ? 0.15 : 0) + (['leaf', 'rack', 'pdu'].includes(dim) ? 0.05 : 0) - (dominated ? 0.25 : 0) - (best.inG === 2 && !fitting.length ? 0.1 : 0)),
+      score: clamp01(0.25 + 0.45 * best.lift * (0.5 + 0.5 * best.purity) + (fitting.length ? 0.15 : 0) + (['leaf', 'rack', 'pdu'].includes(dim) ? 0.05 : 0) - (dominated ? 0.25 : 0) - (best.inG === 2 && !fitting.length ? 0.1 : 0) - (noGpus ? 0.3 : 0)),
       evidence: [
         { what: `${best.inG} of ${best.g.nodes.size} nodes behind ${DIM_NAME[dim]} ${name} are affected (${[...aff].filter(n => best.g.nodes.has(n)).slice(0, 6).join(', ')})`, refs: [ref('topology', { t: c.to }, { group: best.id })] },
         { what: `${outside ? `${outside} affected node(s) are elsewhere` : 'no affected node is elsewhere'}; by chance it would hold ${Math.round(best.chance * 100)}% of them` },
         ...(fitting.length ? [{ what: `${fitting.length} ${dim === 'leaf' || dim === 'spine' ? 'fabric' : 'node'} error(s) behind it: ${[...new Set(fitting.map(l => l.code))].join(', ')}, first at ${iso(Math.min(...fitting.map(l => l.t)))}`, refs: fitting.slice(0, 3).map(l => ref('log', l, { node: l.node, code: l.code })) }] : []),
       ],
-      against: [...(best.purity < 0.5 ? [`only ${Math.round(best.purity * 100)}% of the nodes behind it are affected`] : []), ...(dominated ? [`${dom[0]} has ${dom[1]} of the ${tot} failures behind it`] : [])],
+      against: [...(best.purity < 0.5 ? [`only ${Math.round(best.purity * 100)}% of the nodes behind it are affected`] : []), ...(dominated ? [`${dom[0]} has ${dom[1]} of the ${tot} failures behind it`] : []), ...(noGpus ? ['the nodes are Ready and only their GPUs are missing from Kubernetes: a switch, rack or PDU does not do that'] : [])],
       verify: dim === 'leaf' || dim === 'spine' ? [`Check ${name}'s port counters and logs (symbol errors, link flaps) around ${iso(c.from)}; run ibdiagnet on that fabric segment.`, `Move one affected job to nodes behind another switch: if it runs, the switch is the cause.`]
         : [`Check power and cooling for ${DIM_NAME[dim]} ${name} at ${iso(c.from)} (PDU and BMC/IPMI event logs).`, 'Drain the group if more nodes drop.'],
       likelyCause: 'infra', targets: { group: best.id, dim, nodes: [...best.g.nodes].sort(), affected: [...aff].filter(n => best.g.nodes.has(n)).sort() },

@@ -242,7 +242,7 @@ export function detectGateway(store, { from, to, targets = {}, k = 0.5, h = 5, d
 // Fold incidents that are one event: same symptom (and pool) with windows that overlap or sit within `gapS`. Different
 // symptoms that overlap are linked (`related`), not merged, since each may need its own diagnosis.
 export function groupIncidents(list, { gapS = 1800 } = {}) {
-  const key = i => `${i.symptom}|${i.pool || ''}`;
+  const key = i => `${i.symptom}|${i.pool || ''}|${i.what || ''}`;
   const sorted = list.slice().sort((a, b) => a.from - b.from), out = [];
   for (const i of sorted) {
     const g = out.find(x => key(x) === key(i) && i.from <= x.to + gapS);
@@ -251,6 +251,7 @@ export function groupIncidents(list, { gapS = 1800 } = {}) {
       if (i.failures) g.failures = (g.failures || 0) + i.failures;
       g.peak = Math.max(g.peak || 0, i.peak || 0);
       g.metrics = [...new Set([...(g.metrics || [g.metric]), i.metric].filter(Boolean))];
+      if (i.symptom === 'device' && i.nodes) g.nodes = [...new Set([...(g.nodes || []), ...i.nodes])].sort();
       g.merged = [...(g.merged || []), i.id];
     } else out.push(Object.assign({}, i));
   }

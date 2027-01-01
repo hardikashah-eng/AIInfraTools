@@ -35,6 +35,8 @@
 //              fecUncorrected?, xmitWait?, pfcPause?, ecnMarked?, cnpSent?, outOfBuffer?, rxBytes?, txBytes?,
 //              EFA: rxDrops?, rdmaErrors?, unresponsiveRemote?, retransPkts?, retransTimeouts?, impairedConns?, efa? }   (src/adapters/fabric.mjs)
 //   storage    I/O against one storage target over a window: { target, op: read|write|meta, node?, job?, ops?, bytes?, latMs?, windowS? }
+//   quota      how full a file system, or one project's, user's or group's share of it, is at t: { fs, scope: project|user|group|filesystem,
+//              id?, owner?, node?, bytesUsed?, bytesLimit?, filesUsed?, filesLimit? }   (src/adapters/storage.mjs)
 //   inventory records may carry versions: { driver, cuda, vbios, inforom, firmware, kernel, os, runtime, kubelet, image }
 //   check      a node check before admission (tools/admit-node.sh): { node, check: dcgm-diag|rvs-diag|nccl-allreduce|burn-in|pcie|gpu-count, ok?, value?, unit?, detail? }
 //   admission  a node's admission verdict: { node, verdict: admit|reject|incomplete, failed, missing, by? }
@@ -78,6 +80,7 @@ export const KINDS = {
   sdc_check: ['check', 'node'],
   port: ['switch', 'port'],
   storage: ['target'],
+  quota: ['fs', 'scope'],
   memtier: ['server', 'tier'],
   check: ['node', 'check'],
   admission: ['node', 'verdict'],
