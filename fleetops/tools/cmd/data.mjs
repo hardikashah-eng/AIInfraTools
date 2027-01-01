@@ -94,7 +94,7 @@ export function importSource(store, src, files, o) {
       }
       case 'prom-range': if (!o.field) throw new Error('prom-range needs --field'); put('serving', Live.promRange(read(f), { field: o.field, pool: o.pool, site: o.site, region: o.region, infrastructureRegion: o['infrastructure-region'], serviceType: o['service-type'] })); break;
       case 'nvsentinel': { const r = NVS.nvsentinelEvents(read(f)); put('log', r.logs); if (r.unmatched) console.error(`${f}: ${r.unmatched} object(s) were not NVSentinel health events`); break; }
-      case 'k8s-nodes': putInventory(Live.k8sNodes(read(f), { t: tOf(f) })); put('topology', Live.k8sNodeTopology(read(f), { t: tOf(f) })); put('log', Live.k8sNodeConditions(read(f), { t: tOf(f) })); break;
+      case 'k8s-nodes': putInventory(Live.k8sNodes(read(f), { t: tOf(f) })); put('topology', Live.k8sNodeTopology(read(f), { t: tOf(f) })); put('log', [...Live.k8sNodeConditions(read(f), { t: tOf(f) }), ...Live.k8sGpusNotOffered(read(f), { t: tOf(f) })]); break;
       case 'k8s-pods': put('placement', Live.k8sPods(read(f))); break;
       case 'dra': {
         // kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json: devices with UUIDs, and the pods that hold them
@@ -105,7 +105,7 @@ export function importSource(store, src, files, o) {
         if (rep.pending.some(p => !p.fits)) console.error(`${f}: ${rep.pending.filter(p => !p.fits).length} pending claim(s) no node can satisfy: run \`fleetops dra ${f}\``);
         break;
       }
-      case 'slurm-nodes': putInventory(Live.slurmNodes(read(f), { t: tOf(f) })); break;
+      case 'slurm-nodes': putInventory(Live.slurmNodes(read(f), { t: tOf(f) })); put('log', Live.slurmDrains(read(f), { t: tOf(f) })); break;
       case 'nvidia-smi-q': putInventory([Topo.nvidiaSmiQ(read(f), { node: nodeOf(f), t: tOf(f) }).inventory]); break;
       case 'nvidia-topo': put('topology', Topo.nvidiaTopo(read(f), { node: nodeOf(f), t: tOf(f) })); break;
       case 'amd-smi-static': putInventory([Topo.amdSmiStatic(read(f), { node: nodeOf(f), t: tOf(f), rocm: o.rocm }).inventory]); break;
@@ -131,6 +131,8 @@ export function importSource(store, src, files, o) {
       }
       case 'lustre-jobstats': put('storage', Storage.lustreJobstats(read(f), { before: o.before ? read(o.before) : undefined, fs: o.fs || 'lustre', target: o.target || Storage.lustreTargetOf(f), t: tOf(f) })); break;
       case 'mountstats': put('storage', Storage.nfsMountstats(read(f), { node: o.node || nodeOf(f), before: o.before ? read(o.before) : undefined, windowS: o.window ? +o.window : undefined, t: tOf(f) })); break;
+      case 'lfs-quota': put('quota', Storage.lustreQuota(read(f), { owner: o.owner && o.owner !== true ? String(o.owner) : undefined, t: tOf(f) })); break;
+      case 'df': put('quota', Storage.dfFiles(read(f), { node: o.node && o.node !== true ? o.node : nodeOf(f), t: tOf(f) })); break;
       case 'storage': put('storage', Storage.storageLines(read(f))); break;
       case 'mooncake': put('memtier', Mem.mooncakeMaster(read(f), { server: o.server && o.server !== true ? o.server : 'mooncake', t: tOf(f), pools: o.pool && o.pool !== true ? String(o.pool).split(',') : undefined })); break;
       case 'lmcache': put('memtier', Mem.lmcache(read(f), { node: nodeOf(f), pool: o.pool && o.pool !== true ? o.pool : undefined, t: tOf(f), capacityBytes: o['capacity-gb'] ? +o['capacity-gb'] * 2 ** 30 : undefined, remote: o.remote && o.remote !== true ? o.remote : undefined })); break;
@@ -277,7 +279,7 @@ export async function importBundle(store, target, o = {}) {
       if (!e.source) { files.push({ path: e.path, source: null, skipped: 'not recognized' }); continue; }
       try {
         const opts = Object.assign({}, e.opts);
-        if (['kernel-log', 'nvidia-smi-q', 'nvidia-topo', 'amd-smi-static', 'amd-smi-topology', 'app-log'].includes(e.source) && !opts.node && p.manifest && p.manifest.host) opts.node = p.manifest.host;
+        if (['kernel-log', 'nvidia-smi-q', 'nvidia-topo', 'amd-smi-static', 'amd-smi-topology', 'app-log', 'df'].includes(e.source) && !opts.node && p.manifest && p.manifest.host) opts.node = p.manifest.host;
         if (opts.t != null) opts.t = String(opts.t);
         const by = importSource(store, e.source, [e.abs], opts);
         for (const [k, b] of Object.entries(by)) totals[k] = (totals[k] || 0) + b.written;

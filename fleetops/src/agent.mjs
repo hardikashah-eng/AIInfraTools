@@ -121,6 +121,9 @@ export const PLAYBOOK = {
       ...(t.job ? [{ kind: 'notify-owner', job: t.job, class: 'training', target: `sdc:${t.job}`, params: {}, reason: `${ctx.h.title}: checkpoints saved after the first sign may hold corrupted weights; resume${from}, without ${t.node}`, severity: 'high' },
         { kind: 'restart-without-node', job: t.job, class: 'training', node: t.node, target: `${t.job}@${t.node}`, params: { namespace: ctx.ns(t.job) }, reason: `${ctx.h.title}: restart ${t.job}${from}, without ${t.node}`, severity: 'high' }] : [])];
   },
+  'fabric-manager': (t, ctx) => (t.nodes || []).map(n => cordon(n, ctx.h.title)),
+  // the limit is the owner's to clear or a person's to raise: nothing on the cluster is changed
+  'quota-full': (t, ctx) => (t.owner || (t.jobs || [])[0] ? [{ kind: 'notify-owner', job: t.owner || t.jobs[0], target: `quota:${t.id || t.owner || t.jobs[0]}`, params: {}, reason: `${ctx.h.title}: the GPUs are not the cause; free files or space, or ask for a higher limit, before the next retry`, severity: 'medium' }] : []),
   infrastructure: () => [],                 // storage, scheduler, network: a person, paged
   'monitoring-gap': (t, ctx) => [{ kind: 'exporter-check', target: 'fleet', params: {}, reason: ctx.h.title, severity: 'high' }],
 };

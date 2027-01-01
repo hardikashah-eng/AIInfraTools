@@ -165,7 +165,7 @@ export function followCluster({ client, sink, clusterId, everyS = 120, log = con
       const t = now();
       try {
         let recs = { inventory: [], topology: [], log: [] };
-        await client.list(PATHS.nodes, items => { const l = { items }; for (const [k, v] of [['inventory', Live.k8sNodes(l, { t })], ['topology', Live.k8sNodeTopology(l, { t })], ['log', Live.k8sNodeConditions(l, { t })]]) recs[k].push(...v); }, { signal, onRestart: () => { recs = { inventory: [], topology: [], log: [] }; } });
+        await client.list(PATHS.nodes, items => { const l = { items }; for (const [k, v] of [['inventory', Live.k8sNodes(l, { t })], ['topology', Live.k8sNodeTopology(l, { t })], ['log', [...Live.k8sNodeConditions(l, { t }), ...Live.k8sGpusNotOffered(l, { t })]]]) recs[k].push(...v); }, { signal, onRestart: () => { recs = { inventory: [], topology: [], log: [] }; } });
         add(recs);
       } catch (e) { if (!signal.aborted) log(`k8s: ${e.message}`); }
       try { if (await dra(t)) sources.push('dra'); } catch (e) { if (!signal.aborted) log(`k8s: ${e.message}`); }

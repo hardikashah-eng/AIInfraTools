@@ -96,6 +96,27 @@ export function k8sNodeConditions(json, { t: t0 = Math.floor(Date.now() / 1000) 
   }
   return out;
 }
+// GPU nodes that offer no GPUs to the scheduler, as log records: nothing can be placed there, though the GPUs are in the
+// node. The kubelet keeps a device plugin's resource in the node's capacity at 0 after the plugin is gone, so the key
+// being there tells a node whose plugin stopped (or registered nothing) from one that never had it. Left out, because
+// they are not that fault: cordoned and NotReady nodes, a GPU Operator driver upgrade or a plugin switched off by label,
+// and nodes that offer the same vendor's GPUs under another name (MIG partitions, shared GPUs).
+export function k8sGpusNotOffered(json, { t = Math.floor(Date.now() / 1000) } = {}) {
+  const j = typeof json === 'string' ? JSON.parse(json) : json;
+  return (j.items || []).flatMap(n => {
+    const st = n.status || {}, cap = st.capacity || {}, alloc = st.allocatable || {}, labels = (n.metadata || {}).labels || {};
+    const res = Object.keys(GPU_RESOURCES).find(r => cap[r] != null);
+    if (!res || !st.allocatable || +alloc[res] > 0) return [];
+    const ready = (st.conditions || []).find(c => c.type === 'Ready'), upgrade = labels['nvidia.com/gpu-driver-upgrade-state'];
+    if ((n.spec || {}).unschedulable || (ready && ready.status !== 'True') || (upgrade && upgrade !== 'upgrade-done')) return [];
+    if (labels['nvidia.com/gpu.deploy.device-plugin'] && labels['nvidia.com/gpu.deploy.device-plugin'] !== 'true') return [];
+    const prefix = res.slice(0, res.indexOf('/') + 1);
+    if (Object.keys(alloc).some(k => k !== res && k.startsWith(prefix) && +alloc[k] > 0)) return [];
+    const expected = Math.max(+cap[res] || 0, +labels['nvidia.com/gpu.count'] || 0) || undefined;
+    return [{ t, node: n.metadata.name, code: 'gpus_not_offered', class: 'node', severity: 'hard', resource: res, offered: 0, ...(expected ? { expected } : {}),
+      msg: `allocatable ${res} is 0${expected ? ` of ${expected}` : ''} on a Ready, schedulable node`, source: 'k8s-node' }];
+  });
+}
 // Rack labels people use; Kubernetes has no standard one.
 export const RACK_LABELS = ['topology.kubernetes.io/rack', 'node.kubernetes.io/rack', 'rack', 'topology.aiinfra/rack'];
 // Rack and zone of each accelerator node, as topology edges (from the same `kubectl get nodes -o json`).
@@ -184,6 +205,32 @@ export function slurmNodes(text, { t = Math.floor(Date.now() / 1000) } = {}) {
     const os = (l.match(/\bOS=Linux (\S+)/) || [])[1];
     return [{ t, node: f.NodeName, vendor: /mi\d|amd/i.test(g[1] || '') ? 'amd' : 'nvidia', kind: 'gpu', sku: g[1] || '', devices: +g[2], state: f.State,
       ...(os ? { versions: { kernel: os } } : {}), source: 'slurm' }];
+  });
+}
+// Which automatic check a Slurm Reason comes from, and the numbers in it. LBNL Node Health Check writes "NHC: check_name:
+// message"; home-made checks usually write "healthcheck: …". A reason a person typed is no check: null.
+//   key: the message without its numbers, so nodes that failed the same way group together
+//   value, limit: what was measured and what the check wanted, where the message gives them
+export function drainCheck(reason) {
+  const s = String(reason || '').trim();
+  const m = s.match(/^NHC(?: \(perm\))?:\s*(\w+):\s*(.*)$/) || s.match(/^((?:node[ _-]?)?health[ _-]?check[\w.-]*):?\s+(.*)$/i);
+  if (!m) return null;
+  const msg = m[2], out = { check: m[1], key: msg.replace(/\d+(?:\.\d+)?/g, '#') };
+  const num = '(-?\\d+(?:\\.\\d+)?)', unit = '\\s*[A-Za-z%°/]*\\s*';
+  const cmp = msg.match(new RegExp(`${num}${unit}(?:<|>|!=|<=|>=)\\s*${num}`));
+  const lbl = msg.match(new RegExp(`\\(${num}[^)]*\\).*?(?:allowed|expected)\\s*\\(${num}`, 'i'));
+  // check_hw_ib names only the rate it wanted: "No IB port mlx5_0:1 is ACTIVE (LinkUp 400 Gb/sec)."
+  const ib = msg.match(/No IB port.*\(\w+ (\d+(?:\.\d+)?) Gb\/sec\)/);
+  if (cmp || lbl) { const x = cmp || lbl; out.value = +x[1]; out.limit = +x[2]; } else if (ib) out.limit = +ib[1];
+  return out;
+}
+// Nodes Slurm took out of service with a reason (`scontrol show node -o`) → log records, severity info: that a node is
+// out is not evidence of a fault on it.
+export function slurmDrains(text, { t = Math.floor(Date.now() / 1000) } = {}) {
+  return String(text).split(/\r?\n/).filter(l => /NodeName=/.test(l) && /\bGres=\S*gpu:/.test(l)).flatMap(l => {
+    const state = (l.match(/\bState=(\S+)/) || [])[1] || '', r = l.match(/\bReason=(.*?)\s*\[([^\]@]+)@([^\]]+)\]/) || l.match(/\bReason=(.*?)(?=\s+\w+=|$)/);
+    if (!/DRAIN|DOWN|FAIL/.test(state) || !r || !r[1]) return [];
+    return [Object.assign({ t: (r[3] && toEpoch(r[3])) ?? t, node: l.match(/NodeName=(\S+)/)[1], code: 'drained', class: 'node', severity: 'info', msg: r[1].slice(0, 300) }, r[2] ? { by: r[2] } : {}, drainCheck(r[1]) || {}, { source: 'slurm' })];
   });
 }
 // "gpu[01-03,07],cpu5" → ["gpu01","gpu02","gpu03","gpu07","cpu5"]

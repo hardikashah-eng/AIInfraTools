@@ -7,12 +7,16 @@
 #                    [--k8s] [--slurm] [--helm RELEASE:NAMESPACE]...
 #                    [--step-log FILE]... [--requests FILE]... [--app-log FILE]... [--kineto FILE]...
 #                    [--nccl-inspector DIR] [--sdc-checks FILE]... [--fabric] [--no-kernel] [--no-gpu]
+#                    [--lfs-quota PROJECT_ID:MOUNT[:OWNER]]...
 #
 # Per node (by default): nvidia-smi -q and topo -m, or amd-smi static and topology on AMD; the kernel log since --since; the DCGM exporter
 # at http://localhost:9400/metrics if it answers. --k8s adds nodes, pods and events cluster-wide; --slurm adds sacct
 # and scontrol show node. vLLM /metrics are scraped twice, a minute apart, so rates can be computed. NFS mountstats
 # (per-export latency), ethtool -S of the RDMA NICs (pause frames, discards, link errors) and the InfiniBand/RoCE port
 # counters in sysfs (errors, xmit wait, CNPs and ECN marks) are taken at the start and the end. --fabric adds ibnetdiscover and ibqueryerrors (switch ports with error counters), from a host that sees the fabric.
+# Also per node: the fabric manager's own log lines (a version that differs from the driver's), and how many files and how
+# much space each file system has used (df). --k8s adds the last lines of each NVIDIA device plugin pod's log.
+# --lfs-quota asks Lustre for a project's quota; OWNER is the team the jobs' records name, so a full quota is theirs.
 #
 # What it does not collect: prompts, completions, environment variables, credentials. Request logs you pass with
 # --requests are reduced to token counts and latencies when imported. Kernel and application logs are copied as they
@@ -21,7 +25,7 @@ set -euo pipefail
 
 SINCE=24h OUT="" NODE="$(hostname -s 2>/dev/null || hostname)" DCGM="http://localhost:9400/metrics" AMD=""
 K8S=0 SLURM=0 KERNEL=1 GPU=1 FABRIC=0
-VLLM=() HELM=() STEPS=() REQS=() APPS=() KINETO=() SDC=() NCCLI=""
+VLLM=() HELM=() STEPS=() REQS=() APPS=() KINETO=() SDC=() QUOTAS=() NCCLI=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --since) SINCE="$2"; shift 2 ;;
@@ -39,10 +43,11 @@ while [ $# -gt 0 ]; do
     --kineto) KINETO+=("$2"); shift 2 ;;
     --sdc-checks) SDC+=("$2"); shift 2 ;;
     --nccl-inspector) NCCLI="$2"; shift 2 ;;
+    --lfs-quota) QUOTAS+=("$2"); shift 2 ;;
     --fabric) FABRIC=1; shift ;;
     --no-kernel) KERNEL=0; shift ;;
     --no-gpu) GPU=0; shift ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -101,7 +106,17 @@ if [ "$KERNEL" = 1 ]; then
   if have journalctl; then journalctl -k -o short-iso --since "$SINCE_ISO" --no-pager > "$OUT/node/kernel.log" 2>/dev/null || true
   elif have dmesg; then dmesg --time-format iso > "$OUT/node/kernel.log" 2>/dev/null || true; fi
   [ -f "$OUT/node/kernel.log" ] && add node/kernel.log kernel-log "{\"node\":\"$NODE\"}"
+  # the fabric manager (NVSwitch systems) logs to its own unit, not to the kernel log
+  if have journalctl && have nv-fabricmanager; then journalctl -u nvidia-fabricmanager -o short-iso --since "$SINCE_ISO" --no-pager 2>/dev/null | grep -v '^-- ' > "$OUT/node/fabricmanager.log" || true; add node/fabricmanager.log kernel-log "{\"node\":\"$NODE\"}"; fi
 fi
+# files used as well as space: "No space left on device" means either (-l: a hung network mount must not hang this; GNU df only)
+df -l -B1 --output=source,fstype,itotal,iused,size,used,target > "$OUT/node/df.txt" 2>/dev/null || true; add node/df.txt df "{\"node\":\"$NODE\",\"t\":\"$NOW\"}"
+for q in "${QUOTAS[@]+"${QUOTAS[@]}"}"; do
+  IFS=: read -r qid qfs qowner <<< "$q"
+  [[ "$qid" =~ ^[0-9]+$ && "$qfs" =~ ^/[A-Za-z0-9._/-]*$ && "${qowner:-}" =~ ^[A-Za-z0-9._-]*$ ]] || { echo "  skipped --lfs-quota $q: PROJECT_ID:MOUNT[:OWNER]" >&2; continue; }
+  have lfs && lfs quota -p "$qid" "$qfs" > "$OUT/node/quota-$qid.txt" 2>/dev/null || true
+  [ -f "$OUT/node/quota-$qid.txt" ] && add "node/quota-$qid.txt" lfs-quota "{\"t\":\"$NOW\"${qowner:+,\"owner\":\"$qowner\"}}"
+done
 i=0
 for u in "${VLLM[@]+"${VLLM[@]}"}"; do
   i=$((i+1)); mkdir -p "$OUT/serving"
@@ -115,6 +130,14 @@ if [ "$K8S" = 1 ] && have kubectl; then
   kubectl get nodes -o json > "$OUT/k8s/nodes.json" 2>/dev/null && add k8s/nodes.json k8s-nodes "{\"t\":\"$NOW\"}"
   kubectl get pods -A -o json > "$OUT/k8s/pods.json" 2>/dev/null && add k8s/pods.json k8s-pods "{\"t\":\"$NOW\"}"
   kubectl get events -A -o json > "$OUT/k8s/events.json" 2>/dev/null && add k8s/events.json k8s-events
+  # the NVIDIA device plugin's log: why a node offers no GPUs. The GPU Operator and the plugin's own chart label it differently
+  n=0
+  while read -r ns pod node; do
+    [[ "$ns$pod$node" =~ ^[A-Za-z0-9._-]+$ && -n "$node" ]] || continue
+    n=$((n+1)); [ "$n" -gt 200 ] && { echo "  device plugin logs: the first 200 pods only" >&2; break; }
+    kubectl logs -n "$ns" "$pod" --timestamps --tail=40 > "$OUT/k8s/device-plugin-$node.log" 2>/dev/null < /dev/null && add "k8s/device-plugin-$node.log" app-log "{\"node\":\"$node\",\"t\":\"$NOW\"}"
+  done < <(for l in app=nvidia-device-plugin-daemonset app.kubernetes.io/name=nvidia-device-plugin; do
+    kubectl get pods -A -l "$l" -o jsonpath='{range .items[*]}{.metadata.namespace}{" "}{.metadata.name}{" "}{.spec.nodeName}{"\n"}{end}' 2>/dev/null || true; done | sort -u)
   # Dynamic Resource Allocation (Kubernetes 1.34+): which pod holds which GPU, by UUID. Skipped where the API is absent.
   kubectl get resourceslices,resourceclaims,deviceclasses,pods -A -o json > "$OUT/k8s/dra.json" 2>/dev/null && grep -q '"ResourceSlice"' "$OUT/k8s/dra.json" && add k8s/dra.json dra "{\"t\":\"$NOW\"}"
 fi

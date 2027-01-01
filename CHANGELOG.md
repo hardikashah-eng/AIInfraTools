@@ -528,6 +528,26 @@ change the `--json` output, and when it does the change is listed here (see [sch
   fail-fast database pool, and the `LiteLLM_DailyTeamSpend` migration lock. Also an MCP tool
   (`inference_litellm_preflight`). See [inference-ops/docs/litellm-preflight.md](inference-ops/docs/litellm-preflight.md).
 
+### New: `fleetops rca` finds four faults where no hardware is broken
+
+- **A wrong version, a used-up limit or a wrong setting no longer reads as a bad node or a tenant's bug.** Four rules:
+  - `fabric-manager`: NVIDIA's fabric manager is not the driver's version, so CUDA fails with error 802 on GPUs that
+    pass every check;
+  - `quota-full`: jobs stop with "No space left on device" while `df` shows space, because the number of files is used
+    up. It names the quota and the limit;
+  - `device-plugin`: Ready GPU nodes offer Kubernetes 0 GPUs, with the plugin's own error or the change that came first;
+  - `health-check-limit`: a changed check drained good Slurm nodes. It lists which to return and which have a fault of
+    their own.
+- **New data behind them.** `data import lfs-quota` and `df` write a new record kind, `quota` (space and files). Job logs
+  give `no_space` and `quota_exceeded` with the path, `k8s-nodes` GPU nodes that offer none, `slurm-nodes` the drain
+  reasons. `tools/collect.sh` takes the fabric manager's log, `df`, the device plugin's log with `--k8s`, and a Lustre
+  quota with `--lfs-quota ID:MOUNT:OWNER`.
+- **`rca detect` and `incidents open` also report nodes that left service together** (symptom `device`). The live agent
+  doesn't watch for these. It cordons a node whose fabric manager doesn't match, as it does other bad nodes, and tells
+  the owner of a full quota.
+- Checked on published tool output and generated fleets, not on a real cluster. See
+  [fleetops/docs/RCA.md](fleetops/docs/RCA.md#nothing-is-broken-versions-limits-and-settings).
+
 ## 0.8.1 (2026-12-21)
 
 Fixes on top of 0.8.0. `aiinfra preflight` and `aiinfra inference cuda-preflight` read empty node affinity terms and

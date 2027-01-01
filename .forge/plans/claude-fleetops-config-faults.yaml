@@ -1,0 +1,27 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: fleetops rca gets four rules for faults that are a setting or a version, not broken hardware - fabric-manager (fabric manager and driver versions differ), quota-full (a project's file count or space is used up), device-plugin (GPU nodes offer no GPUs to Kubernetes after a plugin setting or start went wrong), health-check-limit (a wrong limit drains good Slurm nodes) - plus the signals they need (log patterns, node allocatable, drain reasons, a new quota record kind, collect.sh) and detection of nodes that leave service.
+areas:
+  - fleetops/src/config-faults.mjs
+  - fleetops/src/rca.mjs
+  - fleetops/src/detect.mjs
+  - fleetops/src/agent.mjs
+  - fleetops/src/bench.mjs
+  - fleetops/src/bundle.mjs
+  - fleetops/src/schema.mjs
+  - fleetops/src/query/catalog.mjs
+  - fleetops/src/adapters/logs.mjs
+  - fleetops/src/adapters/live.mjs
+  - fleetops/src/adapters/storage.mjs
+  - fleetops/tools/collect.sh
+  - fleetops/tools/cmd/
+  - fleetops/tests/config-faults.test.mjs
+  - fleetops/docs/
+  - docs/design/2027-01-01-quota-records-adr.md
+  - skills/fleetops/SKILL.md
+  - CHANGELOG.md
+size:
+  files: 25
+  lines: 1050
+scores:
+  Risk: 12
+  Complexity: n/a

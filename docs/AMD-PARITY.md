@@ -42,6 +42,9 @@ node or cluster. Replace the fixtures with captures from your own nodes when you
 | Support bundle (collect.sh) | fleetops | parity | same code, no fixture | `fleetops/tests/amd.test.mjs`: "collect.sh on an AMD node" |
 | Kubernetes DRA devices and partitions | fleetops | parity | same code, no fixture | `fleetops/tests/dra.test.mjs`: "other drivers: AMD and TPU devices read as whole devices" |
 | Root cause: straggler, and how to check the GPU | fleetops | fixed here | same code, no fixture | `tests/amd-parity.test.mjs`: "rca: a straggling MI300X is checked with amd-smi" |
+| Root cause: GPU nodes that offer Kubernetes no GPUs | fleetops | parity | same code, no fixture | `fleetops/tests/config-faults.test.mjs`: "device plugin: nodes with GPUs and none to offer are found" |
+| Root cause: why, from the device plugin's own log | fleetops | gap | gap | Follow-up: read the AMD device plugin's messages once they are checked against its source; only NVIDIA's are read, so on AMD the reason comes from a recorded change |
+| Root cause: fabric manager and driver versions differ | fleetops | n/a | n/a | NVSwitch systems only; MI300X and MI355X link their GPUs directly over XGMI, with no such service (`fleetops/src/config-faults.mjs`) |
 | Power-cap plan with per-node vendor commands | fleetops | parity | same code, no fixture | `fleetops/tests/power.test.mjs`: "plan: caps the job a cap slows least first" |
 | Board power and GPU type for power and chargeback | fleetops, gpu-ledger | parity | parity | `tests/amd-parity.test.mjs`: "power and chargeback: MI300X and MI355X telemetry names resolve" |
 | Studio Decide: chips and per-vendor telemetry | Studio | parity | parity | `fleetops/tests/studio-decide.test.mjs`: "telemetry per vendor comes from gpu-health profiles" |

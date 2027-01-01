@@ -23,7 +23,9 @@ step it saw exporter counters, job outcomes and serving metrics. It now also see
 | `ibnetdiscover` | `ibnetdiscover` | `topology`: host → leaf → spine |
 | `racks` | CSV `node,rack,row,pdu,site` | `topology` |
 | `k8s-nodes` | `kubectl get nodes -o json` | `inventory` with versions (GPU feature discovery labels, node info), the cloud instance, zone and project from `spec.providerID`, and the GPU from the instance type when there are no GPU labels; rack/zone edges; `log` records for hardware conditions (the EKS node monitoring agent's `AcceleratedHardwareReady=False` with its XID, node-problem-detector conditions) and for GKE's scheduled host maintenance (`cloud.google.com/scheduled-maintenance-time`, a planned event) |
-| `slurm-nodes` | `scontrol show node -o` | `inventory` with the kernel version |
+| `slurm-nodes` | `scontrol show node -o` | `inventory` with the kernel version; `log` records of nodes out of service, with the reason |
+| `lfs-quota` | `lfs quota -p ID MOUNT` (`--owner TEAM`) | `quota`: space and files used, and their limits |
+| `df` | `df -B1 --output=source,fstype,itotal,iused,size,used,target` | `quota` per file system of the node |
 | `k8s-events` | `kubectl get events -A -o json` | `change` (cordon, reboot, scaling) and `log` (NotReady, OOM, mount failures, evictions) |
 | `helm-history` | `helm history REL -n NS -o json` | `change` (one per revision) |
 
@@ -37,11 +39,14 @@ step it saw exporter counters, job outcomes and serving metrics. It now also see
 | pcie | `pcie_aer_uncorrected`, `pcie_aer_corrected` | AER lines naming the device, or the port with "received: …" |
 | firmware | `xid119`, `xid120`, other XIDs, `amd_gpu_reset` | GSP / driver |
 | network | `ib_link_down`, `nccl_timeout`, `nccl_ib_error`, `nccl_peer_lost`, `nccl_system_error` | mlx5 / hfi1, NCCL, the PyTorch watchdog |
-| storage | `nfs_timeout`, `lustre_error`, `mount_failed` | kernel, Kubernetes events |
+| storage | `nfs_timeout`, `lustre_error`, `mount_failed`, `no_space`, `quota_exceeded` (with the path) | kernel, Kubernetes events, job output |
 | host-memory, cpu | `host_oom`, `dimm_ue`, `dimm_ce`, `mce` | kernel |
 | node | `node_not_ready`, `evicted` | Kubernetes events |
+| node | `fabric_manager_mismatch`, `fabric_manager_failed`, `cuda_not_ready` | the fabric manager's log, job output (CUDA error 802) |
+| node | `gpus_not_offered`, `device_plugin_config`, `device_plugin_no_driver`, `device_plugin_no_devices` | `kubectl get nodes`, the NVIDIA device plugin's log |
+| node | `drained` (severity info, with `check`, `value`, `limit`, `by`) | `scontrol show node -o` |
 | app | `cuda_oom`, `cuda_illegal_access`, `amd_page_fault`, `xid13`, `xid31`, `xid43` | job output, kernel |
-| info | `nccl_version`, `nfs_ok`, `ib_link_up` | kept only where useful (NCCL version) |
+| info | `nccl_version`, `nfs_ok`, `ib_link_up`, `fabric_manager_ok`, `device_plugin_ok` | kept only where useful (NCCL version) |
 
 - **XID classes and severities come from gpu-health's table** (`gpu-health/src/vendors.mjs`), so the two tools never
   disagree on what an XID means.

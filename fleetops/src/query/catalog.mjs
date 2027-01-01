@@ -77,6 +77,8 @@ export const META = {
     lookups: C('count', 'lookups'), misses: C('count', 'misses'), requestedTokens: C('tokens', 'tokens looked up'), hitTokens: C('tokens', 'tokens found'),
     evictions: C('count', 'evictions'), evictedBytes: C('bytes', 'evicted'), latencyMs: N('ms', 'latency'), healthy: F('boolean', null, 'healthy') } },
   storage: { grain: 'I/O against one storage target over a window', fields: { target: S('target'), op: S('read | write | meta'), node: S('node'), job: S('job'), ops: N('count', 'operations'), bytes: N('bytes', 'bytes'), latMs: N('ms', 'latency'), windowS: N('s', 'window') } },
+  quota: { grain: "how full one file system, or one project's, user's or group's share of it, is at t", fields: { fs: S('mount point'), scope: S('project | user | group | filesystem'), id: S('the project, user or group'), owner: S('whose it is, as in placement.owner'),
+    node: S('the node that reported it (df)'), bytesUsed: N('bytes', 'space used'), bytesLimit: N('bytes', 'space limit or size'), filesUsed: N('count', 'files used'), filesLimit: N('count', 'file limit or inodes') } },
   step: { grain: "one rank's training step", fields: { job: S('job'), rank: N(null, 'rank'), node: S('node'), gpu: S('device'), step: N(null, 'step'), durS: N('s', 'step time'), commS: N('s', 'communication'), dataS: N('s', 'data loading'), computeS: N('s', 'compute'), mfu: R('model FLOPs utilization') } },
   finding: { grain: 'one finding from a diagnostic command (fleetops data import findings)', fields: {
     command: S('the command that found it'), severity: S('critical | high | warning | note'), entity: F('object', null, '{ type, id }: what it is about'), title: S('what is wrong'),
