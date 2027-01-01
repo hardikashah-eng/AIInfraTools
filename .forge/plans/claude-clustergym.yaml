@@ -1,0 +1,12 @@
+# A pull request's plan, written BEFORE any code and committed as the branch's first commit.
+summary: clustergym, a new self-contained folder. 20 simulated GPU cluster failures for testing operations agents, each with limited permissions, an automatic grader (cause, state after a hold window, policy, evidence) and a reference solution, plus a one-command runner for three agents with a cost estimate.
+areas:
+  - clustergym/
+  - docs/design/2026-12-31-clustergym-adr.md
+  - .github/workflows/clustergym.yml
+size:
+  files: 24
+  lines: 3800
+scores:
+  Risk: 10
+  Complexity: n/a
