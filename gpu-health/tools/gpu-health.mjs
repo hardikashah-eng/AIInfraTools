@@ -145,7 +145,8 @@ function digest(a, store) { // what a person or an agent needs from one analysis
     .map(g => ({ gpu: g.key, sku: g.sku, state: g.state, schedulable: g.schedulable, why: g.why, signals: (g.signals || []).map(x => x.key) }));
   return { summary: a.summary, breaker: a.health.breaker, gpusNotServing: notServing, recommendations: a.recommendations.map(r => ({ job: r.job, class: r.class, gpus: r.gpus, usage: r.usage, lever: r.lever, action: r.action, weekly: r.weekly, confidence: r.confidence, text: r.text })),
     risk: a.risk.filter(r => r.score >= 0.05).slice(0, 10), fragmentation: a.fragmentation, partitionPlan: a.partitionPlan, jobUsage: a.jobUsage, coverage: a.coverage,
-    openActions: store.list('open').map(x => ({ id: x.id, kind: x.kind, target: x.target, mode: x.mode, status: x.status, severity: x.severity, weekly: x.weekly, reason: x.reason })) };
+    openActions: store.list('open').map(x => ({ id: x.id, kind: x.kind, target: x.target, mode: x.mode, status: x.status, severity: x.severity, weekly: x.weekly, reason: x.reason })),
+    ...(a.mig ? { mig: a.mig } : {}) };
 }
 
 function printSummary(a, store) {
@@ -153,6 +154,11 @@ function printSummary(a, store) {
   const s = a.summary;
   console.log(`\n${s.gpus} GPUs · effective utilization ${Math.round((s.effectiveUtil || 0) * 100)}% · idle allocated ${Math.round(s.idleGpuHours)} GPU-h · potential savings ${$(s.weeklySavings)}/week (${s.gpusFreeable.toFixed(1)} GPUs)`);
   console.log(`states: ${Object.entries(s.states).map(([k, v]) => `${k} ${v}`).join(', ')}${a.health.breaker ? '  ⚠ monitoring circuit breaker tripped' : ''}`);
+  if (a.mig) {
+    const m = a.mig;
+    console.log(`MIG: ${m.counts.instances} GPU instance${m.counts.instances === 1 ? '' : 's'} on ${m.gpus} GPU${m.gpus === 1 ? '' : 's'} · ${m.counts.held} held a pod · ${m.counts.idle} idle · ${m.counts.unused} unused`);
+    for (const f of m.findings.filter(x => x.severity === 'warning')) console.log(`  ${f.rule.padEnd(17)} ${f.message}`);
+  }
   const open = store.list('open');
   if (open.length) { console.log(`\nactions (${open.length} open):`); for (const x of open) console.log(`  ${x.status.padEnd(9)} ${x.mode.padEnd(7)} ${x.id}${x.weekly ? `  ≈${$(x.weekly)}/wk` : ''}\n            ${x.reason.slice(0, 150)}`); }
 }

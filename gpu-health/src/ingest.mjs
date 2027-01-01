@@ -46,6 +46,19 @@ export function parsePrometheus(text) {
   return out;
 }
 
+// MIG. On a GPU in MIG mode dcgm-exporter "publishes metrics for both the entire GPU as well as individual MIG devices
+// (or GPU instances)": the GPU's own series (temperature, power, clocks, memory…) carry no instance label, and the
+// instance series (profiling activity, XID) add GPU_I_PROFILE and GPU_I_ID while keeping the physical GPU's `gpu` and
+// UUID (NVIDIA's dcgm-exporter guide, example output with GPU_I_PROFILE="1g.5gb",GPU_I_ID="13"). Pods hold instances,
+// not GPUs ("reporting must occur at the GPU instance level"), so the pod labels are on the instance series too.
+// Read as plain per-GPU series, every instance wrote the same fields of one GPU: the last instance read set the GPU's
+// tensor/SM/HBM activity and its pod. Instance series are therefore kept apart, under the physical GPU's sample:
+//   sample.mig = [{ id, profile, job?, tensor?, sm?, dram?, …, faults?, computeInstances? }]  (sorted by id)
+// An XID on an instance series is a fault of the physical GPU (and stays listed on the instance it was reported on).
+// dcgm-exporter 4.8.4 adds GPU_CI_ID on compute-instance-scoped fields: those go to the instance's computeInstances and
+// do not overwrite the GPU instance's own readings.
+export const MIG_LABELS = { instance: 'GPU_I_ID', profile: 'GPU_I_PROFILE', computeInstance: 'GPU_CI_ID' };
+
 // Metric maps live in the vendor profiles (src/vendors.mjs). MAPPINGS is kept for callers that imported it.
 export const MAPPINGS = Object.fromEntries(Object.entries(VENDORS).filter(([, v]) => v.mapping).map(([k, v]) => [k, v.mapping]));
 
@@ -85,6 +98,10 @@ export function samplesFromExporter(text, opts = {}) {
   // compute partitions: which logical partition a series is from, and the mode the GPU is in ("NA" on secondaries)
   const part = map.partition && map.partition.id ? map.partition : null;
   const partOf = labels => { const v = part && labels[part.id]; return v != null && /^\d+$/.test(String(v)) ? String(v) : null; };
+  // MIG instances (see MIG_LABELS): NVIDIA's exporter by default; a mapping's `mig` (labels, or null) overrides it
+  const mig = map.mig !== undefined ? (map.mig && map.mig.instance ? map.mig : null) : (vendor === 'nvidia' ? MIG_LABELS : null);
+  const migOf = labels => { const v = mig && labels[mig.instance]; return v != null && v !== '' ? String(v) : null; };
+  const instances = new Map(); // sample → Map(id → instance)
   for (const s of parsePrometheus(text)) {
     const f = fieldOf(s);
     const isFault = map.fault && s.name === map.fault;
@@ -105,6 +122,36 @@ export function samplesFromExporter(text, opts = {}) {
     const mode = part && s.labels[part.mode];
     if (mode && !/^(na|n\/a)$/i.test(mode)) smp.partitionMode = String(mode).toUpperCase();
     const job = pick(s.labels, map.job || []);
+    const gi = migOf(s.labels);
+    if (gi != null) { // a GPU instance's series: its own record under the GPU, never the GPU's fields or pod
+      if (!instances.has(smp)) instances.set(smp, new Map());
+      const byId = instances.get(smp);
+      if (!byId.has(gi)) byId.set(gi, { id: gi });
+      let inst = byId.get(gi);
+      const profile = s.labels[mig.profile];
+      if (profile) inst.profile = String(profile);
+      if (job) inst.job = job;
+      const ci = mig.computeInstance ? s.labels[mig.computeInstance] : null;
+      if (ci != null && ci !== '') {
+        inst.computeInstances = inst.computeInstances || [];
+        let c = inst.computeInstances.find(x => x.id === String(ci));
+        if (!c) inst.computeInstances.push(c = { id: String(ci) });
+        inst = c;
+      }
+      if (blank) continue;
+      if (isFault) {
+        if (s.value > 0) {
+          const code = (map.faultPrefix || '') + String(s.value);
+          (inst.faults = inst.faults || []).includes(code) || inst.faults.push(code);
+          if (!smp.faults.includes(code)) smp.faults.push(code);
+        }
+        continue;
+      }
+      if (f[2] === 'max') inst[f[0]] = Math.max(inst[f[0]] ?? -Infinity, s.value * f[1]);
+      else if (map.fields[s.name] || f[2] === 'mean') inst[f[0]] = s.value * f[1];
+      else inst[f[0]] = (inst[f[0]] || 0) + s.value * f[1];
+      continue;
+    }
     if (job) smp.job = job;
     if (blank) continue;
     if (isFault) { if (s.value > 0) smp.faults.push((map.faultPrefix || '') + String(s.value)); continue; }
@@ -114,6 +161,11 @@ export function samplesFromExporter(text, opts = {}) {
     else smp[f[0]] = (smp[f[0]] || 0) + s.value * f[1]; // label-value keys: mem + SRAM ECC add up
   }
   for (const a of means.values()) a.smp[a.field] = a.sum / a.n;
+  const byNum = (a, b) => (/^\d+$/.test(a.id) && /^\d+$/.test(b.id) ? Number(a.id) - Number(b.id) : a.id.localeCompare(b.id));
+  for (const [smp, byId] of instances) {
+    smp.mig = [...byId.values()].sort(byNum);
+    for (const i of smp.mig) if (i.computeInstances) i.computeInstances.sort(byNum);
+  }
   if (part) {
     // several partitions under one device id: name each "gpu.partition" so none is merged into another
     const ids = new Map();

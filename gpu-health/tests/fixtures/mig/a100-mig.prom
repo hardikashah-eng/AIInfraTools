@@ -1,0 +1,35 @@
+# One dcgm-exporter scrape of an A100 in MIG mode, shaped on the example output in NVIDIA's dcgm-exporter guide
+# (https://docs.nvidia.com/datacenter/cloud-native/gpu-telemetry/latest/dcgm-exporter.html): the GPU's own series have
+# no instance label; instance series add GPU_I_PROFILE and GPU_I_ID and keep the physical gpu and UUID. Pod labels
+# come from the exporter's Kubernetes mapping. Values are illustrative.
+# HELP DCGM_FI_DEV_GPU_TEMP GPU temperature (in C).
+# TYPE DCGM_FI_DEV_GPU_TEMP gauge
+DCGM_FI_DEV_GPU_TEMP{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",Hostname="mig-node-1"} 41
+# HELP DCGM_FI_DEV_POWER_USAGE Power draw (in W).
+# TYPE DCGM_FI_DEV_POWER_USAGE gauge
+DCGM_FI_DEV_POWER_USAGE{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",Hostname="mig-node-1"} 92.5
+# HELP DCGM_FI_DEV_FB_USED Framebuffer memory used (in MiB).
+# TYPE DCGM_FI_DEV_FB_USED gauge
+DCGM_FI_DEV_FB_USED{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",Hostname="mig-node-1"} 20480
+# HELP DCGM_FI_DEV_XID_ERRORS Value of the last XID error encountered.
+# TYPE DCGM_FI_DEV_XID_ERRORS gauge
+DCGM_FI_DEV_XID_ERRORS{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="13",Hostname="mig-node-1",pod="embed-7d9",namespace="serving",container="vllm"} 0
+DCGM_FI_DEV_XID_ERRORS{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="3g.20gb",GPU_I_ID="2",Hostname="mig-node-1",pod="chat-5f2",namespace="serving",container="vllm"} 0
+DCGM_FI_DEV_XID_ERRORS{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="2g.10gb",GPU_I_ID="5",Hostname="mig-node-1"} 0
+# HELP DCGM_FI_PROF_GR_ENGINE_ACTIVE Ratio of time the graphics engine is active (in %).
+# TYPE DCGM_FI_PROF_GR_ENGINE_ACTIVE gauge
+DCGM_FI_PROF_GR_ENGINE_ACTIVE{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="13",Hostname="mig-node-1",pod="embed-7d9",namespace="serving",container="vllm"} 0.010000
+DCGM_FI_PROF_GR_ENGINE_ACTIVE{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="3g.20gb",GPU_I_ID="2",Hostname="mig-node-1",pod="chat-5f2",namespace="serving",container="vllm"} 0.810000
+# HELP DCGM_FI_PROF_SM_ACTIVE The ratio of cycles an SM has at least 1 warp assigned (in %).
+# TYPE DCGM_FI_PROF_SM_ACTIVE gauge
+DCGM_FI_PROF_SM_ACTIVE{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="13",Hostname="mig-node-1",pod="embed-7d9",namespace="serving",container="vllm"} 0.010000
+DCGM_FI_PROF_SM_ACTIVE{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="3g.20gb",GPU_I_ID="2",Hostname="mig-node-1",pod="chat-5f2",namespace="serving",container="vllm"} 0.770000
+# HELP DCGM_FI_PROF_PIPE_TENSOR_ACTIVE Ratio of cycles the tensor (HMMA) pipe is active (in %).
+# TYPE DCGM_FI_PROF_PIPE_TENSOR_ACTIVE gauge
+DCGM_FI_PROF_PIPE_TENSOR_ACTIVE{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="13",Hostname="mig-node-1",pod="embed-7d9",namespace="serving",container="vllm"} 0.010000
+DCGM_FI_PROF_PIPE_TENSOR_ACTIVE{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="3g.20gb",GPU_I_ID="2",Hostname="mig-node-1",pod="chat-5f2",namespace="serving",container="vllm"} 0.420000
+DCGM_FI_PROF_PIPE_TENSOR_ACTIVE{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="2g.10gb",GPU_I_ID="5",Hostname="mig-node-1"} 0.000000
+# HELP DCGM_FI_PROF_DRAM_ACTIVE Ratio of cycles the device memory interface is active sending or receiving data (in %).
+# TYPE DCGM_FI_PROF_DRAM_ACTIVE gauge
+DCGM_FI_PROF_DRAM_ACTIVE{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="1g.5gb",GPU_I_ID="13",Hostname="mig-node-1",pod="embed-7d9",namespace="serving",container="vllm"} 0.020000
+DCGM_FI_PROF_DRAM_ACTIVE{gpu="0",UUID="GPU-4b7a2f0e-93c1-4d2b-8d5e-0a1b2c3d4e5f",device="nvidia0",modelName="A100-SXM4-40GB",GPU_I_PROFILE="3g.20gb",GPU_I_ID="2",Hostname="mig-node-1",pod="chat-5f2",namespace="serving",container="vllm"} 0.550000
