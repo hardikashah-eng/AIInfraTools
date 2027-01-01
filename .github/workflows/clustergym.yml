@@ -1,0 +1,27 @@
+# Runs clustergym's tests and checks every reference solution. No Docker, no keys, no model.
+name: clustergym
+on:
+  pull_request:
+    paths:
+      - 'clustergym/**'
+      - 'fleetops/src/adapters/logs.mjs'
+      - '.github/workflows/clustergym.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Tests
+        working-directory: clustergym
+        run: npm test
+      - name: Reference solutions pass on 20 variants of every task
+        working-directory: clustergym
+        run: node tools/clustergym.mjs check --seeds 20
+      - name: The plan prints its cost and starts nothing
+        working-directory: clustergym
+        run: node tools/clustergym.mjs run | grep -q 'Nothing was started'
