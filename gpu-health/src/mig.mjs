@@ -98,11 +98,38 @@ export function migSummary(samples, cfg = {}, { from = -Infinity, to = Infinity 
     }
   }
   instances.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+  const capacity = capacityOf(gpus);
   const sev = { warning: 0, info: 1 };
   findings.sort((a, b) => sev[a.severity] - sev[b.severity] || a.key.localeCompare(b.key, undefined, { numeric: true }) || (a.t || 0) - (b.t || 0));
   return {
-    gpus: gpus.size, instances, findings,
+    gpus: gpus.size, instances, findings, capacity,
     counts: { instances: instances.length, held: instances.filter(i => i.heldSamples).length, idle: findings.filter(f => f.rule === 'idle-instance').length, unused: findings.filter(f => f.rule === 'unused-instance').length },
     scope: 'MIG instances as dcgm-exporter publishes them (GPU_I_ID, GPU_I_PROFILE). Activity is each instance\'s own profiling readings; device-wide readings (temperature, power, memory, ECC) stay on the GPU.',
+  };
+}
+
+// Capacity as the GPUs stand at the end of the window: the instances in each GPU's last sample, whether a pod holds each
+// one there, and the free slices by profile. A GPU whose last sample carries no instances is left out (its
+// no-instance-data finding says why); the count is a snapshot, not an average over the window.
+export function capacityOf(gpus) {
+  const byProfile = new Map();
+  let instances = 0, held = 0, gpusWithFree = 0, gpusCounted = 0;
+  for (const g of gpus.values()) {
+    const last = g.samples[g.samples.length - 1];
+    if (!last || !(last.mig && last.mig.length)) continue;
+    gpusCounted++;
+    let free = 0;
+    for (const i of last.mig) {
+      const profile = i.profile || '?';
+      const row = byProfile.get(profile) || { profile, instances: 0, held: 0, free: 0 };
+      row.instances++; instances++;
+      if (i.job) { row.held++; held++; } else { row.free++; free++; }
+      byProfile.set(profile, row);
+    }
+    if (free) gpusWithFree++;
+  }
+  return {
+    gpus: gpusCounted, gpusWithFree, instances, held, free: instances - held,
+    byProfile: [...byProfile.values()].sort((a, b) => a.profile.localeCompare(b.profile, undefined, { numeric: true })),
   };
 }

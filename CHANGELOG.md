@@ -119,6 +119,8 @@ change the `--json` output, and when it does the change is listed here (see [sch
   instance's profile, pods and mean activity, `idle-instance` (a pod holds it and it meets the idle-allocated
   thresholds), `unused-instance`, `layout-changed` (dcgm-exporter 4.8.4 needs a restart after live MIG changes) and
   `no-instance-data`. Analyses without MIG samples are unchanged. See [gpu-health/docs/MIG.md](gpu-health/docs/MIG.md).
+- **Capacity now:** the MIG summary counts the free and held instances on each GPU's last sample, by profile (`capacity`,
+  and a line in the CLI summary), so an operator can see how many slices are free at the end of the window.
 
 ### New: `gpu-health amd-operator`, AMD GPU Operator DeviceConfigs against operator and exporter v1.5.x
 

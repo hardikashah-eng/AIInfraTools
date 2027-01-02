@@ -64,6 +64,20 @@ $ gpu-health analyze --samples mig.jsonl --json | jq '.mig.findings[] | {rule, k
   "message": "MIG instance 13 (1g.5gb) on mig-node-1/0 is held by embed-7d9 and idle: tensor 1.0%, HBM bandwidth 2.0% on average over 19 min." }
 ```
 
+## Capacity now
+
+The summary's `capacity` counts the instances on each GPU's **last sample** of the window: how many are free (no pod
+holds them) and how many are held, by profile. It is a snapshot, not an average, so a slice that was busy an hour ago
+and is free now counts as free. A GPU whose last sample has no instance series is left out; its `no-instance-data`
+finding says why. The CLI prints it on the MIG line:
+
+```
+MIG capacity now: 2 free of 4 instances on 2 GPUs (2 with a free one) · free by profile: 2g.10gb 1, 3g.20gb 1
+```
+
+This does not say how many more instances of a profile would fit: that depends on the GPU's MIG placement rules,
+which the exporter does not report. It counts the slices that exist and are free.
+
 ## Limits
 
 - Instance activity is the instance's own profiling readings as the exporter reports them; nothing is scaled to the

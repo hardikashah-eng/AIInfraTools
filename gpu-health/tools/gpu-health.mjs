@@ -157,6 +157,8 @@ function printSummary(a, store) {
   if (a.mig) {
     const m = a.mig;
     console.log(`MIG: ${m.counts.instances} GPU instance${m.counts.instances === 1 ? '' : 's'} on ${m.gpus} GPU${m.gpus === 1 ? '' : 's'} · ${m.counts.held} held a pod · ${m.counts.idle} idle · ${m.counts.unused} unused`);
+    const c = m.capacity;
+    if (c && c.gpus) console.log(`MIG capacity now: ${c.free} free of ${c.instances} instance${c.instances === 1 ? '' : 's'} on ${c.gpus} GPU${c.gpus === 1 ? '' : 's'} (${c.gpusWithFree} with a free one) · free by profile: ${c.byProfile.filter(p => p.free).map(p => `${p.profile} ${p.free}`).join(', ') || 'none'}`);
     for (const f of m.findings.filter(x => x.severity === 'warning')) console.log(`  ${f.rule.padEnd(17)} ${f.message}`);
   }
   const open = store.list('open');
