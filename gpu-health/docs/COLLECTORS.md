@@ -25,6 +25,20 @@ kubectl get ds,cm -n gpu-monitoring -o yaml > exporters.yaml
 node tools/gpu-health.mjs collectors exporters.yaml --scrape dcgm.prom --json                     # what a cluster runs
 ```
 
+## Migrating the names
+
+`dcgm-migrate` rewrites the legacy names to their canonical aliases in the files you already have:
+
+```bash
+node tools/gpu-health.mjs dcgm-migrate dashboards/*.json rules/*.yaml            # the plan: each rewrite and each name left alone
+node tools/gpu-health.mjs dcgm-migrate dashboards/*.json --out migrated/          # copies with the names rewritten
+```
+
+Only a name whose canonical alias has the same value is rewritten. `DCGM_FI_DEV_GPU_UTIL` and
+`DCGM_FI_DEV_FB_USED_PERCENT` are reported and left alone, because their aliases measure something different or the
+release notes don't say. The canonical names exist from dcgm-exporter 4.6.0, so rewrite after the upgrade. Inputs are
+never overwritten; `--out` refuses the input's own directory.
+
 It is read-only: it never writes the files or talks to the exporter. It is also reachable over MCP through
 `run_command`.
 

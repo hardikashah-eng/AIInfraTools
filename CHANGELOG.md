@@ -53,6 +53,16 @@ change the `--json` output, and when it does the change is listed here (see [sch
   `DCGM_FI_DEV_XID_ERROR`, since faults are read from `DCGM_FI_DEV_XID_ERRORS` only). `DCGM_FI_DEV_GPU_UTIL_RATIO`
   (field 1613, 0.0–1.0) and `DCGM_FI_DEV_FB_USED_RATIO` (unit not stated) are not treated as aliases.
 
+### New: `gpu-health dcgm-migrate` rewrites DCGM 4.6/4.7 legacy field names to their canonical names
+
+- **Dashboards, rule files and collector lists** that still use a legacy DCGM field name can be rewritten to the
+  canonical alias in place, token by token: `DCGM_FI_DEV_GPU_TEMP` → `DCGM_FI_DEV_GPU_TEMP_CELSIUS`, and so on for the
+  362 pairs in `src/dcgm-canonical.mjs`. The plan prints each rewrite with its count. `--out DIR` writes copies, and the
+  inputs are never changed. Run it after the exporter upgrade: the canonical names exist from dcgm-exporter 4.6.0, and a
+  panel rewritten before then goes blank.
+- **Left alone on purpose:** `DCGM_FI_DEV_GPU_UTIL` (field 203 is an integer percentage, its alias 1613 a 0.0–1.0
+  ratio) and `DCGM_FI_DEV_FB_USED_PERCENT` (unit not stated). They are listed under "not rewritten" with the reason.
+
 ### Changed: `aiinfra inference dynamo-preflight` checks the ledger entries Dynamo added after v1.8.0 went GA
 
 - **Since 17 December, Dynamo's [breaking-change ledger](https://docs.nvidia.com/dynamo/reference/releases/deprecations)

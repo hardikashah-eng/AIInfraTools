@@ -17,6 +17,7 @@ import { demoSamples, demoJobs, demoSteps, demoProbes, demoCluster, demoResults,
 import { flakinessFromState, flakinessHtml, flakinessMarkdown, flakinessDigest, recordTransitions, recordResults } from '../src/flakiness.mjs';
 import { metricsLint, metricsLintText, UsageError } from '../src/metrics-lint.mjs';
 import { collectors, collectorsText } from '../src/collectors.mjs';
+import { dcgmMigrate, dcgmMigrateText } from '../src/dcgm-migrate.mjs';
 import { fabric, fabricText, readInputs } from '../src/fabric.mjs';
 import { amdOperator, amdOperatorText } from '../src/amd-operator.mjs';
 import { plan as acceptPlan, planText as acceptPlanText, checkDir as acceptCheck, checkText as acceptCheckText } from '../src/accept.mjs';
@@ -45,6 +46,11 @@ const HELP = `gpu-health — GPU health, efficiency and savings, with an approva
                                                    (dcgm-exporter, Dynamo, OpenTelemetry GenAI token metrics)
                                                    (FILE: dashboard JSON, rule file or PrometheusRule YAML; --scrape: exporters'
                                                    /metrics text; --fail exits 3 on any error; see docs/METRICS-LINT.md)
+  gpu-health dcgm-migrate FILE... [--out DIR] [--json]
+                                                   rewrites DCGM 4.6/4.7 legacy field names to their canonical aliases in
+                                                   dashboards, rule files and collector lists (prints the plan; --out writes
+                                                   copies to DIR, inputs are never changed; the two fields whose alias has a
+                                                   different value are left alone; see docs/COLLECTORS.md)
   gpu-health collectors FILE... [--scrape F[,F]] [--exporter-version V] [--fail]
                                                    which gpu-health checks the dcgm-exporter collector list leaves blind,
                                                    lines the exporter refuses and fields 4.8.4 removed (FILE: collector CSV,
@@ -376,6 +382,25 @@ async function main() {
     const r = metricsLint({ files: files.map(load), scrapes: scrapes.map(load) });
     if (J) Object.assign(OUT, r); else process.stdout.write(metricsLintText(r));
     if (o.fail && r.summary.errors) process.exitCode = 3;
+    return;
+  }
+
+  if (cmd === 'dcgm-migrate') {
+    const files = o._.slice(1);
+    if (!files.length) throw new UsageError('give one or more Grafana dashboards, Prometheus rule files or collector lists\n\n  gpu-health dcgm-migrate FILE... [--out DIR] [--json]');
+    const load = f => { try { return { file: f, text: read(f) }; } catch (e) { throw new UsageError(`cannot read ${f}: ${e.code || e.message}`); } };
+    const r = dcgmMigrate({ files: files.map(load) });
+    if (o.out && o.out !== true) {
+      const dir = path.resolve(o.out);
+      fs.mkdirSync(dir, { recursive: true });
+      for (const [i, f] of r.outputs.entries()) {
+        const dest = path.join(dir, path.basename(f.file));
+        if (path.resolve(f.file) === dest) throw new UsageError(`--out is the directory ${f.file} is in: write the copies somewhere else, the inputs are never changed`);
+        fs.writeFileSync(dest, f.text);
+        r.files[i].wrote = dest;
+      }
+    }
+    if (J) Object.assign(OUT, r); else process.stdout.write(dcgmMigrateText(r) + (o.out && o.out !== true ? `\nwrote ${r.files.filter(f => f.wrote).length} file${r.files.length === 1 ? '' : 's'} to ${path.resolve(o.out)}\n` : ''));
     return;
   }
 
