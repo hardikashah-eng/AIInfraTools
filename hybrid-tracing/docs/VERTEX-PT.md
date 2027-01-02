@@ -78,6 +78,24 @@ warning spillover  gemini-2.5-flash @ us-central1: 2.7% of tokens spilled to pay
 
 The example's numbers are illustrative, not measurements.
 
+## Units to buy at a headroom share
+
+`gsusNeeded` is the GSUs the measured peak and p95 need with every GSU at its full limit. Buying to that exact count
+leaves no room for a burst, and a burst over the quota spills whole requests. `gsusRecommended` gives the count at
+`--headroom` (default 80%): the GSUs at which the measured peak runs at that share of the limit.
+
+```bash
+node tools/hybrid.mjs vertex-pt --metrics examples/vertex-pt-timeseries.json --headroom 80
+```
+
+A model whose bought GSUs carry the peak but not at the headroom share gets an info finding, `headroom-thin`, with the
+recommended count and how much of a rise would spill. It is not raised for a model that already spills or runs
+saturated, since those findings say the same thing more strongly.
+
+The analysis has no prices, so it does not say what a GSU costs or what the pay-as-you-go overflow costs. Put the
+recommended count next to the order's price to decide. The measured peak is also the peak of the exported intervals,
+so a peak shorter than the metric's interval can be missed.
+
 ## Limits
 
 - Utilization is per exported interval. Provisioned Throughput checks each request against a rolling enforcement

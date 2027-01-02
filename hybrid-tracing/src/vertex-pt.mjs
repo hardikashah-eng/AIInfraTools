@@ -31,7 +31,7 @@ export const PREFIX = 'aiplatform.googleapis.com/publisher/online_serving/';
 export const METRICS = ['dedicated_gsu_limit', 'dedicated_token_limit', 'dedicated_character_limit', 'consumed_token_throughput', 'consumed_throughput',
   'token_count', 'character_count', 'model_invocation_count', 'first_token_latencies'];
 export const TRAFFIC = ['dedicated', 'spillover', 'shared'];
-export const DEFAULTS = { nearPct: 90, spillErrorPct: 10 };
+export const DEFAULTS = { nearPct: 90, spillErrorPct: 10, headroomPct: 80 };
 
 const num = v => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 const secs = v => { if (v === null || v === undefined || v === '') return null; if (typeof v === 'number') return v > 1e12 ? Math.floor(v / 1000) : v; const n = Number(v); if (Number.isFinite(n)) return n > 1e12 ? Math.floor(n / 1000) : n; const t = Date.parse(v); return Number.isFinite(t) ? Math.floor(t / 1000) : null; };
@@ -106,6 +106,7 @@ export function analyze(input, opts = {}) {
   const o = Object.assign({}, DEFAULTS, Object.fromEntries(Object.entries(opts).filter(([, v]) => v !== undefined)));
   if (!(o.nearPct > 0 && o.nearPct <= 100)) throw new Error(`--near takes a percent above 0 and at most 100 (got ${o.nearPct})`);
   if (!(o.spillErrorPct >= 0 && o.spillErrorPct <= 100)) throw new Error(`--spill-error takes a percent from 0 to 100 (got ${o.spillErrorPct})`);
+  if (!(o.headroomPct > 0 && o.headroomPct <= 100)) throw new Error(`--headroom takes a percent above 0 and at most 100 (got ${o.headroomPct})`);
   const byModel = new Map();
   for (const p of input.points) { if (!byModel.has(p.model)) byModel.set(p.model, []); byModel.get(p.model).push(p); }
   const models = [], findings = [];
@@ -145,13 +146,16 @@ export function analyze(input, opts = {}) {
     const spillTok = share(volume, 'spillover'), spillInv = share(invocations, 'spillover');
     const spill = spillTok ?? spillInv;
     const peak = used.length ? Math.max(...used) : null, p95 = quantile(used, 0.95);
-    const need = x => (x === null || !perGsu ? null : Math.max(1, Math.ceil(x / perGsu - 1e-9)));
+    // GSUs so that x runs at `pct` of their limit (pct 100: the GSUs the traffic needs with no headroom)
+    const need = (x, pct = 100) => (x === null || !perGsu ? null : Math.max(1, Math.ceil(x / (perGsu * pct / 100) - 1e-9)));
     const m = {
       model, unit, gsus, limitPerSecond: limitNow, perGsu: round(perGsu, 1),
       intervals: used.length,
       utilization: util.length ? { peak: pct(Math.max(...util)), p95: pct(quantile(util, 0.95)), mean: pct(util.reduce((a, b) => a + b, 0) / util.length), atLimit: over, nearLimit: near } : null,
       consumed: { peak: round(peak), p95: round(p95) },
       gsusNeeded: { peak: need(peak), p95: need(p95) },
+      headroomPct: o.headroomPct,
+      gsusRecommended: { peak: need(peak, o.headroomPct), p95: need(p95, o.headroomPct) },
       invocations, [unit === 'tokens' ? 'tokensByType' : 'charactersByType']: volume,
       spilloverShare: pct(spill), sharedShare: pct(share(volume, 'shared') ?? share(invocations, 'shared')),
       ttftMsByType: Object.fromEntries(Object.entries(ttft).map(([k, a]) => [k, round(a.sum / a.n, 0)])),
@@ -176,6 +180,8 @@ export function analyze(input, opts = {}) {
     }
     if (m.utilization && m.utilization.p95 >= o.nearPct)
       add('warning', 'saturated', model, `p95 utilization ${m.utilization.p95}% of the dedicated limit (peak ${m.utilization.peak}%, ${over} interval${over === 1 ? '' : 's'} at or over it)`, `A traffic rise spills from here. ${m.gsusNeeded.peak ? `The measured peak already needs ${m.gsusNeeded.peak} GSUs.` : ''}`.trim());
+    if (!(spill > 0) && gsus && m.gsusNeeded.peak !== null && gsus >= m.gsusNeeded.peak && gsus < m.gsusRecommended.peak && dedicatedUsed && !(m.utilization && m.utilization.p95 >= o.nearPct))
+      add('info', 'headroom-thin', model, `${gsus} GSU${gsus === 1 ? '' : 's'} carry the measured peak (${m.gsusNeeded.peak} needed), but at ${o.headroomPct}% headroom the peak needs ${m.gsusRecommended.peak}: a rise of about ${round((m.gsusRecommended.peak / gsus - 1) * 100, 0)}% spills`, `Add GSUs to ${m.gsusRecommended.peak} at the next order change if the traffic can grow, or lower --headroom if the business accepts running the peak closer to the limit.`);
     if (!(spill > 0) && gsus && m.gsusNeeded.peak !== null && m.gsusNeeded.peak < gsus && dedicatedUsed)
       add('info', 'idle-gsus', model, `${gsus - m.gsusNeeded.peak} of ${gsus} GSUs above the measured peak (p95 needs ${m.gsusNeeded.p95})`, 'At the next order change, size to the peak you want to absorb, keeping the headroom the business needs: GSUs above the peak carry nothing in this window.');
     if ((invocations.shared || 0) > 0 && dedicatedUsed)

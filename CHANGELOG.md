@@ -34,6 +34,7 @@ change the `--json` output, and when it does the change is listed here (see [sch
   nothing ran on them), `idle-gsus`, `shared-traffic` and `no-dedicated-limit`.
 - Reads `projects.timeSeries.list` JSON or rows from any tool; read-only, offline, `--json` and `--fail` (exit 3),
   and reachable over MCP through `run_command`. See [hybrid-tracing/docs/VERTEX-PT.md](hybrid-tracing/docs/VERTEX-PT.md).
+- **GSUs at a headroom share:** each model also gets `gsusRecommended` (the GSUs at which the measured peak runs at `--headroom`, default 80%), and an info finding `headroom-thin` when bought GSUs carry the peak but not at that share.
 
 ### New: planning accuracy, a PR's plan before its code against what it did
 
