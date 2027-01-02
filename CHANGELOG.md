@@ -21,6 +21,16 @@ change the `--json` output, and when it does the change is listed here (see [sch
   and `destinations`. The example policy maps `eu.*` to EU Regions. See
   [inference-ops/docs/residency.md](inference-ops/docs/residency.md#amazon-bedrock-cross-region-inference-profiles).
 
+### New: `inference-sizer/tools/migrate.mjs`, a migration planner spike: compare a current and a target inference configuration
+
+- **Sizes both sides with the sizer and reports what changes:** GPUs, cost per hour and per million output tokens, and
+  each changed input sorted by kind (quality: model and precision; behavior: GPU, layout, context; targets). A target
+  that meets none of its targets is a blocker, with the fastest TPOT and TTFT the sizer found.
+- **A cutover checklist from those changes:** evals for a model or precision change, replay for a behavior change, and
+  shadow traffic and a staged cutover for every migration. The estimates are the sizer's, not measurements; the planner
+  says what to verify and does not verify it. Exit 0 can proceed, 1 blocked, 2 usage error. See
+  [inference-sizer/docs/MIGRATE.md](inference-sizer/docs/MIGRATE.md).
+
 ### New: planning accuracy, a PR's plan before its code against what it did
 
 - **A pull request can now commit a plan before any code, and Forge's workflow scores how close it came.** The plan,
